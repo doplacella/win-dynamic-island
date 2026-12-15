@@ -18,6 +18,7 @@ use plugins::smtc::{
 use plugins::weather::{get_weather_state, init_weather, refresh_weather, set_weather_city};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde::{Deserialize, Serialize};
+use std::ffi::c_void;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -25,6 +26,8 @@ use tauri::{
     AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, RunEvent, State,
     WebviewWindow, WindowEvent,
 };
+use windows::Win32::Foundation::HWND;
+use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE};
 
 const RESERVED_BAR_HEIGHT_LOGICAL: f64 = 38.0;
 const CANVAS_WIDTH_LOGICAL: f64 = 920.0;
@@ -121,24 +124,10 @@ fn apply_monitor_layout(
         *guard = None;
     }
 
-    let _ = window.set_position(PhysicalPosition::new(win_x_px, win_y_px));
-    let _ = window.set_size(PhysicalSize::new(
-        canvas_width_px as u32,
-        canvas_height_px as u32,
-    ));
-    let _ = window.set_position(PhysicalPosition::new(win_x_px, win_y_px));
-
-    if let Ok(mut tf) = state.transform.lock() {
-        *tf = WindowTransform {
-            origin_x_px: win_x_px,
-            origin_y_px: win_y_px,
-            scale_factor,
-        };
-    }
-
+    let mut hwnd_raw: isize = 0;
     if let Ok(handle) = window.window_handle() {
         if let RawWindowHandle::Win32(win32_handle) = handle.as_raw() {
-            let hwnd_raw = win32_handle.hwnd.get();
+            hwnd_raw = win32_handle.hwnd.get();
             let manager = AppBarManager::register(
                 hwnd_raw,
                 mon_pos.x,
@@ -148,6 +137,35 @@ fn apply_monitor_layout(
             );
             *state.appbar.lock().unwrap() = Some(manager);
         }
+    }
+
+    let _ = window.set_size(PhysicalSize::new(
+        canvas_width_px as u32,
+        canvas_height_px as u32,
+    ));
+    let _ = window.set_position(PhysicalPosition::new(win_x_px, win_y_px));
+
+    if hwnd_raw != 0 {
+        unsafe {
+            let _ = SetWindowPos(
+                HWND(hwnd_raw as *mut c_void),
+                HWND_TOPMOST,
+                win_x_px,
+                win_y_px,
+                canvas_width_px,
+                canvas_height_px,
+                SWP_NOACTIVATE,
+            );
+        }
+    }
+
+    if let Ok(mut tf) = state.transform.lock() {
+        *tf = WindowTransform {
+            hwnd_raw,
+            origin_x_px: win_x_px,
+            origin_y_px: win_y_px,
+            scale_factor,
+        };
     }
 
     let items: Vec<MonitorItem> = monitors_list
@@ -275,13 +293,14 @@ fn quit_app(app: AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let initial_hit_box: SharedHitBox = Arc::new(Mutex::new(LogicalRect {
-        x: (CANVAS_WIDTH_LOGICAL - 260.0) / 2.0,
-        y: 2.0,
-        width: 260.0,
-        height: 34.0,
+        x: (CANVAS_WIDTH_LOGICAL - 270.0) / 2.0,
+        y: 0.0,
+        width: 270.0,
+        height: 36.0,
     }));
 
     let initial_transform: SharedWindowTransform = Arc::new(Mutex::new(WindowTransform {
+        hwnd_raw: 0,
         origin_x_px: 0,
         origin_y_px: 0,
         scale_factor: 1.0,
@@ -353,6 +372,8 @@ pub fn run() {
             );
 
             window.show()?;
+            let _ = apply_monitor_layout(&window, &state, preferred_id.as_deref());
+
             Ok(())
         })
         .on_window_event(|window, event| {
