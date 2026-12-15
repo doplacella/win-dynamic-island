@@ -51,7 +51,7 @@ export const DynamicIsland: React.FC = () => {
       const rect = pillRef.current.getBoundingClientRect();
 
       let minX = rect.left;
-      let minY = rect.top;
+      let minY = 0;
       let maxX = rect.right;
       let maxY = rect.bottom;
 
@@ -77,7 +77,7 @@ export const DynamicIsland: React.FC = () => {
     const observer = new ResizeObserver(syncBounds);
     if (pillRef.current) observer.observe(pillRef.current);
 
-    const interval = window.setInterval(syncBounds, 50);
+    const interval = window.setInterval(syncBounds, 40);
 
     return () => {
       observer.disconnect();
@@ -104,7 +104,7 @@ export const DynamicIsland: React.FC = () => {
 
   return (
     <div
-      className="relative flex h-screen w-screen justify-center pt-[2px]"
+      className="relative flex h-screen w-screen justify-center pt-0"
       onClick={() => {
         if (menuState.open) setMenuState((s) => ({ ...s, open: false }));
       }}
@@ -130,13 +130,13 @@ export const DynamicIsland: React.FC = () => {
           });
         }}
         onContextMenu={handleContextMenu}
-        className={`cursor-pointer overflow-hidden border shadow-xl backdrop-blur-2xl transition-colors
-          bg-white/80 border-black/10 text-zinc-900 shadow-black/10
-          dark:bg-zinc-950/85 dark:border-white/15 dark:text-zinc-50 dark:shadow-black/50
+        className={`cursor-pointer overflow-hidden border border-t-0 shadow-xl backdrop-blur-2xl transition-colors
+          bg-white/85 border-black/10 text-zinc-900 shadow-black/10
+          dark:bg-zinc-950/90 dark:border-white/15 dark:text-zinc-50 dark:shadow-black/50
           ${
             expanded
-              ? "w-[640px] rounded-[28px] px-5 py-4"
-              : "h-[34px] min-w-[260px] max-w-[460px] rounded-full px-4 flex items-center"
+              ? "w-[640px] rounded-t-none rounded-b-[28px] px-5 py-4"
+              : "h-[36px] min-w-[270px] max-w-[480px] rounded-t-none rounded-b-[20px] px-4 flex items-center"
           }`}
       >
         <AnimatePresence mode="wait" initial={false}>
