@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { GoogleWorkspacePayload } from "../../types/plugins";
 
 export const CalendarCompact: React.FC<{ google: GoogleWorkspacePayload }> = ({
@@ -26,14 +26,29 @@ export const CalendarCompact: React.FC<{ google: GoogleWorkspacePayload }> = ({
 interface CalendarExpandedCardProps {
   google: GoogleWorkspacePayload;
   onConnect: () => void;
+  onSaveCredentialsAndConnect: (clientId: string, clientSecret: string) => void;
   onOpenUrl: (url: string | null) => void;
 }
 
 export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
   google,
   onConnect,
+  onSaveCredentialsAndConnect,
   onOpenUrl,
 }) => {
+  const [showConfig, setShowConfig] = useState(false);
+  const [clientId, setClientId] = useState("");
+  const [clientSecret, setClientSecret] = useState("");
+
+  const needsSetup = !google.hasClientCredentials || showConfig;
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clientId.trim()) return;
+    onSaveCredentialsAndConnect(clientId.trim(), clientSecret.trim());
+    setShowConfig(false);
+  };
+
   return (
     <div
       onClick={(e) => e.stopPropagation()}
@@ -43,31 +58,80 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
         <span className="text-[10px] font-semibold uppercase tracking-wider opacity-55">
           Google Calendar
         </span>
-        {google.authenticated && (
+        {google.authenticated ? (
           <span className="text-[10px] text-sky-500 font-medium">
             {google.events.length} in arrivo
           </span>
+        ) : (
+          <button
+            onClick={() => setShowConfig((v) => !v)}
+            title="Configura Client ID OAuth"
+            className="text-[10px] opacity-60 hover:opacity-100"
+          >
+            {needsSetup ? "Chiudi" : "⚙ Chiavi"}
+          </button>
         )}
       </div>
 
       {!google.authenticated ? (
-        <div className="my-2 flex flex-col items-start gap-2">
-          <p className="text-xs opacity-70">
-            Collega il tuo account Google per visualizzare i prossimi impegni.
-          </p>
-          <button
-            onClick={onConnect}
-            disabled={google.authInProgress}
-            className="rounded-xl bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-600 transition hover:bg-sky-500/25 disabled:opacity-50 dark:text-sky-400"
-          >
-            {google.authInProgress ? "Attesa browser..." : "Connetti Google"}
-          </button>
-          {google.lastError && (
-            <span className="text-[10px] text-rose-500 line-clamp-2">
-              {google.lastError}
-            </span>
-          )}
-        </div>
+        needsSetup ? (
+          <form onSubmit={handleSave} className="mt-1.5 flex flex-col gap-1.5">
+            <input
+              type="text"
+              value={clientId}
+              onChange={(e) => setClientId(e.target.value)}
+              placeholder="Client ID (...apps.googleusercontent.com)"
+              className="w-full rounded-lg border border-black/15 bg-white/80 px-2 py-1 text-[11px] outline-none dark:border-white/15 dark:bg-zinc-900/90"
+            />
+            <input
+              type="password"
+              value={clientSecret}
+              onChange={(e) => setClientSecret(e.target.value)}
+              placeholder="Client Secret (GOCSPX-...)"
+              className="w-full rounded-lg border border-black/15 bg-white/80 px-2 py-1 text-[11px] outline-none dark:border-white/15 dark:bg-zinc-900/90"
+            />
+            <button
+              type="submit"
+              disabled={!clientId.trim() || google.authInProgress}
+              className="rounded-xl bg-sky-500/20 px-2.5 py-1 text-[11px] font-semibold text-sky-600 transition hover:bg-sky-500/30 disabled:opacity-40 dark:text-sky-400"
+            >
+              Salva e Connetti Google
+            </button>
+            {google.lastError && (
+              <span className="text-[10px] text-rose-500 line-clamp-2">
+                {google.lastError}
+              </span>
+            )}
+          </form>
+        ) : (
+          <div className="my-2 flex flex-col items-start gap-2">
+            <p className="text-xs opacity-70">
+              {google.configuredClientIdPreview
+                ? `Client ID: ${google.configuredClientIdPreview}`
+                : "Collega il tuo account Google."}
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={onConnect}
+                disabled={google.authInProgress}
+                className="rounded-xl bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-600 transition hover:bg-sky-500/25 disabled:opacity-50 dark:text-sky-400"
+              >
+                {google.authInProgress ? "Attesa browser..." : "Connetti Google"}
+              </button>
+              <button
+                onClick={() => setShowConfig(true)}
+                className="rounded-xl border border-black/10 px-2 py-1.5 text-[11px] opacity-70 hover:opacity-100 dark:border-white/15"
+              >
+                Modifica ID
+              </button>
+            </div>
+            {google.lastError && (
+              <span className="text-[10px] text-rose-500 line-clamp-2">
+                {google.lastError}
+              </span>
+            )}
+          </div>
+        )
       ) : google.events.length === 0 ? (
         <div className="my-3 text-xs opacity-60">
           Nessun evento imminente in calendario.

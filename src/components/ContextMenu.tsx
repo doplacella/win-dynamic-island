@@ -46,8 +46,8 @@ export const ContextMenu = forwardRef<HTMLDivElement, ContextMenuProps>(
             style={{ left: position.x, top: position.y }}
             onClick={(e) => e.stopPropagation()}
             className="fixed z-50 w-64 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-2xl
-                       bg-white/88 border-black/10 text-zinc-900
-                       dark:bg-zinc-900/90 dark:border-white/15 dark:text-zinc-100"
+                       bg-white/92 border-black/10 text-zinc-900
+                       dark:bg-zinc-900/95 dark:border-white/15 dark:text-zinc-100"
           >
             <div className="px-2.5 py-1 text-[10px] font-semibold tracking-wider uppercase opacity-50">
               Moduli Attivi

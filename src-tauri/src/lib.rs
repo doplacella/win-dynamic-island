@@ -1,16 +1,14 @@
-mod appbar;
 mod autostart;
 mod hit_test;
 mod plugins;
 
-use appbar::{AppBarManager, APPBAR_CALLBACK_MSG};
 use autostart::{is_autostart_enabled, set_autostart_enabled};
 use hit_test::{
     spawn_cursor_hit_tester, LogicalRect, SharedHitBox, SharedWindowTransform, WindowTransform,
 };
 use plugins::google::{
     get_google_state, google_logout, init_google, open_browser_url, refresh_google,
-    start_google_oauth,
+    save_google_credentials, start_google_oauth,
 };
 use plugins::smtc::{
     get_media_state, init_smtc, media_next_track, media_prev_track, media_toggle_play_pause,
@@ -28,7 +26,6 @@ use tauri::{
     WebviewWindow, WindowEvent,
 };
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::UI::Shell::ABN_POSCHANGED;
 use windows::Win32::UI::WindowsAndMessaging::{
     CallWindowProcW, DefWindowProcW, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos,
     GWLP_WNDPROC, GWL_STYLE, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
@@ -37,7 +34,6 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME, WS_VISIBLE,
 };
 
-const RESERVED_BAR_HEIGHT_LOGICAL: f64 = 38.0;
 const CANVAS_WIDTH_LOGICAL: f64 = 920.0;
 const CANVAS_HEIGHT_LOGICAL: f64 = 440.0;
 
@@ -52,10 +48,13 @@ unsafe extern "system" fn top_dock_wndproc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    // Rimuove ogni bordo non-client DWM/Windows così la client area parte esattamente da y=0
     if msg == WM_NCCALCSIZE && wparam.0 != 0 {
         return LRESULT(0);
     }
 
+    // Mantiene la finestra bloccata sul bordo superiore del monitor senza riservare spazio AppBar,
+    // permettendo alle altre finestre massimizzate di scorrere liberamente al di sotto.
     if msg == WM_WINDOWPOSCHANGING && LOCK_ACTIVE.load(Ordering::SeqCst) {
         let wp = lparam.0 as *mut WINDOWPOS;
         if !wp.is_null() {
@@ -63,23 +62,6 @@ unsafe extern "system" fn top_dock_wndproc(
             (*wp).y = LOCKED_Y.load(Ordering::SeqCst);
             (*wp).flags &= !SWP_NOMOVE;
         }
-    }
-
-    if msg == APPBAR_CALLBACK_MSG
-        && (wparam.0 as u32) == ABN_POSCHANGED
-        && LOCK_ACTIVE.load(Ordering::SeqCst)
-    {
-        let x = LOCKED_X.load(Ordering::SeqCst);
-        let y = LOCKED_Y.load(Ordering::SeqCst);
-        let _ = SetWindowPos(
-            hwnd,
-            HWND_TOPMOST,
-            x,
-            y,
-            0,
-            0,
-            SWP_NOSIZE | SWP_NOACTIVATE,
-        );
     }
 
     let prev = PREV_WNDPROC.load(Ordering::SeqCst);
@@ -153,7 +135,6 @@ pub struct SystemSettingsPayload {
 struct AppState {
     hit_box: SharedHitBox,
     transform: SharedWindowTransform,
-    appbar: Mutex<Option<AppBarManager>>,
     settings: Mutex<PersistedSettings>,
     settings_path: PathBuf,
 }
@@ -209,7 +190,6 @@ fn apply_monitor_layout(
 
     let canvas_width_px = (CANVAS_WIDTH_LOGICAL * scale_factor).round() as i32;
     let canvas_height_px = (CANVAS_HEIGHT_LOGICAL * scale_factor).round() as i32;
-    let reserved_height_px = (RESERVED_BAR_HEIGHT_LOGICAL * scale_factor).round() as i32;
 
     let win_x_px = mon_pos.x + ((mon_size.width as i32) - canvas_width_px) / 2;
     let win_y_px = mon_pos.y;
@@ -218,24 +198,11 @@ fn apply_monitor_layout(
     LOCKED_Y.store(win_y_px, Ordering::SeqCst);
     LOCK_ACTIVE.store(true, Ordering::SeqCst);
 
-    if let Ok(mut guard) = state.appbar.lock() {
-        *guard = None;
-    }
-
     let mut hwnd_raw: isize = 0;
     if let Ok(handle) = window.window_handle() {
         if let RawWindowHandle::Win32(win32_handle) = handle.as_raw() {
             hwnd_raw = win32_handle.hwnd.get();
             install_top_dock_hook(hwnd_raw);
-
-            let manager = AppBarManager::register(
-                hwnd_raw,
-                mon_pos.x,
-                mon_pos.y,
-                mon_size.width as i32,
-                reserved_height_px,
-            );
-            *state.appbar.lock().unwrap() = Some(manager);
         }
     }
 
@@ -383,11 +350,6 @@ fn update_interactive_bounds(rect: LogicalRect, state: State<'_, AppState>) {
 #[tauri::command]
 fn quit_app(app: AppHandle) {
     LOCK_ACTIVE.store(false, Ordering::SeqCst);
-    if let Some(state) = app.try_state::<AppState>() {
-        if let Ok(mut guard) = state.appbar.lock() {
-            *guard = None;
-        }
-    }
     app.exit(0);
 }
 
@@ -422,6 +384,7 @@ pub fn run() {
             set_weather_city,
             refresh_weather,
             get_google_state,
+            save_google_credentials,
             start_google_oauth,
             google_logout,
             refresh_google,
@@ -445,7 +408,6 @@ pub fn run() {
             app.manage(AppState {
                 hit_box: initial_hit_box.clone(),
                 transform: initial_transform.clone(),
-                appbar: Mutex::new(None),
                 settings: Mutex::new(saved_settings),
                 settings_path,
             });
@@ -489,14 +451,9 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("Errore durante la build dell'applicazione Tauri");
 
-    app.run(|app_handle, event| {
+    app.run(|_app_handle, event| {
         if let RunEvent::Exit = event {
             LOCK_ACTIVE.store(false, Ordering::SeqCst);
-            if let Some(state) = app_handle.try_state::<AppState>() {
-                if let Ok(mut guard) = state.appbar.lock() {
-                    *guard = None;
-                }
-            }
         }
     });
 }

@@ -60,6 +60,8 @@ export interface DriveFileItem {
 
 export interface GoogleWorkspacePayload {
   authenticated: boolean;
+  hasClientCredentials: boolean;
+  configuredClientIdPreview: string | null;
   email: string | null;
   authInProgress: boolean;
   lastError: string | null;

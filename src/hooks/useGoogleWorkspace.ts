@@ -5,6 +5,8 @@ import { GoogleWorkspacePayload } from "../types/plugins";
 
 const EMPTY_GOOGLE_STATE: GoogleWorkspacePayload = {
   authenticated: false,
+  hasClientCredentials: false,
+  configuredClientIdPreview: null,
   email: null,
   authInProgress: false,
   lastError: null,
@@ -33,6 +35,21 @@ export function useGoogleWorkspace() {
     };
   }, []);
 
+  const saveCredentialsAndConnect = useCallback(
+    async (clientId: string, clientSecret: string) => {
+      try {
+        await invoke("save_google_credentials", {
+          clientId,
+          clientSecret: clientSecret || null,
+        });
+        await invoke("start_google_oauth");
+      } catch (err) {
+        setGoogle((prev) => ({ ...prev, lastError: String(err) }));
+      }
+    },
+    []
+  );
+
   const connectGoogle = useCallback(() => {
     invoke("start_google_oauth").catch((err) => {
       setGoogle((prev) => ({ ...prev, lastError: String(err) }));
@@ -54,6 +71,7 @@ export function useGoogleWorkspace() {
 
   return {
     google,
+    saveCredentialsAndConnect,
     connectGoogle,
     disconnectGoogle,
     refreshGoogle,

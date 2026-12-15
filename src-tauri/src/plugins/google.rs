@@ -23,6 +23,12 @@ const CALENDAR_EVENTS_URL: &str = "https://www.googleapis.com/calendar/v3/calend
 const DRIVE_FILES_URL: &str = "https://www.googleapis.com/drive/v3/files";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+struct StoredClientCredentials {
+    client_id: String,
+    client_secret: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct StoredTokens {
     access_token: String,
     refresh_token: Option<String>,
@@ -57,6 +63,8 @@ pub struct DriveFileItem {
 #[serde(rename_all = "camelCase")]
 pub struct GoogleWorkspacePayload {
     pub authenticated: bool,
+    pub has_client_credentials: bool,
+    pub configured_client_id_preview: Option<String>,
     pub email: Option<String>,
     pub auth_in_progress: bool,
     pub last_error: Option<String>,
@@ -68,6 +76,7 @@ pub struct GoogleState {
     pub payload: Arc<Mutex<GoogleWorkspacePayload>>,
     tokens: Arc<Mutex<Option<StoredTokens>>>,
     token_path: PathBuf,
+    creds_path: PathBuf,
     refresh_notify: Arc<Notify>,
 }
 
@@ -128,6 +137,59 @@ struct DriveUser {
     display_name: Option<String>,
 }
 
+fn clean_credential(raw: &str) -> String {
+    raw.trim().trim_matches('"').trim_matches('\'').trim().to_string()
+}
+
+fn preview_client_id(id: &str) -> String {
+    if id.len() > 18 {
+        format!("{}...{}", &id[..8], &id[id.len() - 10..])
+    } else {
+        id.to_string()
+    }
+}
+
+fn resolve_oauth_credentials(creds_path: &PathBuf) -> Result<(String, Option<String>), String> {
+    // 1. Controlla file credenziali salvato dall'interfaccia
+    if let Ok(raw_json) = fs::read_to_string(creds_path) {
+        if let Ok(saved) = serde_json::from_str::<StoredClientCredentials>(&raw_json) {
+            let id = clean_credential(&saved.client_id);
+            if !id.is_empty() {
+                let secret = saved
+                    .client_secret
+                    .map(|s| clean_credential(&s))
+                    .filter(|s| !s.is_empty());
+                return Ok((id, secret));
+            }
+        }
+    }
+
+    // 2. Controlla variabili d'ambiente Windows a runtime (ignorando stringhe vuote)
+    if let Ok(env_id) = std::env::var("GOOGLE_CLIENT_ID") {
+        let id = clean_credential(&env_id);
+        if !id.is_empty() {
+            let secret = std::env::var("GOOGLE_CLIENT_SECRET")
+                .ok()
+                .map(|s| clean_credential(&s))
+                .filter(|s| !s.is_empty());
+            return Ok((id, secret));
+        }
+    }
+
+    // 3. Controlla variabili incorporate a compile-time (ignorando "" di GitHub Secrets vuoti)
+    if let Some(compile_id) = option_env!("GOOGLE_CLIENT_ID") {
+        let id = clean_credential(compile_id);
+        if !id.is_empty() {
+            let secret = option_env!("GOOGLE_CLIENT_SECRET")
+                .map(clean_credential)
+                .filter(|s| !s.is_empty());
+            return Ok((id, secret));
+        }
+    }
+
+    Err("Inserisci Client ID e Client Secret di Google Cloud (App desktop).".to_string())
+}
+
 pub fn init_google(app: &AppHandle) -> GoogleState {
     let data_dir = app
         .path()
@@ -135,13 +197,20 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
         .unwrap_or_else(|_| std::env::temp_dir());
     let _ = fs::create_dir_all(&data_dir);
     let token_path = data_dir.join("google_oauth.json");
+    let creds_path = data_dir.join("google_client_config.json");
 
     let initial_tokens: Option<StoredTokens> = fs::read_to_string(&token_path)
         .ok()
         .and_then(|raw| serde_json::from_str(&raw).ok());
 
+    let creds_preview = resolve_oauth_credentials(&creds_path)
+        .ok()
+        .map(|(id, _)| preview_client_id(&id));
+
     let initial_payload = GoogleWorkspacePayload {
         authenticated: initial_tokens.is_some(),
+        has_client_credentials: creds_preview.is_some(),
+        configured_client_id_preview: creds_preview,
         email: initial_tokens.as_ref().and_then(|t| t.email.clone()),
         ..Default::default()
     };
@@ -154,6 +223,7 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
     let payload_clone = payload.clone();
     let tokens_clone = tokens.clone();
     let token_path_clone = token_path.clone();
+    let creds_path_clone = creds_path.clone();
     let notify_clone = refresh_notify.clone();
 
     tauri::async_runtime::spawn(async move {
@@ -166,7 +236,15 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
             let current_tokens = tokens_clone.lock().unwrap().clone();
 
             if let Some(mut tok) = current_tokens {
-                match ensure_valid_token(&client, &mut tok, &token_path_clone, &tokens_clone).await {
+                match ensure_valid_token(
+                    &client,
+                    &mut tok,
+                    &token_path_clone,
+                    &creds_path_clone,
+                    &tokens_clone,
+                )
+                .await
+                {
                     Ok(access_token) => {
                         let (events_res, files_res) = tokio::join!(
                             fetch_calendar_events(&client, &access_token),
@@ -205,27 +283,16 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
         payload,
         tokens,
         token_path,
+        creds_path,
         refresh_notify,
     }
-}
-
-fn read_oauth_credentials() -> Result<(String, Option<String>), String> {
-    let client_id = std::env::var("GOOGLE_CLIENT_ID")
-        .or_else(|_| option_env!("GOOGLE_CLIENT_ID").map(String::from).ok_or(()))
-        .map_err(|_| "Variabile GOOGLE_CLIENT_ID non configurata".to_string())?;
-
-    let client_secret = std::env::var("GOOGLE_CLIENT_SECRET")
-        .ok()
-        .or_else(|| option_env!("GOOGLE_CLIENT_SECRET").map(String::from))
-        .filter(|s| !s.trim().is_empty());
-
-    Ok((client_id, client_secret))
 }
 
 async fn ensure_valid_token(
     client: &reqwest::Client,
     tokens: &mut StoredTokens,
     token_path: &PathBuf,
+    creds_path: &PathBuf,
     tokens_arc: &Arc<Mutex<Option<StoredTokens>>>,
 ) -> Result<String, String> {
     let now = Utc::now().timestamp();
@@ -238,7 +305,7 @@ async fn ensure_valid_token(
         .clone()
         .ok_or_else(|| "Sessione scaduta: ricollega l'account Google".to_string())?;
 
-    let (client_id, client_secret) = read_oauth_credentials()?;
+    let (client_id, client_secret) = resolve_oauth_credentials(creds_path)?;
 
     let mut form = vec![
         ("client_id", client_id),
@@ -454,6 +521,44 @@ pub fn get_google_state(state: State<'_, GoogleState>) -> GoogleWorkspacePayload
 }
 
 #[tauri::command]
+pub fn save_google_credentials(
+    client_id: String,
+    client_secret: Option<String>,
+    app: AppHandle,
+    state: State<'_, GoogleState>,
+) -> Result<(), String> {
+    let clean_id = clean_credential(&client_id);
+    if clean_id.is_empty() {
+        return Err("Il Client ID non può essere vuoto.".to_string());
+    }
+    if !clean_id.ends_with(".apps.googleusercontent.com") {
+        return Err(
+            "Client ID non valido: deve terminare con .apps.googleusercontent.com".to_string(),
+        );
+    }
+
+    let clean_secret = client_secret
+        .map(|s| clean_credential(&s))
+        .filter(|s| !s.is_empty());
+
+    let stored = StoredClientCredentials {
+        client_id: clean_id.clone(),
+        client_secret: clean_secret,
+    };
+
+    let json = serde_json::to_string_pretty(&stored).map_err(|e| e.to_string())?;
+    fs::write(&state.creds_path, json)
+        .map_err(|e| format!("Errore salvataggio credenziali: {e}"))?;
+
+    let mut guard = state.payload.lock().unwrap();
+    guard.has_client_credentials = true;
+    guard.configured_client_id_preview = Some(preview_client_id(&clean_id));
+    guard.last_error = None;
+    let _ = app.emit("google:update", &*guard);
+    Ok(())
+}
+
+#[tauri::command]
 pub fn refresh_google(state: State<'_, GoogleState>) {
     state.refresh_notify.notify_one();
 }
@@ -470,8 +575,16 @@ pub fn google_logout(app: AppHandle, state: State<'_, GoogleState>) {
     *state.tokens.lock().unwrap() = None;
     let _ = fs::remove_file(&state.token_path);
 
+    let creds_preview = resolve_oauth_credentials(&state.creds_path)
+        .ok()
+        .map(|(id, _)| preview_client_id(&id));
+
     let mut guard = state.payload.lock().unwrap();
-    *guard = GoogleWorkspacePayload::default();
+    *guard = GoogleWorkspacePayload {
+        has_client_credentials: creds_preview.is_some(),
+        configured_client_id_preview: creds_preview,
+        ..Default::default()
+    };
     let _ = app.emit("google:update", &*guard);
 }
 
@@ -480,7 +593,7 @@ pub async fn start_google_oauth(
     app: AppHandle,
     state: State<'_, GoogleState>,
 ) -> Result<(), String> {
-    let (client_id, client_secret) = read_oauth_credentials()?;
+    let (client_id, client_secret) = resolve_oauth_credentials(&state.creds_path)?;
 
     let listener = TcpListener::bind("127.0.0.1:0")
         .await

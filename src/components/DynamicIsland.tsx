@@ -37,8 +37,14 @@ export const DynamicIsland: React.FC = () => {
 
   const { media, togglePlayPause, nextTrack, prevTrack } = useSmtcMedia();
   const { weather, setCity, refresh } = useWeather();
-  const { google, connectGoogle, disconnectGoogle, refreshGoogle, openUrl } =
-    useGoogleWorkspace();
+  const {
+    google,
+    saveCredentialsAndConnect,
+    connectGoogle,
+    disconnectGoogle,
+    refreshGoogle,
+    openUrl,
+  } = useGoogleWorkspace();
   const { settings, setAutostart, selectMonitor, refreshSettings } =
     useSystemSettings();
 
@@ -104,7 +110,7 @@ export const DynamicIsland: React.FC = () => {
 
   return (
     <div
-      className="relative flex h-screen w-screen justify-center pt-0"
+      className="relative flex h-screen w-screen justify-center pt-0 m-0"
       onClick={() => {
         if (menuState.open) setMenuState((s) => ({ ...s, open: false }));
       }}
@@ -130,9 +136,9 @@ export const DynamicIsland: React.FC = () => {
           });
         }}
         onContextMenu={handleContextMenu}
-        className={`cursor-pointer overflow-hidden border border-t-0 shadow-xl backdrop-blur-2xl transition-colors
-          bg-white/85 border-black/10 text-zinc-900 shadow-black/10
-          dark:bg-zinc-950/90 dark:border-white/15 dark:text-zinc-50 dark:shadow-black/50
+        className={`cursor-pointer overflow-hidden border-x border-b border-t-0 shadow-xl backdrop-blur-2xl transition-colors
+          bg-white/88 border-black/10 text-zinc-900 shadow-black/10
+          dark:bg-zinc-950/92 dark:border-white/15 dark:text-zinc-50 dark:shadow-black/50
           ${
             expanded
               ? "w-[640px] rounded-t-none rounded-b-[28px] px-5 py-4"
@@ -192,6 +198,7 @@ export const DynamicIsland: React.FC = () => {
                 <CalendarExpandedCard
                   google={google}
                   onConnect={connectGoogle}
+                  onSaveCredentialsAndConnect={saveCredentialsAndConnect}
                   onOpenUrl={openUrl}
                 />
               )}
