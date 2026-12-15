@@ -50,7 +50,7 @@ fn format_note_time(unix_ts: i64) -> String {
     }
 }
 
-fn sort_and_refresh(items: &mut Vec<NoteItem>) {
+fn sort_and_refresh(items: &mut [NoteItem]) {
     for item in items.iter_mut() {
         item.time_label = format_note_time(item.created_at_unix);
     }
@@ -186,10 +186,7 @@ pub fn delete_note_item(
 }
 
 #[tauri::command]
-pub fn clear_completed_notes(
-    app: AppHandle,
-    state: State<'_, NotesState>,
-) -> NotesStatePayload {
+pub fn clear_completed_notes(app: AppHandle, state: State<'_, NotesState>) -> NotesStatePayload {
     let mut guard = state.data.lock().unwrap();
     guard.items.retain(|i| !i.done);
     persist_notes(&state.storage_path, &guard);

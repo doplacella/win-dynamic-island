@@ -4,7 +4,6 @@ use image::imageops::FilterType;
 use image::{GenericImageView, ImageFormat, ImageReader};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::ffi::c_void;
 use std::fs;
 use std::io::Cursor;
 use std::mem::size_of;
@@ -68,7 +67,6 @@ fn resolve_screenshots_folder(custom_folder: Option<&str>) -> PathBuf {
         }
     }
 
-    // 1. Controlla eventuale cartella OneDrive\Pictures\Screenshots
     if let Ok(onedrive) = std::env::var("OneDrive") {
         let od_shots = Path::new(&onedrive).join("Pictures").join("Screenshots");
         if od_shots.exists() && od_shots.is_dir() {
@@ -76,7 +74,6 @@ fn resolve_screenshots_folder(custom_folder: Option<&str>) -> PathBuf {
         }
     }
 
-    // 2. Cartella standard Windows %USERPROFILE%\Pictures\Screenshots
     if let Ok(userprofile) = std::env::var("USERPROFILE") {
         let std_shots = Path::new(&userprofile).join("Pictures").join("Screenshots");
         if !std_shots.exists() {
@@ -103,7 +100,6 @@ fn build_thumbnail_item(path: &Path, modified_time: SystemTime) -> Option<Screen
     let dyn_img = reader.decode().ok()?;
     let (orig_w, orig_h) = dyn_img.dimensions();
 
-    // Ridimensiona mantenendo il rapporto d'aspetto per una galleria fluida e leggera
     let thumb = dyn_img.resize(300, 190, FilterType::Triangle);
     let mut buf = Cursor::new(Vec::new());
     thumb.write_to(&mut buf, ImageFormat::Jpeg).ok()?;
@@ -161,8 +157,7 @@ fn scan_screenshots_dir(
         }
     }
 
-    // Ordina dal più recente al meno recente
-    entries_with_time.sort_by(|a, b| b.1.cmp(&a.1));
+    entries_with_time.sort_by_key(|a| std::cmp::Reverse(a.1));
     entries_with_time.truncate(max_items);
 
     let mut items = Vec::with_capacity(entries_with_time.len());
@@ -306,7 +301,14 @@ pub fn set_screenshot_folder(
 #[tauri::command]
 pub fn trigger_screenshot_capture() {
     unsafe {
-        ShellExecuteW(None, w!("open"), w!("ms-screenclip:"), None, None, SW_SHOWNORMAL);
+        ShellExecuteW(
+            None,
+            w!("open"),
+            w!("ms-screenclip:"),
+            None,
+            None,
+            SW_SHOWNORMAL,
+        );
     }
 }
 
@@ -354,7 +356,7 @@ pub fn copy_screenshot_to_clipboard(file_path: String) -> Result<(), String> {
     let bmi = BITMAPINFOHEADER {
         biSize: header_size as u32,
         biWidth: width as i32,
-        biHeight: height as i32, // Positivo = DIB bottom-up standard per CF_DIB
+        biHeight: height as i32,
         biPlanes: 1,
         biBitCount: 32,
         biCompression: BI_RGB.0,
@@ -374,10 +376,12 @@ pub fn copy_screenshot_to_clipboard(file_path: String) -> Result<(), String> {
             return Err("Impossibile bloccare memoria globale".to_string());
         }
 
-        // Copia BITMAPINFOHEADER
-        std::ptr::copy_nonoverlapping(&bmi as *const BITMAPINFOHEADER as *const u8, ptr, header_size);
+        std::ptr::copy_nonoverlapping(
+            &bmi as *const BITMAPINFOHEADER as *const u8,
+            ptr,
+            header_size,
+        );
 
-        // Copia pixel in ordine bottom-up BGRA
         let dst_pixels = ptr.add(header_size);
         let raw_rgba = rgba.as_raw();
         let row_stride = (width as usize) * 4;
@@ -385,14 +389,15 @@ pub fn copy_screenshot_to_clipboard(file_path: String) -> Result<(), String> {
         for y in 0..(height as usize) {
             let src_y = (height as usize) - 1 - y;
             let src_row = &raw_rgba[(src_y * row_stride)..((src_y + 1) * row_stride)];
-            let dst_row = std::slice::from_raw_parts_mut(dst_pixels.add(y * row_stride), row_stride);
+            let dst_row =
+                std::slice::from_raw_parts_mut(dst_pixels.add(y * row_stride), row_stride);
 
             for x in 0..(width as usize) {
                 let i = x * 4;
-                dst_row[i] = src_row[i + 2]; // B
-                dst_row[i + 1] = src_row[i + 1]; // G
-                dst_row[i + 2] = src_row[i]; // R
-                dst_row[i + 3] = src_row[i + 3]; // A
+                dst_row[i] = src_row[i + 2];
+                dst_row[i + 1] = src_row[i + 1];
+                dst_row[i + 2] = src_row[i];
+                dst_row[i + 3] = src_row[i + 3];
             }
         }
 
@@ -400,7 +405,7 @@ pub fn copy_screenshot_to_clipboard(file_path: String) -> Result<(), String> {
 
         OpenClipboard(None).map_err(|e| format!("Clipboard occupata: {e:?}"))?;
         let _ = EmptyClipboard();
-        let set_res = SetClipboardData(CF_DIB, HANDLE(hglobal.0)));
+        let set_res = SetClipboardData(CF_DIB, HANDLE(hglobal.0));
         let _ = CloseClipboard();
 
         set_res.map_err(|e| format!("Errore copia immagine negli appunti: {e:?}"))?;

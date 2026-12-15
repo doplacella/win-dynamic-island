@@ -70,9 +70,9 @@ pub struct ClipboardStatePayload {
 }
 
 pub struct ClipboardState {
-    pub data: Arc<Mutex<StoredClipboardData>>,
-    pub storage_path: PathBuf,
-    pub last_written_text: Arc<Mutex<Option<String>>>,
+    data: Arc<Mutex<StoredClipboardData>>,
+    storage_path: PathBuf,
+    last_written_text: Arc<Mutex<Option<String>>>,
 }
 
 fn make_preview(text: &str) -> (String, bool, bool) {
@@ -181,7 +181,7 @@ unsafe fn write_clipboard_unicode_text(text: &str) -> Result<(), String> {
 
     OpenClipboard(None).map_err(|e| format!("Clipboard occupata: {e:?}"))?;
     let _ = EmptyClipboard();
-    let set_res = SetClipboardData(CF_UNICODETEXT, HANDLE(hglobal.0)));
+    let set_res = SetClipboardData(CF_UNICODETEXT, HANDLE(hglobal.0));
     let _ = CloseClipboard();
 
     set_res.map_err(|e| format!("Errore scrittura testo negli appunti: {e:?}"))?;
@@ -276,7 +276,6 @@ fn record_copied_text(data: &mut StoredClipboardData, raw_text: String) -> bool 
         time_label: "Adesso".to_string(),
     };
 
-    // Inserisce i fissati prima o mantiene l'ordine naturale con i fissati sempre visibili
     if was_pinned {
         data.items.insert(0, new_item);
     } else {
@@ -320,7 +319,6 @@ pub fn init_clipboard(app: &AppHandle) -> ClipboardState {
         let own_pid = std::process::id();
         let mut last_seq = unsafe { GetClipboardSequenceNumber() };
 
-        // Cattura eventuale testo già presente negli appunti all'avvio se la cronologia è vuota
         if let Some(startup_text) = unsafe { read_clipboard_unicode_text() } {
             let mut guard = data_clone.lock().unwrap();
             if guard.items.is_empty() && record_copied_text(&mut guard, startup_text) {
@@ -335,7 +333,6 @@ pub fn init_clipboard(app: &AppHandle) -> ClipboardState {
             std::thread::sleep(Duration::from_millis(280));
             tick = tick.wrapping_add(1);
 
-            // 1. Traccia l'ultima finestra esterna attiva (diversa dal nostro processo) per l'incolla rapido
             unsafe {
                 let fg = GetForegroundWindow();
                 if !fg.0.is_null() {
@@ -347,7 +344,6 @@ pub fn init_clipboard(app: &AppHandle) -> ClipboardState {
                 }
             }
 
-            // 2. Controlla variazioni della sequenza clipboard di Windows
             let seq = unsafe { GetClipboardSequenceNumber() };
             if seq != last_seq {
                 last_seq = seq;
@@ -371,8 +367,7 @@ pub fn init_clipboard(app: &AppHandle) -> ClipboardState {
                         }
                     }
                 }
-            } else if tick % 85 == 0 {
-                // Aggiorna periodicamente le etichette relative ("2m fa", "1h fa")
+            } else if tick.is_multiple_of(85) {
                 let mut guard = data_clone.lock().unwrap();
                 if !guard.items.is_empty() {
                     let before = build_payload(&guard);
@@ -481,9 +476,9 @@ pub fn toggle_pin_clipboard_item(
                 .unwrap_or(guard.items.len());
             guard.items.insert(insert_idx, item);
         }
-        
+
         let max_items = guard.max_items;
-        trim_history_preserving_pins(&mut guard.items, guard.max_items);
+        trim_history_preserving_pins(&mut guard.items, max_items);
         persist_clipboard_data(&state.storage_path, &guard);
     }
 

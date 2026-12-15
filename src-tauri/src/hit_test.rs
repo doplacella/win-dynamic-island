@@ -68,10 +68,10 @@ pub fn spawn_cursor_hit_tester(
                 && rel_y <= (rect.y + rect.height + pad);
 
             let should_ignore = !inside;
-            if should_ignore != currently_ignoring {
-                if window.set_ignore_cursor_events(should_ignore).is_ok() {
-                    currently_ignoring = should_ignore;
-                }
+            if should_ignore != currently_ignoring
+                && window.set_ignore_cursor_events(should_ignore).is_ok()
+            {
+                currently_ignoring = should_ignore;
             }
         }
     });

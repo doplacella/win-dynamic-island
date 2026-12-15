@@ -11,8 +11,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 use windows::core::PCWSTR;
 use windows::Media::Control::{
-    GlobalSystemMediaTransportControlsSession,
-    GlobalSystemMediaTransportControlsSessionManager,
+    GlobalSystemMediaTransportControlsSession, GlobalSystemMediaTransportControlsSessionManager,
     GlobalSystemMediaTransportControlsSessionPlaybackStatus,
 };
 use windows::Storage::Streams::DataReader;
@@ -61,7 +60,10 @@ pub struct SmtcState {
 }
 
 fn to_wide_null(s: &str) -> Vec<u16> {
-    OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
+    OsStr::new(s)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect()
 }
 
 fn registry_app_path_exists(exe_name: &str) -> bool {
@@ -122,7 +124,7 @@ fn normalize_media_app(raw: &str) -> (String, String) {
     } else {
         let base = raw
             .split('\\')
-            .last()
+            .next_back()
             .unwrap_or(raw)
             .split('!')
             .next()
@@ -250,7 +252,9 @@ fn detect_installed_players() -> Vec<(String, String, String)> {
             "deezer",
             "Deezer",
             "Deezer.exe",
-            vec![format!(r"{local_app_data}\Programs\deezer-desktop\Deezer.exe")],
+            vec![format!(
+                r"{local_app_data}\Programs\deezer-desktop\Deezer.exe"
+            )],
         ),
         (
             "potplayer",
@@ -270,7 +274,8 @@ fn detect_installed_players() -> Vec<(String, String, String)> {
     ];
 
     for (id, name, reg_exe, paths) in candidates {
-        let exists = paths.iter().any(|p| Path::new(p).exists()) || registry_app_path_exists(reg_exe);
+        let exists =
+            paths.iter().any(|p| Path::new(p).exists()) || registry_app_path_exists(reg_exe);
         if exists && seen_ids.insert(id.to_string()) {
             found.push((
                 id.to_string(),
@@ -362,9 +367,11 @@ fn rebuild_detected_apps(
 
     let mut list: Vec<DetectedMediaApp> = apps_by_id.into_values().collect();
     list.sort_by(|a, b| {
-        b.is_active_session
-            .cmp(&a.is_active_session)
-            .then_with(|| a.display_name.to_lowercase().cmp(&b.display_name.to_lowercase()))
+        b.is_active_session.cmp(&a.is_active_session).then_with(|| {
+            a.display_name
+                .to_lowercase()
+                .cmp(&b.display_name.to_lowercase())
+        })
     });
     list
 }
@@ -511,7 +518,7 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
             }
 
             tick_counter = tick_counter.wrapping_add(1);
-            if tick_counter % 12 == 0 {
+            if tick_counter.is_multiple_of(12) {
                 let mut map_guard = allowed_clone.lock().unwrap();
                 let list = rebuild_detected_apps(Some(&manager), &mut map_guard);
                 let mut det_guard = detected_clone.lock().unwrap();
@@ -565,7 +572,10 @@ fn read_filtered_session(
 
     let title = props.Title().map(|s| s.to_string()).unwrap_or_default();
     let artist = props.Artist().map(|s| s.to_string()).unwrap_or_default();
-    let album = props.AlbumTitle().map(|s| s.to_string()).unwrap_or_default();
+    let album = props
+        .AlbumTitle()
+        .map(|s| s.to_string())
+        .unwrap_or_default();
 
     if title.is_empty() && artist.is_empty() {
         return None;
