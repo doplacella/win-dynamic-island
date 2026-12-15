@@ -1,6 +1,6 @@
 [package]
 name = "win-dynamic-island"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2021"
 
 [lib]
@@ -22,6 +22,7 @@ sha2 = "0.10"
 rand = "0.8"
 chrono = { version = "0.4", features = ["serde"] }
 url = "2"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "bmp", "webp"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.58", features = [

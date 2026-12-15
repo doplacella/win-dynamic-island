@@ -2,6 +2,12 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+:root {
+  --accent: #0ea5e9;
+  --accent-rgb: 14, 165, 233;
+  --accent-contrast: #ffffff;
+}
+
 html.window-main,
 html.window-main body,
 html.window-main #root {

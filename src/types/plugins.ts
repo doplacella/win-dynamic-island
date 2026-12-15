@@ -7,6 +7,22 @@ export type PluginId =
   | "calendar"
   | "drive";
 
+export type ThemeMode = "light" | "dark" | "system";
+export type AccentSource = "wallpaper" | "system" | "custom";
+
+export interface AppearancePreferences {
+  themeMode: ThemeMode;
+  accentSource: AccentSource;
+  customAccentHex: string;
+}
+
+export interface DesktopAccentPayload {
+  wallpaperAccent: string;
+  systemAccent: string;
+  palette: string[];
+  sourceLabel: string;
+}
+
 export interface PluginConfig {
   id: PluginId;
   label: string;

@@ -15,6 +15,7 @@ use plugins::smtc::{
     media_toggle_play_pause, scan_media_apps, set_media_app_enabled,
 };
 use plugins::sysmon::{get_sysmon_state, init_sysmon};
+use plugins::theme::{get_desktop_accent_state, init_theme, refresh_desktop_accent};
 use plugins::volume::{get_volume_state, init_volume, set_volume_level, toggle_volume_mute};
 use plugins::weather::{get_weather_state, init_weather, refresh_weather, set_weather_city};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -361,7 +362,7 @@ fn open_settings_window(section: Option<String>, app: AppHandle) -> Result<(), S
     let url = WebviewUrl::App("index.html?window=settings".into());
     let win = WebviewWindowBuilder::new(&app, "settings", url)
         .title("Impostazioni · Dynamic Island")
-        .inner_size(780.0, 550.0)
+        .inner_size(780.0, 560.0)
         .min_inner_size(660.0, 460.0)
         .resizable(true)
         .decorations(true)
@@ -412,6 +413,8 @@ pub fn run() {
             get_system_settings,
             toggle_autostart,
             set_target_monitor,
+            get_desktop_accent_state,
+            refresh_desktop_accent,
             get_media_state,
             get_detected_media_apps,
             scan_media_apps,
@@ -454,6 +457,9 @@ pub fn run() {
                 settings: Mutex::new(saved_settings),
                 settings_path,
             });
+
+            let theme_state = init_theme(app.handle().clone());
+            app.manage(theme_state);
 
             let smtc_state = init_smtc(app.handle());
             app.manage(smtc_state);

@@ -1,5 +1,6 @@
 import { emit } from "@tauri-apps/api/event";
 import {
+  AppearancePreferences,
   CalendarPreferences,
   DrivePreferences,
   PluginConfig,
@@ -21,12 +22,19 @@ export const DEFAULT_PLUGINS: PluginConfig[] = [
 ];
 
 export const PLUGIN_STORAGE_KEY = "wdi_plugins_config_v1";
+export const APPEARANCE_PREFS_KEY = "wdi_appearance_prefs";
 export const WEATHER_PREFS_KEY = "wdi_weather_prefs";
 export const CALENDAR_PREFS_KEY = "wdi_calendar_prefs";
 export const DRIVE_PREFS_KEY = "wdi_drive_prefs";
 export const SYSMON_PREFS_KEY = "wdi_sysmon_prefs";
 export const VOLUME_PREFS_KEY = "wdi_volume_prefs";
 export const POMODORO_PREFS_KEY = "wdi_pomodoro_prefs";
+
+export const DEFAULT_APPEARANCE_PREFS: AppearancePreferences = {
+  themeMode: "system",
+  accentSource: "wallpaper",
+  customAccentHex: "#0ea5e9",
+};
 
 export const DEFAULT_WEATHER_PREFS: WeatherPreferences = {
   city: "",

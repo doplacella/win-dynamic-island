@@ -78,7 +78,6 @@ export const DynamicIsland: React.FC = () => {
     openUrl,
   } = useGoogleWorkspace();
 
-  // Sincronizza in tempo reale le preferenze salvate dalla finestra Impostazioni
   useEffect(() => {
     const reloadAllPrefs = () => {
       const nextPlugins = loadSavedPlugins();
@@ -154,7 +153,6 @@ export const DynamicIsland: React.FC = () => {
     }
   }, [activePlugin, plugins]);
 
-  // Sincronizzazione continua con Win32 hit-tester per click-through preciso
   useEffect(() => {
     const syncBounds = () => {
       if (!pillRef.current) return;
@@ -229,9 +227,14 @@ export const DynamicIsland: React.FC = () => {
           openSettings("general");
         }}
         onClick={(e) => e.stopPropagation()}
-        className="relative z-30 flex h-[34px] items-center gap-1 rounded-t-none rounded-b-[18px] border-x border-b border-t-0 px-2.5 shadow-xl backdrop-blur-2xl transition-colors
-                   bg-zinc-100/94 border-zinc-300/90 text-zinc-900 shadow-black/15
-                   dark:bg-zinc-950/95 dark:border-white/20 dark:text-zinc-50 dark:shadow-black/70"
+        style={{
+          borderColor: "rgba(var(--accent-rgb), 0.55)",
+          boxShadow:
+            "0 10px 28px -6px rgba(0, 0, 0, 0.32), 0 0 14px -3px rgba(var(--accent-rgb), 0.35)",
+        }}
+        className="relative z-30 flex h-[34px] items-center gap-1 rounded-t-none rounded-b-[18px] border-x-[1.5px] border-b-[1.5px] border-t-0 px-2.5 backdrop-blur-2xl transition-colors
+                   bg-white/95 text-zinc-900
+                   dark:bg-zinc-950/95 dark:text-zinc-50"
       >
         {enabledPlugins.length === 0 ? (
           <span className="px-1.5 text-[11px] font-semibold opacity-70">
@@ -269,13 +272,22 @@ export const DynamicIsland: React.FC = () => {
                   e.stopPropagation();
                   setPinnedPlugin((prev) => (prev === plugin.id ? null : plugin.id));
                 }}
+                style={
+                  isActive || isPinned
+                    ? {
+                        backgroundColor: "rgba(var(--accent-rgb), 0.18)",
+                        boxShadow: isPinned
+                          ? "inset 0 0 0 1.5px var(--accent)"
+                          : "inset 0 0 0 1px rgba(var(--accent-rgb), 0.55)",
+                      }
+                    : undefined
+                }
                 className={`group relative flex h-7 w-7 items-center justify-center rounded-xl transition-all cursor-pointer
                   ${
                     isActive
-                      ? "bg-black/10 scale-105 ring-1 ring-black/15 dark:bg-white/15 dark:ring-white/25"
+                      ? "scale-105"
                       : "hover:bg-black/[0.06] dark:hover:bg-white/10"
-                  }
-                  ${isPinned ? "ring-2 ring-sky-500/70 dark:ring-sky-400/70" : ""}`}
+                  }`}
               >
                 <PluginIcon
                   id={plugin.id}
@@ -286,13 +298,22 @@ export const DynamicIsland: React.FC = () => {
                   sysmon={sysmon}
                   calendarHasUpcoming={calendarHasUpcoming}
                 />
+                {isPinned && (
+                  <span
+                    style={{ backgroundColor: "var(--accent)" }}
+                    className="absolute -bottom-0.5 h-1 w-2.5 rounded-full"
+                  />
+                )}
               </button>
             );
           })
         )}
 
         {/* Separatore verticale */}
-        <div className="mx-0.5 h-4 w-px bg-black/15 dark:bg-white/15" />
+        <div
+          style={{ backgroundColor: "rgba(var(--accent-rgb), 0.35)" }}
+          className="mx-0.5 h-4 w-px"
+        />
 
         {/* Icona ingranaggio dedicata per aprire la finestra Impostazioni */}
         <button
@@ -310,6 +331,7 @@ export const DynamicIsland: React.FC = () => {
           className="group flex h-7 w-7 items-center justify-center rounded-xl text-zinc-600 transition-all cursor-pointer hover:bg-black/10 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-white/15 dark:hover:text-white"
         >
           <svg
+            style={{ color: "var(--accent)" }}
             className="h-4 w-4 transition-transform duration-300 group-hover:rotate-45"
             fill="none"
             stroke="currentColor"
@@ -320,7 +342,7 @@ export const DynamicIsland: React.FC = () => {
             <path
               strokeLinecap="round"
               strokeLinejoin="round"
-              d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+              d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
             />
           </svg>
         </button>
@@ -341,6 +363,9 @@ export const DynamicIsland: React.FC = () => {
               top: 38,
               width: DROPDOWN_WIDTH,
               transformOrigin: "top center",
+              borderColor: "rgba(var(--accent-rgb), 0.55)",
+              boxShadow:
+                "0 20px 36px -10px rgba(0, 0, 0, 0.35), 0 0 18px -4px rgba(var(--accent-rgb), 0.25)",
             }}
             onMouseEnter={clearCloseTimer}
             onMouseLeave={scheduleCloseDropdown}
@@ -349,9 +374,9 @@ export const DynamicIsland: React.FC = () => {
               e.preventDefault();
               openSettings(activePlugin);
             }}
-            className="fixed z-40 rounded-2xl p-1 shadow-2xl backdrop-blur-2xl
-                       bg-zinc-100/95 border border-zinc-300/90 shadow-black/20
-                       dark:bg-zinc-950/95 dark:border-white/20 dark:shadow-black/80"
+            className="fixed z-40 rounded-2xl border p-1 backdrop-blur-2xl
+                       bg-white/95 text-zinc-900
+                       dark:bg-zinc-950/95 dark:text-zinc-50"
           >
             {activePlugin === "media" && (
               <MediaExpandedCard
