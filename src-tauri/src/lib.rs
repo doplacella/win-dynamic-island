@@ -11,7 +11,8 @@ use plugins::google::{
     save_google_credentials, start_google_oauth,
 };
 use plugins::smtc::{
-    get_media_state, init_smtc, media_next_track, media_prev_track, media_toggle_play_pause,
+    get_detected_media_apps, get_media_state, init_smtc, media_next_track, media_prev_track,
+    media_toggle_play_pause, scan_media_apps, set_media_app_enabled,
 };
 use plugins::sysmon::{get_sysmon_state, init_sysmon};
 use plugins::volume::{get_volume_state, init_volume, set_volume_level, toggle_volume_mute};
@@ -376,6 +377,9 @@ pub fn run() {
             toggle_autostart,
             set_target_monitor,
             get_media_state,
+            get_detected_media_apps,
+            scan_media_apps,
+            set_media_app_enabled,
             media_toggle_play_pause,
             media_next_track,
             media_prev_track,
@@ -415,7 +419,7 @@ pub fn run() {
                 settings_path,
             });
 
-            let smtc_state = init_smtc(app.handle().clone());
+            let smtc_state = init_smtc(app.handle());
             app.manage(smtc_state);
 
             let sysmon_state = init_sysmon(app.handle().clone());

@@ -1,5 +1,5 @@
 import React from "react";
-import { DriveFileItem, GoogleWorkspacePayload } from "../../types/plugins";
+import { DriveFileItem, DrivePreferences, GoogleWorkspacePayload } from "../../types/plugins";
 
 function fileBadge(type: DriveFileItem["fileType"]): { label: string; color: string } {
   switch (type) {
@@ -20,20 +20,22 @@ function fileBadge(type: DriveFileItem["fileType"]): { label: string; color: str
 
 interface DriveExpandedCardProps {
   google: GoogleWorkspacePayload;
+  prefs: DrivePreferences;
   onRefresh: () => void;
   onOpenUrl: (url: string | null) => void;
 }
 
 export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
   google,
+  prefs,
   onRefresh,
   onOpenUrl,
 }) => {
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl border-[1.5px] border-violet-500/60 bg-gradient-to-br from-white via-white to-violet-50/75 p-3 shadow-sm shadow-violet-500/10
-                 dark:border-violet-400/65 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-violet-950/50"
+      className="flex flex-col justify-between rounded-2xl border-[1.5px] border-violet-500/65 bg-gradient-to-br from-white via-white to-violet-50/80 p-3 shadow-sm shadow-violet-500/10
+                 dark:border-violet-400/70 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-violet-950/55"
     >
       <div className="flex items-center justify-between">
         <span className="text-[10px] font-bold uppercase tracking-wider text-violet-600 dark:text-violet-300">
@@ -62,7 +64,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
         </div>
       ) : (
         <div className="mt-1.5 space-y-1">
-          {google.recentFiles.slice(0, 2).map((file) => {
+          {google.recentFiles.slice(0, prefs.maxItems).map((file) => {
             const badge = fileBadge(file.fileType);
             return (
               <div

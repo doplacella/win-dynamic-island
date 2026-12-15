@@ -17,7 +17,7 @@ export const MediaCompact: React.FC<MediaCompactProps> = ({ media }) => {
   }
 
   return (
-    <div className="flex items-center gap-2 min-w-0 max-w-[160px]">
+    <div className="flex items-center gap-2 min-w-0 max-w-[165px]">
       {media.thumbnail ? (
         <img
           src={media.thumbnail}
@@ -84,9 +84,20 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl border-[1.5px] border-emerald-500/60 bg-gradient-to-br from-white via-white to-emerald-50/75 p-3 shadow-sm shadow-emerald-500/10
-                 dark:border-emerald-400/65 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-emerald-950/50"
+      className="flex flex-col justify-between rounded-2xl border-[1.5px] border-emerald-500/65 bg-gradient-to-br from-white via-white to-emerald-50/80 p-3 shadow-sm shadow-emerald-500/10
+                 dark:border-emerald-400/70 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-emerald-950/55"
     >
+      <div className="flex items-center justify-between gap-2 mb-1.5">
+        <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-300">
+          Media Control
+        </span>
+        {media?.appName && (
+          <span className="truncate max-w-[110px] rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-700 dark:text-emerald-300">
+            {media.appName}
+          </span>
+        )}
+      </div>
+
       <div className="flex items-center gap-2.5">
         {media?.thumbnail ? (
           <img
@@ -107,7 +118,7 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
             {media ? media.title : "Nessun brano attivo"}
           </div>
           <div className="truncate text-[11px] opacity-75">
-            {media ? media.artist || "Artista sconosciuto" : "Spotify, Browser o VLC"}
+            {media ? media.artist || "Artista sconosciuto" : "Avvia un lettore abilitato"}
           </div>
         </div>
       </div>

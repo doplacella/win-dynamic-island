@@ -27,7 +27,7 @@ export function useVolume() {
   const setVolumePercent = useCallback((percent: number) => {
     const clamped = Math.max(0, Math.min(100, Math.round(percent)));
     setVolume((prev) =>
-      prev ? { ...prev, volumePercent: clamped, isMuted: clamped === 0 ? true : false } : prev
+      prev ? { ...prev, volumePercent: clamped, isMuted: clamped === 0 } : prev
     );
     invoke("set_volume_level", { percent: clamped }).catch(console.error);
   }, []);

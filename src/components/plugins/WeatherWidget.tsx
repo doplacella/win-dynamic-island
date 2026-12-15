@@ -1,5 +1,12 @@
 import React, { useState } from "react";
-import { WeatherCondition, WeatherPayload } from "../../types/plugins";
+import { WeatherCondition, WeatherPayload, WeatherPreferences } from "../../types/plugins";
+
+function formatTemp(tempC: number, unit: "C" | "F"): number {
+  if (unit === "F") {
+    return Math.round((tempC * 9) / 5 + 32);
+  }
+  return Math.round(tempC);
+}
 
 const WeatherIcon: React.FC<{
   condition: WeatherCondition;
@@ -55,9 +62,10 @@ const WeatherIcon: React.FC<{
   }
 };
 
-export const WeatherCompact: React.FC<{ weather: WeatherPayload | null }> = ({
-  weather,
-}) => {
+export const WeatherCompact: React.FC<{
+  weather: WeatherPayload | null;
+  prefs: WeatherPreferences;
+}> = ({ weather, prefs }) => {
   if (!weather) {
     return <span className="text-[11px] opacity-60">--°</span>;
   }
@@ -69,19 +77,21 @@ export const WeatherCompact: React.FC<{ weather: WeatherPayload | null }> = ({
         isDay={weather.isDay}
         className="h-3.5 w-3.5"
       />
-      <span>{Math.round(weather.tempC)}°</span>
+      <span>{formatTemp(weather.tempC, prefs.unit)}°</span>
     </div>
   );
 };
 
 interface WeatherExpandedCardProps {
   weather: WeatherPayload | null;
+  prefs: WeatherPreferences;
   onSetCity: (city: string | null) => void;
   onRefresh: () => void;
 }
 
 export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
   weather,
+  prefs,
   onSetCity,
   onRefresh,
 }) => {
@@ -94,11 +104,13 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
     setEditingCity(false);
   };
 
+  const hasFooterItems = prefs.showMinMax || prefs.showHumidity || prefs.showWind;
+
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl border-[1.5px] border-amber-500/60 bg-gradient-to-br from-white via-white to-amber-50/75 p-3 shadow-sm shadow-amber-500/10
-                 dark:border-amber-400/65 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-amber-950/50"
+      className="flex flex-col justify-between rounded-2xl border-[1.5px] border-amber-500/65 bg-gradient-to-br from-white via-white to-amber-50/80 p-3 shadow-sm shadow-amber-500/10
+                 dark:border-amber-400/70 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-amber-950/55"
     >
       <div className="flex items-center justify-between gap-2">
         {editingCity ? (
@@ -147,7 +159,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
       <div className="my-1.5 flex items-center justify-between">
         <div>
           <div className="text-xl font-bold leading-none">
-            {weather ? `${Math.round(weather.tempC)}°C` : "--°"}
+            {weather ? `${formatTemp(weather.tempC, prefs.unit)}°${prefs.unit}` : "--°"}
           </div>
           <div className="mt-1 text-[11px] opacity-80">
             {weather ? weather.conditionLabel : "Open-Meteo"}
@@ -163,18 +175,27 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
         )}
       </div>
 
-      <div className="flex items-center justify-between border-t border-amber-500/20 pt-1 text-[10px] opacity-75">
-        <span>
-          {weather
-            ? `Max ${Math.round(weather.maxTempC)}° · Min ${Math.round(weather.minTempC)}°`
-            : "Max --° · Min --°"}
-        </span>
-        <span>
-          {weather
-            ? `💧 ${weather.humidity}% · 💨 ${Math.round(weather.windKmh)} km/h`
-            : ""}
-        </span>
-      </div>
+      {hasFooterItems && (
+        <div className="flex flex-wrap items-center justify-between gap-1 border-t border-amber-500/20 pt-1 text-[10px] opacity-75">
+          {prefs.showMinMax && (
+            <span>
+              {weather
+                ? `Max ${formatTemp(weather.maxTempC, prefs.unit)}° · Min ${formatTemp(
+                    weather.minTempC,
+                    prefs.unit
+                  )}°`
+                : "Max --° · Min --°"}
+            </span>
+          )}
+          {(prefs.showHumidity || prefs.showWind) && weather && (
+            <span>
+              {prefs.showHumidity ? `💧 ${weather.humidity}%` : ""}
+              {prefs.showHumidity && prefs.showWind ? " · " : ""}
+              {prefs.showWind ? `💨 ${Math.round(weather.windKmh)} km/h` : ""}
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 };

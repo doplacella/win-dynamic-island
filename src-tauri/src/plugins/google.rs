@@ -1,5 +1,5 @@
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
-use chrono::{DateTime, Local, NaiveDate, Utc};
+use chrono::{DateTime, Local, NaiveDate, TimeZone, Utc};
 use rand::{distributions::Alphanumeric, Rng};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -44,6 +44,7 @@ pub struct CalendarEventItem {
     pub time_range: String,
     pub starts_in_minutes: Option<i64>,
     pub is_all_day: bool,
+    pub is_past: bool,
     pub meet_link: Option<String>,
     pub html_link: Option<String>,
 }
@@ -102,6 +103,7 @@ struct CalendarListResponse {
 struct RawCalendarEvent {
     id: String,
     summary: Option<String>,
+    status: Option<String>,
     start: Option<EventDateTime>,
     end: Option<EventDateTime>,
     hangout_link: Option<String>,
@@ -251,11 +253,17 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                         let mut guard = payload_clone.lock().unwrap();
                         guard.authenticated = true;
                         guard.email = tok.email.clone();
-                        guard.last_error = None;
 
-                        if let Ok(ev) = events_res {
-                            guard.events = ev;
+                        match events_res {
+                            Ok(ev) => {
+                                guard.events = ev;
+                                guard.last_error = None;
+                            }
+                            Err(e) => {
+                                guard.last_error = Some(e);
+                            }
                         }
+
                         if let Ok(fl) = files_res {
                             guard.recent_files = fl;
                         }
@@ -343,13 +351,21 @@ async fn fetch_calendar_events(
     client: &reqwest::Client,
     access_token: &str,
 ) -> Result<Vec<CalendarEventItem>, String> {
-    let now_utc = Utc::now().to_rfc3339();
+    let now_local = Local::now();
+    let start_of_day_naive = now_local.date_naive().and_hms_opt(0, 0, 0).unwrap();
+    let start_of_day_utc = Local
+        .from_local_datetime(&start_of_day_naive)
+        .single()
+        .map(|dt| dt.with_timezone(&Utc))
+        .unwrap_or_else(Utc::now)
+        .to_rfc3339();
+
     let resp = client
         .get(CALENDAR_EVENTS_URL)
         .bearer_auth(access_token)
         .query(&[
-            ("timeMin", now_utc.as_str()),
-            ("maxResults", "3"),
+            ("timeMin", start_of_day_utc.as_str()),
+            ("maxResults", "15"),
             ("singleEvents", "true"),
             ("orderBy", "startTime"),
         ])
@@ -358,23 +374,25 @@ async fn fetch_calendar_events(
         .map_err(|e| e.to_string())?;
 
     if !resp.status().is_success() {
-        return Err(format!("Calendar API HTTP {}", resp.status()));
+        let status = resp.status();
+        let body = resp.text().await.unwrap_or_default();
+        return Err(format!("Calendar API HTTP {status}: {body}"));
     }
 
     let data: CalendarListResponse = resp.json().await.map_err(|e| e.to_string())?;
-    let now_local = Local::now();
 
     let events = data
         .items
         .unwrap_or_default()
         .into_iter()
+        .filter(|ev| ev.status.as_deref() != Some("cancelled"))
         .map(|ev| {
             let title = ev
                 .summary
                 .filter(|s| !s.trim().is_empty())
                 .unwrap_or_else(|| "(Senza titolo)".to_string());
 
-            let (time_range, starts_in_minutes, is_all_day) = match (&ev.start, &ev.end) {
+            let (time_range, starts_in_minutes, is_all_day, is_past) = match (&ev.start, &ev.end) {
                 (Some(s), Some(e)) if s.date_time.is_some() => {
                     let start_dt = DateTime::parse_from_rfc3339(s.date_time.as_deref().unwrap())
                         .map(|d| d.with_timezone(&Local));
@@ -387,32 +405,41 @@ async fn fetch_calendar_events(
                     match (start_dt, end_dt) {
                         (Ok(st), Some(en)) => {
                             let diff_min = (st - now_local).num_minutes();
-                            let range = format!("{} - {}", st.format("%H:%M"), en.format("%H:%M"));
-                            (range, Some(diff_min), false)
+                            let past = en < now_local;
+                            let range = if st.date_naive() == now_local.date_naive() {
+                                format!("{} - {}", st.format("%H:%M"), en.format("%H:%M"))
+                            } else {
+                                format!("{} · {}", st.format("%d/%m"), st.format("%H:%M"))
+                            };
+                            (range, Some(diff_min), false, past)
                         }
                         (Ok(st), None) => {
                             let diff_min = (st - now_local).num_minutes();
-                            (st.format("%H:%M").to_string(), Some(diff_min), false)
+                            let past = st < now_local;
+                            (st.format("%H:%M").to_string(), Some(diff_min), false, past)
                         }
-                        _ => ("In programma".to_string(), None, false),
+                        _ => ("In programma".to_string(), None, false, false),
                     }
                 }
                 (Some(s), _) if s.date.is_some() => {
-                    let label = s
+                    let today = now_local.date_naive();
+                    let (label, past) = s
                         .date
                         .as_deref()
                         .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
                         .map(|d| {
-                            if d == now_local.date_naive() {
-                                "Oggi · Tutto il giorno".to_string()
+                            if d == today {
+                                ("Oggi · Tutto il giorno".to_string(), false)
+                            } else if d < today {
+                                (d.format("%d/%m · Tutto il giorno").to_string(), true)
                             } else {
-                                d.format("%d/%m · Tutto il giorno").to_string()
+                                (d.format("%d/%m · Tutto il giorno").to_string(), false)
                             }
                         })
-                        .unwrap_or_else(|| "Tutto il giorno".to_string());
-                    (label, None, true)
+                        .unwrap_or_else(|| ("Tutto il giorno".to_string(), false));
+                    (label, None, true, past)
                 }
-                _ => ("In programma".to_string(), None, false),
+                _ => ("In programma".to_string(), None, false, false),
             };
 
             CalendarEventItem {
@@ -421,6 +448,7 @@ async fn fetch_calendar_events(
                 time_range,
                 starts_in_minutes,
                 is_all_day,
+                is_past,
                 meet_link: ev.hangout_link,
                 html_link: ev.html_link,
             }
@@ -438,7 +466,7 @@ async fn fetch_drive_files(
         .get(DRIVE_FILES_URL)
         .bearer_auth(access_token)
         .query(&[
-            ("pageSize", "4"),
+            ("pageSize", "5"),
             ("orderBy", "modifiedTime desc"),
             ("q", "trashed = false"),
             (

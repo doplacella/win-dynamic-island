@@ -1,7 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { invoke } from "@tauri-apps/api/core";
-import { PluginConfig, PluginId } from "../types/plugins";
+import {
+  CalendarPreferences,
+  DrivePreferences,
+  PluginConfig,
+  PluginId,
+  PomodoroPreferences,
+  SysMonPreferences,
+  VolumePreferences,
+  WeatherPreferences,
+} from "../types/plugins";
 import { ContextMenu } from "./ContextMenu";
 import { useSmtcMedia } from "../hooks/useSmtcMedia";
 import { useSysMon } from "../hooks/useSysMon";
@@ -34,6 +43,16 @@ const INITIAL_PLUGINS: PluginConfig[] = [
   { id: "drive", label: "Google Drive", enabled: true },
 ];
 
+function loadSavedJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return { ...fallback, ...JSON.parse(raw) };
+  } catch {
+    return fallback;
+  }
+}
+
 export const DynamicIsland: React.FC = () => {
   const [expanded, setExpanded] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -44,11 +63,65 @@ export const DynamicIsland: React.FC = () => {
     y: number;
   }>({ open: false, x: 0, y: 0 });
 
-  const { media, togglePlayPause, nextTrack, prevTrack } = useSmtcMedia();
+  // Module preferences persisted in localStorage
+  const [weatherPrefs, setWeatherPrefs] = useState<WeatherPreferences>(() =>
+    loadSavedJson("wdi_weather_prefs", {
+      city: "",
+      unit: "C",
+      showMinMax: true,
+      showHumidity: true,
+      showWind: true,
+    })
+  );
+
+  const [calendarPrefs, setCalendarPrefs] = useState<CalendarPreferences>(() =>
+    loadSavedJson("wdi_calendar_prefs", {
+      showPastEvents: false,
+    })
+  );
+
+  const [drivePrefs, setDrivePrefs] = useState<DrivePreferences>(() =>
+    loadSavedJson("wdi_drive_prefs", {
+      maxItems: 2,
+    })
+  );
+
+  const [sysMonPrefs, setSysMonPrefs] = useState<SysMonPreferences>(() =>
+    loadSavedJson("wdi_sysmon_prefs", {
+      showCpuCompact: true,
+      showRamCompact: true,
+    })
+  );
+
+  const [volumePrefs, setVolumePrefs] = useState<VolumePreferences>(() =>
+    loadSavedJson("wdi_volume_prefs", {
+      wheelStep: 5,
+    })
+  );
+
+  const [pomodoroPrefs, setPomodoroPrefs] = useState<PomodoroPreferences>(() =>
+    loadSavedJson("wdi_pomodoro_prefs", {
+      focusMinutes: 25,
+      shortBreakMinutes: 5,
+      longBreakMinutes: 15,
+      soundEnabled: true,
+    })
+  );
+
+  const {
+    media,
+    detectedApps,
+    refreshDetectedApps,
+    toggleAppAllowed,
+    togglePlayPause,
+    nextTrack,
+    prevTrack,
+  } = useSmtcMedia();
   const { sysmon } = useSysMon();
   const { volume, setVolumePercent, toggleMute } = useVolume();
-  const { pomodoro, toggleRunning, resetTimer, switchPhase } = usePomodoro();
-  const { weather, setCity, refresh } = useWeather();
+  const { pomodoro, toggleRunning, resetTimer, switchPhase } =
+    usePomodoro(pomodoroPrefs);
+  const { weather, setCity, refresh } = useWeather(weatherPrefs.city);
   const {
     google,
     saveCredentialsAndConnect,
@@ -59,6 +132,57 @@ export const DynamicIsland: React.FC = () => {
   } = useGoogleWorkspace();
   const { settings, setAutostart, selectMonitor, refreshSettings } =
     useSystemSettings();
+
+  const updateWeatherPrefs = (patch: Partial<WeatherPreferences>) => {
+    setWeatherPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      localStorage.setItem("wdi_weather_prefs", JSON.stringify(next));
+      if (patch.city !== undefined) {
+        setCity(patch.city.trim() || null);
+      }
+      return next;
+    });
+  };
+
+  const updateCalendarPrefs = (patch: Partial<CalendarPreferences>) => {
+    setCalendarPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      localStorage.setItem("wdi_calendar_prefs", JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const updateDrivePrefs = (patch: Partial<DrivePreferences>) => {
+    setDrivePrefs((prev) => {
+      const next = { ...prev, ...patch };
+      localStorage.setItem("wdi_drive_prefs", JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const updateSysMonPrefs = (patch: Partial<SysMonPreferences>) => {
+    setSysMonPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      localStorage.setItem("wdi_sysmon_prefs", JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const updateVolumePrefs = (patch: Partial<VolumePreferences>) => {
+    setVolumePrefs((prev) => {
+      const next = { ...prev, ...patch };
+      localStorage.setItem("wdi_volume_prefs", JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const updatePomodoroPrefs = (patch: Partial<PomodoroPreferences>) => {
+    setPomodoroPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      localStorage.setItem("wdi_pomodoro_prefs", JSON.stringify(next));
+      return next;
+    });
+  };
 
   const pillRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -77,8 +201,8 @@ export const DynamicIsland: React.FC = () => {
         const menuRect = menuRef.current?.getBoundingClientRect();
         minX = Math.min(minX, menuRect ? menuRect.left : menuState.x);
         minY = Math.min(minY, menuRect ? menuRect.top : menuState.y);
-        maxX = Math.max(maxX, menuRect ? menuRect.right : menuState.x + 256);
-        maxY = Math.max(maxY, menuRect ? menuRect.bottom : menuState.y + 440);
+        maxX = Math.max(maxX, menuRect ? menuRect.right : menuState.x + 288);
+        maxY = Math.max(maxY, menuRect ? menuRect.bottom : menuState.y + 460);
       }
 
       invoke("update_interactive_bounds", {
@@ -106,8 +230,8 @@ export const DynamicIsland: React.FC = () => {
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     refreshSettings();
-    const clampedX = Math.min(Math.max(e.clientX, 16), 960 - 272);
-    const clampedY = Math.min(Math.max(e.clientY, 8), 560 - 440);
+    const clampedX = Math.min(Math.max(e.clientX, 16), 960 - 304);
+    const clampedY = Math.min(Math.max(e.clientY, 8), 560 - 460);
     setMenuState({ open: true, x: clampedX, y: clampedY });
   };
 
@@ -188,12 +312,22 @@ export const DynamicIsland: React.FC = () => {
               </div>
 
               <div className="flex items-center gap-3 shrink-0 opacity-90">
-                {isEnabled("sysmon") && <SysMonCompact sysmon={sysmon} />}
-                {isEnabled("volume") && (
-                  <VolumeCompact volume={volume} onStepVolume={handleStepVolume} />
+                {isEnabled("sysmon") && (
+                  <SysMonCompact sysmon={sysmon} prefs={sysMonPrefs} />
                 )}
-                {isEnabled("calendar") && <CalendarCompact google={google} />}
-                {isEnabled("weather") && <WeatherCompact weather={weather} />}
+                {isEnabled("volume") && (
+                  <VolumeCompact
+                    volume={volume}
+                    wheelStep={volumePrefs.wheelStep}
+                    onStepVolume={handleStepVolume}
+                  />
+                )}
+                {isEnabled("calendar") && (
+                  <CalendarCompact google={google} prefs={calendarPrefs} />
+                )}
+                {isEnabled("weather") && (
+                  <WeatherCompact weather={weather} prefs={weatherPrefs} />
+                )}
               </div>
             </motion.div>
           ) : (
@@ -229,6 +363,7 @@ export const DynamicIsland: React.FC = () => {
               {isEnabled("pomodoro") && (
                 <PomodoroExpandedCard
                   pomodoro={pomodoro}
+                  prefs={pomodoroPrefs}
                   onToggleRunning={toggleRunning}
                   onReset={resetTimer}
                   onSwitchPhase={switchPhase}
@@ -238,7 +373,8 @@ export const DynamicIsland: React.FC = () => {
               {isEnabled("weather") && (
                 <WeatherExpandedCard
                   weather={weather}
-                  onSetCity={setCity}
+                  prefs={weatherPrefs}
+                  onSetCity={(city) => updateWeatherPrefs({ city: city ?? "" })}
                   onRefresh={refresh}
                 />
               )}
@@ -246,7 +382,9 @@ export const DynamicIsland: React.FC = () => {
               {isEnabled("calendar") && (
                 <CalendarExpandedCard
                   google={google}
+                  prefs={calendarPrefs}
                   onConnect={connectGoogle}
+                  onRefresh={refreshGoogle}
                   onSaveCredentialsAndConnect={saveCredentialsAndConnect}
                   onOpenUrl={openUrl}
                 />
@@ -255,6 +393,7 @@ export const DynamicIsland: React.FC = () => {
               {isEnabled("drive") && (
                 <DriveExpandedCard
                   google={google}
+                  prefs={drivePrefs}
                   onRefresh={refreshGoogle}
                   onOpenUrl={openUrl}
                 />
@@ -271,6 +410,24 @@ export const DynamicIsland: React.FC = () => {
         plugins={plugins}
         systemSettings={settings}
         googleEmail={google.email}
+        googleAuthenticated={google.authenticated}
+        detectedMediaApps={detectedApps}
+        onRefreshMediaApps={refreshDetectedApps}
+        onToggleMediaApp={toggleAppAllowed}
+        weatherPrefs={weatherPrefs}
+        onUpdateWeatherPrefs={updateWeatherPrefs}
+        calendarPrefs={calendarPrefs}
+        onUpdateCalendarPrefs={updateCalendarPrefs}
+        onRefreshGoogle={refreshGoogle}
+        drivePrefs={drivePrefs}
+        onUpdateDrivePrefs={updateDrivePrefs}
+        sysMonPrefs={sysMonPrefs}
+        onUpdateSysMonPrefs={updateSysMonPrefs}
+        volumePrefs={volumePrefs}
+        onUpdateVolumePrefs={updateVolumePrefs}
+        onToggleMute={toggleMute}
+        pomodoroPrefs={pomodoroPrefs}
+        onUpdatePomodoroPrefs={updatePomodoroPrefs}
         onTogglePlugin={togglePlugin}
         onToggleAutostart={setAutostart}
         onSelectMonitor={selectMonitor}
@@ -281,6 +438,7 @@ export const DynamicIsland: React.FC = () => {
             connectGoogle();
           }
         }}
+        onOpenBrowserUrl={openUrl}
         onQuit={() => invoke("quit_app")}
         onClose={() => setMenuState((s) => ({ ...s, open: false }))}
       />

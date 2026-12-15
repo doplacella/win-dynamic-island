@@ -1,15 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PomodoroPhase, PomodoroState } from "../types/plugins";
-
-const PHASE_DURATIONS: Record<PomodoroPhase, number> = {
-  focus: 25 * 60,
-  shortBreak: 5 * 60,
-  longBreak: 15 * 60,
-};
+import { PomodoroPhase, PomodoroPreferences, PomodoroState } from "../types/plugins";
 
 function playCompletionChime() {
   try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     const ctx = new AudioCtx();
     const notes = [587.33, 880.0];
     notes.forEach((freq, idx) => {
@@ -31,16 +27,37 @@ function playCompletionChime() {
   }
 }
 
-export function usePomodoro() {
-  const [state, setState] = useState<PomodoroState>({
+export function usePomodoro(prefs: PomodoroPreferences) {
+  const getPhaseSec = useCallback(
+    (phase: PomodoroPhase) => {
+      if (phase === "focus") return prefs.focusMinutes * 60;
+      if (phase === "shortBreak") return prefs.shortBreakMinutes * 60;
+      return prefs.longBreakMinutes * 60;
+    },
+    [prefs.focusMinutes, prefs.shortBreakMinutes, prefs.longBreakMinutes]
+  );
+
+  const [state, setState] = useState<PomodoroState>(() => ({
     phase: "focus",
-    secondsLeft: PHASE_DURATIONS.focus,
-    totalSeconds: PHASE_DURATIONS.focus,
+    secondsLeft: prefs.focusMinutes * 60,
+    totalSeconds: prefs.focusMinutes * 60,
     isRunning: false,
     completedSessions: 0,
-  });
+  }));
 
   const intervalRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setState((prev) => {
+      if (prev.isRunning) return prev;
+      const newTotal = getPhaseSec(prev.phase);
+      return {
+        ...prev,
+        secondsLeft: newTotal,
+        totalSeconds: newTotal,
+      };
+    });
+  }, [getPhaseSec]);
 
   useEffect(() => {
     if (!state.isRunning) {
@@ -57,12 +74,15 @@ export function usePomodoro() {
           return { ...prev, secondsLeft: prev.secondsLeft - 1 };
         }
 
-        playCompletionChime();
+        if (prefs.soundEnabled) {
+          playCompletionChime();
+        }
+
         if (prev.phase === "focus") {
           const nextCompleted = prev.completedSessions + 1;
           const nextPhase: PomodoroPhase =
             nextCompleted % 4 === 0 ? "longBreak" : "shortBreak";
-          const nextTotal = PHASE_DURATIONS[nextPhase];
+          const nextTotal = getPhaseSec(nextPhase);
           return {
             phase: nextPhase,
             secondsLeft: nextTotal,
@@ -71,7 +91,7 @@ export function usePomodoro() {
             completedSessions: nextCompleted,
           };
         } else {
-          const nextTotal = PHASE_DURATIONS.focus;
+          const nextTotal = getPhaseSec("focus");
           return {
             ...prev,
             phase: "focus",
@@ -89,30 +109,37 @@ export function usePomodoro() {
         intervalRef.current = null;
       }
     };
-  }, [state.isRunning]);
+  }, [state.isRunning, prefs.soundEnabled, getPhaseSec]);
 
   const toggleRunning = useCallback(() => {
     setState((prev) => ({ ...prev, isRunning: !prev.isRunning }));
   }, []);
 
   const resetTimer = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      secondsLeft: PHASE_DURATIONS[prev.phase],
-      totalSeconds: PHASE_DURATIONS[prev.phase],
-      isRunning: false,
-    }));
-  }, []);
+    setState((prev) => {
+      const total = getPhaseSec(prev.phase);
+      return {
+        ...prev,
+        secondsLeft: total,
+        totalSeconds: total,
+        isRunning: false,
+      };
+    });
+  }, [getPhaseSec]);
 
-  const switchPhase = useCallback((phase: PomodoroPhase) => {
-    setState((prev) => ({
-      ...prev,
-      phase,
-      secondsLeft: PHASE_DURATIONS[phase],
-      totalSeconds: PHASE_DURATIONS[phase],
-      isRunning: false,
-    }));
-  }, []);
+  const switchPhase = useCallback(
+    (phase: PomodoroPhase) => {
+      const total = getPhaseSec(phase);
+      setState((prev) => ({
+        ...prev,
+        phase,
+        secondsLeft: total,
+        totalSeconds: total,
+        isRunning: false,
+      }));
+    },
+    [getPhaseSec]
+  );
 
   return { pomodoro: state, toggleRunning, resetTimer, switchPhase };
 }

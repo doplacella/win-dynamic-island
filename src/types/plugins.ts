@@ -13,7 +13,17 @@ export interface PluginConfig {
   enabled: boolean;
 }
 
+export interface DetectedMediaApp {
+  id: string;
+  displayName: string;
+  sourceDetail: string;
+  enabled: boolean;
+  isActiveSession: boolean;
+}
+
 export interface MediaPayload {
+  appId: string;
+  appName: string;
   title: string;
   artist: string;
   album: string;
@@ -30,12 +40,28 @@ export interface SysMonPayload {
   ramTotalGb: number;
 }
 
+export interface SysMonPreferences {
+  showCpuCompact: boolean;
+  showRamCompact: boolean;
+}
+
 export interface VolumePayload {
   volumePercent: number;
   isMuted: boolean;
 }
 
+export interface VolumePreferences {
+  wheelStep: number;
+}
+
 export type PomodoroPhase = "focus" | "shortBreak" | "longBreak";
+
+export interface PomodoroPreferences {
+  focusMinutes: number;
+  shortBreakMinutes: number;
+  longBreakMinutes: number;
+  soundEnabled: boolean;
+}
 
 export interface PomodoroState {
   phase: PomodoroPhase;
@@ -53,6 +79,14 @@ export type WeatherCondition =
   | "rain"
   | "snow"
   | "storm";
+
+export interface WeatherPreferences {
+  city: string;
+  unit: "C" | "F";
+  showMinMax: boolean;
+  showHumidity: boolean;
+  showWind: boolean;
+}
 
 export interface WeatherPayload {
   city: string;
@@ -74,8 +108,13 @@ export interface CalendarEventItem {
   timeRange: string;
   startsInMinutes: number | null;
   isAllDay: boolean;
+  isPast: boolean;
   meetLink: string | null;
   htmlLink: string | null;
+}
+
+export interface CalendarPreferences {
+  showPastEvents: boolean;
 }
 
 export interface DriveFileItem {
@@ -85,6 +124,10 @@ export interface DriveFileItem {
   modifiedLabel: string;
   modifiedBy: string | null;
   webViewLink: string | null;
+}
+
+export interface DrivePreferences {
+  maxItems: number;
 }
 
 export interface GoogleWorkspacePayload {

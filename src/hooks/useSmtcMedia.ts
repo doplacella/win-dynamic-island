@@ -1,27 +1,52 @@
 import { useEffect, useState, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { MediaPayload } from "../types/plugins";
+import { DetectedMediaApp, MediaPayload } from "../types/plugins";
 
 export function useSmtcMedia() {
   const [media, setMedia] = useState<MediaPayload | null>(null);
+  const [detectedApps, setDetectedApps] = useState<DetectedMediaApp[]>([]);
+
+  const refreshDetectedApps = useCallback(() => {
+    invoke<DetectedMediaApp[]>("scan_media_apps")
+      .then(setDetectedApps)
+      .catch(console.error);
+  }, []);
 
   useEffect(() => {
-    let unlisten: (() => void) | undefined;
+    let unlistenMedia: (() => void) | undefined;
+    let unlistenApps: (() => void) | undefined;
 
     invoke<MediaPayload | null>("get_media_state")
       .then(setMedia)
       .catch(console.error);
 
+    invoke<DetectedMediaApp[]>("get_detected_media_apps")
+      .then(setDetectedApps)
+      .catch(console.error);
+
     listen<MediaPayload | null>("smtc:update", (event) => {
       setMedia(event.payload);
     }).then((fn) => {
-      unlisten = fn;
+      unlistenMedia = fn;
+    });
+
+    listen<DetectedMediaApp[]>("smtc:apps", (event) => {
+      setDetectedApps(event.payload);
+    }).then((fn) => {
+      unlistenApps = fn;
     });
 
     return () => {
-      if (unlisten) unlisten();
+      if (unlistenMedia) unlistenMedia();
+      if (unlistenApps) unlistenApps();
     };
+  }, []);
+
+  const toggleAppAllowed = useCallback((appId: string, enabled: boolean) => {
+    invoke<DetectedMediaApp[]>("set_media_app_enabled", { appId, enabled })
+      .then(setDetectedApps)
+      .catch(console.error);
   }, []);
 
   const togglePlayPause = useCallback(() => {
@@ -36,5 +61,13 @@ export function useSmtcMedia() {
     invoke("media_prev_track").catch(console.error);
   }, []);
 
-  return { media, togglePlayPause, nextTrack, prevTrack };
+  return {
+    media,
+    detectedApps,
+    refreshDetectedApps,
+    toggleAppAllowed,
+    togglePlayPause,
+    nextTrack,
+    prevTrack,
+  };
 }

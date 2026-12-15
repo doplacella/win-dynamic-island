@@ -29,11 +29,13 @@ const SpeakerIcon: React.FC<{
 
 interface VolumeCompactProps {
   volume: VolumePayload | null;
+  wheelStep: number;
   onStepVolume: (delta: number) => void;
 }
 
 export const VolumeCompact: React.FC<VolumeCompactProps> = ({
   volume,
+  wheelStep,
   onStepVolume,
 }) => {
   if (!volume) {
@@ -44,7 +46,7 @@ export const VolumeCompact: React.FC<VolumeCompactProps> = ({
     <div
       onWheel={(e) => {
         e.stopPropagation();
-        onStepVolume(e.deltaY < 0 ? 5 : -5);
+        onStepVolume(e.deltaY < 0 ? wheelStep : -wheelStep);
       }}
       title="Scorri la rotellina per regolare il volume"
       className="flex items-center gap-1 text-[11px] font-semibold tabular-nums"
@@ -72,8 +74,8 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl border-[1.5px] border-sky-500/60 bg-gradient-to-br from-white via-white to-sky-50/75 p-3 shadow-sm shadow-sky-500/10
-                 dark:border-sky-400/65 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-sky-950/50"
+      className="flex flex-col justify-between rounded-2xl border-[1.5px] border-sky-500/65 bg-gradient-to-br from-white via-white to-sky-50/80 p-3 shadow-sm shadow-sky-500/10
+                 dark:border-sky-400/70 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-sky-950/55"
     >
       <div className="flex items-center justify-between">
         <span className="text-[10px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-300">

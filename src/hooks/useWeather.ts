@@ -3,11 +3,15 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { WeatherPayload } from "../types/plugins";
 
-export function useWeather() {
+export function useWeather(initialCity: string) {
   const [weather, setWeather] = useState<WeatherPayload | null>(null);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
+
+    if (initialCity.trim()) {
+      invoke("set_weather_city", { city: initialCity.trim() }).catch(console.error);
+    }
 
     invoke<WeatherPayload | null>("get_weather_state")
       .then(setWeather)

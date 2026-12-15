@@ -1,5 +1,5 @@
 import React from "react";
-import { PomodoroPhase, PomodoroState } from "../../types/plugins";
+import { PomodoroPhase, PomodoroPreferences, PomodoroState } from "../../types/plugins";
 
 function formatClock(totalSec: number): string {
   const m = Math.floor(totalSec / 60);
@@ -33,6 +33,7 @@ export const PomodoroCompact: React.FC<{ pomodoro: PomodoroState }> = ({
 
 interface PomodoroExpandedCardProps {
   pomodoro: PomodoroState;
+  prefs: PomodoroPreferences;
   onToggleRunning: () => void;
   onReset: () => void;
   onSwitchPhase: (phase: PomodoroPhase) => void;
@@ -40,6 +41,7 @@ interface PomodoroExpandedCardProps {
 
 export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
   pomodoro,
+  prefs,
   onToggleRunning,
   onReset,
   onSwitchPhase,
@@ -52,8 +54,8 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl border-[1.5px] border-rose-500/60 bg-gradient-to-br from-white via-white to-rose-50/75 p-3 shadow-sm shadow-rose-500/10
-                 dark:border-rose-400/65 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-rose-950/50"
+      className="flex flex-col justify-between rounded-2xl border-[1.5px] border-rose-500/65 bg-gradient-to-br from-white via-white to-rose-50/80 p-3 shadow-sm shadow-rose-500/10
+                 dark:border-rose-400/70 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-rose-950/55"
     >
       <div className="flex items-center justify-between">
         <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-300">
@@ -67,9 +69,9 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
       <div className="mt-1.5 flex items-center gap-1 rounded-xl bg-black/5 p-0.5 text-[10px] font-semibold dark:bg-white/10">
         {(
           [
-            { id: "focus", label: "Focus 25m" },
-            { id: "shortBreak", label: "Pausa 5m" },
-            { id: "longBreak", label: "Lunga 15m" },
+            { id: "focus", label: `Focus ${prefs.focusMinutes}m` },
+            { id: "shortBreak", label: `Pausa ${prefs.shortBreakMinutes}m` },
+            { id: "longBreak", label: `Lunga ${prefs.longBreakMinutes}m` },
           ] as { id: PomodoroPhase; label: string }[]
         ).map((tab) => (
           <button
