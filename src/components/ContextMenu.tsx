@@ -38,6 +38,8 @@ interface ContextMenuProps {
   pomodoroPrefs: PomodoroPreferences;
   onUpdatePomodoroPrefs: (patch: Partial<PomodoroPreferences>) => void;
   onTogglePlugin: (id: PluginId) => void;
+  onMovePlugin: (id: PluginId, direction: "up" | "down") => void;
+  onResetPluginOrder: () => void;
   onToggleAutostart: (enabled: boolean) => void;
   onSelectMonitor: (monitorId: string) => void;
   onManageGoogle: () => void;
@@ -87,6 +89,8 @@ export const ContextMenu = forwardRef<HTMLDivElement, ContextMenuProps>(
       pomodoroPrefs,
       onUpdatePomodoroPrefs,
       onTogglePlugin,
+      onMovePlugin,
+      onResetPluginOrder,
       onToggleAutostart,
       onSelectMonitor,
       onManageGoogle,
@@ -128,18 +132,27 @@ export const ContextMenu = forwardRef<HTMLDivElement, ContextMenuProps>(
             transition={{ type: "spring", stiffness: 450, damping: 30 }}
             style={{ left: position.x, top: position.y }}
             onClick={(e) => e.stopPropagation()}
-            className="fixed z-50 w-72 rounded-2xl border p-2 shadow-2xl backdrop-blur-2xl
+            className="fixed z-50 w-80 rounded-2xl border p-2 shadow-2xl backdrop-blur-2xl
                        bg-white/95 border-black/15 text-zinc-900
                        dark:bg-zinc-900/96 dark:border-white/20 dark:text-zinc-100"
           >
             {activeSubmenu === null ? (
               <div>
-                <div className="px-2 py-1 text-[10px] font-bold tracking-wider uppercase opacity-55">
-                  Moduli & Configurazione
+                <div className="flex items-center justify-between px-2 py-1">
+                  <span className="text-[10px] font-bold tracking-wider uppercase opacity-55">
+                    Ordine & Configurazione Moduli
+                  </span>
+                  <button
+                    onClick={onResetPluginOrder}
+                    title="Ripristina ordine predefinito"
+                    className="text-[9.5px] font-semibold text-sky-600 opacity-80 hover:opacity-100 dark:text-sky-400"
+                  >
+                    Reset ordine
+                  </button>
                 </div>
 
                 <div className="space-y-0.5">
-                  {plugins.map((plugin) => (
+                  {plugins.map((plugin, idx) => (
                     <div
                       key={plugin.id}
                       className="flex items-center justify-between gap-1 rounded-xl px-2 py-1 transition-colors hover:bg-black/5 dark:hover:bg-white/10"
@@ -158,14 +171,33 @@ export const ContextMenu = forwardRef<HTMLDivElement, ContextMenuProps>(
                         <span className="truncate">{plugin.label}</span>
                       </button>
 
-                      <button
-                        onClick={() => openSubmenuFor(plugin.id)}
-                        title={`Configura ${plugin.label}`}
-                        className="flex items-center gap-1 rounded-lg border border-black/10 bg-black/[0.04] px-2 py-0.5 text-[10px] font-semibold opacity-80 transition hover:bg-black/10 hover:opacity-100 dark:border-white/15 dark:bg-white/10 dark:hover:bg-white/20"
-                      >
-                        <span>⚙</span>
-                        <span>›</span>
-                      </button>
+                      {/* Controlli ordinamento su/giù */}
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <button
+                          disabled={idx === 0}
+                          onClick={() => onMovePlugin(plugin.id, "up")}
+                          title="Sposta a sinistra nella barra"
+                          className="rounded px-1 py-0.5 text-[10px] font-bold opacity-70 transition hover:bg-black/10 hover:opacity-100 disabled:opacity-20 dark:hover:bg-white/15"
+                        >
+                          ↑
+                        </button>
+                        <button
+                          disabled={idx === plugins.length - 1}
+                          onClick={() => onMovePlugin(plugin.id, "down")}
+                          title="Sposta a destra nella barra"
+                          className="rounded px-1 py-0.5 text-[10px] font-bold opacity-70 transition hover:bg-black/10 hover:opacity-100 disabled:opacity-20 dark:hover:bg-white/15"
+                        >
+                          ↓
+                        </button>
+                        <button
+                          onClick={() => openSubmenuFor(plugin.id)}
+                          title={`Configura ${plugin.label}`}
+                          className="ml-0.5 flex items-center gap-0.5 rounded-lg border border-black/10 bg-black/[0.04] px-1.5 py-0.5 text-[10px] font-semibold opacity-80 transition hover:bg-black/10 hover:opacity-100 dark:border-white/15 dark:bg-white/10 dark:hover:bg-white/20"
+                        >
+                          <span>⚙</span>
+                          <span>›</span>
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -220,7 +252,7 @@ export const ContextMenu = forwardRef<HTMLDivElement, ContextMenuProps>(
                   className="mt-0.5 flex w-full items-center justify-between rounded-xl px-2 py-1 text-xs font-medium transition-colors
                              hover:bg-black/5 dark:hover:bg-white/10"
                 >
-                  <span className="truncate max-w-[175px]">
+                  <span className="truncate max-w-[185px]">
                     {googleEmail ? googleEmail : "Connetti Google"}
                   </span>
                   <span
@@ -251,7 +283,7 @@ export const ContextMenu = forwardRef<HTMLDivElement, ContextMenuProps>(
                     <span>‹</span>
                     <span>Indietro</span>
                   </button>
-                  <span className="truncate max-w-[165px] text-[11px] font-bold">
+                  <span className="truncate max-w-[175px] text-[11px] font-bold">
                     {currentSubmenuLabel}
                   </span>
                 </div>
@@ -454,7 +486,7 @@ export const ContextMenu = forwardRef<HTMLDivElement, ContextMenuProps>(
                   <div className="space-y-2.5 px-1">
                     <div>
                       <label className="block text-[10px] font-semibold uppercase opacity-60 mb-1">
-                        Numero file recenti nella card
+                        Numero file recenti nella tendina
                       </label>
                       <div className="grid grid-cols-3 gap-1.5">
                         {[2, 3, 4].map((count) => (
@@ -489,7 +521,7 @@ export const ContextMenu = forwardRef<HTMLDivElement, ContextMenuProps>(
                 {activeSubmenu === "sysmon" && (
                   <div className="space-y-1.5 px-1">
                     <div className="text-[10px] font-semibold uppercase opacity-60">
-                      Indicatori nella barra compatta
+                      Metriche visibili nella tendina
                     </div>
                     <button
                       onClick={() =>
@@ -499,7 +531,7 @@ export const ContextMenu = forwardRef<HTMLDivElement, ContextMenuProps>(
                       }
                       className="flex w-full items-center justify-between rounded-xl px-2 py-1.5 text-xs font-medium hover:bg-black/5 dark:hover:bg-white/10"
                     >
-                      <span>Mostra utilizzo CPU (%)</span>
+                      <span>Evidenzia utilizzo CPU (%)</span>
                       <ToggleSwitch checked={sysMonPrefs.showCpuCompact} />
                     </button>
                     <button
@@ -510,7 +542,7 @@ export const ContextMenu = forwardRef<HTMLDivElement, ContextMenuProps>(
                       }
                       className="flex w-full items-center justify-between rounded-xl px-2 py-1.5 text-xs font-medium hover:bg-black/5 dark:hover:bg-white/10"
                     >
-                      <span>Mostra utilizzo RAM (%)</span>
+                      <span>Evidenzia utilizzo RAM (%)</span>
                       <ToggleSwitch checked={sysMonPrefs.showRamCompact} />
                     </button>
                   </div>
@@ -521,7 +553,7 @@ export const ContextMenu = forwardRef<HTMLDivElement, ContextMenuProps>(
                   <div className="space-y-2.5 px-1">
                     <div>
                       <label className="block text-[10px] font-semibold uppercase opacity-60 mb-1">
-                        Incremento rotellina mouse
+                        Incremento rotellina mouse sull'icona
                       </label>
                       <div className="grid grid-cols-3 gap-1.5">
                         {[2, 5, 10].map((step) => (

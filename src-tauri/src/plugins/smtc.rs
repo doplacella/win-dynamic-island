@@ -280,7 +280,6 @@ fn detect_installed_players() -> Vec<(String, String, String)> {
         }
     }
 
-    // Rileva app Store UWP in %LOCALAPPDATA%\Packages
     if !local_app_data.is_empty() {
         let packages_dir = Path::new(&local_app_data).join("Packages");
         if let Ok(entries) = fs::read_dir(packages_dir) {
@@ -462,7 +461,6 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
             }
         };
 
-        // Primo scan completo con SMTC attivo
         {
             let mut map_guard = allowed_clone.lock().unwrap();
             let list = rebuild_detected_apps(Some(&manager), &mut map_guard);

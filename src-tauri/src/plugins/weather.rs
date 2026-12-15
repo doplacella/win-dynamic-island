@@ -80,7 +80,7 @@ pub fn init_weather(app: AppHandle) -> WeatherState {
     tauri::async_runtime::spawn(async move {
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(10))
-            .user_agent("WinDynamicIsland/0.3")
+            .user_agent("WinDynamicIsland/0.4")
             .build()
             .expect("Errore creazione client HTTP reqwest");
 

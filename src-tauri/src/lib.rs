@@ -356,10 +356,10 @@ fn quit_app(app: AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let initial_hit_box: SharedHitBox = Arc::new(Mutex::new(LogicalRect {
-        x: (CANVAS_WIDTH_LOGICAL - 300.0) / 2.0,
+        x: (CANVAS_WIDTH_LOGICAL - 250.0) / 2.0,
         y: 0.0,
-        width: 300.0,
-        height: 36.0,
+        width: 250.0,
+        height: 32.0,
     }));
 
     let initial_transform: SharedWindowTransform = Arc::new(Mutex::new(WindowTransform {

@@ -525,11 +525,11 @@ fn format_relative_minutes(mins: i64) -> String {
     if mins < 1 {
         "Adesso".to_string()
     } else if mins < 60 {
-        format!("{mins} min fa")
+        format!("{mins}m")
     } else if mins < 24 * 60 {
-        format!("{} h fa", mins / 60)
+        format!("{}h", mins / 60)
     } else {
-        format!("{} gg fa", mins / (24 * 60))
+        format!("{}g", mins / (24 * 60))
     }
 }
 
