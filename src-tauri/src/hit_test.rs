@@ -1,9 +1,10 @@
 use serde::Deserialize;
+use std::ffi::c_void;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::WebviewWindow;
-use windows::Win32::Foundation::POINT;
-use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+use windows::Win32::Foundation::{HWND, POINT, RECT};
+use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect};
 
 #[derive(Debug, Clone, Copy, Default, Deserialize)]
 pub struct LogicalRect {
@@ -15,6 +16,7 @@ pub struct LogicalRect {
 
 #[derive(Debug, Clone, Copy)]
 pub struct WindowTransform {
+    pub hwnd_raw: isize,
     pub origin_x_px: i32,
     pub origin_y_px: i32,
     pub scale_factor: f64,
@@ -32,23 +34,36 @@ pub fn spawn_cursor_hit_tester(
         let mut currently_ignoring = false;
 
         loop {
-            std::thread::sleep(Duration::from_millis(20));
+            std::thread::sleep(Duration::from_millis(16));
 
             let mut cursor = POINT::default();
-            let ok = unsafe { GetCursorPos(&mut cursor).is_ok() };
-            if !ok {
+            if unsafe { GetCursorPos(&mut cursor).is_err() } {
                 continue;
             }
 
             let tf = *transform.lock().unwrap();
-            let rel_x = (cursor.x - tf.origin_x_px) as f64 / tf.scale_factor;
-            let rel_y = (cursor.y - tf.origin_y_px) as f64 / tf.scale_factor;
+            let (origin_x, origin_y) = if tf.hwnd_raw != 0 {
+                let mut win_rect = RECT::default();
+                let ok = unsafe {
+                    GetWindowRect(HWND(tf.hwnd_raw as *mut c_void), &mut win_rect).is_ok()
+                };
+                if ok {
+                    (win_rect.left, win_rect.top)
+                } else {
+                    (tf.origin_x_px, tf.origin_y_px)
+                }
+            } else {
+                (tf.origin_x_px, tf.origin_y_px)
+            };
+
+            let rel_x = (cursor.x - origin_x) as f64 / tf.scale_factor;
+            let rel_y = (cursor.y - origin_y) as f64 / tf.scale_factor;
 
             let rect = *hit_box.lock().unwrap();
-            let pad = 4.0;
+            let pad = 6.0;
             let inside = rel_x >= (rect.x - pad)
                 && rel_x <= (rect.x + rect.width + pad)
-                && rel_y >= (rect.y - pad)
+                && rel_y >= (rect.y - pad).max(-2.0)
                 && rel_y <= (rect.y + rect.height + pad);
 
             let should_ignore = !inside;
