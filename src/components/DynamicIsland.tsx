@@ -120,6 +120,8 @@ export const DynamicIsland: React.FC = () => {
   const isEnabled = (id: PluginId) =>
     plugins.find((p) => p.id === id)?.enabled ?? false;
 
+  const activeCount = plugins.filter((p) => p.enabled).length;
+
   const handleStepVolume = (delta: number) => {
     if (!volume) return;
     setVolumePercent(volume.volumePercent + delta);
@@ -127,7 +129,7 @@ export const DynamicIsland: React.FC = () => {
 
   return (
     <div
-      className="relative flex h-screen w-screen justify-center pt-0 m-0"
+      className="relative flex h-screen w-screen items-start justify-center pt-0 m-0"
       onClick={() => {
         if (menuState.open) setMenuState((s) => ({ ...s, open: false }));
       }}
@@ -153,12 +155,14 @@ export const DynamicIsland: React.FC = () => {
           });
         }}
         onContextMenu={handleContextMenu}
-        className={`cursor-pointer overflow-hidden border-x border-b border-t-0 shadow-xl backdrop-blur-2xl transition-colors
-          bg-white/88 border-black/10 text-zinc-900 shadow-black/10
-          dark:bg-zinc-950/92 dark:border-white/15 dark:text-zinc-50 dark:shadow-black/50
+        className={`self-start cursor-pointer overflow-hidden border-x border-b border-t-0 shadow-2xl backdrop-blur-2xl transition-colors
+          bg-zinc-100/92 border-zinc-300/90 text-zinc-900 shadow-black/15
+          dark:bg-zinc-950/95 dark:border-white/20 dark:text-zinc-50 dark:shadow-black/70
           ${
             expanded
-              ? "w-[780px] rounded-t-none rounded-b-[28px] px-4 py-3.5"
+              ? `${
+                  activeCount <= 2 ? "w-[540px]" : "w-[780px]"
+                } h-fit rounded-t-none rounded-b-[26px] px-3.5 pt-2.5 pb-3`
               : "h-[36px] min-w-[300px] max-w-[680px] rounded-t-none rounded-b-[20px] px-4 flex items-center"
           }`}
       >
@@ -199,7 +203,9 @@ export const DynamicIsland: React.FC = () => {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.18 }}
-              className="grid grid-cols-3 gap-2.5"
+              className={`grid ${
+                activeCount <= 2 ? "grid-cols-2" : "grid-cols-3"
+              } gap-2.5`}
             >
               {isEnabled("media") && (
                 <MediaExpandedCard

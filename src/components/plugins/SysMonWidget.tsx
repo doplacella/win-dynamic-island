@@ -4,14 +4,14 @@ import { SysMonPayload } from "../../types/plugins";
 function loadColor(pct: number): string {
   if (pct >= 85) return "bg-rose-500 text-rose-500";
   if (pct >= 60) return "bg-amber-500 text-amber-500";
-  return "bg-emerald-500 text-emerald-500";
+  return "bg-teal-400 text-teal-400";
 }
 
 export const SysMonCompact: React.FC<{ sysmon: SysMonPayload | null }> = ({
   sysmon,
 }) => {
   if (!sysmon) {
-    return <span className="text-[11px] opacity-50">CPU --%</span>;
+    return <span className="text-[11px] opacity-60">CPU --%</span>;
   }
 
   const cpuRounded = Math.round(sysmon.cpuPercent);
@@ -20,7 +20,7 @@ export const SysMonCompact: React.FC<{ sysmon: SysMonPayload | null }> = ({
       ? "bg-rose-500"
       : cpuRounded >= 60
       ? "bg-amber-400"
-      : "bg-emerald-400";
+      : "bg-teal-400";
 
   return (
     <div className="flex items-center gap-1.5 text-[11px] font-medium tabular-nums">
@@ -41,13 +41,16 @@ export const SysMonExpandedCard: React.FC<{ sysmon: SysMonPayload | null }> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl border border-black/5 bg-black/[0.03] p-3 dark:border-white/10 dark:bg-white/[0.04]"
+      className="flex flex-col justify-between rounded-2xl border-[1.5px] border-teal-500/60 bg-gradient-to-br from-white via-white to-teal-50/75 p-3 shadow-sm shadow-teal-500/10
+                 dark:border-teal-400/65 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-teal-950/50"
     >
       <div className="flex items-center justify-between">
-        <span className="text-[10px] font-semibold uppercase tracking-wider opacity-55">
+        <span className="text-[10px] font-bold uppercase tracking-wider text-teal-600 dark:text-teal-300">
           Sistema · Risorse
         </span>
-        <span className="text-[10px] font-medium opacity-60">Live</span>
+        <span className="rounded-full bg-teal-500/15 px-1.5 py-0.5 text-[9px] font-bold text-teal-600 dark:text-teal-300">
+          LIVE
+        </span>
       </div>
 
       {/* Barra CPU */}
@@ -58,7 +61,7 @@ export const SysMonExpandedCard: React.FC<{ sysmon: SysMonPayload | null }> = ({
             {sysmon ? `${sysmon.cpuPercent.toFixed(1)}%` : "--%"}
           </span>
         </div>
-        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
+        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/15">
           <div
             className={`h-full rounded-full transition-all duration-500 ${
               loadColor(cpu).split(" ")[0]
@@ -76,7 +79,7 @@ export const SysMonExpandedCard: React.FC<{ sysmon: SysMonPayload | null }> = ({
             {sysmon ? (
               <>
                 <span className="font-bold">{sysmon.ramPercent}%</span>{" "}
-                <span className="opacity-60">
+                <span className="opacity-70">
                   ({sysmon.ramUsedGb.toFixed(1)}/{sysmon.ramTotalGb.toFixed(0)} GB)
                 </span>
               </>
@@ -85,7 +88,7 @@ export const SysMonExpandedCard: React.FC<{ sysmon: SysMonPayload | null }> = ({
             )}
           </span>
         </div>
-        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
+        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/15">
           <div
             className={`h-full rounded-full transition-all duration-500 ${
               loadColor(ram).split(" ")[0]

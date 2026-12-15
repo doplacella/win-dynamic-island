@@ -72,10 +72,11 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl border border-black/5 bg-black/[0.03] p-3 dark:border-white/10 dark:bg-white/[0.04]"
+      className="flex flex-col justify-between rounded-2xl border-[1.5px] border-sky-500/60 bg-gradient-to-br from-white via-white to-sky-50/75 p-3 shadow-sm shadow-sky-500/10
+                 dark:border-sky-400/65 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-sky-950/50"
     >
       <div className="flex items-center justify-between">
-        <span className="text-[10px] font-semibold uppercase tracking-wider opacity-55">
+        <span className="text-[10px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-300">
           Audio · Volume Master
         </span>
         <span className="text-xs font-bold tabular-nums">
@@ -83,13 +84,12 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
         </span>
       </div>
 
-      {/* Controllo slider + pulsante mute */}
       <div className="my-2 flex items-center gap-2.5">
         <button
           disabled={!volume}
           onClick={onToggleMute}
           title={muted ? "Riattiva audio" : "Disattiva audio"}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-black/5 transition hover:bg-black/10 disabled:opacity-30 dark:bg-white/10 dark:hover:bg-white/15"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 transition hover:bg-sky-500/25 disabled:opacity-30"
         >
           <SpeakerIcon percent={pct} muted={muted} className="h-4 w-4" />
         </button>
@@ -105,7 +105,6 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
         />
       </div>
 
-      {/* Preset rapidi */}
       <div className="flex items-center justify-between gap-1 text-[10px] font-semibold">
         {[
           { label: "Muto", action: onToggleMute, active: muted },
@@ -119,8 +118,8 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
             onClick={btn.action}
             className={`flex-1 rounded-lg py-1 transition ${
               btn.active
-                ? "bg-sky-500/20 text-sky-600 dark:text-sky-400"
-                : "bg-black/5 opacity-70 hover:opacity-100 dark:bg-white/5"
+                ? "bg-sky-500 text-white shadow-sm shadow-sky-500/30"
+                : "bg-black/5 opacity-80 hover:opacity-100 dark:bg-white/10"
             }`}
           >
             {btn.label}

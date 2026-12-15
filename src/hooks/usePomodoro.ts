@@ -11,7 +11,7 @@ function playCompletionChime() {
   try {
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     const ctx = new AudioCtx();
-    const notes = [587.33, 880.0]; // D5 -> A5
+    const notes = [587.33, 880.0];
     notes.forEach((freq, idx) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -57,7 +57,6 @@ export function usePomodoro() {
           return { ...prev, secondsLeft: prev.secondsLeft - 1 };
         }
 
-        // Fase completata
         playCompletionChime();
         if (prev.phase === "focus") {
           const nextCompleted = prev.completedSessions + 1;

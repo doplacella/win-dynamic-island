@@ -59,7 +59,7 @@ export const WeatherCompact: React.FC<{ weather: WeatherPayload | null }> = ({
   weather,
 }) => {
   if (!weather) {
-    return <span className="text-[11px] opacity-50">--°</span>;
+    return <span className="text-[11px] opacity-60">--°</span>;
   }
 
   return (
@@ -97,7 +97,8 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl border border-black/5 bg-black/[0.03] p-3 dark:border-white/10 dark:bg-white/[0.04]"
+      className="flex flex-col justify-between rounded-2xl border-[1.5px] border-amber-500/60 bg-gradient-to-br from-white via-white to-amber-50/75 p-3 shadow-sm shadow-amber-500/10
+                 dark:border-amber-400/65 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-amber-950/50"
     >
       <div className="flex items-center justify-between gap-2">
         {editingCity ? (
@@ -108,11 +109,11 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
               value={cityInput}
               onChange={(e) => setCityInput(e.target.value)}
               placeholder="Città (vuoto = Auto)"
-              className="w-full rounded-lg border border-black/15 bg-white/70 px-2 py-0.5 text-xs outline-none dark:border-white/15 dark:bg-zinc-900/80"
+              className="w-full rounded-lg border border-amber-400/50 bg-white px-2 py-0.5 text-xs outline-none dark:bg-zinc-900"
             />
             <button
               type="submit"
-              className="rounded-lg bg-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400"
+              className="rounded-lg bg-amber-500 px-2 py-0.5 text-[11px] font-semibold text-white"
             >
               OK
             </button>
@@ -125,7 +126,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
                 setEditingCity(true);
               }}
               title="Clicca per cambiare città"
-              className="truncate text-[11px] font-semibold uppercase tracking-wider opacity-65 hover:opacity-100"
+              className="truncate text-[11px] font-bold uppercase tracking-wider text-amber-700 hover:opacity-100 dark:text-amber-300"
             >
               {weather ? `${weather.city} ✎` : "Meteo · Caricamento..."}
             </button>
@@ -133,7 +134,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
             <button
               onClick={onRefresh}
               title="Aggiorna meteo"
-              className="rounded-full p-1 opacity-60 transition hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
+              className="rounded-full p-1 opacity-70 transition hover:bg-amber-500/15 hover:opacity-100"
             >
               <svg className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0 0 19.95 13M18.36 5.64A9 9 0 0 0 4.05 11" />
@@ -148,7 +149,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
           <div className="text-xl font-bold leading-none">
             {weather ? `${Math.round(weather.tempC)}°C` : "--°"}
           </div>
-          <div className="mt-1 text-[11px] opacity-75">
+          <div className="mt-1 text-[11px] opacity-80">
             {weather ? weather.conditionLabel : "Open-Meteo"}
           </div>
         </div>
@@ -162,7 +163,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
         )}
       </div>
 
-      <div className="flex items-center justify-between border-t border-black/5 pt-1 text-[10px] opacity-65 dark:border-white/10">
+      <div className="flex items-center justify-between border-t border-amber-500/20 pt-1 text-[10px] opacity-75">
         <span>
           {weather
             ? `Max ${Math.round(weather.maxTempC)}° · Min ${Math.round(weather.minTempC)}°`

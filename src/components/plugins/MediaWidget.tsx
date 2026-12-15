@@ -9,8 +9,8 @@ interface MediaCompactProps {
 export const MediaCompact: React.FC<MediaCompactProps> = ({ media }) => {
   if (!media) {
     return (
-      <div className="flex items-center gap-1.5 opacity-60">
-        <span className="inline-block h-1.5 w-1.5 rounded-full bg-zinc-400" />
+      <div className="flex items-center gap-1.5 opacity-70">
+        <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400" />
         <span className="truncate max-w-[110px]">Nessun media</span>
       </div>
     );
@@ -22,7 +22,7 @@ export const MediaCompact: React.FC<MediaCompactProps> = ({ media }) => {
         <img
           src={media.thumbnail}
           alt=""
-          className="h-4 w-4 shrink-0 rounded-full object-cover"
+          className="h-4 w-4 shrink-0 rounded-full object-cover ring-1 ring-emerald-400/60"
         />
       ) : (
         <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
@@ -84,17 +84,18 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl border border-black/5 bg-black/[0.03] p-3 dark:border-white/10 dark:bg-white/[0.04]"
+      className="flex flex-col justify-between rounded-2xl border-[1.5px] border-emerald-500/60 bg-gradient-to-br from-white via-white to-emerald-50/75 p-3 shadow-sm shadow-emerald-500/10
+                 dark:border-emerald-400/65 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-emerald-950/50"
     >
       <div className="flex items-center gap-2.5">
         {media?.thumbnail ? (
           <img
             src={media.thumbnail}
             alt={media.album || media.title}
-            className="h-10 w-10 shrink-0 rounded-xl object-cover shadow-md"
+            className="h-10 w-10 shrink-0 rounded-xl object-cover shadow-md ring-1 ring-emerald-400/40"
           />
         ) : (
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
             <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
               <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z" />
             </svg>
@@ -105,20 +106,20 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
           <div className="truncate text-xs font-semibold">
             {media ? media.title : "Nessun brano attivo"}
           </div>
-          <div className="truncate text-[11px] opacity-65">
+          <div className="truncate text-[11px] opacity-75">
             {media ? media.artist || "Artista sconosciuto" : "Spotify, Browser o VLC"}
           </div>
         </div>
       </div>
 
       <div className="mt-2">
-        <div className="h-1 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/15">
           <div
             className="h-full rounded-full bg-emerald-500 transition-all duration-300"
             style={{ width: `${progressPct}%` }}
           />
         </div>
-        <div className="mt-1 flex justify-between text-[10px] opacity-50">
+        <div className="mt-1 flex justify-between text-[10px] opacity-65">
           <span>{media ? formatTime(media.positionSec) : "0:00"}</span>
           <span>{media ? formatTime(media.durationSec) : "0:00"}</span>
         </div>
@@ -129,7 +130,7 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
           disabled={!media}
           onClick={onPrev}
           aria-label="Brano precedente"
-          className="rounded-full p-1.5 transition hover:bg-black/10 disabled:opacity-30 dark:hover:bg-white/10"
+          className="rounded-full p-1.5 transition hover:bg-emerald-500/15 disabled:opacity-30"
         >
           <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
             <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" />
@@ -140,7 +141,7 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
           disabled={!media}
           onClick={onTogglePlayPause}
           aria-label={media?.isPlaying ? "Pausa" : "Riproduci"}
-          className="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-white shadow transition hover:scale-105 disabled:opacity-30 dark:bg-white dark:text-zinc-900"
+          className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-500 text-white shadow-md shadow-emerald-500/30 transition hover:scale-105 hover:bg-emerald-400 disabled:opacity-30"
         >
           {media?.isPlaying ? (
             <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
@@ -157,7 +158,7 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
           disabled={!media}
           onClick={onNext}
           aria-label="Brano successivo"
-          className="rounded-full p-1.5 transition hover:bg-black/10 disabled:opacity-30 dark:hover:bg-white/10"
+          className="rounded-full p-1.5 transition hover:bg-emerald-500/15 disabled:opacity-30"
         >
           <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
             <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" />
