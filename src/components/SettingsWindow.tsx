@@ -5,9 +5,12 @@ import {
   CalendarPreferences,
   ClipboardPreferences,
   DrivePreferences,
+  NetworkPreferences,
+  NotesPreferences,
   PluginConfig,
   PluginId,
   PomodoroPreferences,
+  PowerProfileId,
   ScreenshotPreferences,
   SysMonPreferences,
   ThemeMode,
@@ -20,6 +23,8 @@ import {
   DEFAULT_CALENDAR_PREFS,
   DEFAULT_CLIPBOARD_PREFS,
   DEFAULT_DRIVE_PREFS,
+  DEFAULT_NETWORK_PREFS,
+  DEFAULT_NOTES_PREFS,
   DEFAULT_PLUGINS,
   DEFAULT_POMODORO_PREFS,
   DEFAULT_SCREENSHOT_PREFS,
@@ -29,6 +34,8 @@ import {
   DRIVE_PREFS_KEY,
   loadSavedJson,
   loadSavedPlugins,
+  NETWORK_PREFS_KEY,
+  NOTES_PREFS_KEY,
   POMODORO_PREFS_KEY,
   savePluginsList,
   savePrefJson,
@@ -48,6 +55,10 @@ import { useGoogleWorkspace } from "../hooks/useGoogleWorkspace";
 import { useSystemSettings } from "../hooks/useSystemSettings";
 import { useScreenshots } from "../hooks/useScreenshots";
 import { useClipboard } from "../hooks/useClipboard";
+import { useNetwork } from "../hooks/useNetwork";
+import { useBattery } from "../hooks/useBattery";
+import { useNotes } from "../hooks/useNotes";
+import { formatBytesTotal, formatSpeed } from "./plugins/NetworkWidget";
 
 type SettingsSection = "general" | "appearance" | PluginId;
 
@@ -89,6 +100,17 @@ export const SettingsWindow: React.FC = () => {
   const [clipboardPrefs, setClipboardPrefs] = useState<ClipboardPreferences>(
     () => loadSavedJson(CLIPBOARD_PREFS_KEY, DEFAULT_CLIPBOARD_PREFS)
   );
+  const [networkPrefs, setNetworkPrefs] = useState<NetworkPreferences>(() =>
+    loadSavedJson(NETWORK_PREFS_KEY, DEFAULT_NETWORK_PREFS)
+  );
+  const [pingHostDraft, setPingHostDraft] = useState(networkPrefs.pingHost);
+
+  const [notesPrefs, setNotesPrefs] = useState<NotesPreferences>(() =>
+    loadSavedJson(NOTES_PREFS_KEY, DEFAULT_NOTES_PREFS)
+  );
+  const [newNoteDraft, setNewNoteDraft] = useState("");
+  const [newNoteIsTodo, setNewNoteIsTodo] = useState(notesPrefs.defaultIsTodo);
+
   const [sysMonPrefs, setSysMonPrefs] = useState<SysMonPreferences>(() =>
     loadSavedJson(SYSMON_PREFS_KEY, DEFAULT_SYSMON_PREFS)
   );
@@ -106,6 +128,17 @@ export const SettingsWindow: React.FC = () => {
   const { media, detectedApps, refreshDetectedApps, toggleAppAllowed } =
     useSmtcMedia();
   const { sysmon } = useSysMon();
+  const { network, setPingTarget, resetSession: resetNetworkSession } =
+    useNetwork(networkPrefs.pingHost);
+  const { battery, profileError, selectPowerProfile } = useBattery();
+  const {
+    notes,
+    addItem: addNoteItem,
+    toggleDone: toggleNoteDone,
+    togglePin: toggleNotePin,
+    deleteItem: deleteNoteItem,
+    clearCompleted: clearCompletedNotes,
+  } = useNotes();
   const { volume, setVolumePercent, toggleMute } = useVolume();
   const { pomodoro } = usePomodoro(pomodoroPrefs);
   const { weather, setCity, refresh: refreshWeather } = useWeather(
@@ -252,6 +285,25 @@ export const SettingsWindow: React.FC = () => {
     });
   };
 
+  const updateNetworkPrefs = (patch: Partial<NetworkPreferences>) => {
+    setNetworkPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePrefJson(NETWORK_PREFS_KEY, next);
+      if (patch.pingHost !== undefined && patch.pingHost.trim()) {
+        setPingTarget(patch.pingHost.trim());
+      }
+      return next;
+    });
+  };
+
+  const updateNotesPrefs = (patch: Partial<NotesPreferences>) => {
+    setNotesPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePrefJson(NOTES_PREFS_KEY, next);
+      return next;
+    });
+  };
+
   const updateSysMonPrefs = (patch: Partial<SysMonPreferences>) => {
     setSysMonPrefs((prev) => {
       const next = { ...prev, ...patch };
@@ -278,6 +330,10 @@ export const SettingsWindow: React.FC = () => {
 
   const calendarHasUpcoming =
     google.authenticated && google.events.some((e) => !e.isPast);
+
+  const pendingNotesCount = notes.items.filter(
+    (i) => i.isTodo && !i.done
+  ).length;
 
   const selectedPluginObj =
     activeSection !== "general" && activeSection !== "appearance"
@@ -368,7 +424,7 @@ export const SettingsWindow: React.FC = () => {
 
           {/* Linguette Widget */}
           <div className="mt-4 px-2 pb-1 text-[10px] font-bold tracking-wider uppercase opacity-50">
-            Widget
+            Widget ({plugins.length})
           </div>
           <div className="space-y-0.5">
             {plugins.map((plugin) => {
@@ -378,14 +434,14 @@ export const SettingsWindow: React.FC = () => {
                   key={plugin.id}
                   type="button"
                   onClick={() => handleSelectSection(plugin.id)}
-                  className={`relative flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium transition-all cursor-pointer ${
+                  className={`relative flex w-full items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-left text-xs font-medium transition-all cursor-pointer ${
                     isSelected
                       ? "bg-white font-semibold text-zinc-950 shadow-sm ring-1 ring-black/10 dark:bg-zinc-800 dark:text-white dark:ring-white/15"
                       : "text-zinc-600 hover:bg-black/5 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-zinc-100"
                   }`}
                 >
                   {isSelected && (
-                    <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-sky-500" />
+                    <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-sky-500" />
                   )}
                   <div className="flex items-center gap-2.5 min-w-0">
                     <PluginIcon
@@ -395,9 +451,12 @@ export const SettingsWindow: React.FC = () => {
                       pomodoro={pomodoro}
                       weather={weather}
                       sysmon={sysmon}
+                      network={network}
+                      battery={battery}
                       calendarHasUpcoming={calendarHasUpcoming}
                       screenshotCount={screenshots.items.length}
                       clipboardCount={clipboard.items.length}
+                      pendingNotesCount={pendingNotesCount}
                     />
                     <span className="truncate">{plugin.label}</span>
                   </div>
@@ -477,9 +536,12 @@ export const SettingsWindow: React.FC = () => {
                         pomodoro={pomodoro}
                         weather={weather}
                         sysmon={sysmon}
+                        network={network}
+                        battery={battery}
                         calendarHasUpcoming={calendarHasUpcoming}
                         screenshotCount={screenshots.items.length}
                         clipboardCount={clipboard.items.length}
+                        pendingNotesCount={pendingNotesCount}
                       />
                       <span className="truncate text-xs font-semibold">
                         {plugin.label}
@@ -689,7 +751,7 @@ export const SettingsWindow: React.FC = () => {
           </div>
         )}
 
-        {/* 3. SEZIONE WIDGET: MEDIA CONTROL (SMTC) */}
+        {/* 3. WIDGET: MEDIA CONTROL (SMTC) */}
         {activeSection === "media" && selectedPluginObj && (
           <div className="mx-auto max-w-xl space-y-5">
             <div className="flex items-start justify-between gap-4">
@@ -764,7 +826,7 @@ export const SettingsWindow: React.FC = () => {
           </div>
         )}
 
-        {/* 4. SEZIONE WIDGET: CONTROLLI VOLUME */}
+        {/* 4. WIDGET: CONTROLLI VOLUME */}
         {activeSection === "volume" && selectedPluginObj && (
           <div className="mx-auto max-w-xl space-y-5">
             <div className="flex items-start justify-between gap-4">
@@ -838,7 +900,7 @@ export const SettingsWindow: React.FC = () => {
           </div>
         )}
 
-        {/* 5. SEZIONE WIDGET: GOOGLE CALENDAR */}
+        {/* 5. WIDGET: GOOGLE CALENDAR */}
         {activeSection === "calendar" && selectedPluginObj && (
           <div className="mx-auto max-w-xl space-y-5">
             <div className="flex items-start justify-between gap-4">
@@ -996,7 +1058,7 @@ export const SettingsWindow: React.FC = () => {
           </div>
         )}
 
-        {/* 6. SEZIONE WIDGET: GOOGLE DRIVE */}
+        {/* 6. WIDGET: GOOGLE DRIVE */}
         {activeSection === "drive" && selectedPluginObj && (
           <div className="mx-auto max-w-xl space-y-5">
             <div className="flex items-start justify-between gap-4">
@@ -1057,7 +1119,7 @@ export const SettingsWindow: React.FC = () => {
           </div>
         )}
 
-        {/* 7. SEZIONE WIDGET: SCREENSHOT & RACCOLTA CD */}
+        {/* 7. WIDGET: SCREENSHOT */}
         {activeSection === "screenshot" && selectedPluginObj && (
           <div className="mx-auto max-w-xl space-y-5">
             <div className="flex items-start justify-between gap-4">
@@ -1271,7 +1333,7 @@ export const SettingsWindow: React.FC = () => {
           </div>
         )}
 
-        {/* 8. SEZIONE WIDGET: CRONOLOGIA APPUNTI (CLIPBOARD) */}
+        {/* 8. WIDGET: CRONOLOGIA APPUNTI (CLIPBOARD) */}
         {activeSection === "clipboard" && selectedPluginObj && (
           <div className="mx-auto max-w-xl space-y-5">
             <div className="flex items-start justify-between gap-4">
@@ -1291,7 +1353,6 @@ export const SettingsWindow: React.FC = () => {
               </button>
             </div>
 
-            {/* Card Impostazioni Cattura & Incolla Rapido */}
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="flex items-center justify-between">
                 <div>
@@ -1358,7 +1419,6 @@ export const SettingsWindow: React.FC = () => {
               </div>
             </section>
 
-            {/* Card Gestione Testi Salvati */}
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
@@ -1455,7 +1515,210 @@ export const SettingsWindow: React.FC = () => {
           </div>
         )}
 
-        {/* 9. SEZIONE WIDGET: METEO LOCALE */}
+        {/* 9. WIDGET: NOTE RAPIDE / TO-DO */}
+        {activeSection === "notes" && selectedPluginObj && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h1 className="text-lg font-bold">Note Rapide / To-Do</h1>
+                <p className="text-xs opacity-65">
+                  Annota promemoria al volo e gestisci le tue attività giornaliere con salvataggio automatico locale.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => togglePlugin("notes")}
+                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
+              >
+                <span>Mostra icona</span>
+                <ToggleSwitch checked={selectedPluginObj.enabled} />
+              </button>
+            </div>
+
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <div className="mb-1.5 text-xs font-semibold">
+                    Modalità predefinita nuovo elemento
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {[
+                      { id: true, label: "☑ Attività To-Do" },
+                      { id: false, label: "✎ Nota semplice" },
+                    ].map((opt) => (
+                      <button
+                        key={String(opt.id)}
+                        type="button"
+                        onClick={() => {
+                          setNewNoteIsTodo(opt.id);
+                          updateNotesPrefs({ defaultIsTodo: opt.id });
+                        }}
+                        className={`rounded-xl py-1.5 text-xs font-semibold transition cursor-pointer ${
+                          notesPrefs.defaultIsTodo === opt.id
+                            ? "bg-yellow-500 text-zinc-950 shadow-sm"
+                            : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between sm:border-l sm:border-zinc-200 sm:pl-4 dark:sm:border-zinc-800">
+                  <div>
+                    <div className="text-xs font-semibold">
+                      Mostra attività completate
+                    </div>
+                    <div className="text-[11px] opacity-60">
+                      Mantieni visibili le voci già spuntate.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateNotesPrefs({
+                        showCompleted: !notesPrefs.showCompleted,
+                      })
+                    }
+                    className="cursor-pointer"
+                  >
+                    <ToggleSwitch checked={notesPrefs.showCompleted} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Aggiungi nota o attività */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!newNoteDraft.trim()) return;
+                  addNoteItem(newNoteDraft.trim(), newNoteIsTodo);
+                  setNewNoteDraft("");
+                }}
+                className="flex gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800"
+              >
+                <button
+                  type="button"
+                  onClick={() => setNewNoteIsTodo((v) => !v)}
+                  className="shrink-0 rounded-xl border border-yellow-500/40 bg-yellow-500/15 px-2.5 py-1.5 text-xs font-bold text-yellow-800 dark:text-yellow-300 cursor-pointer"
+                >
+                  {newNoteIsTodo ? "☑ To-Do" : "✎ Nota"}
+                </button>
+                <input
+                  type="text"
+                  value={newNoteDraft}
+                  onChange={(e) => setNewNoteDraft(e.target.value)}
+                  placeholder="Scrivi una nota o un'attività..."
+                  className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs outline-none focus:border-yellow-500 dark:border-zinc-700 dark:bg-zinc-950"
+                />
+                <button
+                  type="submit"
+                  disabled={!newNoteDraft.trim()}
+                  className="shrink-0 rounded-xl bg-yellow-500 px-3.5 py-1.5 text-xs font-bold text-zinc-950 transition hover:bg-yellow-400 disabled:opacity-40 cursor-pointer"
+                >
+                  Aggiungi
+                </button>
+              </form>
+            </section>
+
+            {/* Elenco completo note */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                  Elementi Salvati ({notes.items.length})
+                </h2>
+                {notes.items.some((i) => i.done) && (
+                  <button
+                    type="button"
+                    onClick={clearCompletedNotes}
+                    className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-[11px] font-semibold text-rose-600 transition hover:bg-rose-500/20 dark:text-rose-400 cursor-pointer"
+                  >
+                    Elimina completati
+                  </button>
+                )}
+              </div>
+
+              {notes.items.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-zinc-300 p-4 text-center text-xs opacity-65 dark:border-zinc-700">
+                  Nessuna nota o attività salvata.
+                </div>
+              ) : (
+                <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+                  {notes.items.map((item) => (
+                    <div
+                      key={item.id}
+                      className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 ${
+                        item.pinned
+                          ? "border-yellow-500/40 bg-yellow-500/[0.06]"
+                          : "border-zinc-200/80 bg-zinc-50/70 dark:border-zinc-800 dark:bg-zinc-950/50"
+                      }`}
+                    >
+                      <div
+                        onClick={() => {
+                          if (item.isTodo) toggleNoteDone(item.id);
+                        }}
+                        className={`flex items-center gap-2.5 min-w-0 flex-1 ${
+                          item.isTodo ? "cursor-pointer" : ""
+                        }`}
+                      >
+                        {item.isTodo ? (
+                          <span
+                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-bold ${
+                              item.done
+                                ? "border-emerald-500 bg-emerald-500 text-white"
+                                : "border-zinc-400"
+                            }`}
+                          >
+                            {item.done ? "✓" : ""}
+                          </span>
+                        ) : (
+                          <span className="h-2 w-2 shrink-0 rounded-full bg-yellow-500" />
+                        )}
+
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className={`truncate text-xs font-medium ${
+                              item.done ? "line-through opacity-50" : ""
+                            }`}
+                          >
+                            {item.text}
+                          </div>
+                          <div className="text-[10px] opacity-60">
+                            {item.isTodo ? "To-Do" : "Nota"} · {item.timeLabel}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => toggleNotePin(item.id)}
+                          className={`rounded-lg border px-2 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                            item.pinned
+                              ? "border-yellow-500/40 bg-yellow-500/15 text-yellow-700 dark:text-yellow-300"
+                              : "border-zinc-200 bg-white opacity-75 hover:opacity-100 dark:border-zinc-700 dark:bg-zinc-800"
+                          }`}
+                        >
+                          {item.pinned ? "In evidenza" : "Fissa"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteNoteItem(item.id)}
+                          className="rounded-lg border border-rose-500/25 px-2 py-1 text-[11px] font-semibold text-rose-600 transition hover:bg-rose-500/15 dark:text-rose-400 cursor-pointer"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* 10. WIDGET: METEO LOCALE */}
         {activeSection === "weather" && selectedPluginObj && (
           <div className="mx-auto max-w-xl space-y-5">
             <div className="flex items-start justify-between gap-4">
@@ -1594,7 +1857,7 @@ export const SettingsWindow: React.FC = () => {
           </div>
         )}
 
-        {/* 10. SEZIONE WIDGET: TIMER POMODORO */}
+        {/* 11. WIDGET: TIMER POMODORO */}
         {activeSection === "pomodoro" && selectedPluginObj && (
           <div className="mx-auto max-w-xl space-y-5">
             <div className="flex items-start justify-between gap-4">
@@ -1710,7 +1973,234 @@ export const SettingsWindow: React.FC = () => {
           </div>
         )}
 
-        {/* 11. SEZIONE WIDGET: MONITORAGGIO CPU/RAM */}
+        {/* 12. WIDGET: RETE & VELOCITÀ LIVE */}
+        {activeSection === "network" && selectedPluginObj && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h1 className="text-lg font-bold">Rete & Velocità Live</h1>
+                <p className="text-xs opacity-65">
+                  Monitora in tempo reale la velocità di Download/Upload, la latenza Ping e il traffico della sessione.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => togglePlugin("network")}
+                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
+              >
+                <span>Mostra icona</span>
+                <ToggleSwitch checked={selectedPluginObj.enabled} />
+              </button>
+            </div>
+
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="rounded-xl border border-blue-500/25 bg-blue-500/10 p-3">
+                  <div className="text-[10px] font-bold uppercase text-blue-700 dark:text-blue-300">
+                    Download Live
+                  </div>
+                  <div className="mt-1 text-base font-bold tabular-nums">
+                    {network
+                      ? formatSpeed(network.downloadBytesPerSec)
+                      : "0 B/s"}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-blue-500/25 bg-blue-500/10 p-3">
+                  <div className="text-[10px] font-bold uppercase text-blue-700 dark:text-blue-300">
+                    Upload Live
+                  </div>
+                  <div className="mt-1 text-base font-bold tabular-nums">
+                    {network ? formatSpeed(network.uploadBytesPerSec) : "0 B/s"}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-blue-500/25 bg-blue-500/10 p-3">
+                  <div className="text-[10px] font-bold uppercase text-blue-700 dark:text-blue-300">
+                    Latenza Ping
+                  </div>
+                  <div className="mt-1 text-base font-bold tabular-nums">
+                    {network?.pingMs !== null && network?.pingMs !== undefined
+                      ? `${network.pingMs} ms`
+                      : "-- ms"}
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="text-xs font-semibold">
+                    Server destinazione Ping
+                  </label>
+                  <span className="text-[11px] font-mono opacity-60">
+                    {network?.pingTarget ?? networkPrefs.pingHost}
+                  </span>
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!pingHostDraft.trim()) return;
+                    updateNetworkPrefs({ pingHost: pingHostDraft.trim() });
+                  }}
+                  className="flex gap-2"
+                >
+                  <input
+                    type="text"
+                    value={pingHostDraft}
+                    onChange={(e) => setPingHostDraft(e.target.value)}
+                    placeholder="Es. 1.1.1.1 oppure 8.8.8.8"
+                    className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-zinc-700 dark:bg-zinc-950"
+                  />
+                  <button
+                    type="submit"
+                    className="shrink-0 rounded-xl bg-blue-500 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-400 cursor-pointer"
+                  >
+                    Salva
+                  </button>
+                </form>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Mostra totali traffico sessione nella tendina
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    {network
+                      ? `Attuale: ↓${formatBytesTotal(
+                          network.sessionDownloadBytes
+                        )} · ↑${formatBytesTotal(network.sessionUploadBytes)}`
+                      : "Contatore cumulativo dall'avvio"}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={resetNetworkSession}
+                    className="rounded-lg border border-zinc-200 px-2.5 py-1 text-[11px] font-semibold opacity-80 hover:opacity-100 dark:border-zinc-700 cursor-pointer"
+                  >
+                    Azzera
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateNetworkPrefs({
+                        showSessionTotals: !networkPrefs.showSessionTotals,
+                      })
+                    }
+                    className="cursor-pointer"
+                  >
+                    <ToggleSwitch checked={networkPrefs.showSessionTotals} />
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* 13. WIDGET: BATTERIA & PROFILO ENERGETICO */}
+        {activeSection === "battery" && selectedPluginObj && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h1 className="text-lg font-bold">
+                  Batteria & Profilo Energetico
+                </h1>
+                <p className="text-xs opacity-65">
+                  Controlla lo stato della batteria e passa rapidamente tra i piani di alimentazione di Windows.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => togglePlugin("battery")}
+                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
+              >
+                <span>Mostra icona</span>
+                <ToggleSwitch checked={selectedPluginObj.enabled} />
+              </button>
+            </div>
+
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-lime-500/30 bg-lime-500/10 p-3">
+                  <div className="text-[10px] font-bold uppercase text-lime-700 dark:text-lime-300">
+                    Stato Alimentazione
+                  </div>
+                  <div className="mt-1 text-lg font-bold tabular-nums">
+                    {battery
+                      ? battery.hasBattery
+                        ? `${battery.percent}% ${
+                            battery.isCharging ? "⚡" : ""
+                          }`
+                        : "Alimentazione CA"
+                      : "--"}
+                  </div>
+                  <div className="text-[11px] opacity-70">
+                    {battery
+                      ? battery.hasBattery
+                        ? battery.isCharging
+                          ? "In carica"
+                          : battery.isPluggedIn
+                          ? "Collegato alla rete"
+                          : "Uso a batteria"
+                        : "PC Desktop senza batteria"
+                      : "Lettura..."}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-lime-500/30 bg-lime-500/10 p-3">
+                  <div className="text-[10px] font-bold uppercase text-lime-700 dark:text-lime-300">
+                    Piano Attivo Windows
+                  </div>
+                  <div className="mt-1 text-base font-bold">
+                    {battery ? battery.powerProfileLabel : "Bilanciato"}
+                  </div>
+                  <div className="text-[11px] opacity-70">
+                    {battery?.batterySaverActive
+                      ? "Risparmio batteria attivo"
+                      : "Gestione energetica standard"}
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div className="mb-2 text-xs font-semibold">
+                  Seleziona Profilo Energetico
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: "power-saver", label: "Risparmio energia" },
+                      { id: "balanced", label: "Bilanciato" },
+                      { id: "high-performance", label: "Prestazioni elevate" },
+                    ] as { id: PowerProfileId; label: string }[]
+                  ).map((plan) => {
+                    const active = battery?.powerProfile === plan.id;
+                    return (
+                      <button
+                        key={plan.id}
+                        type="button"
+                        onClick={() => selectPowerProfile(plan.id)}
+                        className={`rounded-xl py-2 text-xs font-semibold transition cursor-pointer ${
+                          active
+                            ? "bg-lime-600 text-white shadow-sm dark:bg-lime-500 dark:text-zinc-950"
+                            : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                        }`}
+                      >
+                        {plan.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {profileError && (
+                  <div className="mt-2 text-xs text-rose-500">
+                    {profileError}
+                  </div>
+                )}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* 14. WIDGET: MONITORAGGIO CPU/RAM */}
         {activeSection === "sysmon" && selectedPluginObj && (
           <div className="mx-auto max-w-xl space-y-5">
             <div className="flex items-start justify-between gap-4">

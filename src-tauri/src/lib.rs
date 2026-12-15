@@ -6,6 +6,7 @@ use autostart::{is_autostart_enabled, set_autostart_enabled};
 use hit_test::{
     spawn_cursor_hit_tester, LogicalRect, SharedHitBox, SharedWindowTransform, WindowTransform,
 };
+use plugins::battery::{get_battery_state, init_battery, set_power_profile};
 use plugins::clipboard::{
     clear_clipboard_history, delete_clipboard_item, get_clipboard_state, init_clipboard,
     paste_clipboard_item, set_clipboard_max_items, set_clipboard_tracking,
@@ -14,6 +15,13 @@ use plugins::clipboard::{
 use plugins::google::{
     get_google_state, google_logout, init_google, open_browser_url, refresh_google,
     save_google_credentials, start_google_oauth,
+};
+use plugins::network::{
+    get_network_state, init_network, reset_network_session, set_network_ping_target,
+};
+use plugins::notes::{
+    add_note_item, clear_completed_notes, delete_note_item, get_notes_state, init_notes,
+    toggle_note_done, toggle_note_pin,
 };
 use plugins::screenshot::{
     copy_screenshot_to_clipboard, get_screenshot_state, init_screenshot, open_screenshot_file,
@@ -371,7 +379,7 @@ fn open_settings_window(section: Option<String>, app: AppHandle) -> Result<(), S
     let url = WebviewUrl::App("index.html?window=settings".into());
     let win = WebviewWindowBuilder::new(&app, "settings", url)
         .title("Impostazioni · Dynamic Island")
-        .inner_size(780.0, 560.0)
+        .inner_size(790.0, 570.0)
         .min_inner_size(660.0, 460.0)
         .resizable(true)
         .decorations(true)
@@ -401,9 +409,9 @@ fn quit_app(app: AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let initial_hit_box: SharedHitBox = Arc::new(Mutex::new(LogicalRect {
-        x: (CANVAS_WIDTH_LOGICAL - 370.0) / 2.0,
+        x: (CANVAS_WIDTH_LOGICAL - 460.0) / 2.0,
         y: 0.0,
-        width: 370.0,
+        width: 460.0,
         height: 36.0,
     }));
 
@@ -430,6 +438,17 @@ pub fn run() {
             media_next_track,
             media_prev_track,
             get_sysmon_state,
+            get_network_state,
+            set_network_ping_target,
+            reset_network_session,
+            get_battery_state,
+            set_power_profile,
+            get_notes_state,
+            add_note_item,
+            toggle_note_done,
+            toggle_note_pin,
+            delete_note_item,
+            clear_completed_notes,
             get_volume_state,
             set_volume_level,
             toggle_volume_mute,
@@ -484,6 +503,15 @@ pub fn run() {
 
             let sysmon_state = init_sysmon(app.handle().clone());
             app.manage(sysmon_state);
+
+            let network_state = init_network(app.handle().clone());
+            app.manage(network_state);
+
+            let battery_state = init_battery(app.handle().clone());
+            app.manage(battery_state);
+
+            let notes_state = init_notes(app.handle());
+            app.manage(notes_state);
 
             let volume_state = init_volume(app.handle().clone());
             app.manage(volume_state);

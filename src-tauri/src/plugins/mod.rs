@@ -1,5 +1,8 @@
+pub mod battery;
 pub mod clipboard;
 pub mod google;
+pub mod network;
+pub mod notes;
 pub mod screenshot;
 pub mod smtc;
 pub mod sysmon;

@@ -1,6 +1,8 @@
 import React from "react";
 import {
+  BatteryPayload,
   MediaPayload,
+  NetworkPayload,
   PluginId,
   PomodoroState,
   SysMonPayload,
@@ -15,9 +17,12 @@ interface PluginIconProps {
   pomodoro: PomodoroState;
   weather: WeatherPayload | null;
   sysmon: SysMonPayload | null;
+  network: NetworkPayload | null;
+  battery: BatteryPayload | null;
   calendarHasUpcoming: boolean;
   screenshotCount?: number;
   clipboardCount?: number;
+  pendingNotesCount?: number;
 }
 
 export const PluginIcon: React.FC<PluginIconProps> = ({
@@ -27,9 +32,12 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
   pomodoro,
   weather,
   sysmon,
+  network,
+  battery,
   calendarHasUpcoming,
   screenshotCount = 0,
   clipboardCount = 0,
+  pendingNotesCount = 0,
 }) => {
   switch (id) {
     case "media": {
@@ -196,6 +204,87 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
           )}
         </div>
       );
+
+    case "notes":
+      return (
+        <div className="relative flex items-center justify-center">
+          <svg
+            className="h-4 w-4 text-yellow-600 dark:text-yellow-400"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M9 11l3 3L22 4"
+            />
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"
+            />
+          </svg>
+          {pendingNotesCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-yellow-400" />
+          )}
+        </div>
+      );
+
+    case "network": {
+      const online = network?.isConnected ?? true;
+      return (
+        <div className="relative flex items-center justify-center">
+          <svg
+            className={`h-4 w-4 ${
+              online ? "text-blue-500 dark:text-blue-400" : "text-rose-500"
+            }`}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"
+            />
+          </svg>
+        </div>
+      );
+    }
+
+    case "battery": {
+      const pct = battery?.percent ?? 100;
+      const charging = battery?.isCharging ?? false;
+      const color = charging
+        ? "text-emerald-500 dark:text-emerald-400"
+        : pct <= 20
+        ? "text-rose-500"
+        : "text-lime-600 dark:text-lime-400";
+      return (
+        <div className="relative flex items-center justify-center">
+          <svg
+            className={`h-4 w-4 ${color}`}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+          >
+            <rect x="2" y="7" width="18" height="10" rx="2" />
+            <path strokeLinecap="round" d="M22 11v2" />
+            {charging && (
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M11 9.5L9.5 12h3L11 14.5"
+              />
+            )}
+          </svg>
+        </div>
+      );
+    }
 
     case "weather": {
       const cond = weather?.condition ?? "partly-cloudy";

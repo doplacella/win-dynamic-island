@@ -7,7 +7,10 @@ export type PluginId =
   | "calendar"
   | "drive"
   | "screenshot"
-  | "clipboard";
+  | "clipboard"
+  | "network"
+  | "battery"
+  | "notes";
 
 export type ThemeMode = "light" | "dark" | "system";
 
@@ -189,4 +192,57 @@ export interface ClipboardStatePayload {
 
 export interface ClipboardPreferences {
   autoPasteOnClick: boolean;
+}
+
+export interface NetworkPayload {
+  isConnected: boolean;
+  adapterName: string;
+  connectionType: string;
+  downloadBytesPerSec: number;
+  uploadBytesPerSec: number;
+  sessionDownloadBytes: number;
+  sessionUploadBytes: number;
+  pingMs: number | null;
+  pingTarget: string;
+}
+
+export interface NetworkPreferences {
+  pingHost: string;
+  showSessionTotals: boolean;
+}
+
+export type PowerProfileId = "power-saver" | "balanced" | "high-performance" | "custom";
+
+export interface BatteryPayload {
+  hasBattery: boolean;
+  percent: number;
+  isCharging: boolean;
+  isPluggedIn: boolean;
+  batterySaverActive: boolean;
+  remainingMinutes: number | null;
+  powerProfile: PowerProfileId;
+  powerProfileLabel: string;
+}
+
+export interface BatteryPreferences {
+  lowBatteryThreshold: number;
+}
+
+export interface NoteItem {
+  id: string;
+  text: string;
+  isTodo: boolean;
+  done: boolean;
+  pinned: boolean;
+  createdAtUnix: number;
+  timeLabel: string;
+}
+
+export interface NotesStatePayload {
+  items: NoteItem[];
+}
+
+export interface NotesPreferences {
+  defaultIsTodo: boolean;
+  showCompleted: boolean;
 }

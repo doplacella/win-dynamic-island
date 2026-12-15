@@ -1,9 +1,12 @@
 import { emit } from "@tauri-apps/api/event";
 import {
   AppearancePreferences,
+  BatteryPreferences,
   CalendarPreferences,
   ClipboardPreferences,
   DrivePreferences,
+  NetworkPreferences,
+  NotesPreferences,
   PluginConfig,
   PluginId,
   PomodoroPreferences,
@@ -20,8 +23,11 @@ export const DEFAULT_PLUGINS: PluginConfig[] = [
   { id: "drive", label: "Google Drive", enabled: true },
   { id: "screenshot", label: "Screenshot", enabled: true },
   { id: "clipboard", label: "Cronologia Appunti", enabled: true },
+  { id: "notes", label: "Note Rapide / To-Do", enabled: true },
   { id: "weather", label: "Meteo Locale", enabled: true },
   { id: "pomodoro", label: "Timer Pomodoro", enabled: true },
+  { id: "network", label: "Rete & Velocità Live", enabled: true },
+  { id: "battery", label: "Batteria & Profilo Energetico", enabled: true },
   { id: "sysmon", label: "Monitoraggio CPU/RAM", enabled: true },
 ];
 
@@ -32,6 +38,9 @@ export const CALENDAR_PREFS_KEY = "wdi_calendar_prefs";
 export const DRIVE_PREFS_KEY = "wdi_drive_prefs";
 export const SCREENSHOT_PREFS_KEY = "wdi_screenshot_prefs";
 export const CLIPBOARD_PREFS_KEY = "wdi_clipboard_prefs";
+export const NETWORK_PREFS_KEY = "wdi_network_prefs";
+export const BATTERY_PREFS_KEY = "wdi_battery_prefs";
+export const NOTES_PREFS_KEY = "wdi_notes_prefs";
 export const SYSMON_PREFS_KEY = "wdi_sysmon_prefs";
 export const VOLUME_PREFS_KEY = "wdi_volume_prefs";
 export const POMODORO_PREFS_KEY = "wdi_pomodoro_prefs";
@@ -63,6 +72,20 @@ export const DEFAULT_SCREENSHOT_PREFS: ScreenshotPreferences = {
 
 export const DEFAULT_CLIPBOARD_PREFS: ClipboardPreferences = {
   autoPasteOnClick: true,
+};
+
+export const DEFAULT_NETWORK_PREFS: NetworkPreferences = {
+  pingHost: "1.1.1.1",
+  showSessionTotals: true,
+};
+
+export const DEFAULT_BATTERY_PREFS: BatteryPreferences = {
+  lowBatteryThreshold: 20,
+};
+
+export const DEFAULT_NOTES_PREFS: NotesPreferences = {
+  defaultIsTodo: true,
+  showCompleted: true,
 };
 
 export const DEFAULT_SYSMON_PREFS: SysMonPreferences = {

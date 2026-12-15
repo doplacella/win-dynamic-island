@@ -6,6 +6,8 @@ import {
   CalendarPreferences,
   ClipboardPreferences,
   DrivePreferences,
+  NetworkPreferences,
+  NotesPreferences,
   PluginConfig,
   PluginId,
   PomodoroPreferences,
@@ -19,6 +21,8 @@ import {
   DEFAULT_CALENDAR_PREFS,
   DEFAULT_CLIPBOARD_PREFS,
   DEFAULT_DRIVE_PREFS,
+  DEFAULT_NETWORK_PREFS,
+  DEFAULT_NOTES_PREFS,
   DEFAULT_POMODORO_PREFS,
   DEFAULT_SCREENSHOT_PREFS,
   DEFAULT_VOLUME_PREFS,
@@ -26,6 +30,8 @@ import {
   DRIVE_PREFS_KEY,
   loadSavedJson,
   loadSavedPlugins,
+  NETWORK_PREFS_KEY,
+  NOTES_PREFS_KEY,
   POMODORO_PREFS_KEY,
   SCREENSHOT_PREFS_KEY,
   VOLUME_PREFS_KEY,
@@ -40,6 +46,9 @@ import { useWeather } from "../hooks/useWeather";
 import { useGoogleWorkspace } from "../hooks/useGoogleWorkspace";
 import { useScreenshots } from "../hooks/useScreenshots";
 import { useClipboard } from "../hooks/useClipboard";
+import { useNetwork } from "../hooks/useNetwork";
+import { useBattery } from "../hooks/useBattery";
+import { useNotes } from "../hooks/useNotes";
 import { MediaExpandedCard } from "./plugins/MediaWidget";
 import { SysMonExpandedCard } from "./plugins/SysMonWidget";
 import { VolumeExpandedCard } from "./plugins/VolumeWidget";
@@ -49,6 +58,9 @@ import { CalendarExpandedCard } from "./plugins/CalendarWidget";
 import { DriveExpandedCard } from "./plugins/DriveWidget";
 import { ScreenshotExpandedCard } from "./plugins/ScreenshotWidget";
 import { ClipboardExpandedCard } from "./plugins/ClipboardWidget";
+import { NetworkExpandedCard } from "./plugins/NetworkWidget";
+import { BatteryExpandedCard } from "./plugins/BatteryWidget";
+import { NotesExpandedCard } from "./plugins/NotesWidget";
 
 const DROPDOWN_WIDTH = 286;
 const NOTCH_HEIGHT = 36;
@@ -60,7 +72,7 @@ export const DynamicIsland: React.FC = () => {
   const [hoveredPlugin, setHoveredPlugin] = useState<PluginId | null>(null);
   const [pinnedPlugin, setPinnedPlugin] = useState<PluginId | null>(null);
   const [dropdownCenterX, setDropdownCenterX] = useState<number>(480);
-  const [pillWidth, setPillWidth] = useState<number>(340);
+  const [pillWidth, setPillWidth] = useState<number>(430);
 
   const [weatherPrefs, setWeatherPrefs] = useState<WeatherPreferences>(() =>
     loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS)
@@ -77,6 +89,12 @@ export const DynamicIsland: React.FC = () => {
   const [clipboardPrefs, setClipboardPrefs] = useState<ClipboardPreferences>(
     () => loadSavedJson(CLIPBOARD_PREFS_KEY, DEFAULT_CLIPBOARD_PREFS)
   );
+  const [networkPrefs, setNetworkPrefs] = useState<NetworkPreferences>(() =>
+    loadSavedJson(NETWORK_PREFS_KEY, DEFAULT_NETWORK_PREFS)
+  );
+  const [notesPrefs, setNotesPrefs] = useState<NotesPreferences>(() =>
+    loadSavedJson(NOTES_PREFS_KEY, DEFAULT_NOTES_PREFS)
+  );
   const [volumePrefs, setVolumePrefs] = useState<VolumePreferences>(() =>
     loadSavedJson(VOLUME_PREFS_KEY, DEFAULT_VOLUME_PREFS)
   );
@@ -86,6 +104,18 @@ export const DynamicIsland: React.FC = () => {
 
   const { media, togglePlayPause, nextTrack, prevTrack } = useSmtcMedia();
   const { sysmon } = useSysMon();
+  const { network, resetSession: resetNetworkSession } = useNetwork(
+    networkPrefs.pingHost
+  );
+  const { battery, profileError, selectPowerProfile } = useBattery();
+  const {
+    notes,
+    addItem: addNoteItem,
+    toggleDone: toggleNoteDone,
+    togglePin: toggleNotePin,
+    deleteItem: deleteNoteItem,
+    clearCompleted: clearCompletedNotes,
+  } = useNotes();
   const { volume, setVolumePercent, toggleMute } = useVolume();
   const { pomodoro, toggleRunning, resetTimer, switchPhase } =
     usePomodoro(pomodoroPrefs);
@@ -134,6 +164,8 @@ export const DynamicIsland: React.FC = () => {
       setClipboardPrefs(
         loadSavedJson(CLIPBOARD_PREFS_KEY, DEFAULT_CLIPBOARD_PREFS)
       );
+      setNetworkPrefs(loadSavedJson(NETWORK_PREFS_KEY, DEFAULT_NETWORK_PREFS));
+      setNotesPrefs(loadSavedJson(NOTES_PREFS_KEY, DEFAULT_NOTES_PREFS));
       setVolumePrefs(loadSavedJson(VOLUME_PREFS_KEY, DEFAULT_VOLUME_PREFS));
       setPomodoroPrefs(loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS));
     };
@@ -271,6 +303,8 @@ export const DynamicIsland: React.FC = () => {
   const calendarHasUpcoming =
     google.authenticated && google.events.some((e) => !e.isPast);
 
+  const pendingNotesCount = notes.items.filter((i) => i.isTodo && !i.done).length;
+
   const clampedDropdownLeft = Math.max(
     12,
     Math.min(960 - DROPDOWN_WIDTH - 12, dropdownCenterX - DROPDOWN_WIDTH / 2)
@@ -399,9 +433,12 @@ export const DynamicIsland: React.FC = () => {
                   pomodoro={pomodoro}
                   weather={weather}
                   sysmon={sysmon}
+                  network={network}
+                  battery={battery}
                   calendarHasUpcoming={calendarHasUpcoming}
                   screenshotCount={screenshots.items.length}
                   clipboardCount={clipboard.items.length}
+                  pendingNotesCount={pendingNotesCount}
                 />
                 {isPinned && (
                   <span className="absolute -bottom-0.5 h-1 w-2.5 rounded-full bg-zinc-800 dark:bg-white" />
@@ -534,6 +571,18 @@ export const DynamicIsland: React.FC = () => {
               />
             )}
 
+            {activePlugin === "notes" && (
+              <NotesExpandedCard
+                notes={notes}
+                prefs={notesPrefs}
+                onAddItem={addNoteItem}
+                onToggleDone={toggleNoteDone}
+                onTogglePin={toggleNotePin}
+                onDeleteItem={deleteNoteItem}
+                onClearCompleted={clearCompletedNotes}
+              />
+            )}
+
             {activePlugin === "weather" && (
               <WeatherExpandedCard
                 weather={weather}
@@ -549,6 +598,22 @@ export const DynamicIsland: React.FC = () => {
                 onToggleRunning={toggleRunning}
                 onReset={resetTimer}
                 onSwitchPhase={switchPhase}
+              />
+            )}
+
+            {activePlugin === "network" && (
+              <NetworkExpandedCard
+                network={network}
+                prefs={networkPrefs}
+                onResetSession={resetNetworkSession}
+              />
+            )}
+
+            {activePlugin === "battery" && (
+              <BatteryExpandedCard
+                battery={battery}
+                profileError={profileError}
+                onSelectProfile={selectPowerProfile}
               />
             )}
 
