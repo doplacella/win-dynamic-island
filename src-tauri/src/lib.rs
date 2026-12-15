@@ -26,7 +26,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{
     AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, RunEvent, State,
-    WebviewWindow, WindowEvent,
+    WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -263,11 +263,14 @@ fn apply_monitor_layout(
 
 #[tauri::command]
 fn get_system_settings(
-    window: WebviewWindow,
+    app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<SystemSettingsPayload, String> {
+    let main_win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "Finestra principale non trovata".to_string())?;
     let preferred = state.settings.lock().unwrap().preferred_monitor_id.clone();
-    let monitors_list = list_monitors(&window);
+    let monitors_list = list_monitors(&main_win);
     let active_id = preferred
         .and_then(|target| {
             monitors_list
@@ -312,21 +315,24 @@ fn get_system_settings(
 #[tauri::command]
 fn toggle_autostart(
     enabled: bool,
-    window: WebviewWindow,
+    app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<SystemSettingsPayload, String> {
     set_autostart_enabled(enabled)?;
-    let payload = get_system_settings(window.clone(), state)?;
-    let _ = window.emit("system:settings", &payload);
+    let payload = get_system_settings(app.clone(), state)?;
+    let _ = app.emit("system:settings", &payload);
     Ok(payload)
 }
 
 #[tauri::command]
 fn set_target_monitor(
     monitor_id: String,
-    window: WebviewWindow,
+    app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<SystemSettingsPayload, String> {
+    let main_win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "Finestra principale non trovata".to_string())?;
     {
         let mut settings = state.settings.lock().unwrap();
         settings.preferred_monitor_id = Some(monitor_id.clone());
@@ -335,9 +341,38 @@ fn set_target_monitor(
         }
     }
 
-    let payload = apply_monitor_layout(&window, &state, Some(&monitor_id))?;
-    let _ = window.emit("system:settings", &payload);
+    let payload = apply_monitor_layout(&main_win, &state, Some(&monitor_id))?;
+    let _ = app.emit("system:settings", &payload);
     Ok(payload)
+}
+
+#[tauri::command]
+fn open_settings_window(section: Option<String>, app: AppHandle) -> Result<(), String> {
+    let target_section = section.unwrap_or_else(|| "general".to_string());
+
+    if let Some(win) = app.get_webview_window("settings") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+        let _ = app.emit("settings:select-section", &target_section);
+        return Ok(());
+    }
+
+    let url = WebviewUrl::App("index.html?window=settings".into());
+    let win = WebviewWindowBuilder::new(&app, "settings", url)
+        .title("Impostazioni · Dynamic Island")
+        .inner_size(780.0, 550.0)
+        .min_inner_size(660.0, 460.0)
+        .resizable(true)
+        .decorations(true)
+        .center()
+        .build()
+        .map_err(|e| format!("Impossibile aprire la finestra impostazioni: {e}"))?;
+
+    let _ = win.show();
+    let _ = win.set_focus();
+    let _ = app.emit("settings:select-section", &target_section);
+    Ok(())
 }
 
 #[tauri::command]
@@ -356,10 +391,10 @@ fn quit_app(app: AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let initial_hit_box: SharedHitBox = Arc::new(Mutex::new(LogicalRect {
-        x: (CANVAS_WIDTH_LOGICAL - 250.0) / 2.0,
+        x: (CANVAS_WIDTH_LOGICAL - 280.0) / 2.0,
         y: 0.0,
-        width: 250.0,
-        height: 32.0,
+        width: 280.0,
+        height: 34.0,
     }));
 
     let initial_transform: SharedWindowTransform = Arc::new(Mutex::new(WindowTransform {
@@ -371,6 +406,7 @@ pub fn run() {
 
     let app = tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
+            open_settings_window,
             update_interactive_bounds,
             quit_app,
             get_system_settings,
@@ -452,14 +488,19 @@ pub fn run() {
 
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::ScaleFactorChanged { .. } = event {
+        .on_window_event(|window, event| match event {
+            WindowEvent::ScaleFactorChanged { .. } if window.label() == "main" => {
                 if let Some(webview) = window.app_handle().get_webview_window("main") {
                     let state = window.app_handle().state::<AppState>();
                     let preferred = state.settings.lock().unwrap().preferred_monitor_id.clone();
                     let _ = apply_monitor_layout(&webview, &state, preferred.as_deref());
                 }
             }
+            WindowEvent::CloseRequested { api, .. } if window.label() == "settings" => {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+            _ => {}
         })
         .build(tauri::generate_context!())
         .expect("Errore durante la build dell'applicazione Tauri");

@@ -2,12 +2,24 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-html,
-body,
-#root {
+html.window-main,
+html.window-main body,
+html.window-main #root {
   background: transparent !important;
   margin: 0 !important;
   padding: 0 !important;
+  overflow: hidden;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+html.window-settings,
+html.window-settings body,
+html.window-settings #root {
+  margin: 0 !important;
+  padding: 0 !important;
+  height: 100%;
+  width: 100%;
   overflow: hidden;
   user-select: none;
   -webkit-font-smoothing: antialiased;

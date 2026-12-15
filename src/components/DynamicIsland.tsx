@@ -1,17 +1,30 @@
 import React, { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import {
   CalendarPreferences,
   DrivePreferences,
   PluginConfig,
   PluginId,
   PomodoroPreferences,
-  SysMonPreferences,
   VolumePreferences,
   WeatherPreferences,
 } from "../types/plugins";
-import { ContextMenu } from "./ContextMenu";
+import {
+  CALENDAR_PREFS_KEY,
+  DEFAULT_CALENDAR_PREFS,
+  DEFAULT_DRIVE_PREFS,
+  DEFAULT_POMODORO_PREFS,
+  DEFAULT_VOLUME_PREFS,
+  DEFAULT_WEATHER_PREFS,
+  DRIVE_PREFS_KEY,
+  loadSavedJson,
+  loadSavedPlugins,
+  POMODORO_PREFS_KEY,
+  VOLUME_PREFS_KEY,
+  WEATHER_PREFS_KEY,
+} from "../utils/preferences";
 import { PluginIcon } from "./PluginIcon";
 import { useSmtcMedia } from "../hooks/useSmtcMedia";
 import { useSysMon } from "../hooks/useSysMon";
@@ -19,7 +32,6 @@ import { useVolume } from "../hooks/useVolume";
 import { usePomodoro } from "../hooks/usePomodoro";
 import { useWeather } from "../hooks/useWeather";
 import { useGoogleWorkspace } from "../hooks/useGoogleWorkspace";
-import { useSystemSettings } from "../hooks/useSystemSettings";
 import { MediaExpandedCard } from "./plugins/MediaWidget";
 import { SysMonExpandedCard } from "./plugins/SysMonWidget";
 import { VolumeExpandedCard } from "./plugins/VolumeWidget";
@@ -27,51 +39,6 @@ import { PomodoroExpandedCard } from "./plugins/PomodoroWidget";
 import { WeatherExpandedCard } from "./plugins/WeatherWidget";
 import { CalendarExpandedCard } from "./plugins/CalendarWidget";
 import { DriveExpandedCard } from "./plugins/DriveWidget";
-
-const DEFAULT_PLUGINS: PluginConfig[] = [
-  { id: "media", label: "Media Control (SMTC)", enabled: true },
-  { id: "volume", label: "Controlli Volume", enabled: true },
-  { id: "calendar", label: "Google Calendar", enabled: true },
-  { id: "drive", label: "Google Drive", enabled: true },
-  { id: "weather", label: "Meteo Locale", enabled: true },
-  { id: "pomodoro", label: "Timer Pomodoro", enabled: true },
-  { id: "sysmon", label: "Monitoraggio CPU/RAM", enabled: true },
-];
-
-const PLUGIN_STORAGE_KEY = "wdi_plugins_config_v1";
-
-function loadSavedPlugins(): PluginConfig[] {
-  try {
-    const raw = localStorage.getItem(PLUGIN_STORAGE_KEY);
-    if (!raw) return DEFAULT_PLUGINS;
-    const saved: { id: PluginId; enabled: boolean }[] = JSON.parse(raw);
-    const ordered: PluginConfig[] = [];
-    for (const item of saved) {
-      const def = DEFAULT_PLUGINS.find((d) => d.id === item.id);
-      if (def && !ordered.some((o) => o.id === def.id)) {
-        ordered.push({ ...def, enabled: item.enabled });
-      }
-    }
-    for (const def of DEFAULT_PLUGINS) {
-      if (!ordered.some((o) => o.id === def.id)) {
-        ordered.push(def);
-      }
-    }
-    return ordered;
-  } catch {
-    return DEFAULT_PLUGINS;
-  }
-}
-
-function loadSavedJson<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return { ...fallback, ...JSON.parse(raw) };
-  } catch {
-    return fallback;
-  }
-}
 
 const DROPDOWN_WIDTH = 276;
 
@@ -81,177 +48,72 @@ export const DynamicIsland: React.FC = () => {
   const [pinnedPlugin, setPinnedPlugin] = useState<PluginId | null>(null);
   const [dropdownCenterX, setDropdownCenterX] = useState<number>(480);
 
-  const [menuState, setMenuState] = useState<{
-    open: boolean;
-    x: number;
-    y: number;
-  }>({ open: false, x: 0, y: 0 });
-
   const [weatherPrefs, setWeatherPrefs] = useState<WeatherPreferences>(() =>
-    loadSavedJson("wdi_weather_prefs", {
-      city: "",
-      unit: "C",
-      showMinMax: true,
-      showHumidity: true,
-      showWind: true,
-    })
+    loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS)
   );
-
   const [calendarPrefs, setCalendarPrefs] = useState<CalendarPreferences>(() =>
-    loadSavedJson("wdi_calendar_prefs", {
-      showPastEvents: false,
-    })
+    loadSavedJson(CALENDAR_PREFS_KEY, DEFAULT_CALENDAR_PREFS)
   );
-
   const [drivePrefs, setDrivePrefs] = useState<DrivePreferences>(() =>
-    loadSavedJson("wdi_drive_prefs", {
-      maxItems: 2,
-    })
+    loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS)
   );
-
-  const [sysMonPrefs, setSysMonPrefs] = useState<SysMonPreferences>(() =>
-    loadSavedJson("wdi_sysmon_prefs", {
-      showCpuCompact: true,
-      showRamCompact: true,
-    })
-  );
-
   const [volumePrefs, setVolumePrefs] = useState<VolumePreferences>(() =>
-    loadSavedJson("wdi_volume_prefs", {
-      wheelStep: 5,
-    })
+    loadSavedJson(VOLUME_PREFS_KEY, DEFAULT_VOLUME_PREFS)
   );
-
   const [pomodoroPrefs, setPomodoroPrefs] = useState<PomodoroPreferences>(() =>
-    loadSavedJson("wdi_pomodoro_prefs", {
-      focusMinutes: 25,
-      shortBreakMinutes: 5,
-      longBreakMinutes: 15,
-      soundEnabled: true,
-    })
+    loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS)
   );
 
-  const {
-    media,
-    detectedApps,
-    refreshDetectedApps,
-    toggleAppAllowed,
-    togglePlayPause,
-    nextTrack,
-    prevTrack,
-  } = useSmtcMedia();
+  const { media, togglePlayPause, nextTrack, prevTrack } = useSmtcMedia();
   const { sysmon } = useSysMon();
   const { volume, setVolumePercent, toggleMute } = useVolume();
   const { pomodoro, toggleRunning, resetTimer, switchPhase } =
     usePomodoro(pomodoroPrefs);
-  const { weather, setCity, refresh } = useWeather(weatherPrefs.city);
+  const { weather, refresh } = useWeather(weatherPrefs.city);
   const {
     google,
     saveCredentialsAndConnect,
     connectGoogle,
-    disconnectGoogle,
     refreshGoogle,
     openUrl,
   } = useGoogleWorkspace();
-  const { settings, setAutostart, selectMonitor, refreshSettings } =
-    useSystemSettings();
 
-  const persistPlugins = (next: PluginConfig[]) => {
-    setPlugins(next);
-    localStorage.setItem(
-      PLUGIN_STORAGE_KEY,
-      JSON.stringify(next.map((p) => ({ id: p.id, enabled: p.enabled })))
-    );
-  };
+  // Sincronizza in tempo reale le preferenze salvate dalla finestra Impostazioni
+  useEffect(() => {
+    const reloadAllPrefs = () => {
+      const nextPlugins = loadSavedPlugins();
+      setPlugins(nextPlugins);
+      setHoveredPlugin((cur) =>
+        cur && !nextPlugins.some((p) => p.id === cur && p.enabled) ? null : cur
+      );
+      setPinnedPlugin((cur) =>
+        cur && !nextPlugins.some((p) => p.id === cur && p.enabled) ? null : cur
+      );
+      setWeatherPrefs(loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS));
+      setCalendarPrefs(loadSavedJson(CALENDAR_PREFS_KEY, DEFAULT_CALENDAR_PREFS));
+      setDrivePrefs(loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS));
+      setVolumePrefs(loadSavedJson(VOLUME_PREFS_KEY, DEFAULT_VOLUME_PREFS));
+      setPomodoroPrefs(loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS));
+    };
 
-  const togglePlugin = (id: PluginId) => {
-    const next = plugins.map((p) =>
-      p.id === id ? { ...p, enabled: !p.enabled } : p
-    );
-    persistPlugins(next);
-    if (hoveredPlugin === id) setHoveredPlugin(null);
-    if (pinnedPlugin === id) setPinnedPlugin(null);
-  };
-
-  const movePlugin = (id: PluginId, direction: "up" | "down") => {
-    const idx = plugins.findIndex((p) => p.id === id);
-    if (idx === -1) return;
-    const targetIdx = direction === "up" ? idx - 1 : idx + 1;
-    if (targetIdx < 0 || targetIdx >= plugins.length) return;
-    const copy = [...plugins];
-    const [removed] = copy.splice(idx, 1);
-    copy.splice(targetIdx, 0, removed);
-    persistPlugins(copy);
-  };
-
-  const resetPluginOrder = () => {
-    const reset = DEFAULT_PLUGINS.map((def) => {
-      const existing = plugins.find((p) => p.id === def.id);
-      return { ...def, enabled: existing ? existing.enabled : def.enabled };
+    let unlisten: (() => void) | undefined;
+    listen("settings:prefs-updated", reloadAllPrefs).then((fn) => {
+      unlisten = fn;
     });
-    persistPlugins(reset);
-  };
 
-  const updateWeatherPrefs = (patch: Partial<WeatherPreferences>) => {
-    setWeatherPrefs((prev) => {
-      const next = { ...prev, ...patch };
-      localStorage.setItem("wdi_weather_prefs", JSON.stringify(next));
-      if (patch.city !== undefined) {
-        setCity(patch.city.trim() || null);
-      }
-      return next;
-    });
-  };
-
-  const updateCalendarPrefs = (patch: Partial<CalendarPreferences>) => {
-    setCalendarPrefs((prev) => {
-      const next = { ...prev, ...patch };
-      localStorage.setItem("wdi_calendar_prefs", JSON.stringify(next));
-      return next;
-    });
-  };
-
-  const updateDrivePrefs = (patch: Partial<DrivePreferences>) => {
-    setDrivePrefs((prev) => {
-      const next = { ...prev, ...patch };
-      localStorage.setItem("wdi_drive_prefs", JSON.stringify(next));
-      return next;
-    });
-  };
-
-  const updateSysMonPrefs = (patch: Partial<SysMonPreferences>) => {
-    setSysMonPrefs((prev) => {
-      const next = { ...prev, ...patch };
-      localStorage.setItem("wdi_sysmon_prefs", JSON.stringify(next));
-      return next;
-    });
-  };
-
-  const updateVolumePrefs = (patch: Partial<VolumePreferences>) => {
-    setVolumePrefs((prev) => {
-      const next = { ...prev, ...patch };
-      localStorage.setItem("wdi_volume_prefs", JSON.stringify(next));
-      return next;
-    });
-  };
-
-  const updatePomodoroPrefs = (patch: Partial<PomodoroPreferences>) => {
-    setPomodoroPrefs((prev) => {
-      const next = { ...prev, ...patch };
-      localStorage.setItem("wdi_pomodoro_prefs", JSON.stringify(next));
-      return next;
-    });
-  };
+    window.addEventListener("storage", reloadAllPrefs);
+    return () => {
+      if (unlisten) unlisten();
+      window.removeEventListener("storage", reloadAllPrefs);
+    };
+  }, []);
 
   const pillRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const iconButtonRefs = useRef<Partial<Record<PluginId, HTMLButtonElement | null>>>({});
   const closeTimerRef = useRef<number | null>(null);
 
-  const activePlugin: PluginId | null = menuState.open
-    ? null
-    : hoveredPlugin ?? pinnedPlugin;
+  const activePlugin: PluginId | null = hoveredPlugin ?? pinnedPlugin;
 
   const clearCloseTimer = () => {
     if (closeTimerRef.current !== null) {
@@ -276,7 +138,13 @@ export const DynamicIsland: React.FC = () => {
     setHoveredPlugin(id);
   };
 
-  // Mantieni allineata la tendina se l'ordine dei plugin cambia mentre è aperta
+  const openSettings = (section = "general") => {
+    clearCloseTimer();
+    setHoveredPlugin(null);
+    setPinnedPlugin(null);
+    invoke("open_settings_window", { section }).catch(console.error);
+  };
+
   useEffect(() => {
     if (!activePlugin) return;
     const btn = iconButtonRefs.current[activePlugin];
@@ -304,19 +172,14 @@ export const DynamicIsland: React.FC = () => {
           maxX = Math.max(maxX, dropRect.right);
           maxY = Math.max(maxY, dropRect.bottom);
         } else {
-          const fallbackLeft = Math.max(12, Math.min(960 - DROPDOWN_WIDTH - 12, dropdownCenterX - DROPDOWN_WIDTH / 2));
+          const fallbackLeft = Math.max(
+            12,
+            Math.min(960 - DROPDOWN_WIDTH - 12, dropdownCenterX - DROPDOWN_WIDTH / 2)
+          );
           minX = Math.min(minX, fallbackLeft);
           maxX = Math.max(maxX, fallbackLeft + DROPDOWN_WIDTH);
           maxY = Math.max(maxY, 210);
         }
-      }
-
-      if (menuState.open) {
-        const menuRect = menuRef.current?.getBoundingClientRect();
-        minX = Math.min(minX, menuRect ? menuRect.left : menuState.x);
-        minY = Math.min(minY, menuRect ? menuRect.top : menuState.y);
-        maxX = Math.max(maxX, menuRect ? menuRect.right : menuState.x + 320);
-        maxY = Math.max(maxY, menuRect ? menuRect.bottom : menuState.y + 460);
       }
 
       invoke("update_interactive_bounds", {
@@ -339,18 +202,7 @@ export const DynamicIsland: React.FC = () => {
       observer.disconnect();
       window.clearInterval(interval);
     };
-  }, [activePlugin, dropdownCenterX, menuState]);
-
-  const handleContextMenu = (e: React.MouseEvent) => {
-    e.preventDefault();
-    clearCloseTimer();
-    setHoveredPlugin(null);
-    setPinnedPlugin(null);
-    refreshSettings();
-    const clampedX = Math.min(Math.max(e.clientX, 16), 960 - 336);
-    const clampedY = Math.min(Math.max(e.clientY, 8), 560 - 460);
-    setMenuState({ open: true, x: clampedX, y: clampedY });
-  };
+  }, [activePlugin, dropdownCenterX]);
 
   const enabledPlugins = plugins.filter((p) => p.enabled);
 
@@ -366,24 +218,23 @@ export const DynamicIsland: React.FC = () => {
     <div
       className="relative flex h-screen w-screen items-start justify-center pt-0 m-0"
       onClick={() => {
-        if (menuState.open) setMenuState((s) => ({ ...s, open: false }));
         if (pinnedPlugin) setPinnedPlugin(null);
       }}
     >
-      {/* BARRA SUPERIORE FISSA CON SOLE ICONE + TOOLTIP (NON SI ESPANDE MAI IN LARGHEZZA) */}
+      {/* BARRA SUPERIORE FISSA CON ICONE PLUGIN + ICONA INGRANAGGIO DEDICATA */}
       <div
         ref={pillRef}
-        onContextMenu={handleContextMenu}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          openSettings("general");
+        }}
         onClick={(e) => e.stopPropagation()}
         className="relative z-30 flex h-[34px] items-center gap-1 rounded-t-none rounded-b-[18px] border-x border-b border-t-0 px-2.5 shadow-xl backdrop-blur-2xl transition-colors
                    bg-zinc-100/94 border-zinc-300/90 text-zinc-900 shadow-black/15
                    dark:bg-zinc-950/95 dark:border-white/20 dark:text-zinc-50 dark:shadow-black/70"
       >
         {enabledPlugins.length === 0 ? (
-          <span
-            title="Fai clic con il tasto destro per attivare i moduli"
-            className="px-2 text-[11px] font-semibold opacity-70 cursor-context-menu"
-          >
+          <span className="px-1.5 text-[11px] font-semibold opacity-70">
             Dynamic Island
           </span>
         ) : (
@@ -401,18 +252,21 @@ export const DynamicIsland: React.FC = () => {
                 aria-label={plugin.label}
                 onMouseEnter={(e) => handleIconEnter(plugin.id, e.currentTarget)}
                 onMouseLeave={scheduleCloseDropdown}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  openSettings(plugin.id);
+                }}
                 onWheel={(e) => {
                   if (plugin.id === "volume" && volume) {
                     e.stopPropagation();
-                    const delta = e.deltaY < 0 ? volumePrefs.wheelStep : -volumePrefs.wheelStep;
+                    const delta =
+                      e.deltaY < 0 ? volumePrefs.wheelStep : -volumePrefs.wheelStep;
                     setVolumePercent(volume.volumePercent + delta);
                   }
                 }}
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (menuState.open) {
-                    setMenuState((s) => ({ ...s, open: false }));
-                  }
                   setPinnedPlugin((prev) => (prev === plugin.id ? null : plugin.id));
                 }}
                 className={`group relative flex h-7 w-7 items-center justify-center rounded-xl transition-all cursor-pointer
@@ -436,6 +290,40 @@ export const DynamicIsland: React.FC = () => {
             );
           })
         )}
+
+        {/* Separatore verticale */}
+        <div className="mx-0.5 h-4 w-px bg-black/15 dark:bg-white/15" />
+
+        {/* Icona ingranaggio dedicata per aprire la finestra Impostazioni */}
+        <button
+          type="button"
+          title="Impostazioni"
+          aria-label="Impostazioni"
+          onMouseEnter={() => {
+            clearCloseTimer();
+            setHoveredPlugin(null);
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            openSettings("general");
+          }}
+          className="group flex h-7 w-7 items-center justify-center rounded-xl text-zinc-600 transition-all cursor-pointer hover:bg-black/10 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-white/15 dark:hover:text-white"
+        >
+          <svg
+            className="h-4 w-4 transition-transform duration-300 group-hover:rotate-45"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+          >
+            <circle cx="12" cy="12" r="3" />
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+            />
+          </svg>
+        </button>
       </div>
 
       {/* TENDINA VERTICALE ESPANDIBILE AL PASSAGGIO DEL MOUSE SULL'ICONA */}
@@ -457,7 +345,10 @@ export const DynamicIsland: React.FC = () => {
             onMouseEnter={clearCloseTimer}
             onMouseLeave={scheduleCloseDropdown}
             onClick={(e) => e.stopPropagation()}
-            onContextMenu={handleContextMenu}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              openSettings(activePlugin);
+            }}
             className="fixed z-40 rounded-2xl p-1 shadow-2xl backdrop-blur-2xl
                        bg-zinc-100/95 border border-zinc-300/90 shadow-black/20
                        dark:bg-zinc-950/95 dark:border-white/20 dark:shadow-black/80"
@@ -521,49 +412,6 @@ export const DynamicIsland: React.FC = () => {
           </motion.div>
         )}
       </AnimatePresence>
-
-      {/* MENU IMPOSTAZIONI CON TASTO DESTRO */}
-      <ContextMenu
-        ref={menuRef}
-        open={menuState.open}
-        position={{ x: menuState.x, y: menuState.y }}
-        plugins={plugins}
-        systemSettings={settings}
-        googleEmail={google.email}
-        googleAuthenticated={google.authenticated}
-        detectedMediaApps={detectedApps}
-        onRefreshMediaApps={refreshDetectedApps}
-        onToggleMediaApp={toggleAppAllowed}
-        weatherPrefs={weatherPrefs}
-        onUpdateWeatherPrefs={updateWeatherPrefs}
-        calendarPrefs={calendarPrefs}
-        onUpdateCalendarPrefs={updateCalendarPrefs}
-        onRefreshGoogle={refreshGoogle}
-        drivePrefs={drivePrefs}
-        onUpdateDrivePrefs={updateDrivePrefs}
-        sysMonPrefs={sysMonPrefs}
-        onUpdateSysMonPrefs={updateSysMonPrefs}
-        volumePrefs={volumePrefs}
-        onUpdateVolumePrefs={updateVolumePrefs}
-        onToggleMute={toggleMute}
-        pomodoroPrefs={pomodoroPrefs}
-        onUpdatePomodoroPrefs={updatePomodoroPrefs}
-        onTogglePlugin={togglePlugin}
-        onMovePlugin={movePlugin}
-        onResetPluginOrder={resetPluginOrder}
-        onToggleAutostart={setAutostart}
-        onSelectMonitor={selectMonitor}
-        onManageGoogle={() => {
-          if (google.authenticated) {
-            disconnectGoogle();
-          } else {
-            connectGoogle();
-          }
-        }}
-        onOpenBrowserUrl={openUrl}
-        onQuit={() => invoke("quit_app")}
-        onClose={() => setMenuState((s) => ({ ...s, open: false }))}
-      />
     </div>
   );
 };

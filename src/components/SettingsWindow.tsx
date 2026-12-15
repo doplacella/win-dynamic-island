@@ -1,0 +1,1183 @@
+import React, { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import {
+  CalendarPreferences,
+  DrivePreferences,
+  PluginConfig,
+  PluginId,
+  PomodoroPreferences,
+  SysMonPreferences,
+  VolumePreferences,
+  WeatherPreferences,
+} from "../types/plugins";
+import {
+  CALENDAR_PREFS_KEY,
+  DEFAULT_CALENDAR_PREFS,
+  DEFAULT_DRIVE_PREFS,
+  DEFAULT_PLUGINS,
+  DEFAULT_POMODORO_PREFS,
+  DEFAULT_SYSMON_PREFS,
+  DEFAULT_VOLUME_PREFS,
+  DEFAULT_WEATHER_PREFS,
+  DRIVE_PREFS_KEY,
+  loadSavedJson,
+  loadSavedPlugins,
+  POMODORO_PREFS_KEY,
+  savePluginsList,
+  savePrefJson,
+  SYSMON_PREFS_KEY,
+  VOLUME_PREFS_KEY,
+  WEATHER_PREFS_KEY,
+} from "../utils/preferences";
+import { PluginIcon } from "./PluginIcon";
+import { useSmtcMedia } from "../hooks/useSmtcMedia";
+import { useSysMon } from "../hooks/useSysMon";
+import { useVolume } from "../hooks/useVolume";
+import { usePomodoro } from "../hooks/usePomodoro";
+import { useWeather } from "../hooks/useWeather";
+import { useGoogleWorkspace } from "../hooks/useGoogleWorkspace";
+import { useSystemSettings } from "../hooks/useSystemSettings";
+
+type SettingsSection = "general" | PluginId;
+
+const ToggleSwitch: React.FC<{ checked: boolean }> = ({ checked }) => (
+  <span
+    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+      checked ? "bg-sky-500" : "bg-zinc-300 dark:bg-zinc-700"
+    }`}
+  >
+    <span
+      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+        checked ? "translate-x-4.5" : "translate-x-1"
+      }`}
+    />
+  </span>
+);
+
+export const SettingsWindow: React.FC = () => {
+  const [activeSection, setActiveSection] = useState<SettingsSection>("general");
+  const [plugins, setPlugins] = useState<PluginConfig[]>(loadSavedPlugins);
+
+  const [weatherPrefs, setWeatherPrefs] = useState<WeatherPreferences>(() =>
+    loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS)
+  );
+  const [cityDraft, setCityDraft] = useState(weatherPrefs.city);
+
+  const [calendarPrefs, setCalendarPrefs] = useState<CalendarPreferences>(() =>
+    loadSavedJson(CALENDAR_PREFS_KEY, DEFAULT_CALENDAR_PREFS)
+  );
+  const [drivePrefs, setDrivePrefs] = useState<DrivePreferences>(() =>
+    loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS)
+  );
+  const [sysMonPrefs, setSysMonPrefs] = useState<SysMonPreferences>(() =>
+    loadSavedJson(SYSMON_PREFS_KEY, DEFAULT_SYSMON_PREFS)
+  );
+  const [volumePrefs, setVolumePrefs] = useState<VolumePreferences>(() =>
+    loadSavedJson(VOLUME_PREFS_KEY, DEFAULT_VOLUME_PREFS)
+  );
+  const [pomodoroPrefs, setPomodoroPrefs] = useState<PomodoroPreferences>(() =>
+    loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS)
+  );
+
+  // Google OAuth manual credentials state
+  const [oauthClientId, setOauthClientId] = useState("");
+  const [oauthClientSecret, setOauthClientSecret] = useState("");
+  const [editingOauth, setEditingOauth] = useState(false);
+
+  const {
+    media,
+    detectedApps,
+    refreshDetectedApps,
+    toggleAppAllowed,
+  } = useSmtcMedia();
+  const { sysmon } = useSysMon();
+  const { volume, setVolumePercent, toggleMute } = useVolume();
+  const { pomodoro } = usePomodoro(pomodoroPrefs);
+  const { weather, setCity, refresh: refreshWeather } = useWeather(weatherPrefs.city);
+  const {
+    google,
+    saveCredentialsAndConnect,
+    connectGoogle,
+    disconnectGoogle,
+    refreshGoogle,
+    openUrl,
+  } = useGoogleWorkspace();
+  const { settings, setAutostart, selectMonitor, refreshSettings } =
+    useSystemSettings();
+
+  // Ascolta richieste di cambio sezione dal backend (es. click ingranaggio o tasto destro su icona)
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    listen<string>("settings:select-section", (event) => {
+      const target = (event.payload || "general") as SettingsSection;
+      setActiveSection(target);
+      if (target === "media") {
+        refreshDetectedApps();
+      }
+      refreshSettings();
+    }).then((fn) => {
+      unlisten = fn;
+    });
+
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [refreshDetectedApps, refreshSettings]);
+
+  const handleSelectSection = (sec: SettingsSection) => {
+    setActiveSection(sec);
+    if (sec === "media") {
+      refreshDetectedApps();
+    }
+    if (sec === "general") {
+      refreshSettings();
+    }
+  };
+
+  const togglePlugin = (id: PluginId) => {
+    const next = plugins.map((p) =>
+      p.id === id ? { ...p, enabled: !p.enabled } : p
+    );
+    setPlugins(next);
+    savePluginsList(next);
+  };
+
+  const movePlugin = (id: PluginId, direction: "up" | "down") => {
+    const idx = plugins.findIndex((p) => p.id === id);
+    if (idx === -1) return;
+    const targetIdx = direction === "up" ? idx - 1 : idx + 1;
+    if (targetIdx < 0 || targetIdx >= plugins.length) return;
+    const copy = [...plugins];
+    const [removed] = copy.splice(idx, 1);
+    copy.splice(targetIdx, 0, removed);
+    setPlugins(copy);
+    savePluginsList(copy);
+  };
+
+  const resetPluginOrder = () => {
+    const reset = DEFAULT_PLUGINS.map((def) => {
+      const existing = plugins.find((p) => p.id === def.id);
+      return { ...def, enabled: existing ? existing.enabled : def.enabled };
+    });
+    setPlugins(reset);
+    savePluginsList(reset);
+  };
+
+  const updateWeatherPrefs = (patch: Partial<WeatherPreferences>) => {
+    setWeatherPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePrefJson(WEATHER_PREFS_KEY, next);
+      if (patch.city !== undefined) {
+        setCity(patch.city.trim() || null);
+      }
+      return next;
+    });
+  };
+
+  const updateCalendarPrefs = (patch: Partial<CalendarPreferences>) => {
+    setCalendarPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePrefJson(CALENDAR_PREFS_KEY, next);
+      return next;
+    });
+  };
+
+  const updateDrivePrefs = (patch: Partial<DrivePreferences>) => {
+    setDrivePrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePrefJson(DRIVE_PREFS_KEY, next);
+      return next;
+    });
+  };
+
+  const updateSysMonPrefs = (patch: Partial<SysMonPreferences>) => {
+    setSysMonPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePrefJson(SYSMON_PREFS_KEY, next);
+      return next;
+    });
+  };
+
+  const updateVolumePrefs = (patch: Partial<VolumePreferences>) => {
+    setVolumePrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePrefJson(VOLUME_PREFS_KEY, next);
+      return next;
+    });
+  };
+
+  const updatePomodoroPrefs = (patch: Partial<PomodoroPreferences>) => {
+    setPomodoroPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePrefJson(POMODORO_PREFS_KEY, next);
+      return next;
+    });
+  };
+
+  const calendarHasUpcoming =
+    google.authenticated && google.events.some((e) => !e.isPast);
+
+  const selectedPluginObj =
+    activeSection !== "general"
+      ? plugins.find((p) => p.id === activeSection) ?? null
+      : null;
+
+  return (
+    <div className="flex h-screen w-screen overflow-hidden bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+      {/* LINGUETTE SUL LATO SINISTRO PER OGNI SEZIONE E WIDGET */}
+      <aside className="flex w-60 shrink-0 flex-col justify-between border-r border-zinc-200 bg-zinc-100/80 p-3 dark:border-zinc-800 dark:bg-zinc-900/75">
+        <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+          {/* Intestazione App */}
+          <div className="mb-3 flex items-center gap-2.5 px-2 pt-1">
+            <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-zinc-900 text-emerald-400 shadow-sm dark:bg-zinc-800">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+            </div>
+            <div>
+              <div className="text-xs font-bold leading-tight">Dynamic Island</div>
+              <div className="text-[10.5px] opacity-60">Pannello Impostazioni</div>
+            </div>
+          </div>
+
+          {/* Sezione: Generale */}
+          <div className="px-2 pb-1 text-[10px] font-bold tracking-wider uppercase opacity-50">
+            Sezioni
+          </div>
+          <button
+            type="button"
+            onClick={() => handleSelectSection("general")}
+            className={`relative flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-all cursor-pointer ${
+              activeSection === "general"
+                ? "bg-white text-zinc-950 shadow-sm ring-1 ring-black/10 dark:bg-zinc-800 dark:text-white dark:ring-white/15"
+                : "text-zinc-600 hover:bg-black/5 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-zinc-100"
+            }`}
+          >
+            {activeSection === "general" && (
+              <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-sky-500" />
+            )}
+            <svg
+              className="h-4 w-4 shrink-0 text-sky-500"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M4 6h16M4 12h16M4 18h16"
+              />
+            </svg>
+            <span className="truncate">Generale & Barra</span>
+          </button>
+
+          {/* Sezione: Widget */}
+          <div className="mt-4 px-2 pb-1 text-[10px] font-bold tracking-wider uppercase opacity-50">
+            Widget
+          </div>
+          <div className="space-y-0.5">
+            {plugins.map((plugin) => {
+              const isSelected = activeSection === plugin.id;
+              return (
+                <button
+                  key={plugin.id}
+                  type="button"
+                  onClick={() => handleSelectSection(plugin.id)}
+                  className={`relative flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium transition-all cursor-pointer ${
+                    isSelected
+                      ? "bg-white font-semibold text-zinc-950 shadow-sm ring-1 ring-black/10 dark:bg-zinc-800 dark:text-white dark:ring-white/15"
+                      : "text-zinc-600 hover:bg-black/5 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-zinc-100"
+                  }`}
+                >
+                  {isSelected && (
+                    <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-sky-500" />
+                  )}
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <PluginIcon
+                      id={plugin.id}
+                      media={media}
+                      volume={volume}
+                      pomodoro={pomodoro}
+                      weather={weather}
+                      sysmon={sysmon}
+                      calendarHasUpcoming={calendarHasUpcoming}
+                    />
+                    <span className="truncate">{plugin.label}</span>
+                  </div>
+                  <span
+                    title={plugin.enabled ? "Visibile sulla barra" : "Nascosto dalla barra"}
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                      plugin.enabled ? "bg-emerald-500" : "bg-zinc-400/40"
+                    }`}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Footer barra laterale */}
+        <div className="mt-2 border-t border-zinc-200 pt-2.5 dark:border-zinc-800">
+          <button
+            type="button"
+            onClick={() => invoke("quit_app")}
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-500/20 dark:text-rose-400 cursor-pointer"
+          >
+            <span>Chiudi Dynamic Island</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* AREA CONTENUTO PRINCIPALE A DESTRA */}
+      <main className="flex-1 overflow-y-auto p-6">
+        {/* 1. SEZIONE GENERALE & BARRA */}
+        {activeSection === "general" && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <div>
+              <h1 className="text-lg font-bold">Generale & Barra</h1>
+              <p className="text-xs opacity-65">
+                Gestisci l'ordine delle icone nella Dynamic Island, lo schermo di ancoraggio e l'avvio automatico.
+              </p>
+            </div>
+
+            {/* Card Ordine e Visibilità Icone */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="mb-3 flex items-center justify-between">
+                <div>
+                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                    Ordine e Visibilità Icone nella Barra
+                  </h2>
+                  <p className="text-[11px] opacity-60">
+                    Usa le frecce per spostare le icone a sinistra o a destra nella barra superiore.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={resetPluginOrder}
+                  className="rounded-lg border border-zinc-200 px-2.5 py-1 text-[11px] font-semibold text-sky-600 transition hover:bg-sky-500/10 dark:border-zinc-700 dark:text-sky-400 cursor-pointer"
+                >
+                  Ripristina ordine
+                </button>
+              </div>
+
+              <div className="space-y-1.5">
+                {plugins.map((plugin, idx) => (
+                  <div
+                    key={plugin.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-950/50"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-4 text-center text-[11px] font-bold opacity-40">
+                        {idx + 1}
+                      </span>
+                      <PluginIcon
+                        id={plugin.id}
+                        media={media}
+                        volume={volume}
+                        pomodoro={pomodoro}
+                        weather={weather}
+                        sysmon={sysmon}
+                        calendarHasUpcoming={calendarHasUpcoming}
+                      />
+                      <span className="truncate text-xs font-semibold">
+                        {plugin.label}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => movePlugin(plugin.id, "up")}
+                        title="Sposta a sinistra"
+                        className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-xs font-bold transition hover:bg-zinc-100 disabled:opacity-25 dark:border-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 cursor-pointer"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === plugins.length - 1}
+                        onClick={() => movePlugin(plugin.id, "down")}
+                        title="Sposta a destra"
+                        className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-xs font-bold transition hover:bg-zinc-100 disabled:opacity-25 dark:border-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 cursor-pointer"
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectSection(plugin.id)}
+                        title="Apri impostazioni widget"
+                        className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] font-semibold opacity-80 transition hover:opacity-100 dark:border-zinc-700 dark:bg-zinc-800 cursor-pointer"
+                      >
+                        Opzioni
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => togglePlugin(plugin.id)}
+                        aria-label={`Attiva o disattiva ${plugin.label}`}
+                        className="ml-1 cursor-pointer"
+                      >
+                        <ToggleSwitch checked={plugin.enabled} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* Card Schermo e Sistema */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
+              <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                Schermo & Sistema
+              </h2>
+
+              {settings.monitors.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-xs font-medium opacity-75">
+                    Monitor di ancoraggio
+                  </div>
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                    {settings.monitors.map((mon) => {
+                      const active = mon.id === settings.activeMonitorId;
+                      return (
+                        <button
+                          key={mon.id}
+                          type="button"
+                          onClick={() => selectMonitor(mon.id)}
+                          className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs font-medium transition cursor-pointer ${
+                            active
+                              ? "border-sky-500 bg-sky-500/10 text-sky-700 dark:text-sky-300"
+                              : "border-zinc-200 hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-800"
+                          }`}
+                        >
+                          <span className="truncate">{mon.label}</span>
+                          <span
+                            className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                              active
+                                ? "bg-sky-500"
+                                : "border border-zinc-400"
+                            }`}
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">Avvio automatico con Windows</div>
+                  <div className="text-[11px] opacity-60">
+                    Avvia automaticamente Dynamic Island all'accesso utente.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAutostart(!settings.autostart)}
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={settings.autostart} />
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* 2. SEZIONE WIDGET: MEDIA CONTROL (SMTC) */}
+        {activeSection === "media" && selectedPluginObj && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h1 className="text-lg font-bold">Media Control (SMTC)</h1>
+                <p className="text-xs opacity-65">
+                  Rileva i lettori audio e video sul PC e scegli quali applicazioni controllare dalla barra.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => togglePlugin("media")}
+                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
+              >
+                <span>Mostra icona</span>
+                <ToggleSwitch checked={selectedPluginObj.enabled} />
+              </button>
+            </div>
+
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="mb-3 flex items-center justify-between">
+                <div>
+                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                    Lettori multimediali rilevati sul PC
+                  </h2>
+                  <p className="text-[11px] opacity-60">
+                    Solo le app abilitate verranno mostrate e comandate dal widget Media.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={refreshDetectedApps}
+                  className="rounded-xl bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-500/25 dark:text-emerald-300 cursor-pointer"
+                >
+                  Scansiona ora
+                </button>
+              </div>
+
+              {detectedApps.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-zinc-300 p-4 text-center text-xs opacity-65 dark:border-zinc-700">
+                  Nessun lettore rilevato al momento. Avvia Spotify, VLC o un browser e premi Scansiona ora.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {detectedApps.map((app) => (
+                    <div
+                      key={app.id}
+                      onClick={() => toggleAppAllowed(app.id, !app.enabled)}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3.5 py-2.5 transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950/50 dark:hover:bg-zinc-800/70 cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-xs font-semibold">
+                            {app.displayName}
+                          </span>
+                          {app.isActiveSession && (
+                            <span className="rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[9.5px] font-bold text-emerald-600 dark:text-emerald-300">
+                              ATTIVO
+                            </span>
+                          )}
+                        </div>
+                        <div className="truncate text-[11px] opacity-60">
+                          {app.sourceDetail}
+                        </div>
+                      </div>
+                      <ToggleSwitch checked={app.enabled} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* 3. SEZIONE WIDGET: CONTROLLI VOLUME */}
+        {activeSection === "volume" && selectedPluginObj && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h1 className="text-lg font-bold">Controlli Volume</h1>
+                <p className="text-xs opacity-65">
+                  Regola il comportamento dell'icona volume e il livello audio principale di Windows.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => togglePlugin("volume")}
+                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
+              >
+                <span>Mostra icona</span>
+                <ToggleSwitch checked={selectedPluginObj.enabled} />
+              </button>
+            </div>
+
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <div>
+                <div className="mb-1.5 flex items-center justify-between text-xs">
+                  <span className="font-semibold">Livello Audio Master</span>
+                  <span className="font-bold tabular-nums text-sky-600 dark:text-sky-400">
+                    {volume ? (volume.isMuted ? "Muto" : `${volume.volumePercent}%`) : "--%"}
+                  </span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={!volume}
+                    onClick={toggleMute}
+                    className="rounded-xl bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-600 transition hover:bg-sky-500/25 dark:text-sky-300 cursor-pointer"
+                  >
+                    {volume?.isMuted ? "Riattiva" : "Muto"}
+                  </button>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    disabled={!volume}
+                    value={volume ? (volume.isMuted ? 0 : volume.volumePercent) : 0}
+                    onChange={(e) => setVolumePercent(Number(e.target.value))}
+                    className="h-2 w-full cursor-pointer accent-sky-500"
+                  />
+                </div>
+              </div>
+
+              <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div className="mb-2 text-xs font-semibold">
+                  Incremento rotellina del mouse sull'icona della barra
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {[2, 5, 10].map((step) => (
+                    <button
+                      key={step}
+                      type="button"
+                      onClick={() => updateVolumePrefs({ wheelStep: step })}
+                      className={`rounded-xl py-2 text-xs font-semibold transition cursor-pointer ${
+                        volumePrefs.wheelStep === step
+                          ? "bg-sky-500 text-white shadow-sm"
+                          : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                      }`}
+                    >
+                      ±{step}% per scatto
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* 4. SEZIONE WIDGET: GOOGLE CALENDAR */}
+        {activeSection === "calendar" && selectedPluginObj && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h1 className="text-lg font-bold">Google Calendar</h1>
+                <p className="text-xs opacity-65">
+                  Configura la visualizzazione degli eventi giornalieri e l'account Google collegato.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => togglePlugin("calendar")}
+                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
+              >
+                <span>Mostra icona</span>
+                <ToggleSwitch checked={selectedPluginObj.enabled} />
+              </button>
+            </div>
+
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Mostra anche gli eventi passati di oggi
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Include nella tendina gli appuntamenti già conclusi della giornata odierna.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateCalendarPrefs({
+                      showPastEvents: !calendarPrefs.showPastEvents,
+                    })
+                  }
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={calendarPrefs.showPastEvents} />
+                </button>
+              </div>
+
+              <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div className="mb-2 flex items-center justify-between">
+                  <div>
+                    <div className="text-xs font-semibold">Account Google Workspace</div>
+                    <div className="text-[11px] opacity-65">
+                      {google.authenticated
+                        ? `Collegato come ${google.email ?? "Account Google"}`
+                        : google.configuredClientIdPreview
+                        ? `Client ID salvato: ${google.configuredClientIdPreview}`
+                        : "Nessun account collegato"}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {google.authenticated && (
+                      <button
+                        type="button"
+                        onClick={refreshGoogle}
+                        className="rounded-xl bg-indigo-500/15 px-3 py-1.5 text-xs font-semibold text-indigo-600 hover:bg-indigo-500/25 dark:text-indigo-300 cursor-pointer"
+                      >
+                        Sincronizza
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        google.authenticated ? disconnectGoogle() : connectGoogle()
+                      }
+                      disabled={google.authInProgress || (!google.authenticated && !google.hasClientCredentials)}
+                      className={`rounded-xl px-3 py-1.5 text-xs font-semibold text-white transition disabled:opacity-40 cursor-pointer ${
+                        google.authenticated
+                          ? "bg-rose-500 hover:bg-rose-600"
+                          : "bg-indigo-500 hover:bg-indigo-400"
+                      }`}
+                    >
+                      {google.authenticated
+                        ? "Disconnetti"
+                        : google.authInProgress
+                        ? "Attesa browser..."
+                        : "Connetti Google"}
+                    </button>
+                  </div>
+                </div>
+
+                {google.lastError && (
+                  <div className="mt-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-[11px] text-rose-600 dark:text-rose-300">
+                    {google.lastError}
+                  </div>
+                )}
+
+                {(!google.hasClientCredentials || editingOauth) ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!oauthClientId.trim()) return;
+                      saveCredentialsAndConnect(
+                        oauthClientId.trim(),
+                        oauthClientSecret.trim()
+                      );
+                      setEditingOauth(false);
+                    }}
+                    className="mt-3 space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-950"
+                  >
+                    <div className="text-[11px] font-semibold">
+                      Credenziali OAuth2 (App desktop Google Cloud)
+                    </div>
+                    <input
+                      type="text"
+                      value={oauthClientId}
+                      onChange={(e) => setOauthClientId(e.target.value)}
+                      placeholder="Client ID (...apps.googleusercontent.com)"
+                      className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs outline-none dark:border-zinc-700 dark:bg-zinc-900"
+                    />
+                    <input
+                      type="password"
+                      value={oauthClientSecret}
+                      onChange={(e) => setOauthClientSecret(e.target.value)}
+                      placeholder="Client Secret (GOCSPX-...)"
+                      className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs outline-none dark:border-zinc-700 dark:bg-zinc-900"
+                    />
+                    <div className="flex justify-end gap-2">
+                      {google.hasClientCredentials && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingOauth(false)}
+                          className="rounded-lg px-2.5 py-1 text-xs opacity-70 hover:opacity-100 cursor-pointer"
+                        >
+                          Annulla
+                        </button>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={!oauthClientId.trim()}
+                        className="rounded-lg bg-indigo-500 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-400 disabled:opacity-40 cursor-pointer"
+                      >
+                        Salva e Connetti
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setEditingOauth(true)}
+                    className="mt-2 text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400 cursor-pointer"
+                  >
+                    Modifica Client ID / Secret OAuth2
+                  </button>
+                )}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* 5. SEZIONE WIDGET: GOOGLE DRIVE */}
+        {activeSection === "drive" && selectedPluginObj && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h1 className="text-lg font-bold">Google Drive</h1>
+                <p className="text-xs opacity-65">
+                  Imposta il numero di file recenti visualizzati nella tendina di Google Drive.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => togglePlugin("drive")}
+                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
+              >
+                <span>Mostra icona</span>
+                <ToggleSwitch checked={selectedPluginObj.enabled} />
+              </button>
+            </div>
+
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <div>
+                <div className="mb-2 text-xs font-semibold">
+                  Numero di file recenti mostrati nella tendina
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {[2, 3, 4].map((count) => (
+                    <button
+                      key={count}
+                      type="button"
+                      onClick={() => updateDrivePrefs({ maxItems: count })}
+                      className={`rounded-xl py-2 text-xs font-semibold transition cursor-pointer ${
+                        drivePrefs.maxItems === count
+                          ? "bg-violet-500 text-white shadow-sm"
+                          : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                      }`}
+                    >
+                      {count} file
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div className="text-xs opacity-70">
+                  {google.authenticated
+                    ? `Sincronizzato con ${google.email ?? "Google"}`
+                    : "Collega Google nella linguetta Google Calendar per vedere i file."}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openUrl("https://drive.google.com")}
+                  className="rounded-xl bg-violet-500/15 px-3 py-1.5 text-xs font-semibold text-violet-600 transition hover:bg-violet-500/25 dark:text-violet-300 cursor-pointer"
+                >
+                  Apri Drive nel browser
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* 6. SEZIONE WIDGET: METEO LOCALE */}
+        {activeSection === "weather" && selectedPluginObj && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h1 className="text-lg font-bold">Meteo Locale</h1>
+                <p className="text-xs opacity-65">
+                  Configura la località, l'unità di misura e le informazioni mostrati nella tendina Meteo.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => togglePlugin("weather")}
+                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
+              >
+                <span>Mostra icona</span>
+                <ToggleSwitch checked={selectedPluginObj.enabled} />
+              </button>
+            </div>
+
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+              {/* Località */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="text-xs font-semibold">Località</label>
+                  <span className="text-[11px] font-medium text-amber-600 dark:text-amber-300">
+                    Attiva: {weather ? weather.city : weatherPrefs.city || "Automatica (IP)"}
+                  </span>
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    updateWeatherPrefs({ city: cityDraft.trim() });
+                  }}
+                  className="flex gap-2"
+                >
+                  <input
+                    type="text"
+                    value={cityDraft}
+                    onChange={(e) => setCityDraft(e.target.value)}
+                    placeholder="Inserisci città (es. Torino, Milano) o lascia vuoto per Auto"
+                    className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs outline-none focus:border-amber-500 dark:border-zinc-700 dark:bg-zinc-950"
+                  />
+                  <button
+                    type="submit"
+                    className="shrink-0 rounded-xl bg-amber-500 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-400 cursor-pointer"
+                  >
+                    Salva
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCityDraft("");
+                      updateWeatherPrefs({ city: "" });
+                      refreshWeather();
+                    }}
+                    className="shrink-0 rounded-xl border border-zinc-300 px-3 py-1.5 text-xs font-semibold transition hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800 cursor-pointer"
+                  >
+                    Auto (IP)
+                  </button>
+                </form>
+              </div>
+
+              {/* Gradi Celsius o Fahrenheit */}
+              <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div className="mb-2 text-xs font-semibold">Unità di temperatura</div>
+                <div className="grid grid-cols-2 gap-2">
+                  {(["C", "F"] as const).map((unit) => (
+                    <button
+                      key={unit}
+                      type="button"
+                      onClick={() => updateWeatherPrefs({ unit })}
+                      className={`rounded-xl py-2 text-xs font-semibold transition cursor-pointer ${
+                        weatherPrefs.unit === unit
+                          ? "bg-amber-500 text-white shadow-sm"
+                          : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                      }`}
+                    >
+                      {unit === "C" ? "Celsius (°C)" : "Fahrenheit (°F)"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Dettagli da mostrare nel plugin */}
+              <div className="space-y-2.5 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div className="text-xs font-semibold">
+                  Dettagli visibili nella tendina del plugin
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-xs">Temperatura Massima / Minima</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateWeatherPrefs({ showMinMax: !weatherPrefs.showMinMax })
+                    }
+                    className="cursor-pointer"
+                  >
+                    <ToggleSwitch checked={weatherPrefs.showMinMax} />
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-xs">Percentuale Umidità</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateWeatherPrefs({ showHumidity: !weatherPrefs.showHumidity })
+                    }
+                    className="cursor-pointer"
+                  >
+                    <ToggleSwitch checked={weatherPrefs.showHumidity} />
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-xs">Velocità Vento</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateWeatherPrefs({ showWind: !weatherPrefs.showWind })
+                    }
+                    className="cursor-pointer"
+                  >
+                    <ToggleSwitch checked={weatherPrefs.showWind} />
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* 7. SEZIONE WIDGET: TIMER POMODORO */}
+        {activeSection === "pomodoro" && selectedPluginObj && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h1 className="text-lg font-bold">Timer Pomodoro</h1>
+                <p className="text-xs opacity-65">
+                  Personalizza la durata dei cicli di lavoro, delle pause e il segnale acustico.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => togglePlugin("pomodoro")}
+                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
+              >
+                <span>Mostra icona</span>
+                <ToggleSwitch checked={selectedPluginObj.enabled} />
+              </button>
+            </div>
+
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <div>
+                <div className="mb-2 text-xs font-semibold">Durata sessione Focus</div>
+                <div className="grid grid-cols-4 gap-2">
+                  {[15, 25, 45, 60].map((mins) => (
+                    <button
+                      key={mins}
+                      type="button"
+                      onClick={() => updatePomodoroPrefs({ focusMinutes: mins })}
+                      className={`rounded-xl py-2 text-xs font-semibold transition cursor-pointer ${
+                        pomodoroPrefs.focusMinutes === mins
+                          ? "bg-rose-500 text-white shadow-sm"
+                          : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                      }`}
+                    >
+                      {mins} min
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="mb-2 text-xs font-semibold">Pausa Breve</div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {[5, 10].map((mins) => (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() =>
+                          updatePomodoroPrefs({ shortBreakMinutes: mins })
+                        }
+                        className={`rounded-xl py-1.5 text-xs font-semibold transition cursor-pointer ${
+                          pomodoroPrefs.shortBreakMinutes === mins
+                            ? "bg-rose-500 text-white shadow-sm"
+                            : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                        }`}
+                      >
+                        {mins}m
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-2 text-xs font-semibold">Pausa Lunga</div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[15, 20, 30].map((mins) => (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() =>
+                          updatePomodoroPrefs({ longBreakMinutes: mins })
+                        }
+                        className={`rounded-xl py-1.5 text-xs font-semibold transition cursor-pointer ${
+                          pomodoroPrefs.longBreakMinutes === mins
+                            ? "bg-rose-500 text-white shadow-sm"
+                            : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                        }`}
+                      >
+                        {mins}m
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Segnale sonoro al termine del ciclo
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Riproduce un avviso acustico quando scade il timer.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updatePomodoroPrefs({
+                      soundEnabled: !pomodoroPrefs.soundEnabled,
+                    })
+                  }
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={pomodoroPrefs.soundEnabled} />
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* 8. SEZIONE WIDGET: MONITORAGGIO CPU/RAM */}
+        {activeSection === "sysmon" && selectedPluginObj && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h1 className="text-lg font-bold">Monitoraggio CPU/RAM</h1>
+                <p className="text-xs opacity-65">
+                  Telemetria hardware in tempo reale tramite API native di Windows.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => togglePlugin("sysmon")}
+                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
+              >
+                <span>Mostra icona</span>
+                <ToggleSwitch checked={selectedPluginObj.enabled} />
+              </button>
+            </div>
+
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-teal-500/30 bg-teal-500/10 p-3">
+                  <div className="text-[10px] font-bold uppercase text-teal-700 dark:text-teal-300">
+                    Carico CPU Attuale
+                  </div>
+                  <div className="mt-1 text-xl font-bold tabular-nums">
+                    {sysmon ? `${sysmon.cpuPercent.toFixed(1)}%` : "--%"}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-teal-500/30 bg-teal-500/10 p-3">
+                  <div className="text-[10px] font-bold uppercase text-teal-700 dark:text-teal-300">
+                    Memoria RAM Attuale
+                  </div>
+                  <div className="mt-1 text-xl font-bold tabular-nums">
+                    {sysmon ? `${sysmon.ramPercent}%` : "--%"}
+                  </div>
+                  <div className="text-[11px] opacity-70">
+                    {sysmon
+                      ? `${sysmon.ramUsedGb.toFixed(1)} / ${sysmon.ramTotalGb.toFixed(0)} GB`
+                      : "Lettura..."}
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2.5 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium">
+                    Monitoraggio attivo della CPU
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateSysMonPrefs({
+                        showCpuCompact: !sysMonPrefs.showCpuCompact,
+                      })
+                    }
+                    className="cursor-pointer"
+                  >
+                    <ToggleSwitch checked={sysMonPrefs.showCpuCompact} />
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium">
+                    Monitoraggio attivo della RAM
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateSysMonPrefs({
+                        showRamCompact: !sysMonPrefs.showRamCompact,
+                      })
+                    }
+                    className="cursor-pointer"
+                  >
+                    <ToggleSwitch checked={sysMonPrefs.showRamCompact} />
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+};

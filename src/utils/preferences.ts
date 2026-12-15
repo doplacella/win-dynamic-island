@@ -1,0 +1,107 @@
+import { emit } from "@tauri-apps/api/event";
+import {
+  CalendarPreferences,
+  DrivePreferences,
+  PluginConfig,
+  PluginId,
+  PomodoroPreferences,
+  SysMonPreferences,
+  VolumePreferences,
+  WeatherPreferences,
+} from "../types/plugins";
+
+export const DEFAULT_PLUGINS: PluginConfig[] = [
+  { id: "media", label: "Media Control (SMTC)", enabled: true },
+  { id: "volume", label: "Controlli Volume", enabled: true },
+  { id: "calendar", label: "Google Calendar", enabled: true },
+  { id: "drive", label: "Google Drive", enabled: true },
+  { id: "weather", label: "Meteo Locale", enabled: true },
+  { id: "pomodoro", label: "Timer Pomodoro", enabled: true },
+  { id: "sysmon", label: "Monitoraggio CPU/RAM", enabled: true },
+];
+
+export const PLUGIN_STORAGE_KEY = "wdi_plugins_config_v1";
+export const WEATHER_PREFS_KEY = "wdi_weather_prefs";
+export const CALENDAR_PREFS_KEY = "wdi_calendar_prefs";
+export const DRIVE_PREFS_KEY = "wdi_drive_prefs";
+export const SYSMON_PREFS_KEY = "wdi_sysmon_prefs";
+export const VOLUME_PREFS_KEY = "wdi_volume_prefs";
+export const POMODORO_PREFS_KEY = "wdi_pomodoro_prefs";
+
+export const DEFAULT_WEATHER_PREFS: WeatherPreferences = {
+  city: "",
+  unit: "C",
+  showMinMax: true,
+  showHumidity: true,
+  showWind: true,
+};
+
+export const DEFAULT_CALENDAR_PREFS: CalendarPreferences = {
+  showPastEvents: false,
+};
+
+export const DEFAULT_DRIVE_PREFS: DrivePreferences = {
+  maxItems: 2,
+};
+
+export const DEFAULT_SYSMON_PREFS: SysMonPreferences = {
+  showCpuCompact: true,
+  showRamCompact: true,
+};
+
+export const DEFAULT_VOLUME_PREFS: VolumePreferences = {
+  wheelStep: 5,
+};
+
+export const DEFAULT_POMODORO_PREFS: PomodoroPreferences = {
+  focusMinutes: 25,
+  shortBreakMinutes: 5,
+  longBreakMinutes: 15,
+  soundEnabled: true,
+};
+
+export function loadSavedPlugins(): PluginConfig[] {
+  try {
+    const raw = localStorage.getItem(PLUGIN_STORAGE_KEY);
+    if (!raw) return DEFAULT_PLUGINS;
+    const saved: { id: PluginId; enabled: boolean }[] = JSON.parse(raw);
+    const ordered: PluginConfig[] = [];
+    for (const item of saved) {
+      const def = DEFAULT_PLUGINS.find((d) => d.id === item.id);
+      if (def && !ordered.some((o) => o.id === def.id)) {
+        ordered.push({ ...def, enabled: item.enabled });
+      }
+    }
+    for (const def of DEFAULT_PLUGINS) {
+      if (!ordered.some((o) => o.id === def.id)) {
+        ordered.push(def);
+      }
+    }
+    return ordered;
+  } catch {
+    return DEFAULT_PLUGINS;
+  }
+}
+
+export function savePluginsList(next: PluginConfig[]): void {
+  localStorage.setItem(
+    PLUGIN_STORAGE_KEY,
+    JSON.stringify(next.map((p) => ({ id: p.id, enabled: p.enabled })))
+  );
+  emit("settings:prefs-updated", { key: PLUGIN_STORAGE_KEY }).catch(() => {});
+}
+
+export function loadSavedJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return { ...fallback, ...JSON.parse(raw) };
+  } catch {
+    return fallback;
+  }
+}
+
+export function savePrefJson<T>(key: string, value: T): void {
+  localStorage.setItem(key, JSON.stringify(value));
+  emit("settings:prefs-updated", { key }).catch(() => {});
+}
