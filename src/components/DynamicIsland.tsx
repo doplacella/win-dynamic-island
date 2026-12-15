@@ -41,12 +41,16 @@ import { CalendarExpandedCard } from "./plugins/CalendarWidget";
 import { DriveExpandedCard } from "./plugins/DriveWidget";
 
 const DROPDOWN_WIDTH = 276;
+const NOTCH_HEIGHT = 36;
+const EAR_RADIUS = 16; // Raccordo concavo superiore con la cornice del monitor
+const BOTTOM_RADIUS = 20; // Angoli inferiori molto arrotondati (16 + 20 = 36: curva a S continua)
 
 export const DynamicIsland: React.FC = () => {
   const [plugins, setPlugins] = useState<PluginConfig[]>(loadSavedPlugins);
   const [hoveredPlugin, setHoveredPlugin] = useState<PluginId | null>(null);
   const [pinnedPlugin, setPinnedPlugin] = useState<PluginId | null>(null);
   const [dropdownCenterX, setDropdownCenterX] = useState<number>(480);
+  const [pillWidth, setPillWidth] = useState<number>(280);
 
   const [weatherPrefs, setWeatherPrefs] = useState<WeatherPreferences>(() =>
     loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS)
@@ -153,14 +157,18 @@ export const DynamicIsland: React.FC = () => {
     }
   }, [activePlugin, plugins]);
 
+  // Misura larghezza dinamica della linguetta e sincronizza hit-box Win32
   useEffect(() => {
     const syncBounds = () => {
       if (!pillRef.current) return;
       const rect = pillRef.current.getBoundingClientRect();
+      if (rect.width > 0) {
+        setPillWidth(rect.width);
+      }
 
-      let minX = rect.left;
+      let minX = rect.left - EAR_RADIUS;
       let minY = 0;
-      let maxX = rect.right;
+      let maxX = rect.right + EAR_RADIUS;
       let maxY = rect.bottom;
 
       if (activePlugin) {
@@ -212,6 +220,35 @@ export const DynamicIsland: React.FC = () => {
     Math.min(960 - DROPDOWN_WIDTH - 12, dropdownCenterX - DROPDOWN_WIDTH / 2)
   );
 
+  // Calcolo tracciato SVG continuo della "linguetta" fluida integrata nella cornice superiore
+  const safeInnerW = Math.max(60, pillWidth);
+  const svgW = safeInnerW + EAR_RADIUS * 2;
+  const svgH = NOTCH_HEIGHT;
+  const rightInnerX = safeInnerW + EAR_RADIUS;
+  const rightBottomFlatX = Math.max(EAR_RADIUS + BOTTOM_RADIUS, rightInnerX - BOTTOM_RADIUS);
+  const leftBottomFlatX = Math.min(rightBottomFlatX, EAR_RADIUS + BOTTOM_RADIUS);
+
+  const notchFillPath = [
+    `M 0 0`,
+    `L ${svgW} 0`,
+    `A ${EAR_RADIUS} ${EAR_RADIUS} 0 0 0 ${rightInnerX} ${EAR_RADIUS}`,
+    `A ${BOTTOM_RADIUS} ${BOTTOM_RADIUS} 0 0 1 ${rightBottomFlatX} ${svgH}`,
+    `L ${leftBottomFlatX} ${svgH}`,
+    `A ${BOTTOM_RADIUS} ${BOTTOM_RADIUS} 0 0 1 ${EAR_RADIUS} ${EAR_RADIUS}`,
+    `A ${EAR_RADIUS} ${EAR_RADIUS} 0 0 0 0 0`,
+    `Z`,
+  ].join(" ");
+
+  // Contorno esterno aperto (senza linea sul bordo alto y=0 per fondersi nella cornice del monitor)
+  const notchStrokePath = [
+    `M ${svgW} 0`,
+    `A ${EAR_RADIUS} ${EAR_RADIUS} 0 0 0 ${rightInnerX} ${EAR_RADIUS}`,
+    `A ${BOTTOM_RADIUS} ${BOTTOM_RADIUS} 0 0 1 ${rightBottomFlatX} ${svgH - 0.5}`,
+    `L ${leftBottomFlatX} ${svgH - 0.5}`,
+    `A ${BOTTOM_RADIUS} ${BOTTOM_RADIUS} 0 0 1 ${EAR_RADIUS} ${EAR_RADIUS}`,
+    `A ${EAR_RADIUS} ${EAR_RADIUS} 0 0 0 0 0`,
+  ].join(" ");
+
   return (
     <div
       className="relative flex h-screen w-screen items-start justify-center pt-0 m-0"
@@ -219,7 +256,7 @@ export const DynamicIsland: React.FC = () => {
         if (pinnedPlugin) setPinnedPlugin(null);
       }}
     >
-      {/* BARRA SUPERIORE FISSA CON ICONE PLUGIN + ICONA INGRANAGGIO DEDICATA */}
+      {/* LINGUETTA FLUIDA INTEGRATA NELLA CORNICE SUPERIORE DEL MONITOR */}
       <div
         ref={pillRef}
         onContextMenu={(e) => {
@@ -227,15 +264,29 @@ export const DynamicIsland: React.FC = () => {
           openSettings("general");
         }}
         onClick={(e) => e.stopPropagation()}
-        style={{
-          borderColor: "rgba(var(--accent-rgb), 0.55)",
-          boxShadow:
-            "0 10px 28px -6px rgba(0, 0, 0, 0.32), 0 0 14px -3px rgba(var(--accent-rgb), 0.35)",
-        }}
-        className="relative z-30 flex h-[34px] items-center gap-1 rounded-t-none rounded-b-[18px] border-x-[1.5px] border-b-[1.5px] border-t-0 px-2.5 backdrop-blur-2xl transition-colors
-                   bg-white/95 text-zinc-900
-                   dark:bg-zinc-950/95 dark:text-zinc-50"
+        style={{ height: NOTCH_HEIGHT }}
+        className="relative z-30 flex items-center gap-1 px-5 text-zinc-900 dark:text-zinc-50"
       >
+        {/* Silhouette SVG con raccordi superiori concavi e angoli inferiori molto arrotondati */}
+        <svg
+          width={svgW}
+          height={svgH}
+          viewBox={`0 0 ${svgW} ${svgH}`}
+          style={{ left: -EAR_RADIUS, top: 0 }}
+          className="pointer-events-none absolute -z-10 overflow-visible drop-shadow-[0_10px_22px_rgba(0,0,0,0.34)]"
+        >
+          <path
+            d={notchFillPath}
+            className="fill-white/96 transition-colors duration-200 dark:fill-zinc-950"
+          />
+          <path
+            d={notchStrokePath}
+            fill="none"
+            strokeWidth="1.25"
+            className="stroke-zinc-300/90 transition-colors duration-200 dark:stroke-white/15"
+          />
+        </svg>
+
         {enabledPlugins.length === 0 ? (
           <span className="px-1.5 text-[11px] font-semibold opacity-70">
             Dynamic Island
@@ -272,21 +323,16 @@ export const DynamicIsland: React.FC = () => {
                   e.stopPropagation();
                   setPinnedPlugin((prev) => (prev === plugin.id ? null : plugin.id));
                 }}
-                style={
-                  isActive || isPinned
-                    ? {
-                        backgroundColor: "rgba(var(--accent-rgb), 0.18)",
-                        boxShadow: isPinned
-                          ? "inset 0 0 0 1.5px var(--accent)"
-                          : "inset 0 0 0 1px rgba(var(--accent-rgb), 0.55)",
-                      }
-                    : undefined
-                }
-                className={`group relative flex h-7 w-7 items-center justify-center rounded-xl transition-all cursor-pointer
+                className={`group relative flex h-7 w-7 items-center justify-center rounded-full transition-all cursor-pointer
                   ${
                     isActive
-                      ? "scale-105"
+                      ? "bg-black/10 scale-105 dark:bg-white/15"
                       : "hover:bg-black/[0.06] dark:hover:bg-white/10"
+                  }
+                  ${
+                    isPinned
+                      ? "ring-1 ring-zinc-400/70 dark:ring-white/35"
+                      : ""
                   }`}
               >
                 <PluginIcon
@@ -299,10 +345,7 @@ export const DynamicIsland: React.FC = () => {
                   calendarHasUpcoming={calendarHasUpcoming}
                 />
                 {isPinned && (
-                  <span
-                    style={{ backgroundColor: "var(--accent)" }}
-                    className="absolute -bottom-0.5 h-1 w-2.5 rounded-full"
-                  />
+                  <span className="absolute -bottom-0.5 h-1 w-2.5 rounded-full bg-zinc-800 dark:bg-white" />
                 )}
               </button>
             );
@@ -310,10 +353,7 @@ export const DynamicIsland: React.FC = () => {
         )}
 
         {/* Separatore verticale */}
-        <div
-          style={{ backgroundColor: "rgba(var(--accent-rgb), 0.35)" }}
-          className="mx-0.5 h-4 w-px"
-        />
+        <div className="mx-0.5 h-4 w-px bg-black/15 dark:bg-white/15" />
 
         {/* Icona ingranaggio dedicata per aprire la finestra Impostazioni */}
         <button
@@ -328,10 +368,9 @@ export const DynamicIsland: React.FC = () => {
             e.stopPropagation();
             openSettings("general");
           }}
-          className="group flex h-7 w-7 items-center justify-center rounded-xl text-zinc-600 transition-all cursor-pointer hover:bg-black/10 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-white/15 dark:hover:text-white"
+          className="group flex h-7 w-7 items-center justify-center rounded-full text-zinc-600 transition-all cursor-pointer hover:bg-black/10 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-white/15 dark:hover:text-white"
         >
           <svg
-            style={{ color: "var(--accent)" }}
             className="h-4 w-4 transition-transform duration-300 group-hover:rotate-45"
             fill="none"
             stroke="currentColor"
@@ -360,12 +399,9 @@ export const DynamicIsland: React.FC = () => {
             transition={{ type: "spring", stiffness: 460, damping: 32 }}
             style={{
               left: clampedDropdownLeft,
-              top: 38,
+              top: 40,
               width: DROPDOWN_WIDTH,
               transformOrigin: "top center",
-              borderColor: "rgba(var(--accent-rgb), 0.55)",
-              boxShadow:
-                "0 20px 36px -10px rgba(0, 0, 0, 0.35), 0 0 18px -4px rgba(var(--accent-rgb), 0.25)",
             }}
             onMouseEnter={clearCloseTimer}
             onMouseLeave={scheduleCloseDropdown}
@@ -374,9 +410,8 @@ export const DynamicIsland: React.FC = () => {
               e.preventDefault();
               openSettings(activePlugin);
             }}
-            className="fixed z-40 rounded-2xl border p-1 backdrop-blur-2xl
-                       bg-white/95 text-zinc-900
-                       dark:bg-zinc-950/95 dark:text-zinc-50"
+            className="fixed z-40 rounded-3xl border border-zinc-300/90 bg-white/96 p-1.5 text-zinc-900 shadow-2xl shadow-black/20 backdrop-blur-2xl
+                       dark:border-white/15 dark:bg-zinc-950/96 dark:text-zinc-50 dark:shadow-black/80"
           >
             {activePlugin === "media" && (
               <MediaExpandedCard

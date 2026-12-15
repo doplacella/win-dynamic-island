@@ -2,7 +2,6 @@ import React, { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
-  AccentSource,
   CalendarPreferences,
   DrivePreferences,
   PluginConfig,
@@ -46,9 +45,8 @@ type SettingsSection = "general" | "appearance" | PluginId;
 
 const ToggleSwitch: React.FC<{ checked: boolean }> = ({ checked }) => (
   <span
-    style={checked ? { backgroundColor: "var(--accent)" } : undefined}
     className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-      checked ? "" : "bg-zinc-300 dark:bg-zinc-700"
+      checked ? "bg-sky-500" : "bg-zinc-300 dark:bg-zinc-700"
     }`}
   >
     <span
@@ -59,17 +57,6 @@ const ToggleSwitch: React.FC<{ checked: boolean }> = ({ checked }) => (
   </span>
 );
 
-const CUSTOM_SWATCHES = [
-  "#0ea5e9",
-  "#10b981",
-  "#6366f1",
-  "#8b5cf6",
-  "#ec4899",
-  "#f43f5e",
-  "#f59e0b",
-  "#14b8a6",
-];
-
 export const SettingsWindow: React.FC = () => {
   const [activeSection, setActiveSection] = useState<SettingsSection>("general");
   const [plugins, setPlugins] = useState<PluginConfig[]>(loadSavedPlugins);
@@ -78,10 +65,7 @@ export const SettingsWindow: React.FC = () => {
     effectiveTheme,
     osTheme,
     appearance,
-    desktopAccent,
-    resolvedAccentHex,
     updateAppearance,
-    refreshDesktopAccent,
   } = useWindowsTheme();
 
   const [weatherPrefs, setWeatherPrefs] = useState<WeatherPreferences>(() =>
@@ -138,9 +122,6 @@ export const SettingsWindow: React.FC = () => {
       if (target === "media") {
         refreshDetectedApps();
       }
-      if (target === "appearance") {
-        refreshDesktopAccent();
-      }
       refreshSettings();
     }).then((fn) => {
       unlisten = fn;
@@ -149,15 +130,12 @@ export const SettingsWindow: React.FC = () => {
     return () => {
       if (unlisten) unlisten();
     };
-  }, [refreshDetectedApps, refreshDesktopAccent, refreshSettings]);
+  }, [refreshDetectedApps, refreshSettings]);
 
   const handleSelectSection = (sec: SettingsSection) => {
     setActiveSection(sec);
     if (sec === "media") {
       refreshDetectedApps();
-    }
-    if (sec === "appearance") {
-      refreshDesktopAccent();
     }
     if (sec === "general") {
       refreshSettings();
@@ -259,14 +237,8 @@ export const SettingsWindow: React.FC = () => {
         <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
           {/* Intestazione App */}
           <div className="mb-3 flex items-center gap-2.5 px-2 pt-1">
-            <div
-              style={{
-                backgroundColor: "var(--accent)",
-                color: "var(--accent-contrast)",
-              }}
-              className="flex h-7 w-7 items-center justify-center rounded-xl shadow-sm"
-            >
-              <span className="h-2.5 w-2.5 rounded-full bg-current" />
+            <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-zinc-900 text-emerald-400 shadow-sm dark:bg-zinc-800">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
             </div>
             <div>
               <div className="text-xs font-bold leading-tight">Dynamic Island</div>
@@ -289,14 +261,10 @@ export const SettingsWindow: React.FC = () => {
               }`}
             >
               {activeSection === "general" && (
-                <span
-                  style={{ backgroundColor: "var(--accent)" }}
-                  className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full"
-                />
+                <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-sky-500" />
               )}
               <svg
-                style={{ color: "var(--accent)" }}
-                className="h-4 w-4 shrink-0"
+                className="h-4 w-4 shrink-0 text-sky-500"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="2"
@@ -321,14 +289,10 @@ export const SettingsWindow: React.FC = () => {
               }`}
             >
               {activeSection === "appearance" && (
-                <span
-                  style={{ backgroundColor: "var(--accent)" }}
-                  className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full"
-                />
+                <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-sky-500" />
               )}
               <svg
-                style={{ color: "var(--accent)" }}
-                className="h-4 w-4 shrink-0"
+                className="h-4 w-4 shrink-0 text-sky-500"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="2"
@@ -367,10 +331,7 @@ export const SettingsWindow: React.FC = () => {
                   }`}
                 >
                   {isSelected && (
-                    <span
-                      style={{ backgroundColor: "var(--accent)" }}
-                      className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full"
-                    />
+                    <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-sky-500" />
                   )}
                   <div className="flex items-center gap-2.5 min-w-0">
                     <PluginIcon
@@ -433,8 +394,7 @@ export const SettingsWindow: React.FC = () => {
                 <button
                   type="button"
                   onClick={resetPluginOrder}
-                  style={{ color: "var(--accent)" }}
-                  className="rounded-lg border border-zinc-200 px-2.5 py-1 text-[11px] font-semibold transition hover:opacity-80 dark:border-zinc-700 cursor-pointer"
+                  className="rounded-lg border border-zinc-200 px-2.5 py-1 text-[11px] font-semibold text-sky-600 transition hover:bg-sky-500/10 dark:border-zinc-700 dark:text-sky-400 cursor-pointer"
                 >
                   Ripristina ordine
                 </button>
@@ -523,25 +483,16 @@ export const SettingsWindow: React.FC = () => {
                           key={mon.id}
                           type="button"
                           onClick={() => selectMonitor(mon.id)}
-                          style={
-                            active
-                              ? {
-                                  borderColor: "var(--accent)",
-                                  backgroundColor: "rgba(var(--accent-rgb), 0.12)",
-                                }
-                              : undefined
-                          }
                           className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs font-medium transition cursor-pointer ${
                             active
-                              ? "font-semibold"
+                              ? "border-sky-500 bg-sky-500/10 text-sky-700 font-semibold dark:text-sky-300"
                               : "border-zinc-200 hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-800"
                           }`}
                         >
                           <span className="truncate">{mon.label}</span>
                           <span
-                            style={active ? { backgroundColor: "var(--accent)" } : undefined}
                             className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                              active ? "" : "border border-zinc-400"
+                              active ? "bg-sky-500" : "border border-zinc-400"
                             }`}
                           />
                         </button>
@@ -570,18 +521,17 @@ export const SettingsWindow: React.FC = () => {
           </div>
         )}
 
-        {/* 2. SEZIONE: ASPETTO & TEMI (Chiaro, Scuro, Segui dispositivo + Accent Color da Sfondo Desktop) */}
+        {/* 2. SEZIONE: ASPETTO & TEMI (Chiaro, Scuro, Segui dispositivo) */}
         {activeSection === "appearance" && (
           <div className="mx-auto max-w-xl space-y-5">
             <div>
               <h1 className="text-lg font-bold">Aspetto & Temi</h1>
               <p className="text-xs opacity-65">
-                Scegli il tema chiaro, scuro o sincronizzato con Windows e abbina il colore accento allo sfondo del desktop.
+                Scegli il tema chiaro, scuro oppure sincronizzato automaticamente con le impostazioni di Windows.
               </p>
             </div>
 
-            {/* Card Modalità Tema */}
-            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
@@ -604,21 +554,21 @@ export const SettingsWindow: React.FC = () => {
                       label: "Chiaro",
                       desc: "Superficie luminosa",
                       previewClass:
-                        "bg-zinc-100 border-zinc-300 text-zinc-900",
+                        "bg-zinc-200/80 border-zinc-300 text-zinc-900",
                     },
                     {
                       id: "dark" as ThemeMode,
                       label: "Scuro",
-                      desc: "Contrasto notturno",
+                      desc: "Contrasto cornice OLED",
                       previewClass:
-                        "bg-zinc-950 border-zinc-700 text-zinc-100",
+                        "bg-zinc-900 border-zinc-700 text-zinc-100",
                     },
                     {
                       id: "system" as ThemeMode,
                       label: "Segui dispositivo",
                       desc: `Windows (${osTheme === "dark" ? "Scuro" : "Chiaro"})`,
                       previewClass:
-                        "bg-gradient-to-r from-zinc-100 via-zinc-100 to-zinc-900 border-zinc-400 text-zinc-800",
+                        "bg-gradient-to-r from-zinc-200 via-zinc-200 to-zinc-900 border-zinc-400 text-zinc-800",
                     },
                   ] as const
                 ).map((item) => {
@@ -628,27 +578,16 @@ export const SettingsWindow: React.FC = () => {
                       key={item.id}
                       type="button"
                       onClick={() => updateAppearance({ themeMode: item.id })}
-                      style={
-                        selected
-                          ? {
-                              borderColor: "var(--accent)",
-                              boxShadow: "0 0 0 1.5px var(--accent)",
-                            }
-                          : undefined
-                      }
                       className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition cursor-pointer ${
                         selected
-                          ? "bg-black/[0.02] dark:bg-white/[0.04]"
+                          ? "border-sky-500 bg-sky-500/[0.06] ring-1 ring-sky-500"
                           : "border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/60"
                       }`}
                     >
                       <div
-                        className={`mb-2 flex h-9 w-full items-start justify-center rounded-lg border pt-0 ${item.previewClass}`}
+                        className={`mb-2 flex h-10 w-full items-start justify-center rounded-lg border pt-0 ${item.previewClass}`}
                       >
-                        <div
-                          style={{ borderColor: "var(--accent)" }}
-                          className="h-2.5 w-12 rounded-b-md border-x border-b bg-current/15"
-                        />
+                        <div className="h-3 w-14 rounded-b-xl border-x border-b border-current/25 bg-current/20" />
                       </div>
                       <div className="text-xs font-bold">{item.label}</div>
                       <div className="text-[10.5px] opacity-60">{item.desc}</div>
@@ -656,190 +595,29 @@ export const SettingsWindow: React.FC = () => {
                   );
                 })}
               </div>
-            </section>
 
-            {/* Card Colore Accento dallo Sfondo Desktop */}
-            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
-                    Colore Accento (Accent Color)
-                  </h2>
-                  <p className="text-[11px] opacity-60">
-                    Estrae automaticamente il colore dominante dallo sfondo del desktop o usa il colore di Windows.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={refreshDesktopAccent}
-                  style={{
-                    backgroundColor: "rgba(var(--accent-rgb), 0.14)",
-                    color: "var(--accent)",
-                  }}
-                  className="shrink-0 rounded-xl px-2.5 py-1 text-[11px] font-semibold transition hover:opacity-85 cursor-pointer"
-                >
-                  Rileva sfondo
-                </button>
-              </div>
-
-              {/* Scelta sorgente accent color */}
-              <div className="grid grid-cols-3 gap-2">
-                {(
-                  [
-                    {
-                      id: "wallpaper" as AccentSource,
-                      label: "Sfondo desktop",
-                      swatch: desktopAccent.wallpaperAccent,
-                    },
-                    {
-                      id: "system" as AccentSource,
-                      label: "Sistema Windows",
-                      swatch: desktopAccent.systemAccent,
-                    },
-                    {
-                      id: "custom" as AccentSource,
-                      label: "Personalizzato",
-                      swatch: appearance.customAccentHex,
-                    },
-                  ] as const
-                ).map((opt) => {
-                  const active = appearance.accentSource === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => updateAppearance({ accentSource: opt.id })}
-                      style={
-                        active
-                          ? {
-                              borderColor: "var(--accent)",
-                              backgroundColor: "rgba(var(--accent-rgb), 0.12)",
-                            }
-                          : undefined
-                      }
-                      className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition cursor-pointer ${
-                        active
-                          ? ""
-                          : "border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
-                      }`}
-                    >
-                      <span
-                        style={{ backgroundColor: opt.swatch }}
-                        className="h-3.5 w-3.5 shrink-0 rounded-full ring-1 ring-black/15 dark:ring-white/25"
-                      />
-                      <span className="truncate">{opt.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Dettagli sorgente Sfondo Desktop + Palette estratta */}
-              {appearance.accentSource === "wallpaper" && (
-                <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/80 p-3 space-y-2.5 dark:border-zinc-800 dark:bg-zinc-950/60">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        style={{ backgroundColor: desktopAccent.wallpaperAccent }}
-                        className="h-6 w-6 shrink-0 rounded-lg shadow-sm ring-1 ring-black/15 dark:ring-white/20"
-                      />
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-semibold">
-                          {desktopAccent.sourceLabel}
-                        </div>
-                        <div className="text-[11px] font-mono uppercase opacity-65">
-                          {desktopAccent.wallpaperAccent}
-                        </div>
-                      </div>
-                    </div>
-                    <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                      Sincronizzato
-                    </span>
-                  </div>
-
-                  {desktopAccent.palette.length > 1 && (
-                    <div>
-                      <div className="mb-1.5 text-[10.5px] font-semibold opacity-65">
-                        Palette rilevata dallo sfondo (clicca per fissare un tono):
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {desktopAccent.palette.map((hex) => (
-                          <button
-                            key={hex}
-                            type="button"
-                            title={`Usa colore ${hex}`}
-                            onClick={() =>
-                              updateAppearance({
-                                accentSource: "custom",
-                                customAccentHex: hex,
-                              })
-                            }
-                            style={{ backgroundColor: hex }}
-                            className="h-6 w-6 rounded-full ring-1 ring-black/20 transition hover:scale-110 dark:ring-white/25 cursor-pointer"
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Selettore colore personalizzato */}
-              {appearance.accentSource === "custom" && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/80 p-3 dark:border-zinc-800 dark:bg-zinc-950/60">
-                  <div className="flex items-center gap-1.5">
-                    {CUSTOM_SWATCHES.map((hex) => {
-                      const isCur =
-                        appearance.customAccentHex.toLowerCase() === hex.toLowerCase();
-                      return (
-                        <button
-                          key={hex}
-                          type="button"
-                          onClick={() => updateAppearance({ customAccentHex: hex })}
-                          style={{ backgroundColor: hex }}
-                          className={`h-6 w-6 rounded-full transition hover:scale-110 cursor-pointer ${
-                            isCur
-                              ? "ring-2 ring-offset-2 ring-zinc-900 dark:ring-white dark:ring-offset-zinc-950"
-                              : "ring-1 ring-black/15"
-                          }`}
-                        />
-                      );
-                    })}
-                  </div>
-
-                  <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                    <span>Scegli:</span>
-                    <input
-                      type="color"
-                      value={appearance.customAccentHex}
-                      onChange={(e) =>
-                        updateAppearance({ customAccentHex: e.target.value })
-                      }
-                      className="h-7 w-9 cursor-pointer rounded border-0 bg-transparent p-0"
-                    />
-                  </label>
-                </div>
-              )}
-
-              {/* Anteprima dal vivo */}
+              {/* Anteprima della linguetta fluida integrata nel bordo alto */}
               <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
                 <div className="mb-1.5 text-[11px] font-semibold opacity-65">
-                  Anteprima Dynamic Island
+                  Anteprima linguetta integrata nel bordo superiore
                 </div>
-                <div className="flex items-center justify-center rounded-xl border border-zinc-200 bg-zinc-200/60 pb-3 pt-0 dark:border-zinc-800 dark:bg-zinc-950">
-                  <div
-                    style={{
-                      borderColor: "rgba(var(--accent-rgb), 0.65)",
-                      boxShadow: "0 6px 18px -4px rgba(var(--accent-rgb), 0.35)",
-                    }}
-                    className="flex h-8 items-center gap-2 rounded-b-2xl border-x-[1.5px] border-b-[1.5px] bg-white px-3.5 text-zinc-900 dark:bg-zinc-900 dark:text-zinc-50"
-                  >
-                    <span
-                      style={{ backgroundColor: resolvedAccentHex }}
-                      className="h-2.5 w-2.5 rounded-full"
-                    />
-                    <span className="text-[11px] font-semibold">
-                      {effectiveTheme === "dark" ? "Tema Scuro" : "Tema Chiaro"} ·{" "}
-                      <span className="font-mono uppercase">{resolvedAccentHex}</span>
+                <div className="flex items-start justify-center rounded-xl border border-zinc-200 bg-zinc-200/70 pb-4 pt-0 dark:border-zinc-800 dark:bg-zinc-900/90">
+                  <div className="relative flex h-8 items-center gap-2 px-5 text-zinc-900 dark:text-zinc-50">
+                    <svg
+                      width="196"
+                      height="32"
+                      viewBox="0 0 196 32"
+                      style={{ left: -14, top: 0 }}
+                      className="pointer-events-none absolute -z-0 drop-shadow-md"
+                    >
+                      <path
+                        d="M 0 0 L 196 0 A 14 14 0 0 0 182 14 A 18 18 0 0 1 164 32 L 32 32 A 18 18 0 0 1 14 14 A 14 14 0 0 0 0 0 Z"
+                        className="fill-white dark:fill-zinc-950"
+                      />
+                    </svg>
+                    <span className="relative z-10 h-2 w-2 rounded-full bg-emerald-400" />
+                    <span className="relative z-10 text-[11px] font-semibold">
+                      {effectiveTheme === "dark" ? "Tema Scuro" : "Tema Chiaro"}
                     </span>
                   </div>
                 </div>

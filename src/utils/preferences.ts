@@ -32,8 +32,6 @@ export const POMODORO_PREFS_KEY = "wdi_pomodoro_prefs";
 
 export const DEFAULT_APPEARANCE_PREFS: AppearancePreferences = {
   themeMode: "system",
-  accentSource: "wallpaper",
-  customAccentHex: "#0ea5e9",
 };
 
 export const DEFAULT_WEATHER_PREFS: WeatherPreferences = {
