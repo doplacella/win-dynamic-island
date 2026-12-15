@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   CalendarPreferences,
+  ClipboardPreferences,
   DrivePreferences,
   PluginConfig,
   PluginId,
@@ -15,7 +16,9 @@ import {
 } from "../types/plugins";
 import {
   CALENDAR_PREFS_KEY,
+  CLIPBOARD_PREFS_KEY,
   DEFAULT_CALENDAR_PREFS,
+  DEFAULT_CLIPBOARD_PREFS,
   DEFAULT_DRIVE_PREFS,
   DEFAULT_PLUGINS,
   DEFAULT_POMODORO_PREFS,
@@ -44,6 +47,7 @@ import { useWeather } from "../hooks/useWeather";
 import { useGoogleWorkspace } from "../hooks/useGoogleWorkspace";
 import { useSystemSettings } from "../hooks/useSystemSettings";
 import { useScreenshots } from "../hooks/useScreenshots";
+import { useClipboard } from "../hooks/useClipboard";
 
 type SettingsSection = "general" | "appearance" | PluginId;
 
@@ -81,6 +85,9 @@ export const SettingsWindow: React.FC = () => {
   );
   const [screenshotPrefs, setScreenshotPrefs] = useState<ScreenshotPreferences>(
     () => loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS)
+  );
+  const [clipboardPrefs, setClipboardPrefs] = useState<ClipboardPreferences>(
+    () => loadSavedJson(CLIPBOARD_PREFS_KEY, DEFAULT_CLIPBOARD_PREFS)
   );
   const [sysMonPrefs, setSysMonPrefs] = useState<SysMonPreferences>(() =>
     loadSavedJson(SYSMON_PREFS_KEY, DEFAULT_SYSMON_PREFS)
@@ -123,6 +130,16 @@ export const SettingsWindow: React.FC = () => {
     openFolder: openScreenshotsFolder,
     copyToClipboard: copyScreenshotToClipboard,
   } = useScreenshots();
+  const {
+    clipboard,
+    feedbackId: clipboardFeedbackId,
+    triggerItem: triggerClipboardItem,
+    togglePin: togglePinClipboardItem,
+    deleteItem: deleteClipboardItem,
+    clearHistory: clearClipboardHistory,
+    setTracking: setClipboardTracking,
+    setMaxItems: setClipboardMaxItems,
+  } = useClipboard();
 
   const [folderDraft, setFolderDraft] = useState("");
 
@@ -223,6 +240,14 @@ export const SettingsWindow: React.FC = () => {
     setScreenshotPrefs((prev) => {
       const next = { ...prev, ...patch };
       savePrefJson(SCREENSHOT_PREFS_KEY, next);
+      return next;
+    });
+  };
+
+  const updateClipboardPrefs = (patch: Partial<ClipboardPreferences>) => {
+    setClipboardPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePrefJson(CLIPBOARD_PREFS_KEY, next);
       return next;
     });
   };
@@ -372,6 +397,7 @@ export const SettingsWindow: React.FC = () => {
                       sysmon={sysmon}
                       calendarHasUpcoming={calendarHasUpcoming}
                       screenshotCount={screenshots.items.length}
+                      clipboardCount={clipboard.items.length}
                     />
                     <span className="truncate">{plugin.label}</span>
                   </div>
@@ -453,6 +479,7 @@ export const SettingsWindow: React.FC = () => {
                         sysmon={sysmon}
                         calendarHasUpcoming={calendarHasUpcoming}
                         screenshotCount={screenshots.items.length}
+                        clipboardCount={clipboard.items.length}
                       />
                       <span className="truncate text-xs font-semibold">
                         {plugin.label}
@@ -1050,7 +1077,6 @@ export const SettingsWindow: React.FC = () => {
               </button>
             </div>
 
-            {/* Card Cartella Monitorata & Cattura */}
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -1118,7 +1144,6 @@ export const SettingsWindow: React.FC = () => {
                 </div>
               )}
 
-              {/* Opzioni Raccolta CD */}
               <div className="grid grid-cols-1 gap-4 border-t border-zinc-200 pt-3 sm:grid-cols-2 dark:border-zinc-800">
                 <div>
                   <div className="mb-1.5 text-xs font-semibold">
@@ -1175,7 +1200,6 @@ export const SettingsWindow: React.FC = () => {
               </div>
             </section>
 
-            {/* Card Anteprima ultimi screenshot rilevati */}
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="flex items-center justify-between">
                 <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
@@ -1247,7 +1271,191 @@ export const SettingsWindow: React.FC = () => {
           </div>
         )}
 
-        {/* 8. SEZIONE WIDGET: METEO LOCALE */}
+        {/* 8. SEZIONE WIDGET: CRONOLOGIA APPUNTI (CLIPBOARD) */}
+        {activeSection === "clipboard" && selectedPluginObj && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h1 className="text-lg font-bold">Cronologia Appunti</h1>
+                <p className="text-xs opacity-65">
+                  Salva automaticamente gli ultimi testi copiati in Windows e incollali rapidamente con un clic.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => togglePlugin("clipboard")}
+                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
+              >
+                <span>Mostra icona</span>
+                <ToggleSwitch checked={selectedPluginObj.enabled} />
+              </button>
+            </div>
+
+            {/* Card Impostazioni Cattura & Incolla Rapido */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Salvataggio automatico testi copiati
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Registra automaticamente ogni testo copiato con Ctrl + C nella cronologia locale.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setClipboardTracking(!clipboard.trackingEnabled)
+                  }
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={clipboard.trackingEnabled} />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Incolla rapido al clic (auto Ctrl + V)
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Quando clicchi un testo nella tendina, lo copia e lo incolla subito nella finestra attiva.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateClipboardPrefs({
+                      autoPasteOnClick: !clipboardPrefs.autoPasteOnClick,
+                    })
+                  }
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={clipboardPrefs.autoPasteOnClick} />
+                </button>
+              </div>
+
+              <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div className="mb-2 text-xs font-semibold">
+                  Numero massimo di testi salvati (esclusi i fissati)
+                </div>
+                <div className="grid grid-cols-4 gap-2">
+                  {[10, 20, 30, 50].map((count) => (
+                    <button
+                      key={count}
+                      type="button"
+                      onClick={() => setClipboardMaxItems(count)}
+                      className={`rounded-xl py-2 text-xs font-semibold transition cursor-pointer ${
+                        clipboard.maxItems === count
+                          ? "bg-orange-500 text-white shadow-sm"
+                          : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                      }`}
+                    >
+                      {count} voci
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            {/* Card Gestione Testi Salvati */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                  Testi in Cronologia ({clipboard.items.length})
+                </h2>
+
+                {clipboard.items.length > 0 && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => clearClipboardHistory(false)}
+                      className="rounded-lg border border-zinc-200 px-2.5 py-1 text-[11px] font-semibold opacity-80 transition hover:bg-zinc-100 hover:opacity-100 dark:border-zinc-700 dark:hover:bg-zinc-800 cursor-pointer"
+                    >
+                      Svuota non fissati
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => clearClipboardHistory(true)}
+                      className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-[11px] font-semibold text-rose-600 transition hover:bg-rose-500/20 dark:text-rose-400 cursor-pointer"
+                    >
+                      Svuota tutto
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {clipboard.items.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-zinc-300 p-4 text-center text-xs opacity-65 dark:border-zinc-700">
+                  Nessun testo salvato. Copia un testo in qualsiasi applicazione Windows per vederlo qui.
+                </div>
+              ) : (
+                <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+                  {clipboard.items.map((item) => (
+                    <div
+                      key={item.id}
+                      className={`flex items-start justify-between gap-2 rounded-xl border px-3 py-2 ${
+                        item.pinned
+                          ? "border-orange-500/40 bg-orange-500/[0.06]"
+                          : "border-zinc-200/80 bg-zinc-50/70 dark:border-zinc-800 dark:bg-zinc-950/50"
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="line-clamp-2 break-all text-xs font-medium">
+                          {item.preview}
+                        </div>
+                        <div className="mt-1 flex items-center gap-2 text-[10.5px] opacity-60">
+                          {item.pinned && (
+                            <span className="font-bold text-orange-600 dark:text-orange-300">
+                              Fissato
+                            </span>
+                          )}
+                          <span>{item.timeLabel}</span>
+                          <span>· {item.charCount} caratteri</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => togglePinClipboardItem(item.id)}
+                          className={`rounded-lg border px-2 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                            item.pinned
+                              ? "border-orange-500/40 bg-orange-500/15 text-orange-700 dark:text-orange-300"
+                              : "border-zinc-200 bg-white opacity-75 hover:opacity-100 dark:border-zinc-700 dark:bg-zinc-800"
+                          }`}
+                        >
+                          {item.pinned ? "Fissato" : "Fissa"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => triggerClipboardItem(item.id, false)}
+                          className={`rounded-lg px-2 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                            clipboardFeedbackId === item.id
+                              ? "bg-emerald-500 text-white"
+                              : "bg-orange-500/15 text-orange-700 hover:bg-orange-500/25 dark:text-orange-300"
+                          }`}
+                        >
+                          {clipboardFeedbackId === item.id ? "Copiato" : "Copia"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteClipboardItem(item.id)}
+                          title="Elimina voce"
+                          className="rounded-lg border border-rose-500/25 px-2 py-1 text-[11px] font-semibold text-rose-600 transition hover:bg-rose-500/15 dark:text-rose-400 cursor-pointer"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* 9. SEZIONE WIDGET: METEO LOCALE */}
         {activeSection === "weather" && selectedPluginObj && (
           <div className="mx-auto max-w-xl space-y-5">
             <div className="flex items-start justify-between gap-4">
@@ -1386,7 +1594,7 @@ export const SettingsWindow: React.FC = () => {
           </div>
         )}
 
-        {/* 9. SEZIONE WIDGET: TIMER POMODORO */}
+        {/* 10. SEZIONE WIDGET: TIMER POMODORO */}
         {activeSection === "pomodoro" && selectedPluginObj && (
           <div className="mx-auto max-w-xl space-y-5">
             <div className="flex items-start justify-between gap-4">
@@ -1502,7 +1710,7 @@ export const SettingsWindow: React.FC = () => {
           </div>
         )}
 
-        {/* 10. SEZIONE WIDGET: MONITORAGGIO CPU/RAM */}
+        {/* 11. SEZIONE WIDGET: MONITORAGGIO CPU/RAM */}
         {activeSection === "sysmon" && selectedPluginObj && (
           <div className="mx-auto max-w-xl space-y-5">
             <div className="flex items-start justify-between gap-4">

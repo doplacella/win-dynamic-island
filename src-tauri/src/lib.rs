@@ -6,6 +6,11 @@ use autostart::{is_autostart_enabled, set_autostart_enabled};
 use hit_test::{
     spawn_cursor_hit_tester, LogicalRect, SharedHitBox, SharedWindowTransform, WindowTransform,
 };
+use plugins::clipboard::{
+    clear_clipboard_history, delete_clipboard_item, get_clipboard_state, init_clipboard,
+    paste_clipboard_item, set_clipboard_max_items, set_clipboard_tracking,
+    toggle_pin_clipboard_item,
+};
 use plugins::google::{
     get_google_state, google_logout, init_google, open_browser_url, refresh_google,
     save_google_credentials, start_google_oauth,
@@ -396,9 +401,9 @@ fn quit_app(app: AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let initial_hit_box: SharedHitBox = Arc::new(Mutex::new(LogicalRect {
-        x: (CANVAS_WIDTH_LOGICAL - 340.0) / 2.0,
+        x: (CANVAS_WIDTH_LOGICAL - 370.0) / 2.0,
         y: 0.0,
-        width: 340.0,
+        width: 370.0,
         height: 36.0,
     }));
 
@@ -444,6 +449,13 @@ pub fn run() {
             open_screenshot_file,
             open_screenshots_folder,
             copy_screenshot_to_clipboard,
+            get_clipboard_state,
+            paste_clipboard_item,
+            toggle_pin_clipboard_item,
+            delete_clipboard_item,
+            clear_clipboard_history,
+            set_clipboard_tracking,
+            set_clipboard_max_items,
         ])
         .setup(move |app| {
             let data_dir = app
@@ -484,6 +496,9 @@ pub fn run() {
 
             let screenshot_state = init_screenshot(app.handle());
             app.manage(screenshot_state);
+
+            let clipboard_state = init_clipboard(app.handle());
+            app.manage(clipboard_state);
 
             let window = app
                 .get_webview_window("main")

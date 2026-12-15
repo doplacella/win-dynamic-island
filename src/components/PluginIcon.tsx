@@ -17,6 +17,7 @@ interface PluginIconProps {
   sysmon: SysMonPayload | null;
   calendarHasUpcoming: boolean;
   screenshotCount?: number;
+  clipboardCount?: number;
 }
 
 export const PluginIcon: React.FC<PluginIconProps> = ({
@@ -28,6 +29,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
   sysmon,
   calendarHasUpcoming,
   screenshotCount = 0,
+  clipboardCount = 0,
 }) => {
   switch (id) {
     case "media": {
@@ -167,6 +169,30 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
           </svg>
           {screenshotCount > 0 && (
             <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-cyan-400" />
+          )}
+        </div>
+      );
+
+    case "clipboard":
+      return (
+        <div className="relative flex items-center justify-center">
+          <svg
+            className="h-4 w-4 text-orange-500 dark:text-orange-400"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"
+            />
+            <rect x="8" y="2" width="8" height="4" rx="1" />
+            <path strokeLinecap="round" d="M8 12h8M8 16h5" />
+          </svg>
+          {clipboardCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-orange-400" />
           )}
         </div>
       );

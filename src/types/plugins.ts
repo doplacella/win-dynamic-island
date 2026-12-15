@@ -6,7 +6,8 @@ export type PluginId =
   | "weather"
   | "calendar"
   | "drive"
-  | "screenshot";
+  | "screenshot"
+  | "clipboard";
 
 export type ThemeMode = "light" | "dark" | "system";
 
@@ -166,4 +167,26 @@ export interface ScreenshotStatePayload {
 export interface ScreenshotPreferences {
   maxItems: number;
   defaultCoverAction: "copy" | "open";
+}
+
+export interface ClipboardItem {
+  id: string;
+  text: string;
+  preview: string;
+  charCount: number;
+  isMultiline: boolean;
+  isUrl: boolean;
+  pinned: boolean;
+  copiedAtUnix: number;
+  timeLabel: string;
+}
+
+export interface ClipboardStatePayload {
+  trackingEnabled: boolean;
+  maxItems: number;
+  items: ClipboardItem[];
+}
+
+export interface ClipboardPreferences {
+  autoPasteOnClick: boolean;
 }

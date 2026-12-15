@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   CalendarPreferences,
+  ClipboardPreferences,
   DrivePreferences,
   PluginConfig,
   PluginId,
@@ -14,7 +15,9 @@ import {
 } from "../types/plugins";
 import {
   CALENDAR_PREFS_KEY,
+  CLIPBOARD_PREFS_KEY,
   DEFAULT_CALENDAR_PREFS,
+  DEFAULT_CLIPBOARD_PREFS,
   DEFAULT_DRIVE_PREFS,
   DEFAULT_POMODORO_PREFS,
   DEFAULT_SCREENSHOT_PREFS,
@@ -36,6 +39,7 @@ import { usePomodoro } from "../hooks/usePomodoro";
 import { useWeather } from "../hooks/useWeather";
 import { useGoogleWorkspace } from "../hooks/useGoogleWorkspace";
 import { useScreenshots } from "../hooks/useScreenshots";
+import { useClipboard } from "../hooks/useClipboard";
 import { MediaExpandedCard } from "./plugins/MediaWidget";
 import { SysMonExpandedCard } from "./plugins/SysMonWidget";
 import { VolumeExpandedCard } from "./plugins/VolumeWidget";
@@ -44,6 +48,7 @@ import { WeatherExpandedCard } from "./plugins/WeatherWidget";
 import { CalendarExpandedCard } from "./plugins/CalendarWidget";
 import { DriveExpandedCard } from "./plugins/DriveWidget";
 import { ScreenshotExpandedCard } from "./plugins/ScreenshotWidget";
+import { ClipboardExpandedCard } from "./plugins/ClipboardWidget";
 
 const DROPDOWN_WIDTH = 286;
 const NOTCH_HEIGHT = 36;
@@ -55,7 +60,7 @@ export const DynamicIsland: React.FC = () => {
   const [hoveredPlugin, setHoveredPlugin] = useState<PluginId | null>(null);
   const [pinnedPlugin, setPinnedPlugin] = useState<PluginId | null>(null);
   const [dropdownCenterX, setDropdownCenterX] = useState<number>(480);
-  const [pillWidth, setPillWidth] = useState<number>(310);
+  const [pillWidth, setPillWidth] = useState<number>(340);
 
   const [weatherPrefs, setWeatherPrefs] = useState<WeatherPreferences>(() =>
     loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS)
@@ -68,6 +73,9 @@ export const DynamicIsland: React.FC = () => {
   );
   const [screenshotPrefs, setScreenshotPrefs] = useState<ScreenshotPreferences>(
     () => loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS)
+  );
+  const [clipboardPrefs, setClipboardPrefs] = useState<ClipboardPreferences>(
+    () => loadSavedJson(CLIPBOARD_PREFS_KEY, DEFAULT_CLIPBOARD_PREFS)
   );
   const [volumePrefs, setVolumePrefs] = useState<VolumePreferences>(() =>
     loadSavedJson(VOLUME_PREFS_KEY, DEFAULT_VOLUME_PREFS)
@@ -98,6 +106,14 @@ export const DynamicIsland: React.FC = () => {
     openFolder: openScreenshotsFolder,
     copyToClipboard: copyScreenshotToClipboard,
   } = useScreenshots();
+  const {
+    clipboard,
+    feedbackId: clipboardFeedbackId,
+    triggerItem: triggerClipboardItem,
+    togglePin: togglePinClipboardItem,
+    deleteItem: deleteClipboardItem,
+    clearHistory: clearClipboardHistory,
+  } = useClipboard();
 
   useEffect(() => {
     const reloadAllPrefs = () => {
@@ -114,6 +130,9 @@ export const DynamicIsland: React.FC = () => {
       setDrivePrefs(loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS));
       setScreenshotPrefs(
         loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS)
+      );
+      setClipboardPrefs(
+        loadSavedJson(CLIPBOARD_PREFS_KEY, DEFAULT_CLIPBOARD_PREFS)
       );
       setVolumePrefs(loadSavedJson(VOLUME_PREFS_KEY, DEFAULT_VOLUME_PREFS));
       setPomodoroPrefs(loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS));
@@ -169,13 +188,21 @@ export const DynamicIsland: React.FC = () => {
   };
 
   const handleTriggerCapture = () => {
-    // Chiude la tendina prima di avviare ms-screenclip: così non copre lo schermo catturato
     clearCloseTimer();
     setHoveredPlugin(null);
     setPinnedPlugin(null);
     window.setTimeout(() => {
       captureNow();
     }, 140);
+  };
+
+  const handleTriggerClipboard = (id: string, autoPaste: boolean) => {
+    triggerClipboardItem(id, autoPaste);
+    if (autoPaste) {
+      clearCloseTimer();
+      setHoveredPlugin(null);
+      setPinnedPlugin(null);
+    }
   };
 
   useEffect(() => {
@@ -374,6 +401,7 @@ export const DynamicIsland: React.FC = () => {
                   sysmon={sysmon}
                   calendarHasUpcoming={calendarHasUpcoming}
                   screenshotCount={screenshots.items.length}
+                  clipboardCount={clipboard.items.length}
                 />
                 {isPinned && (
                   <span className="absolute -bottom-0.5 h-1 w-2.5 rounded-full bg-zinc-800 dark:bg-white" />
@@ -491,6 +519,18 @@ export const DynamicIsland: React.FC = () => {
                 onOpenFolder={openScreenshotsFolder}
                 onOpenFile={openScreenshotFile}
                 onCopyToClipboard={copyScreenshotToClipboard}
+              />
+            )}
+
+            {activePlugin === "clipboard" && (
+              <ClipboardExpandedCard
+                clipboard={clipboard}
+                prefs={clipboardPrefs}
+                feedbackId={clipboardFeedbackId}
+                onTriggerItem={handleTriggerClipboard}
+                onTogglePin={togglePinClipboardItem}
+                onDeleteItem={deleteClipboardItem}
+                onClearHistory={() => clearClipboardHistory(false)}
               />
             )}
 

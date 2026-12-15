@@ -2,6 +2,7 @@ import { emit } from "@tauri-apps/api/event";
 import {
   AppearancePreferences,
   CalendarPreferences,
+  ClipboardPreferences,
   DrivePreferences,
   PluginConfig,
   PluginId,
@@ -18,6 +19,7 @@ export const DEFAULT_PLUGINS: PluginConfig[] = [
   { id: "calendar", label: "Google Calendar", enabled: true },
   { id: "drive", label: "Google Drive", enabled: true },
   { id: "screenshot", label: "Screenshot", enabled: true },
+  { id: "clipboard", label: "Cronologia Appunti", enabled: true },
   { id: "weather", label: "Meteo Locale", enabled: true },
   { id: "pomodoro", label: "Timer Pomodoro", enabled: true },
   { id: "sysmon", label: "Monitoraggio CPU/RAM", enabled: true },
@@ -29,6 +31,7 @@ export const WEATHER_PREFS_KEY = "wdi_weather_prefs";
 export const CALENDAR_PREFS_KEY = "wdi_calendar_prefs";
 export const DRIVE_PREFS_KEY = "wdi_drive_prefs";
 export const SCREENSHOT_PREFS_KEY = "wdi_screenshot_prefs";
+export const CLIPBOARD_PREFS_KEY = "wdi_clipboard_prefs";
 export const SYSMON_PREFS_KEY = "wdi_sysmon_prefs";
 export const VOLUME_PREFS_KEY = "wdi_volume_prefs";
 export const POMODORO_PREFS_KEY = "wdi_pomodoro_prefs";
@@ -56,6 +59,10 @@ export const DEFAULT_DRIVE_PREFS: DrivePreferences = {
 export const DEFAULT_SCREENSHOT_PREFS: ScreenshotPreferences = {
   maxItems: 8,
   defaultCoverAction: "copy",
+};
+
+export const DEFAULT_CLIPBOARD_PREFS: ClipboardPreferences = {
+  autoPasteOnClick: true,
 };
 
 export const DEFAULT_SYSMON_PREFS: SysMonPreferences = {
