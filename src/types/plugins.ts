@@ -5,7 +5,8 @@ export type PluginId =
   | "pomodoro"
   | "weather"
   | "calendar"
-  | "drive";
+  | "drive"
+  | "screenshot";
 
 export type ThemeMode = "light" | "dark" | "system";
 
@@ -145,4 +146,24 @@ export interface GoogleWorkspacePayload {
   lastError: string | null;
   events: CalendarEventItem[];
   recentFiles: DriveFileItem[];
+}
+
+export interface ScreenshotItem {
+  id: string;
+  fileName: string;
+  filePath: string;
+  timeLabel: string;
+  width: number;
+  height: number;
+  thumbnailDataUrl: string;
+}
+
+export interface ScreenshotStatePayload {
+  folderPath: string;
+  items: ScreenshotItem[];
+}
+
+export interface ScreenshotPreferences {
+  maxItems: number;
+  defaultCoverAction: "copy" | "open";
 }

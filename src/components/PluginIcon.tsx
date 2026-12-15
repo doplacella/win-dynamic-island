@@ -16,6 +16,7 @@ interface PluginIconProps {
   weather: WeatherPayload | null;
   sysmon: SysMonPayload | null;
   calendarHasUpcoming: boolean;
+  screenshotCount?: number;
 }
 
 export const PluginIcon: React.FC<PluginIconProps> = ({
@@ -26,6 +27,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
   weather,
   sysmon,
   calendarHasUpcoming,
+  screenshotCount = 0,
 }) => {
   switch (id) {
     case "media": {
@@ -143,6 +145,29 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
               d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"
             />
           </svg>
+        </div>
+      );
+
+    case "screenshot":
+      return (
+        <div className="relative flex items-center justify-center">
+          <svg
+            className="h-4 w-4 text-cyan-600 dark:text-cyan-400"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"
+            />
+            <circle cx="12" cy="13" r="4" />
+          </svg>
+          {screenshotCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-cyan-400" />
+          )}
         </div>
       );
 

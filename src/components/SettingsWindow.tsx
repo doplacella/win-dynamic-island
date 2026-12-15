@@ -7,6 +7,7 @@ import {
   PluginConfig,
   PluginId,
   PomodoroPreferences,
+  ScreenshotPreferences,
   SysMonPreferences,
   ThemeMode,
   VolumePreferences,
@@ -18,6 +19,7 @@ import {
   DEFAULT_DRIVE_PREFS,
   DEFAULT_PLUGINS,
   DEFAULT_POMODORO_PREFS,
+  DEFAULT_SCREENSHOT_PREFS,
   DEFAULT_SYSMON_PREFS,
   DEFAULT_VOLUME_PREFS,
   DEFAULT_WEATHER_PREFS,
@@ -27,6 +29,7 @@ import {
   POMODORO_PREFS_KEY,
   savePluginsList,
   savePrefJson,
+  SCREENSHOT_PREFS_KEY,
   SYSMON_PREFS_KEY,
   VOLUME_PREFS_KEY,
   WEATHER_PREFS_KEY,
@@ -40,6 +43,7 @@ import { usePomodoro } from "../hooks/usePomodoro";
 import { useWeather } from "../hooks/useWeather";
 import { useGoogleWorkspace } from "../hooks/useGoogleWorkspace";
 import { useSystemSettings } from "../hooks/useSystemSettings";
+import { useScreenshots } from "../hooks/useScreenshots";
 
 type SettingsSection = "general" | "appearance" | PluginId;
 
@@ -61,12 +65,8 @@ export const SettingsWindow: React.FC = () => {
   const [activeSection, setActiveSection] = useState<SettingsSection>("general");
   const [plugins, setPlugins] = useState<PluginConfig[]>(loadSavedPlugins);
 
-  const {
-    effectiveTheme,
-    osTheme,
-    appearance,
-    updateAppearance,
-  } = useWindowsTheme();
+  const { effectiveTheme, osTheme, appearance, updateAppearance } =
+    useWindowsTheme();
 
   const [weatherPrefs, setWeatherPrefs] = useState<WeatherPreferences>(() =>
     loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS)
@@ -78,6 +78,9 @@ export const SettingsWindow: React.FC = () => {
   );
   const [drivePrefs, setDrivePrefs] = useState<DrivePreferences>(() =>
     loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS)
+  );
+  const [screenshotPrefs, setScreenshotPrefs] = useState<ScreenshotPreferences>(
+    () => loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS)
   );
   const [sysMonPrefs, setSysMonPrefs] = useState<SysMonPreferences>(() =>
     loadSavedJson(SYSMON_PREFS_KEY, DEFAULT_SYSMON_PREFS)
@@ -93,16 +96,14 @@ export const SettingsWindow: React.FC = () => {
   const [oauthClientSecret, setOauthClientSecret] = useState("");
   const [editingOauth, setEditingOauth] = useState(false);
 
-  const {
-    media,
-    detectedApps,
-    refreshDetectedApps,
-    toggleAppAllowed,
-  } = useSmtcMedia();
+  const { media, detectedApps, refreshDetectedApps, toggleAppAllowed } =
+    useSmtcMedia();
   const { sysmon } = useSysMon();
   const { volume, setVolumePercent, toggleMute } = useVolume();
   const { pomodoro } = usePomodoro(pomodoroPrefs);
-  const { weather, setCity, refresh: refreshWeather } = useWeather(weatherPrefs.city);
+  const { weather, setCity, refresh: refreshWeather } = useWeather(
+    weatherPrefs.city
+  );
   const {
     google,
     saveCredentialsAndConnect,
@@ -111,6 +112,20 @@ export const SettingsWindow: React.FC = () => {
     refreshGoogle,
     openUrl,
   } = useGoogleWorkspace();
+  const {
+    screenshots,
+    copiedId,
+    folderError,
+    refreshScreenshots,
+    setCustomFolder,
+    captureNow,
+    openFile: openScreenshotFile,
+    openFolder: openScreenshotsFolder,
+    copyToClipboard: copyScreenshotToClipboard,
+  } = useScreenshots();
+
+  const [folderDraft, setFolderDraft] = useState("");
+
   const { settings, setAutostart, selectMonitor, refreshSettings } =
     useSystemSettings();
 
@@ -122,6 +137,9 @@ export const SettingsWindow: React.FC = () => {
       if (target === "media") {
         refreshDetectedApps();
       }
+      if (target === "screenshot") {
+        refreshScreenshots();
+      }
       refreshSettings();
     }).then((fn) => {
       unlisten = fn;
@@ -130,12 +148,15 @@ export const SettingsWindow: React.FC = () => {
     return () => {
       if (unlisten) unlisten();
     };
-  }, [refreshDetectedApps, refreshSettings]);
+  }, [refreshDetectedApps, refreshScreenshots, refreshSettings]);
 
   const handleSelectSection = (sec: SettingsSection) => {
     setActiveSection(sec);
     if (sec === "media") {
       refreshDetectedApps();
+    }
+    if (sec === "screenshot") {
+      refreshScreenshots();
     }
     if (sec === "general") {
       refreshSettings();
@@ -194,6 +215,14 @@ export const SettingsWindow: React.FC = () => {
     setDrivePrefs((prev) => {
       const next = { ...prev, ...patch };
       savePrefJson(DRIVE_PREFS_KEY, next);
+      return next;
+    });
+  };
+
+  const updateScreenshotPrefs = (patch: Partial<ScreenshotPreferences>) => {
+    setScreenshotPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePrefJson(SCREENSHOT_PREFS_KEY, next);
       return next;
     });
   };
@@ -342,11 +371,16 @@ export const SettingsWindow: React.FC = () => {
                       weather={weather}
                       sysmon={sysmon}
                       calendarHasUpcoming={calendarHasUpcoming}
+                      screenshotCount={screenshots.items.length}
                     />
                     <span className="truncate">{plugin.label}</span>
                   </div>
                   <span
-                    title={plugin.enabled ? "Visibile sulla barra" : "Nascosto dalla barra"}
+                    title={
+                      plugin.enabled
+                        ? "Visibile sulla barra"
+                        : "Nascosto dalla barra"
+                    }
                     className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                       plugin.enabled ? "bg-emerald-500" : "bg-zinc-400/40"
                     }`}
@@ -418,6 +452,7 @@ export const SettingsWindow: React.FC = () => {
                         weather={weather}
                         sysmon={sysmon}
                         calendarHasUpcoming={calendarHasUpcoming}
+                        screenshotCount={screenshots.items.length}
                       />
                       <span className="truncate text-xs font-semibold">
                         {plugin.label}
@@ -504,7 +539,9 @@ export const SettingsWindow: React.FC = () => {
 
               <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
                 <div>
-                  <div className="text-xs font-semibold">Avvio automatico con Windows</div>
+                  <div className="text-xs font-semibold">
+                    Avvio automatico con Windows
+                  </div>
                   <div className="text-[11px] opacity-60">
                     Avvia automaticamente Dynamic Island all'accesso utente.
                   </div>
@@ -521,7 +558,7 @@ export const SettingsWindow: React.FC = () => {
           </div>
         )}
 
-        {/* 2. SEZIONE: ASPETTO & TEMI (Chiaro, Scuro, Segui dispositivo) */}
+        {/* 2. SEZIONE: ASPETTO & TEMI */}
         {activeSection === "appearance" && (
           <div className="mx-auto max-w-xl space-y-5">
             <div>
@@ -596,7 +633,6 @@ export const SettingsWindow: React.FC = () => {
                 })}
               </div>
 
-              {/* Anteprima della linguetta fluida integrata nel bordo alto */}
               <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
                 <div className="mb-1.5 text-[11px] font-semibold opacity-65">
                   Anteprima linguetta integrata nel bordo superiore
@@ -994,7 +1030,224 @@ export const SettingsWindow: React.FC = () => {
           </div>
         )}
 
-        {/* 7. SEZIONE WIDGET: METEO LOCALE */}
+        {/* 7. SEZIONE WIDGET: SCREENSHOT & RACCOLTA CD */}
+        {activeSection === "screenshot" && selectedPluginObj && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h1 className="text-lg font-bold">Screenshot</h1>
+                <p className="text-xs opacity-65">
+                  Avvia rapidamente lo Strumento di cattura Windows e sfoglia gli ultimi screenshot nella raccolta stile CD.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => togglePlugin("screenshot")}
+                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
+              >
+                <span>Mostra icona</span>
+                <ToggleSwitch checked={selectedPluginObj.enabled} />
+              </button>
+            </div>
+
+            {/* Card Cartella Monitorata & Cattura */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                    Cartella Screenshot Monitorata
+                  </h2>
+                  <p className="truncate text-[11px] font-mono opacity-65 mt-0.5">
+                    {screenshots.folderPath || "Rilevamento automatico..."}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={captureNow}
+                    className="rounded-xl bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-cyan-400 cursor-pointer"
+                  >
+                    Cattura ora
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openScreenshotsFolder}
+                    className="rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs font-semibold transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 cursor-pointer"
+                  >
+                    Apri cartella
+                  </button>
+                </div>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setCustomFolder(folderDraft.trim() || null);
+                }}
+                className="flex gap-2"
+              >
+                <input
+                  type="text"
+                  value={folderDraft}
+                  onChange={(e) => setFolderDraft(e.target.value)}
+                  placeholder="Percorso personalizzato (vuoto = cartella Screenshot di Windows)"
+                  className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs outline-none focus:border-cyan-500 dark:border-zinc-700 dark:bg-zinc-950"
+                />
+                <button
+                  type="submit"
+                  className="shrink-0 rounded-xl bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-700 transition hover:bg-cyan-500/25 dark:text-cyan-300 cursor-pointer"
+                >
+                  Applica
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFolderDraft("");
+                    setCustomFolder(null);
+                  }}
+                  className="shrink-0 rounded-xl border border-zinc-300 px-2.5 py-1.5 text-xs font-semibold transition hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800 cursor-pointer"
+                >
+                  Auto
+                </button>
+              </form>
+
+              {folderError && (
+                <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2 text-[11px] text-rose-600 dark:text-rose-300">
+                  {folderError}
+                </div>
+              )}
+
+              {/* Opzioni Raccolta CD */}
+              <div className="grid grid-cols-1 gap-4 border-t border-zinc-200 pt-3 sm:grid-cols-2 dark:border-zinc-800">
+                <div>
+                  <div className="mb-1.5 text-xs font-semibold">
+                    Screenshot nella raccolta CD
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[5, 8, 12].map((count) => (
+                      <button
+                        key={count}
+                        type="button"
+                        onClick={() =>
+                          updateScreenshotPrefs({ maxItems: count })
+                        }
+                        className={`rounded-xl py-1.5 text-xs font-semibold transition cursor-pointer ${
+                          screenshotPrefs.maxItems === count
+                            ? "bg-cyan-500 text-white shadow-sm"
+                            : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                        }`}
+                      >
+                        Ultimi {count}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 text-xs font-semibold">
+                    Clic sulla copertina centrale
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        { id: "copy", label: "Copia immagine" },
+                        { id: "open", label: "Apri file" },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          updateScreenshotPrefs({ defaultCoverAction: opt.id })
+                        }
+                        className={`rounded-xl py-1.5 text-xs font-semibold transition cursor-pointer ${
+                          screenshotPrefs.defaultCoverAction === opt.id
+                            ? "bg-cyan-500 text-white shadow-sm"
+                            : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Card Anteprima ultimi screenshot rilevati */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                  Ultimi Screenshot Rilevati ({screenshots.items.length})
+                </h2>
+                <button
+                  type="button"
+                  onClick={refreshScreenshots}
+                  className="text-[11px] font-semibold text-cyan-600 hover:underline dark:text-cyan-400 cursor-pointer"
+                >
+                  Aggiorna elenco
+                </button>
+              </div>
+
+              {screenshots.items.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-zinc-300 p-4 text-center text-xs opacity-65 dark:border-zinc-700">
+                  Nessuno screenshot trovato nella cartella monitorata.
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                  {screenshots.items
+                    .slice(0, screenshotPrefs.maxItems)
+                    .map((item) => (
+                      <div
+                        key={item.id}
+                        className="group overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950"
+                      >
+                        <div
+                          onClick={() => openScreenshotFile(item.filePath)}
+                          className="relative aspect-video w-full overflow-hidden bg-zinc-900 cursor-pointer"
+                        >
+                          <img
+                            src={item.thumbnailDataUrl}
+                            alt={item.fileName}
+                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          />
+                        </div>
+                        <div className="p-2">
+                          <div className="truncate text-[11px] font-semibold">
+                            {item.fileName}
+                          </div>
+                          <div className="mt-0.5 flex items-center justify-between">
+                            <span className="text-[10px] opacity-60">
+                              {item.timeLabel}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                copyScreenshotToClipboard(
+                                  item.id,
+                                  item.filePath
+                                )
+                              }
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold transition cursor-pointer ${
+                                copiedId === item.id
+                                  ? "bg-emerald-500 text-white"
+                                  : "bg-cyan-500/15 text-cyan-700 hover:bg-cyan-500/25 dark:text-cyan-300"
+                              }`}
+                            >
+                              {copiedId === item.id ? "Copiato" : "Copia"}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* 8. SEZIONE WIDGET: METEO LOCALE */}
         {activeSection === "weather" && selectedPluginObj && (
           <div className="mx-auto max-w-xl space-y-5">
             <div className="flex items-start justify-between gap-4">
@@ -1019,7 +1272,10 @@ export const SettingsWindow: React.FC = () => {
                 <div className="mb-1.5 flex items-center justify-between">
                   <label className="text-xs font-semibold">Località</label>
                   <span className="text-[11px] font-medium text-amber-600 dark:text-amber-300">
-                    Attiva: {weather ? weather.city : weatherPrefs.city || "Automatica (IP)"}
+                    Attiva:{" "}
+                    {weather
+                      ? weather.city
+                      : weatherPrefs.city || "Automatica (IP)"}
                   </span>
                 </div>
                 <form
@@ -1057,7 +1313,9 @@ export const SettingsWindow: React.FC = () => {
               </div>
 
               <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
-                <div className="mb-2 text-xs font-semibold">Unità di temperatura</div>
+                <div className="mb-2 text-xs font-semibold">
+                  Unità di temperatura
+                </div>
                 <div className="grid grid-cols-2 gap-2">
                   {(["C", "F"] as const).map((unit) => (
                     <button
@@ -1086,7 +1344,9 @@ export const SettingsWindow: React.FC = () => {
                   <button
                     type="button"
                     onClick={() =>
-                      updateWeatherPrefs({ showMinMax: !weatherPrefs.showMinMax })
+                      updateWeatherPrefs({
+                        showMinMax: !weatherPrefs.showMinMax,
+                      })
                     }
                     className="cursor-pointer"
                   >
@@ -1099,7 +1359,9 @@ export const SettingsWindow: React.FC = () => {
                   <button
                     type="button"
                     onClick={() =>
-                      updateWeatherPrefs({ showHumidity: !weatherPrefs.showHumidity })
+                      updateWeatherPrefs({
+                        showHumidity: !weatherPrefs.showHumidity,
+                      })
                     }
                     className="cursor-pointer"
                   >
@@ -1124,7 +1386,7 @@ export const SettingsWindow: React.FC = () => {
           </div>
         )}
 
-        {/* 8. SEZIONE WIDGET: TIMER POMODORO */}
+        {/* 9. SEZIONE WIDGET: TIMER POMODORO */}
         {activeSection === "pomodoro" && selectedPluginObj && (
           <div className="mx-auto max-w-xl space-y-5">
             <div className="flex items-start justify-between gap-4">
@@ -1146,13 +1408,17 @@ export const SettingsWindow: React.FC = () => {
 
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
               <div>
-                <div className="mb-2 text-xs font-semibold">Durata sessione Focus</div>
+                <div className="mb-2 text-xs font-semibold">
+                  Durata sessione Focus
+                </div>
                 <div className="grid grid-cols-4 gap-2">
                   {[15, 25, 45, 60].map((mins) => (
                     <button
                       key={mins}
                       type="button"
-                      onClick={() => updatePomodoroPrefs({ focusMinutes: mins })}
+                      onClick={() =>
+                        updatePomodoroPrefs({ focusMinutes: mins })
+                      }
                       className={`rounded-xl py-2 text-xs font-semibold transition cursor-pointer ${
                         pomodoroPrefs.focusMinutes === mins
                           ? "bg-rose-500 text-white shadow-sm"
@@ -1236,7 +1502,7 @@ export const SettingsWindow: React.FC = () => {
           </div>
         )}
 
-        {/* 9. SEZIONE WIDGET: MONITORAGGIO CPU/RAM */}
+        {/* 10. SEZIONE WIDGET: MONITORAGGIO CPU/RAM */}
         {activeSection === "sysmon" && selectedPluginObj && (
           <div className="mx-auto max-w-xl space-y-5">
             <div className="flex items-start justify-between gap-4">

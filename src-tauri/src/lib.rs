@@ -10,6 +10,11 @@ use plugins::google::{
     get_google_state, google_logout, init_google, open_browser_url, refresh_google,
     save_google_credentials, start_google_oauth,
 };
+use plugins::screenshot::{
+    copy_screenshot_to_clipboard, get_screenshot_state, init_screenshot, open_screenshot_file,
+    open_screenshots_folder, refresh_screenshots, set_screenshot_folder,
+    trigger_screenshot_capture,
+};
 use plugins::smtc::{
     get_detected_media_apps, get_media_state, init_smtc, media_next_track, media_prev_track,
     media_toggle_play_pause, scan_media_apps, set_media_app_enabled,
@@ -391,9 +396,9 @@ fn quit_app(app: AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let initial_hit_box: SharedHitBox = Arc::new(Mutex::new(LogicalRect {
-        x: (CANVAS_WIDTH_LOGICAL - 310.0) / 2.0,
+        x: (CANVAS_WIDTH_LOGICAL - 340.0) / 2.0,
         y: 0.0,
-        width: 310.0,
+        width: 340.0,
         height: 36.0,
     }));
 
@@ -432,6 +437,13 @@ pub fn run() {
             google_logout,
             refresh_google,
             open_browser_url,
+            get_screenshot_state,
+            refresh_screenshots,
+            set_screenshot_folder,
+            trigger_screenshot_capture,
+            open_screenshot_file,
+            open_screenshots_folder,
+            copy_screenshot_to_clipboard,
         ])
         .setup(move |app| {
             let data_dir = app
@@ -469,6 +481,9 @@ pub fn run() {
 
             let google_state = init_google(app.handle());
             app.manage(google_state);
+
+            let screenshot_state = init_screenshot(app.handle());
+            app.manage(screenshot_state);
 
             let window = app
                 .get_webview_window("main")

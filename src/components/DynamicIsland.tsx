@@ -8,6 +8,7 @@ import {
   PluginConfig,
   PluginId,
   PomodoroPreferences,
+  ScreenshotPreferences,
   VolumePreferences,
   WeatherPreferences,
 } from "../types/plugins";
@@ -16,12 +17,14 @@ import {
   DEFAULT_CALENDAR_PREFS,
   DEFAULT_DRIVE_PREFS,
   DEFAULT_POMODORO_PREFS,
+  DEFAULT_SCREENSHOT_PREFS,
   DEFAULT_VOLUME_PREFS,
   DEFAULT_WEATHER_PREFS,
   DRIVE_PREFS_KEY,
   loadSavedJson,
   loadSavedPlugins,
   POMODORO_PREFS_KEY,
+  SCREENSHOT_PREFS_KEY,
   VOLUME_PREFS_KEY,
   WEATHER_PREFS_KEY,
 } from "../utils/preferences";
@@ -32,6 +35,7 @@ import { useVolume } from "../hooks/useVolume";
 import { usePomodoro } from "../hooks/usePomodoro";
 import { useWeather } from "../hooks/useWeather";
 import { useGoogleWorkspace } from "../hooks/useGoogleWorkspace";
+import { useScreenshots } from "../hooks/useScreenshots";
 import { MediaExpandedCard } from "./plugins/MediaWidget";
 import { SysMonExpandedCard } from "./plugins/SysMonWidget";
 import { VolumeExpandedCard } from "./plugins/VolumeWidget";
@@ -39,18 +43,19 @@ import { PomodoroExpandedCard } from "./plugins/PomodoroWidget";
 import { WeatherExpandedCard } from "./plugins/WeatherWidget";
 import { CalendarExpandedCard } from "./plugins/CalendarWidget";
 import { DriveExpandedCard } from "./plugins/DriveWidget";
+import { ScreenshotExpandedCard } from "./plugins/ScreenshotWidget";
 
-const DROPDOWN_WIDTH = 276;
+const DROPDOWN_WIDTH = 286;
 const NOTCH_HEIGHT = 36;
-const EAR_RADIUS = 16; // Raccordo concavo superiore con la cornice del monitor
-const BOTTOM_RADIUS = 20; // Angoli inferiori molto arrotondati (16 + 20 = 36: curva a S continua)
+const EAR_RADIUS = 16;
+const BOTTOM_RADIUS = 20;
 
 export const DynamicIsland: React.FC = () => {
   const [plugins, setPlugins] = useState<PluginConfig[]>(loadSavedPlugins);
   const [hoveredPlugin, setHoveredPlugin] = useState<PluginId | null>(null);
   const [pinnedPlugin, setPinnedPlugin] = useState<PluginId | null>(null);
   const [dropdownCenterX, setDropdownCenterX] = useState<number>(480);
-  const [pillWidth, setPillWidth] = useState<number>(280);
+  const [pillWidth, setPillWidth] = useState<number>(310);
 
   const [weatherPrefs, setWeatherPrefs] = useState<WeatherPreferences>(() =>
     loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS)
@@ -60,6 +65,9 @@ export const DynamicIsland: React.FC = () => {
   );
   const [drivePrefs, setDrivePrefs] = useState<DrivePreferences>(() =>
     loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS)
+  );
+  const [screenshotPrefs, setScreenshotPrefs] = useState<ScreenshotPreferences>(
+    () => loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS)
   );
   const [volumePrefs, setVolumePrefs] = useState<VolumePreferences>(() =>
     loadSavedJson(VOLUME_PREFS_KEY, DEFAULT_VOLUME_PREFS)
@@ -81,6 +89,15 @@ export const DynamicIsland: React.FC = () => {
     refreshGoogle,
     openUrl,
   } = useGoogleWorkspace();
+  const {
+    screenshots,
+    copiedId,
+    refreshScreenshots,
+    captureNow,
+    openFile: openScreenshotFile,
+    openFolder: openScreenshotsFolder,
+    copyToClipboard: copyScreenshotToClipboard,
+  } = useScreenshots();
 
   useEffect(() => {
     const reloadAllPrefs = () => {
@@ -95,6 +112,9 @@ export const DynamicIsland: React.FC = () => {
       setWeatherPrefs(loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS));
       setCalendarPrefs(loadSavedJson(CALENDAR_PREFS_KEY, DEFAULT_CALENDAR_PREFS));
       setDrivePrefs(loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS));
+      setScreenshotPrefs(
+        loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS)
+      );
       setVolumePrefs(loadSavedJson(VOLUME_PREFS_KEY, DEFAULT_VOLUME_PREFS));
       setPomodoroPrefs(loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS));
     };
@@ -148,6 +168,16 @@ export const DynamicIsland: React.FC = () => {
     invoke("open_settings_window", { section }).catch(console.error);
   };
 
+  const handleTriggerCapture = () => {
+    // Chiude la tendina prima di avviare ms-screenclip: così non copre lo schermo catturato
+    clearCloseTimer();
+    setHoveredPlugin(null);
+    setPinnedPlugin(null);
+    window.setTimeout(() => {
+      captureNow();
+    }, 140);
+  };
+
   useEffect(() => {
     if (!activePlugin) return;
     const btn = iconButtonRefs.current[activePlugin];
@@ -157,7 +187,6 @@ export const DynamicIsland: React.FC = () => {
     }
   }, [activePlugin, plugins]);
 
-  // Misura larghezza dinamica della linguetta e sincronizza hit-box Win32
   useEffect(() => {
     const syncBounds = () => {
       if (!pillRef.current) return;
@@ -184,7 +213,7 @@ export const DynamicIsland: React.FC = () => {
           );
           minX = Math.min(minX, fallbackLeft);
           maxX = Math.max(maxX, fallbackLeft + DROPDOWN_WIDTH);
-          maxY = Math.max(maxY, 210);
+          maxY = Math.max(maxY, 240);
         }
       }
 
@@ -225,7 +254,10 @@ export const DynamicIsland: React.FC = () => {
   const svgW = safeInnerW + EAR_RADIUS * 2;
   const svgH = NOTCH_HEIGHT;
   const rightInnerX = safeInnerW + EAR_RADIUS;
-  const rightBottomFlatX = Math.max(EAR_RADIUS + BOTTOM_RADIUS, rightInnerX - BOTTOM_RADIUS);
+  const rightBottomFlatX = Math.max(
+    EAR_RADIUS + BOTTOM_RADIUS,
+    rightInnerX - BOTTOM_RADIUS
+  );
   const leftBottomFlatX = Math.min(rightBottomFlatX, EAR_RADIUS + BOTTOM_RADIUS);
 
   const notchFillPath = [
@@ -239,7 +271,6 @@ export const DynamicIsland: React.FC = () => {
     `Z`,
   ].join(" ");
 
-  // Contorno esterno aperto (senza linea sul bordo alto y=0 per fondersi nella cornice del monitor)
   const notchStrokePath = [
     `M ${svgW} 0`,
     `A ${EAR_RADIUS} ${EAR_RADIUS} 0 0 0 ${rightInnerX} ${EAR_RADIUS}`,
@@ -267,7 +298,6 @@ export const DynamicIsland: React.FC = () => {
         style={{ height: NOTCH_HEIGHT }}
         className="relative z-30 flex items-center gap-1 px-5 text-zinc-900 dark:text-zinc-50"
       >
-        {/* Silhouette SVG con raccordi superiori concavi e angoli inferiori molto arrotondati */}
         <svg
           width={svgW}
           height={svgH}
@@ -343,6 +373,7 @@ export const DynamicIsland: React.FC = () => {
                   weather={weather}
                   sysmon={sysmon}
                   calendarHasUpcoming={calendarHasUpcoming}
+                  screenshotCount={screenshots.items.length}
                 />
                 {isPinned && (
                   <span className="absolute -bottom-0.5 h-1 w-2.5 rounded-full bg-zinc-800 dark:bg-white" />
@@ -447,6 +478,19 @@ export const DynamicIsland: React.FC = () => {
                 prefs={drivePrefs}
                 onRefresh={refreshGoogle}
                 onOpenUrl={openUrl}
+              />
+            )}
+
+            {activePlugin === "screenshot" && (
+              <ScreenshotExpandedCard
+                screenshots={screenshots}
+                prefs={screenshotPrefs}
+                copiedId={copiedId}
+                onCaptureNow={handleTriggerCapture}
+                onRefresh={refreshScreenshots}
+                onOpenFolder={openScreenshotsFolder}
+                onOpenFile={openScreenshotFile}
+                onCopyToClipboard={copyScreenshotToClipboard}
               />
             )}
 
