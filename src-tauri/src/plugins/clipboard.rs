@@ -181,7 +181,7 @@ unsafe fn write_clipboard_unicode_text(text: &str) -> Result<(), String> {
 
     OpenClipboard(None).map_err(|e| format!("Clipboard occupata: {e:?}"))?;
     let _ = EmptyClipboard();
-    let set_res = SetClipboardData(CF_UNICODETEXT, Some(HANDLE(hglobal.0)));
+    let set_res = SetClipboardData(CF_UNICODETEXT, HANDLE(hglobal.0)));
     let _ = CloseClipboard();
 
     set_res.map_err(|e| format!("Errore scrittura testo negli appunti: {e:?}"))?;
@@ -481,7 +481,8 @@ pub fn toggle_pin_clipboard_item(
                 .unwrap_or(guard.items.len());
             guard.items.insert(insert_idx, item);
         }
-
+        
+        let max_items = guard.max_items;
         trim_history_preserving_pins(&mut guard.items, guard.max_items);
         persist_clipboard_data(&state.storage_path, &guard);
     }

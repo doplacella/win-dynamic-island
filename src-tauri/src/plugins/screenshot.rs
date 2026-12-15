@@ -400,7 +400,7 @@ pub fn copy_screenshot_to_clipboard(file_path: String) -> Result<(), String> {
 
         OpenClipboard(None).map_err(|e| format!("Clipboard occupata: {e:?}"))?;
         let _ = EmptyClipboard();
-        let set_res = SetClipboardData(CF_DIB, Some(HANDLE(hglobal.0)));
+        let set_res = SetClipboardData(CF_DIB, HANDLE(hglobal.0)));
         let _ = CloseClipboard();
 
         set_res.map_err(|e| format!("Errore copia immagine negli appunti: {e:?}"))?;
