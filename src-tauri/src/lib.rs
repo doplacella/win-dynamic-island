@@ -3,7 +3,7 @@ mod autostart;
 mod hit_test;
 mod plugins;
 
-use appbar::AppBarManager;
+use appbar::{AppBarManager, APPBAR_CALLBACK_MSG};
 use autostart::{is_autostart_enabled, set_autostart_enabled};
 use hit_test::{
     spawn_cursor_hit_tester, LogicalRect, SharedHitBox, SharedWindowTransform, WindowTransform,
@@ -21,17 +21,111 @@ use serde::{Deserialize, Serialize};
 use std::ffi::c_void;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{
     AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, RunEvent, State,
     WebviewWindow, WindowEvent,
 };
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::UI::Shell::ABN_POSCHANGED;
+use windows::Win32::UI::WindowsAndMessaging::{
+    CallWindowProcW, DefWindowProcW, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos,
+    GWLP_WNDPROC, GWL_STYLE, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS, WM_NCCALCSIZE, WM_WINDOWPOSCHANGING, WNDPROC,
+    WS_BORDER, WS_CAPTION, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_DLGFRAME, WS_MAXIMIZEBOX,
+    WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME, WS_VISIBLE,
+};
 
 const RESERVED_BAR_HEIGHT_LOGICAL: f64 = 38.0;
 const CANVAS_WIDTH_LOGICAL: f64 = 920.0;
 const CANVAS_HEIGHT_LOGICAL: f64 = 440.0;
+
+static LOCK_ACTIVE: AtomicBool = AtomicBool::new(false);
+static LOCKED_X: AtomicI32 = AtomicI32::new(0);
+static LOCKED_Y: AtomicI32 = AtomicI32::new(0);
+static PREV_WNDPROC: AtomicIsize = AtomicIsize::new(0);
+
+unsafe extern "system" fn top_dock_wndproc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    if msg == WM_NCCALCSIZE && wparam.0 != 0 {
+        return LRESULT(0);
+    }
+
+    if msg == WM_WINDOWPOSCHANGING && LOCK_ACTIVE.load(Ordering::SeqCst) {
+        let wp = lparam.0 as *mut WINDOWPOS;
+        if !wp.is_null() {
+            (*wp).x = LOCKED_X.load(Ordering::SeqCst);
+            (*wp).y = LOCKED_Y.load(Ordering::SeqCst);
+            (*wp).flags &= !SWP_NOMOVE;
+        }
+    }
+
+    if msg == APPBAR_CALLBACK_MSG
+        && (wparam.0 as u32) == ABN_POSCHANGED
+        && LOCK_ACTIVE.load(Ordering::SeqCst)
+    {
+        let x = LOCKED_X.load(Ordering::SeqCst);
+        let y = LOCKED_Y.load(Ordering::SeqCst);
+        let _ = SetWindowPos(
+            hwnd,
+            HWND_TOPMOST,
+            x,
+            y,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOACTIVATE,
+        );
+    }
+
+    let prev = PREV_WNDPROC.load(Ordering::SeqCst);
+    if prev != 0 {
+        let proc: WNDPROC = std::mem::transmute(prev);
+        CallWindowProcW(proc, hwnd, msg, wparam, lparam)
+    } else {
+        DefWindowProcW(hwnd, msg, wparam, lparam)
+    }
+}
+
+fn install_top_dock_hook(hwnd_raw: isize) {
+    if hwnd_raw == 0 {
+        return;
+    }
+    let hwnd = HWND(hwnd_raw as *mut c_void);
+    unsafe {
+        let current_style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
+        let strip_mask = (WS_CAPTION
+            | WS_THICKFRAME
+            | WS_MINIMIZEBOX
+            | WS_MAXIMIZEBOX
+            | WS_SYSMENU
+            | WS_BORDER
+            | WS_DLGFRAME)
+            .0;
+        let new_style = (current_style & !strip_mask)
+            | (WS_POPUP | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS).0;
+        SetWindowLongPtrW(hwnd, GWL_STYLE, new_style as isize);
+
+        if PREV_WNDPROC.load(Ordering::SeqCst) == 0 {
+            let prev = SetWindowLongPtrW(hwnd, GWLP_WNDPROC, top_dock_wndproc as *const () as isize);
+            PREV_WNDPROC.store(prev, Ordering::SeqCst);
+        }
+
+        let _ = SetWindowPos(
+            hwnd,
+            HWND_TOPMOST,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 struct PersistedSettings {
@@ -120,6 +214,10 @@ fn apply_monitor_layout(
     let win_x_px = mon_pos.x + ((mon_size.width as i32) - canvas_width_px) / 2;
     let win_y_px = mon_pos.y;
 
+    LOCKED_X.store(win_x_px, Ordering::SeqCst);
+    LOCKED_Y.store(win_y_px, Ordering::SeqCst);
+    LOCK_ACTIVE.store(true, Ordering::SeqCst);
+
     if let Ok(mut guard) = state.appbar.lock() {
         *guard = None;
     }
@@ -128,6 +226,8 @@ fn apply_monitor_layout(
     if let Ok(handle) = window.window_handle() {
         if let RawWindowHandle::Win32(win32_handle) = handle.as_raw() {
             hwnd_raw = win32_handle.hwnd.get();
+            install_top_dock_hook(hwnd_raw);
+
             let manager = AppBarManager::register(
                 hwnd_raw,
                 mon_pos.x,
@@ -154,7 +254,7 @@ fn apply_monitor_layout(
                 win_y_px,
                 canvas_width_px,
                 canvas_height_px,
-                SWP_NOACTIVATE,
+                SWP_NOACTIVATE | SWP_FRAMECHANGED,
             );
         }
     }
@@ -282,6 +382,7 @@ fn update_interactive_bounds(rect: LogicalRect, state: State<'_, AppState>) {
 
 #[tauri::command]
 fn quit_app(app: AppHandle) {
+    LOCK_ACTIVE.store(false, Ordering::SeqCst);
     if let Some(state) = app.try_state::<AppState>() {
         if let Ok(mut guard) = state.appbar.lock() {
             *guard = None;
@@ -390,6 +491,7 @@ pub fn run() {
 
     app.run(|app_handle, event| {
         if let RunEvent::Exit = event {
+            LOCK_ACTIVE.store(false, Ordering::SeqCst);
             if let Some(state) = app_handle.try_state::<AppState>() {
                 if let Ok(mut guard) = state.appbar.lock() {
                     *guard = None;

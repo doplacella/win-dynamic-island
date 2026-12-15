@@ -3,8 +3,9 @@ use std::ffi::c_void;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::WebviewWindow;
-use windows::Win32::Foundation::{HWND, POINT, RECT};
-use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect};
+use windows::Win32::Foundation::{HWND, POINT};
+use windows::Win32::Graphics::Gdi::ClientToScreen;
+use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
 #[derive(Debug, Clone, Copy, Default, Deserialize)]
 pub struct LogicalRect {
@@ -43,12 +44,12 @@ pub fn spawn_cursor_hit_tester(
 
             let tf = *transform.lock().unwrap();
             let (origin_x, origin_y) = if tf.hwnd_raw != 0 {
-                let mut win_rect = RECT::default();
+                let mut client_pt = POINT { x: 0, y: 0 };
                 let ok = unsafe {
-                    GetWindowRect(HWND(tf.hwnd_raw as *mut c_void), &mut win_rect).is_ok()
+                    ClientToScreen(HWND(tf.hwnd_raw as *mut c_void), &mut client_pt).as_bool()
                 };
                 if ok {
-                    (win_rect.left, win_rect.top)
+                    (client_pt.x, client_pt.y)
                 } else {
                     (tf.origin_x_px, tf.origin_y_px)
                 }
@@ -63,7 +64,7 @@ pub fn spawn_cursor_hit_tester(
             let pad = 6.0;
             let inside = rel_x >= (rect.x - pad)
                 && rel_x <= (rect.x + rect.width + pad)
-                && rel_y >= (rect.y - pad).max(-2.0)
+                && rel_y >= -2.0
                 && rel_y <= (rect.y + rect.height + pad);
 
             let should_ignore = !inside;
