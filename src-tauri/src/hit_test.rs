@@ -1,0 +1,62 @@
+use serde::Deserialize;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tauri::WebviewWindow;
+use windows::Win32::Foundation::POINT;
+use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+pub struct LogicalRect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct WindowTransform {
+    pub origin_x_px: i32,
+    pub origin_y_px: i32,
+    pub scale_factor: f64,
+}
+
+pub type SharedHitBox = Arc<Mutex<LogicalRect>>;
+pub type SharedWindowTransform = Arc<Mutex<WindowTransform>>;
+
+pub fn spawn_cursor_hit_tester(
+    window: WebviewWindow,
+    hit_box: SharedHitBox,
+    transform: SharedWindowTransform,
+) {
+    std::thread::spawn(move || {
+        let mut currently_ignoring = false;
+
+        loop {
+            std::thread::sleep(Duration::from_millis(20));
+
+            let mut cursor = POINT::default();
+            let ok = unsafe { GetCursorPos(&mut cursor).is_ok() };
+            if !ok {
+                continue;
+            }
+
+            let tf = *transform.lock().unwrap();
+            let rel_x = (cursor.x - tf.origin_x_px) as f64 / tf.scale_factor;
+            let rel_y = (cursor.y - tf.origin_y_px) as f64 / tf.scale_factor;
+
+            let rect = *hit_box.lock().unwrap();
+            let pad = 4.0;
+            let inside = rel_x >= (rect.x - pad)
+                && rel_x <= (rect.x + rect.width + pad)
+                && rel_y >= (rect.y - pad)
+                && rel_y <= (rect.y + rect.height + pad);
+
+            let should_ignore = !inside;
+            if should_ignore != currently_ignoring {
+                if window.set_ignore_cursor_events(should_ignore).is_ok() {
+                    currently_ignoring = should_ignore;
+                }
+            }
+        }
+    });
+}
