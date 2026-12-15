@@ -20,10 +20,13 @@ interface PluginIconProps {
   network: NetworkPayload | null;
   battery: BatteryPayload | null;
   calendarHasUpcoming: boolean;
+  isHighlighted?: boolean;
   screenshotCount?: number;
   clipboardCount?: number;
   pendingNotesCount?: number;
 }
+
+const MONO_BASE = "text-zinc-900 dark:text-white";
 
 export const PluginIcon: React.FC<PluginIconProps> = ({
   id,
@@ -35,6 +38,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
   network,
   battery,
   calendarHasUpcoming,
+  isHighlighted = false,
   screenshotCount = 0,
   clipboardCount = 0,
   pendingNotesCount = 0,
@@ -42,14 +46,15 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
   switch (id) {
     case "media": {
       const playing = Boolean(media?.isPlaying);
+      const colorClass =
+        playing || isHighlighted
+          ? "text-emerald-500 dark:text-emerald-400"
+          : `${MONO_BASE} group-hover:text-emerald-500 dark:group-hover:text-emerald-400`;
+
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors ${
-              playing
-                ? "text-emerald-500 dark:text-emerald-400"
-                : "text-zinc-700 dark:text-zinc-200"
-            }`}
+            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
@@ -71,11 +76,17 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
     case "volume": {
       const muted = volume ? volume.isMuted || volume.volumePercent === 0 : false;
       const low = volume ? volume.volumePercent < 50 : false;
+      const colorClass = muted
+        ? "text-rose-500"
+        : isHighlighted
+        ? "text-sky-500 dark:text-sky-400"
+        : `${MONO_BASE} group-hover:text-sky-500 dark:group-hover:text-sky-400`;
+
       return (
         <div className="relative flex items-center justify-center">
           {muted ? (
             <svg
-              className="h-4 w-4 text-rose-500"
+              className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
@@ -89,7 +100,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             </svg>
           ) : low ? (
             <svg
-              className="h-4 w-4 text-sky-500 dark:text-sky-400"
+              className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
@@ -103,7 +114,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             </svg>
           ) : (
             <svg
-              className="h-4 w-4 text-sky-500 dark:text-sky-400"
+              className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
@@ -120,11 +131,16 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       );
     }
 
-    case "calendar":
+    case "calendar": {
+      const colorClass =
+        calendarHasUpcoming || isHighlighted
+          ? "text-indigo-500 dark:text-indigo-400"
+          : `${MONO_BASE} group-hover:text-indigo-500 dark:group-hover:text-indigo-400`;
+
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className="h-4 w-4 text-indigo-500 dark:text-indigo-400"
+            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
@@ -138,12 +154,17 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
           )}
         </div>
       );
+    }
 
-    case "drive":
+    case "drive": {
+      const colorClass = isHighlighted
+        ? "text-violet-500 dark:text-violet-400"
+        : `${MONO_BASE} group-hover:text-violet-500 dark:group-hover:text-violet-400`;
+
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className="h-4 w-4 text-violet-500 dark:text-violet-400"
+            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
@@ -157,12 +178,17 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
           </svg>
         </div>
       );
+    }
 
-    case "screenshot":
+    case "screenshot": {
+      const colorClass = isHighlighted
+        ? "text-cyan-600 dark:text-cyan-400"
+        : `${MONO_BASE} group-hover:text-cyan-600 dark:group-hover:text-cyan-400`;
+
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className="h-4 w-4 text-cyan-600 dark:text-cyan-400"
+            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
@@ -175,17 +201,22 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             />
             <circle cx="12" cy="13" r="4" />
           </svg>
-          {screenshotCount > 0 && (
+          {screenshotCount > 0 && isHighlighted && (
             <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-cyan-400" />
           )}
         </div>
       );
+    }
 
-    case "clipboard":
+    case "clipboard": {
+      const colorClass = isHighlighted
+        ? "text-orange-500 dark:text-orange-400"
+        : `${MONO_BASE} group-hover:text-orange-500 dark:group-hover:text-orange-400`;
+
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className="h-4 w-4 text-orange-500 dark:text-orange-400"
+            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
@@ -199,17 +230,24 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             <rect x="8" y="2" width="8" height="4" rx="1" />
             <path strokeLinecap="round" d="M8 12h8M8 16h5" />
           </svg>
-          {clipboardCount > 0 && (
+          {clipboardCount > 0 && isHighlighted && (
             <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-orange-400" />
           )}
         </div>
       );
+    }
 
-    case "notes":
+    case "notes": {
+      const hasPending = pendingNotesCount > 0;
+      const colorClass =
+        hasPending || isHighlighted
+          ? "text-yellow-600 dark:text-yellow-400"
+          : `${MONO_BASE} group-hover:text-yellow-600 dark:group-hover:text-yellow-400`;
+
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className="h-4 w-4 text-yellow-600 dark:text-yellow-400"
+            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
@@ -226,20 +264,25 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
               d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"
             />
           </svg>
-          {pendingNotesCount > 0 && (
+          {hasPending && (
             <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-yellow-400" />
           )}
         </div>
       );
+    }
 
     case "network": {
-      const online = network?.isConnected ?? true;
+      const offline = network ? !network.isConnected : false;
+      const colorClass = offline
+        ? "text-rose-500"
+        : isHighlighted
+        ? "text-blue-500 dark:text-blue-400"
+        : `${MONO_BASE} group-hover:text-blue-500 dark:group-hover:text-blue-400`;
+
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 ${
-              online ? "text-blue-500 dark:text-blue-400" : "text-rose-500"
-            }`}
+            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
@@ -257,16 +300,20 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
 
     case "battery": {
       const pct = battery?.percent ?? 100;
-      const charging = battery?.isCharging ?? false;
-      const color = charging
+      const charging = Boolean(battery?.isCharging);
+      const lowBattery = Boolean(battery && battery.hasBattery && pct <= 20);
+      const colorClass = charging
         ? "text-emerald-500 dark:text-emerald-400"
-        : pct <= 20
+        : lowBattery
         ? "text-rose-500"
-        : "text-lime-600 dark:text-lime-400";
+        : isHighlighted
+        ? "text-lime-600 dark:text-lime-400"
+        : `${MONO_BASE} group-hover:text-lime-600 dark:group-hover:text-lime-400`;
+
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 ${color}`}
+            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
@@ -290,23 +337,32 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       const cond = weather?.condition ?? "partly-cloudy";
       const isDay = weather?.isDay ?? true;
       if (cond === "clear") {
-        return isDay ? (
+        if (isDay) {
+          const colorClass = isHighlighted
+            ? "text-amber-500 dark:text-amber-400"
+            : `${MONO_BASE} group-hover:text-amber-500 dark:group-hover:text-amber-400`;
+          return (
+            <svg
+              className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+            >
+              <circle cx="12" cy="12" r="4" />
+              <path
+                strokeLinecap="round"
+                d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"
+              />
+            </svg>
+          );
+        }
+        const nightColorClass = isHighlighted
+          ? "text-indigo-500 dark:text-indigo-300"
+          : `${MONO_BASE} group-hover:text-indigo-500 dark:group-hover:text-indigo-300`;
+        return (
           <svg
-            className="h-4 w-4 text-amber-400"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-          >
-            <circle cx="12" cy="12" r="4" />
-            <path
-              strokeLinecap="round"
-              d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"
-            />
-          </svg>
-        ) : (
-          <svg
-            className="h-4 w-4 text-indigo-300"
+            className={`h-4 w-4 transition-colors duration-200 ${nightColorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
@@ -321,9 +377,12 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
         );
       }
       if (cond === "rain" || cond === "storm") {
+        const rainColorClass = isHighlighted
+          ? "text-sky-500 dark:text-sky-400"
+          : `${MONO_BASE} group-hover:text-sky-500 dark:group-hover:text-sky-400`;
         return (
           <svg
-            className="h-4 w-4 text-sky-400"
+            className={`h-4 w-4 transition-colors duration-200 ${rainColorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
@@ -337,9 +396,12 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
           </svg>
         );
       }
+      const cloudColorClass = isHighlighted
+        ? "text-amber-500 dark:text-amber-400"
+        : `${MONO_BASE} group-hover:text-amber-500 dark:group-hover:text-amber-400`;
       return (
         <svg
-          className="h-4 w-4 text-amber-400"
+          className={`h-4 w-4 transition-colors duration-200 ${cloudColorClass}`}
           fill="none"
           stroke="currentColor"
           strokeWidth="2"
@@ -354,15 +416,17 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       );
     }
 
-    case "pomodoro":
+    case "pomodoro": {
+      const running = pomodoro.isRunning;
+      const colorClass =
+        running || isHighlighted
+          ? "text-rose-500 dark:text-rose-400"
+          : `${MONO_BASE} group-hover:text-rose-500 dark:group-hover:text-rose-400`;
+
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors ${
-              pomodoro.isRunning
-                ? "text-rose-500"
-                : "text-rose-500/85 dark:text-rose-400"
-            }`}
+            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
@@ -371,24 +435,28 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             <circle cx="12" cy="13" r="8" />
             <path strokeLinecap="round" d="M12 9v4l2.5 2.5M9 2h6" />
           </svg>
-          {pomodoro.isRunning && (
+          {running && (
             <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 animate-ping rounded-full bg-rose-500" />
           )}
         </div>
       );
+    }
 
     case "sysmon": {
       const cpu = sysmon?.cpuPercent ?? 0;
-      const strokeColor =
+      const colorClass =
         cpu >= 85
           ? "text-rose-500"
           : cpu >= 60
-          ? "text-amber-400"
-          : "text-teal-500 dark:text-teal-400";
+          ? "text-amber-500 dark:text-amber-400"
+          : isHighlighted
+          ? "text-teal-500 dark:text-teal-400"
+          : `${MONO_BASE} group-hover:text-teal-500 dark:group-hover:text-teal-400`;
+
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 ${strokeColor}`}
+            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="2"

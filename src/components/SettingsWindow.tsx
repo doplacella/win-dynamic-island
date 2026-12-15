@@ -434,7 +434,7 @@ export const SettingsWindow: React.FC = () => {
                   key={plugin.id}
                   type="button"
                   onClick={() => handleSelectSection(plugin.id)}
-                  className={`relative flex w-full items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-left text-xs font-medium transition-all cursor-pointer ${
+                  className={`group relative flex w-full items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-left text-xs font-medium transition-all cursor-pointer ${
                     isSelected
                       ? "bg-white font-semibold text-zinc-950 shadow-sm ring-1 ring-black/10 dark:bg-zinc-800 dark:text-white dark:ring-white/15"
                       : "text-zinc-600 hover:bg-black/5 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-zinc-100"
@@ -454,6 +454,7 @@ export const SettingsWindow: React.FC = () => {
                       network={network}
                       battery={battery}
                       calendarHasUpcoming={calendarHasUpcoming}
+                      isHighlighted={isSelected}
                       screenshotCount={screenshots.items.length}
                       clipboardCount={clipboard.items.length}
                       pendingNotesCount={pendingNotesCount}

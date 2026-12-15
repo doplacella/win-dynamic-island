@@ -98,8 +98,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-xl border-[1.5px] border-amber-500/65 bg-gradient-to-br from-white via-white to-amber-50/80 p-2 shadow-sm shadow-amber-500/10
-                 dark:border-amber-400/70 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-amber-950/55"
+      className="flex flex-col justify-between rounded-2xl bg-amber-500/[0.07] p-2.5 dark:bg-amber-400/[0.08]"
     >
       <div className="flex items-center justify-between gap-1.5">
         <span className="truncate text-[9px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">

@@ -62,8 +62,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl border-[1.5px] border-cyan-500/65 bg-gradient-to-br from-white via-white to-cyan-50/80 p-2.5 shadow-sm shadow-cyan-500/10
-                 dark:border-cyan-400/70 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-cyan-950/55"
+      className="flex flex-col justify-between rounded-2xl bg-cyan-500/[0.06] p-2.5 dark:bg-cyan-400/[0.08]"
     >
       {/* Intestazione con pulsante Cattura rapida */}
       <div className="flex items-center justify-between gap-1.5">

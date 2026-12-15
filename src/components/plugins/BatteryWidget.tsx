@@ -35,8 +35,7 @@ export const BatteryExpandedCard: React.FC<BatteryExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl border-[1.5px] border-lime-500/65 bg-gradient-to-br from-white via-white to-lime-50/80 p-2.5 shadow-sm shadow-lime-500/10
-                 dark:border-lime-400/70 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-lime-950/55"
+      className="flex flex-col justify-between rounded-2xl bg-lime-500/[0.07] p-2.5 dark:bg-lime-400/[0.08]"
     >
       {/* Intestazione */}
       <div className="flex items-center justify-between gap-1.5">

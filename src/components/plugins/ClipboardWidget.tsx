@@ -34,8 +34,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl border-[1.5px] border-orange-500/65 bg-gradient-to-br from-white via-white to-orange-50/80 p-2.5 shadow-sm shadow-orange-500/10
-                 dark:border-orange-400/70 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-orange-950/55"
+      className="flex flex-col justify-between rounded-2xl bg-orange-500/[0.06] p-2.5 dark:bg-orange-400/[0.08]"
     >
       {/* Intestazione */}
       <div className="flex items-center justify-between gap-1.5">

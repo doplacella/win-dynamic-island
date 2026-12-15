@@ -34,8 +34,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-xl border-[1.5px] border-violet-500/65 bg-gradient-to-br from-white via-white to-violet-50/80 p-2 shadow-sm shadow-violet-500/10
-                 dark:border-violet-400/70 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-violet-950/55"
+      className="flex flex-col justify-between rounded-2xl bg-violet-500/[0.06] p-2.5 dark:bg-violet-400/[0.08]"
     >
       <div className="flex items-center justify-between">
         <span className="text-[9px] font-bold uppercase tracking-wider text-violet-600 dark:text-violet-300">

@@ -70,8 +70,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-xl border-[1.5px] border-indigo-500/65 bg-gradient-to-br from-white via-white to-indigo-50/80 p-2 shadow-sm shadow-indigo-500/10
-                 dark:border-indigo-400/70 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-indigo-950/55"
+      className="flex flex-col justify-between rounded-2xl bg-indigo-500/[0.06] p-2.5 dark:bg-indigo-400/[0.08]"
     >
       <div className="flex items-center justify-between">
         <span className="text-[9px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">

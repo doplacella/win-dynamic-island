@@ -62,17 +62,21 @@ import { NetworkExpandedCard } from "./plugins/NetworkWidget";
 import { BatteryExpandedCard } from "./plugins/BatteryWidget";
 import { NotesExpandedCard } from "./plugins/NotesWidget";
 
-const DROPDOWN_WIDTH = 286;
-const NOTCH_HEIGHT = 36;
-const EAR_RADIUS = 16;
-const BOTTOM_RADIUS = 20;
+const COLLAPSED_HEIGHT = 36;
+const EAR_RADIUS = 16; // Raccordo concavo superiore con il bordo alto del monitor
+const BOTTOM_RADIUS = 20; // Angoli inferiori arrotondati (16 + 20 = 36: curva continua a S)
 
 export const DynamicIsland: React.FC = () => {
   const [plugins, setPlugins] = useState<PluginConfig[]>(loadSavedPlugins);
   const [hoveredPlugin, setHoveredPlugin] = useState<PluginId | null>(null);
   const [pinnedPlugin, setPinnedPlugin] = useState<PluginId | null>(null);
-  const [dropdownCenterX, setDropdownCenterX] = useState<number>(480);
-  const [pillWidth, setPillWidth] = useState<number>(430);
+
+  const [iconsRowWidth, setIconsRowWidth] = useState<number>(380);
+  const [contentHeight, setContentHeight] = useState<number>(0);
+  const [liveBox, setLiveBox] = useState<{ width: number; height: number }>({
+    width: 380,
+    height: COLLAPSED_HEIGHT,
+  });
 
   const [weatherPrefs, setWeatherPrefs] = useState<WeatherPreferences>(() =>
     loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS)
@@ -182,9 +186,9 @@ export const DynamicIsland: React.FC = () => {
     };
   }, []);
 
-  const pillRef = useRef<HTMLDivElement>(null);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const iconButtonRefs = useRef<Partial<Record<PluginId, HTMLButtonElement | null>>>({});
+  const notchRef = useRef<HTMLDivElement>(null);
+  const iconsRowRef = useRef<HTMLDivElement>(null);
+  const expandedInnerRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<number | null>(null);
 
   const activePlugin: PluginId | null = hoveredPlugin ?? pinnedPlugin;
@@ -196,19 +200,15 @@ export const DynamicIsland: React.FC = () => {
     }
   };
 
-  const scheduleCloseDropdown = () => {
+  const scheduleCloseExpanded = () => {
     clearCloseTimer();
     closeTimerRef.current = window.setTimeout(() => {
       setHoveredPlugin(null);
-    }, 140);
+    }, 180);
   };
 
-  const handleIconEnter = (id: PluginId, el: HTMLButtonElement | null) => {
+  const handleIconEnter = (id: PluginId) => {
     clearCloseTimer();
-    if (el) {
-      const rect = el.getBoundingClientRect();
-      setDropdownCenterX(rect.left + rect.width / 2);
-    }
     setHoveredPlugin(id);
   };
 
@@ -237,89 +237,97 @@ export const DynamicIsland: React.FC = () => {
     }
   };
 
+  // Misura continuamente larghezza riga icone e altezza contenuto espanso
   useEffect(() => {
-    if (!activePlugin) return;
-    const btn = iconButtonRefs.current[activePlugin];
-    if (btn) {
-      const rect = btn.getBoundingClientRect();
-      setDropdownCenterX(rect.left + rect.width / 2);
-    }
+    const measureInner = () => {
+      if (iconsRowRef.current) {
+        const w = Math.ceil(iconsRowRef.current.getBoundingClientRect().width);
+        if (w > 0) setIconsRowWidth(w);
+      }
+      if (activePlugin && expandedInnerRef.current) {
+        const h = Math.ceil(
+          expandedInnerRef.current.getBoundingClientRect().height
+        );
+        if (h > 0) setContentHeight(h);
+      } else if (!activePlugin) {
+        setContentHeight(0);
+      }
+    };
+
+    measureInner();
+    const ro = new ResizeObserver(measureInner);
+    if (iconsRowRef.current) ro.observe(iconsRowRef.current);
+    if (expandedInnerRef.current) ro.observe(expandedInnerRef.current);
+
+    return () => ro.disconnect();
   }, [activePlugin, plugins]);
 
+  // Calcolo dimensioni target della barra unificata che si allarga e si estende
+  const targetWidth = activePlugin
+    ? Math.max(iconsRowWidth + 32, 344)
+    : Math.max(100, iconsRowWidth);
+
+  const targetHeight =
+    activePlugin && contentHeight > 0
+      ? COLLAPSED_HEIGHT + contentHeight
+      : COLLAPSED_HEIGHT;
+
+  // Sincronizzazione continua ad alta frequenza (RAF + ResizeObserver) tra geometria animata,
+  // tracciato SVG fluido e hit-tester Win32
   useEffect(() => {
-    const syncBounds = () => {
-      if (!pillRef.current) return;
-      const rect = pillRef.current.getBoundingClientRect();
-      if (rect.width > 0) {
-        setPillWidth(rect.width);
-      }
+    let rafId = 0;
 
-      let minX = rect.left - EAR_RADIUS;
-      let minY = 0;
-      let maxX = rect.right + EAR_RADIUS;
-      let maxY = rect.bottom;
-
-      if (activePlugin) {
-        const dropRect = dropdownRef.current?.getBoundingClientRect();
-        if (dropRect) {
-          minX = Math.min(minX, dropRect.left);
-          maxX = Math.max(maxX, dropRect.right);
-          maxY = Math.max(maxY, dropRect.bottom);
-        } else {
-          const fallbackLeft = Math.max(
-            12,
-            Math.min(960 - DROPDOWN_WIDTH - 12, dropdownCenterX - DROPDOWN_WIDTH / 2)
+    const syncGeometry = () => {
+      if (notchRef.current) {
+        const rect = notchRef.current.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          setLiveBox((prev) =>
+            Math.abs(prev.width - rect.width) > 0.3 ||
+            Math.abs(prev.height - rect.height) > 0.3
+              ? { width: rect.width, height: rect.height }
+              : prev
           );
-          minX = Math.min(minX, fallbackLeft);
-          maxX = Math.max(maxX, fallbackLeft + DROPDOWN_WIDTH);
-          maxY = Math.max(maxY, 240);
+
+          invoke("update_interactive_bounds", {
+            rect: {
+              x: rect.left - EAR_RADIUS,
+              y: 0,
+              width: rect.width + EAR_RADIUS * 2,
+              height: rect.height,
+            },
+          }).catch(() => {});
         }
       }
-
-      invoke("update_interactive_bounds", {
-        rect: {
-          x: minX,
-          y: minY,
-          width: maxX - minX,
-          height: maxY - minY,
-        },
-      }).catch(console.error);
+      rafId = window.requestAnimationFrame(syncGeometry);
     };
 
-    syncBounds();
-    const observer = new ResizeObserver(syncBounds);
-    if (pillRef.current) observer.observe(pillRef.current);
-
-    const interval = window.setInterval(syncBounds, 35);
-
-    return () => {
-      observer.disconnect();
-      window.clearInterval(interval);
-    };
-  }, [activePlugin, dropdownCenterX]);
+    rafId = window.requestAnimationFrame(syncGeometry);
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
 
   const enabledPlugins = plugins.filter((p) => p.enabled);
 
   const calendarHasUpcoming =
     google.authenticated && google.events.some((e) => !e.isPast);
 
-  const pendingNotesCount = notes.items.filter((i) => i.isTodo && !i.done).length;
+  const pendingNotesCount = notes.items.filter(
+    (i) => i.isTodo && !i.done
+  ).length;
 
-  const clampedDropdownLeft = Math.max(
-    12,
-    Math.min(960 - DROPDOWN_WIDTH - 12, dropdownCenterX - DROPDOWN_WIDTH / 2)
-  );
-
-  // Calcolo tracciato SVG continuo della "linguetta" fluida integrata nella cornice superiore
-  const safeInnerW = Math.max(60, pillWidth);
-  const svgW = safeInnerW + EAR_RADIUS * 2;
-  const svgH = NOTCH_HEIGHT;
-  const rightInnerX = safeInnerW + EAR_RADIUS;
+  // Tracciato SVG continuo della "linguetta" fluida integrata nella cornice superiore
+  const safeW = Math.max(80, liveBox.width);
+  const safeH = Math.max(COLLAPSED_HEIGHT, liveBox.height);
+  const svgW = safeW + EAR_RADIUS * 2;
+  const svgH = safeH;
+  const rightInnerX = safeW + EAR_RADIUS;
   const rightBottomFlatX = Math.max(
     EAR_RADIUS + BOTTOM_RADIUS,
     rightInnerX - BOTTOM_RADIUS
   );
-  const leftBottomFlatX = Math.min(rightBottomFlatX, EAR_RADIUS + BOTTOM_RADIUS);
+  const leftBottomFlatX = Math.min(
+    rightBottomFlatX,
+    EAR_RADIUS + BOTTOM_RADIUS
+  );
 
   const notchFillPath = [
     `M 0 0`,
@@ -348,23 +356,36 @@ export const DynamicIsland: React.FC = () => {
         if (pinnedPlugin) setPinnedPlugin(null);
       }}
     >
-      {/* LINGUETTA FLUIDA INTEGRATA NELLA CORNICE SUPERIORE DEL MONITOR */}
-      <div
-        ref={pillRef}
+      {/* LINGUETTA UNIFICATA CHE SI ALLARGA E SI ESTENDE PER MOSTRARE IL PLUGIN */}
+      <motion.div
+        ref={notchRef}
+        initial={false}
+        animate={{
+          width: targetWidth,
+          height: targetHeight,
+        }}
+        transition={{
+          type: "spring",
+          stiffness: 430,
+          damping: 33,
+          mass: 0.85,
+        }}
+        onMouseEnter={clearCloseTimer}
+        onMouseLeave={scheduleCloseExpanded}
         onContextMenu={(e) => {
           e.preventDefault();
-          openSettings("general");
+          openSettings(activePlugin ?? "general");
         }}
         onClick={(e) => e.stopPropagation()}
-        style={{ height: NOTCH_HEIGHT }}
-        className="relative z-30 flex items-center gap-1 px-5 text-zinc-900 dark:text-zinc-50"
+        className="relative z-30 flex flex-col items-center overflow-visible text-zinc-900 dark:text-zinc-50"
       >
+        {/* Sfondo SVG continuo con raccordi concavi superiori e angoli inferiori molto arrotondati */}
         <svg
           width={svgW}
           height={svgH}
           viewBox={`0 0 ${svgW} ${svgH}`}
           style={{ left: -EAR_RADIUS, top: 0 }}
-          className="pointer-events-none absolute -z-10 overflow-visible drop-shadow-[0_10px_22px_rgba(0,0,0,0.34)]"
+          className="pointer-events-none absolute -z-10 overflow-visible drop-shadow-[0_12px_26px_rgba(0,0,0,0.34)]"
         >
           <path
             d={notchFillPath}
@@ -378,249 +399,247 @@ export const DynamicIsland: React.FC = () => {
           />
         </svg>
 
-        {enabledPlugins.length === 0 ? (
-          <span className="px-1.5 text-[11px] font-semibold opacity-70">
-            Dynamic Island
-          </span>
-        ) : (
-          enabledPlugins.map((plugin) => {
-            const isActive = activePlugin === plugin.id;
-            const isPinned = pinnedPlugin === plugin.id;
-            return (
-              <button
-                key={plugin.id}
-                ref={(el) => {
-                  iconButtonRefs.current[plugin.id] = el;
-                }}
-                type="button"
-                title={plugin.label}
-                aria-label={plugin.label}
-                onMouseEnter={(e) => handleIconEnter(plugin.id, e.currentTarget)}
-                onMouseLeave={scheduleCloseDropdown}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  openSettings(plugin.id);
-                }}
-                onWheel={(e) => {
-                  if (plugin.id === "volume" && volume) {
-                    e.stopPropagation();
-                    const delta =
-                      e.deltaY < 0 ? volumePrefs.wheelStep : -volumePrefs.wheelStep;
-                    setVolumePercent(volume.volumePercent + delta);
-                  }
-                }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setPinnedPlugin((prev) => (prev === plugin.id ? null : plugin.id));
-                }}
-                className={`group relative flex h-7 w-7 items-center justify-center rounded-full transition-all cursor-pointer
-                  ${
-                    isActive
-                      ? "bg-black/10 scale-105 dark:bg-white/15"
-                      : "hover:bg-black/[0.06] dark:hover:bg-white/10"
-                  }
-                  ${
-                    isPinned
-                      ? "ring-1 ring-zinc-400/70 dark:ring-white/35"
-                      : ""
-                  }`}
-              >
-                <PluginIcon
-                  id={plugin.id}
-                  media={media}
-                  volume={volume}
-                  pomodoro={pomodoro}
-                  weather={weather}
-                  sysmon={sysmon}
-                  network={network}
-                  battery={battery}
-                  calendarHasUpcoming={calendarHasUpcoming}
-                  screenshotCount={screenshots.items.length}
-                  clipboardCount={clipboard.items.length}
-                  pendingNotesCount={pendingNotesCount}
-                />
-                {isPinned && (
-                  <span className="absolute -bottom-0.5 h-1 w-2.5 rounded-full bg-zinc-800 dark:bg-white" />
-                )}
-              </button>
-            );
-          })
-        )}
-
-        {/* Separatore verticale */}
-        <div className="mx-0.5 h-4 w-px bg-black/15 dark:bg-white/15" />
-
-        {/* Icona ingranaggio dedicata per aprire la finestra Impostazioni */}
-        <button
-          type="button"
-          title="Impostazioni"
-          aria-label="Impostazioni"
-          onMouseEnter={() => {
-            clearCloseTimer();
-            setHoveredPlugin(null);
-          }}
-          onClick={(e) => {
-            e.stopPropagation();
-            openSettings("general");
-          }}
-          className="group flex h-7 w-7 items-center justify-center rounded-full text-zinc-600 transition-all cursor-pointer hover:bg-black/10 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-white/15 dark:hover:text-white"
+        {/* RIGA SUPERIORE DELLE ICONE (SEMPRE INTEGRATA IN ALTO NELLA LINGUETTA) */}
+        <div
+          ref={iconsRowRef}
+          style={{ height: COLLAPSED_HEIGHT }}
+          className="flex shrink-0 items-center justify-center gap-1 px-5"
         >
-          <svg
-            className="h-4 w-4 transition-transform duration-300 group-hover:rotate-45"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-          >
-            <circle cx="12" cy="12" r="3" />
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
-            />
-          </svg>
-        </button>
-      </div>
+          {enabledPlugins.length === 0 ? (
+            <span className="px-1.5 text-[11px] font-semibold opacity-70">
+              Dynamic Island
+            </span>
+          ) : (
+            enabledPlugins.map((plugin) => {
+              const isActive = activePlugin === plugin.id;
+              const isPinned = pinnedPlugin === plugin.id;
+              return (
+                <button
+                  key={plugin.id}
+                  type="button"
+                  title={plugin.label}
+                  aria-label={plugin.label}
+                  onMouseEnter={() => handleIconEnter(plugin.id)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    openSettings(plugin.id);
+                  }}
+                  onWheel={(e) => {
+                    if (plugin.id === "volume" && volume) {
+                      e.stopPropagation();
+                      const delta =
+                        e.deltaY < 0
+                          ? volumePrefs.wheelStep
+                          : -volumePrefs.wheelStep;
+                      setVolumePercent(volume.volumePercent + delta);
+                    }
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPinnedPlugin((prev) =>
+                      prev === plugin.id ? null : plugin.id
+                    );
+                  }}
+                  className={`group relative flex h-7 w-7 items-center justify-center rounded-full transition-all cursor-pointer
+                    ${
+                      isActive
+                        ? "bg-black/10 scale-105 dark:bg-white/15"
+                        : "hover:bg-black/[0.06] dark:hover:bg-white/10"
+                    }
+                    ${
+                      isPinned
+                        ? "ring-1 ring-zinc-400/70 dark:ring-white/35"
+                        : ""
+                    }`}
+                >
+                  <PluginIcon
+                    id={plugin.id}
+                    media={media}
+                    volume={volume}
+                    pomodoro={pomodoro}
+                    weather={weather}
+                    sysmon={sysmon}
+                    network={network}
+                    battery={battery}
+                    calendarHasUpcoming={calendarHasUpcoming}
+                    isHighlighted={isActive}
+                    screenshotCount={screenshots.items.length}
+                    clipboardCount={clipboard.items.length}
+                    pendingNotesCount={pendingNotesCount}
+                  />
+                  {isPinned && (
+                    <span className="absolute -bottom-0.5 h-1 w-2.5 rounded-full bg-zinc-900 dark:bg-white" />
+                  )}
+                </button>
+              );
+            })
+          )}
 
-      {/* TENDINA VERTICALE ESPANDIBILE AL PASSAGGIO DEL MOUSE SULL'ICONA */}
-      <AnimatePresence mode="wait">
-        {activePlugin && (
-          <motion.div
-            key={activePlugin}
-            ref={dropdownRef}
-            initial={{ opacity: 0, scaleY: 0.82, y: -10 }}
-            animate={{ opacity: 1, scaleY: 1, y: 0 }}
-            exit={{ opacity: 0, scaleY: 0.85, y: -8 }}
-            transition={{ type: "spring", stiffness: 460, damping: 32 }}
-            style={{
-              left: clampedDropdownLeft,
-              top: 40,
-              width: DROPDOWN_WIDTH,
-              transformOrigin: "top center",
+          {/* Separatore verticale */}
+          <div className="mx-0.5 h-4 w-px bg-black/15 dark:bg-white/15" />
+
+          {/* Icona ingranaggio monocromatica che si colora al passaggio del mouse */}
+          <button
+            type="button"
+            title="Impostazioni"
+            aria-label="Impostazioni"
+            onMouseEnter={() => {
+              clearCloseTimer();
+              setHoveredPlugin(null);
             }}
-            onMouseEnter={clearCloseTimer}
-            onMouseLeave={scheduleCloseDropdown}
-            onClick={(e) => e.stopPropagation()}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              openSettings(activePlugin);
+            onClick={(e) => {
+              e.stopPropagation();
+              openSettings("general");
             }}
-            className="fixed z-40 rounded-3xl border border-zinc-300/90 bg-white/96 p-1.5 text-zinc-900 shadow-2xl shadow-black/20 backdrop-blur-2xl
-                       dark:border-white/15 dark:bg-zinc-950/96 dark:text-zinc-50 dark:shadow-black/80"
+            className="group flex h-7 w-7 items-center justify-center rounded-full text-zinc-900 transition-all cursor-pointer hover:bg-black/10 dark:text-white dark:hover:bg-white/15"
           >
-            {activePlugin === "media" && (
-              <MediaExpandedCard
-                media={media}
-                onTogglePlayPause={togglePlayPause}
-                onNext={nextTrack}
-                onPrev={prevTrack}
+            <svg
+              className="h-4 w-4 transition-all duration-300 group-hover:rotate-45 group-hover:text-sky-500 dark:group-hover:text-sky-400"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+            >
+              <circle cx="12" cy="12" r="3" />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
               />
-            )}
+            </svg>
+          </button>
+        </div>
 
-            {activePlugin === "volume" && (
-              <VolumeExpandedCard
-                volume={volume}
-                onSetVolumePercent={setVolumePercent}
-                onToggleMute={toggleMute}
-              />
-            )}
+        {/* CONTENUTO DEL PLUGIN ESPANSO DIRETTAMENTE ALL'INTERNO DELLA BARRA ALLARGATA */}
+        <AnimatePresence mode="wait">
+          {activePlugin && (
+            <motion.div
+              key={activePlugin}
+              ref={expandedInnerRef}
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: "easeOut" }}
+              className="w-full px-3 pb-3 pt-0.5"
+            >
+              <div className="mb-2 h-px w-full bg-black/10 dark:bg-white/10" />
 
-            {activePlugin === "calendar" && (
-              <CalendarExpandedCard
-                google={google}
-                prefs={calendarPrefs}
-                onConnect={connectGoogle}
-                onRefresh={refreshGoogle}
-                onSaveCredentialsAndConnect={saveCredentialsAndConnect}
-                onOpenUrl={openUrl}
-              />
-            )}
+              {activePlugin === "media" && (
+                <MediaExpandedCard
+                  media={media}
+                  onTogglePlayPause={togglePlayPause}
+                  onNext={nextTrack}
+                  onPrev={prevTrack}
+                />
+              )}
 
-            {activePlugin === "drive" && (
-              <DriveExpandedCard
-                google={google}
-                prefs={drivePrefs}
-                onRefresh={refreshGoogle}
-                onOpenUrl={openUrl}
-              />
-            )}
+              {activePlugin === "volume" && (
+                <VolumeExpandedCard
+                  volume={volume}
+                  onSetVolumePercent={setVolumePercent}
+                  onToggleMute={toggleMute}
+                />
+              )}
 
-            {activePlugin === "screenshot" && (
-              <ScreenshotExpandedCard
-                screenshots={screenshots}
-                prefs={screenshotPrefs}
-                copiedId={copiedId}
-                onCaptureNow={handleTriggerCapture}
-                onRefresh={refreshScreenshots}
-                onOpenFolder={openScreenshotsFolder}
-                onOpenFile={openScreenshotFile}
-                onCopyToClipboard={copyScreenshotToClipboard}
-              />
-            )}
+              {activePlugin === "calendar" && (
+                <CalendarExpandedCard
+                  google={google}
+                  prefs={calendarPrefs}
+                  onConnect={connectGoogle}
+                  onRefresh={refreshGoogle}
+                  onSaveCredentialsAndConnect={saveCredentialsAndConnect}
+                  onOpenUrl={openUrl}
+                />
+              )}
 
-            {activePlugin === "clipboard" && (
-              <ClipboardExpandedCard
-                clipboard={clipboard}
-                prefs={clipboardPrefs}
-                feedbackId={clipboardFeedbackId}
-                onTriggerItem={handleTriggerClipboard}
-                onTogglePin={togglePinClipboardItem}
-                onDeleteItem={deleteClipboardItem}
-                onClearHistory={() => clearClipboardHistory(false)}
-              />
-            )}
+              {activePlugin === "drive" && (
+                <DriveExpandedCard
+                  google={google}
+                  prefs={drivePrefs}
+                  onRefresh={refreshGoogle}
+                  onOpenUrl={openUrl}
+                />
+              )}
 
-            {activePlugin === "notes" && (
-              <NotesExpandedCard
-                notes={notes}
-                prefs={notesPrefs}
-                onAddItem={addNoteItem}
-                onToggleDone={toggleNoteDone}
-                onTogglePin={toggleNotePin}
-                onDeleteItem={deleteNoteItem}
-                onClearCompleted={clearCompletedNotes}
-              />
-            )}
+              {activePlugin === "screenshot" && (
+                <ScreenshotExpandedCard
+                  screenshots={screenshots}
+                  prefs={screenshotPrefs}
+                  copiedId={copiedId}
+                  onCaptureNow={handleTriggerCapture}
+                  onRefresh={refreshScreenshots}
+                  onOpenFolder={openScreenshotsFolder}
+                  onOpenFile={openScreenshotFile}
+                  onCopyToClipboard={copyScreenshotToClipboard}
+                />
+              )}
 
-            {activePlugin === "weather" && (
-              <WeatherExpandedCard
-                weather={weather}
-                prefs={weatherPrefs}
-                onRefresh={refresh}
-              />
-            )}
+              {activePlugin === "clipboard" && (
+                <ClipboardExpandedCard
+                  clipboard={clipboard}
+                  prefs={clipboardPrefs}
+                  feedbackId={clipboardFeedbackId}
+                  onTriggerItem={handleTriggerClipboard}
+                  onTogglePin={togglePinClipboardItem}
+                  onDeleteItem={deleteClipboardItem}
+                  onClearHistory={() => clearClipboardHistory(false)}
+                />
+              )}
 
-            {activePlugin === "pomodoro" && (
-              <PomodoroExpandedCard
-                pomodoro={pomodoro}
-                prefs={pomodoroPrefs}
-                onToggleRunning={toggleRunning}
-                onReset={resetTimer}
-                onSwitchPhase={switchPhase}
-              />
-            )}
+              {activePlugin === "notes" && (
+                <NotesExpandedCard
+                  notes={notes}
+                  prefs={notesPrefs}
+                  onAddItem={addNoteItem}
+                  onToggleDone={toggleNoteDone}
+                  onTogglePin={toggleNotePin}
+                  onDeleteItem={deleteNoteItem}
+                  onClearCompleted={clearCompletedNotes}
+                />
+              )}
 
-            {activePlugin === "network" && (
-              <NetworkExpandedCard
-                network={network}
-                prefs={networkPrefs}
-                onResetSession={resetNetworkSession}
-              />
-            )}
+              {activePlugin === "weather" && (
+                <WeatherExpandedCard
+                  weather={weather}
+                  prefs={weatherPrefs}
+                  onRefresh={refresh}
+                />
+              )}
 
-            {activePlugin === "battery" && (
-              <BatteryExpandedCard
-                battery={battery}
-                profileError={profileError}
-                onSelectProfile={selectPowerProfile}
-              />
-            )}
+              {activePlugin === "pomodoro" && (
+                <PomodoroExpandedCard
+                  pomodoro={pomodoro}
+                  prefs={pomodoroPrefs}
+                  onToggleRunning={toggleRunning}
+                  onReset={resetTimer}
+                  onSwitchPhase={switchPhase}
+                />
+              )}
 
-            {activePlugin === "sysmon" && <SysMonExpandedCard sysmon={sysmon} />}
-          </motion.div>
-        )}
-      </AnimatePresence>
+              {activePlugin === "network" && (
+                <NetworkExpandedCard
+                  network={network}
+                  prefs={networkPrefs}
+                  onResetSession={resetNetworkSession}
+                />
+              )}
+
+              {activePlugin === "battery" && (
+                <BatteryExpandedCard
+                  battery={battery}
+                  profileError={profileError}
+                  onSelectProfile={selectPowerProfile}
+                />
+              )}
+
+              {activePlugin === "sysmon" && (
+                <SysMonExpandedCard sysmon={sysmon} />
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.div>
     </div>
   );
 };

@@ -84,8 +84,7 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-xl border-[1.5px] border-emerald-500/65 bg-gradient-to-br from-white via-white to-emerald-50/80 p-2 shadow-sm shadow-emerald-500/10
-                 dark:border-emerald-400/70 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-emerald-950/55"
+      className="flex flex-col justify-between rounded-2xl bg-emerald-500/[0.06] p-2.5 dark:bg-emerald-400/[0.08]"
     >
       <div className="flex items-center justify-between gap-1 mb-1">
         <span className="text-[9px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-300">

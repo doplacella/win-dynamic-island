@@ -44,8 +44,7 @@ export const NetworkExpandedCard: React.FC<NetworkExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl border-[1.5px] border-blue-500/65 bg-gradient-to-br from-white via-white to-blue-50/80 p-2.5 shadow-sm shadow-blue-500/10
-                 dark:border-blue-400/70 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-blue-950/55"
+      className="flex flex-col justify-between rounded-2xl bg-blue-500/[0.06] p-2.5 dark:bg-blue-400/[0.08]"
     >
       {/* Intestazione */}
       <div className="flex items-center justify-between gap-1.5">

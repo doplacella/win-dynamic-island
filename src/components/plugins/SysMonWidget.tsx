@@ -48,8 +48,7 @@ export const SysMonExpandedCard: React.FC<{ sysmon: SysMonPayload | null }> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-xl border-[1.5px] border-teal-500/65 bg-gradient-to-br from-white via-white to-teal-50/80 p-2 shadow-sm shadow-teal-500/10
-                 dark:border-teal-400/70 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-teal-950/55"
+      className="flex flex-col justify-between rounded-2xl bg-teal-500/[0.06] p-2.5 dark:bg-teal-400/[0.08]"
     >
       <div className="flex items-center justify-between mb-1">
         <span className="text-[9px] font-bold uppercase tracking-wider text-teal-600 dark:text-teal-300">

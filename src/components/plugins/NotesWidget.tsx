@@ -40,8 +40,7 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl border-[1.5px] border-yellow-500/65 bg-gradient-to-br from-white via-white to-yellow-50/80 p-2.5 shadow-sm shadow-yellow-500/10
-                 dark:border-yellow-400/70 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-yellow-950/55"
+      className="flex flex-col justify-between rounded-2xl bg-yellow-500/[0.07] p-2.5 dark:bg-yellow-400/[0.08]"
     >
       {/* Intestazione */}
       <div className="flex items-center justify-between gap-1.5">
