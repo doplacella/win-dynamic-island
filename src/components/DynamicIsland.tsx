@@ -1,0 +1,233 @@
+import React, { useEffect, useRef, useState } from "react";
+import { motion, AnimatePresence } from "motion/react";
+import { invoke } from "@tauri-apps/api/core";
+import { PluginConfig, PluginId } from "../types/plugins";
+import { ContextMenu } from "./ContextMenu";
+import { useSmtcMedia } from "../hooks/useSmtcMedia";
+import { useWeather } from "../hooks/useWeather";
+import { useGoogleWorkspace } from "../hooks/useGoogleWorkspace";
+import { useSystemSettings } from "../hooks/useSystemSettings";
+import { MediaCompact, MediaExpandedCard } from "./plugins/MediaWidget";
+import { WeatherCompact, WeatherExpandedCard } from "./plugins/WeatherWidget";
+import { CalendarCompact, CalendarExpandedCard } from "./plugins/CalendarWidget";
+import { DriveExpandedCard } from "./plugins/DriveWidget";
+
+const SPRING_TRANSITION = {
+  type: "spring" as const,
+  stiffness: 380,
+  damping: 28,
+};
+
+const INITIAL_PLUGINS: PluginConfig[] = [
+  { id: "media", label: "Media Control (SMTC)", enabled: true },
+  { id: "weather", label: "Meteo Locale", enabled: true },
+  { id: "calendar", label: "Google Calendar", enabled: true },
+  { id: "drive", label: "Google Drive", enabled: true },
+];
+
+export const DynamicIsland: React.FC = () => {
+  const [expanded, setExpanded] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [plugins, setPlugins] = useState<PluginConfig[]>(INITIAL_PLUGINS);
+  const [menuState, setMenuState] = useState<{
+    open: boolean;
+    x: number;
+    y: number;
+  }>({ open: false, x: 0, y: 0 });
+
+  const { media, togglePlayPause, nextTrack, prevTrack } = useSmtcMedia();
+  const { weather, setCity, refresh } = useWeather();
+  const { google, connectGoogle, disconnectGoogle, refreshGoogle, openUrl } =
+    useGoogleWorkspace();
+  const { settings, setAutostart, selectMonitor, refreshSettings } =
+    useSystemSettings();
+
+  const pillRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const syncBounds = () => {
+      if (!pillRef.current) return;
+      const rect = pillRef.current.getBoundingClientRect();
+
+      let minX = rect.left;
+      let minY = rect.top;
+      let maxX = rect.right;
+      let maxY = rect.bottom;
+
+      if (menuState.open) {
+        const menuRect = menuRef.current?.getBoundingClientRect();
+        minX = Math.min(minX, menuRect ? menuRect.left : menuState.x);
+        minY = Math.min(minY, menuRect ? menuRect.top : menuState.y);
+        maxX = Math.max(maxX, menuRect ? menuRect.right : menuState.x + 256);
+        maxY = Math.max(maxY, menuRect ? menuRect.bottom : menuState.y + 360);
+      }
+
+      invoke("update_interactive_bounds", {
+        rect: {
+          x: minX,
+          y: minY,
+          width: maxX - minX,
+          height: maxY - minY,
+        },
+      }).catch(console.error);
+    };
+
+    syncBounds();
+    const observer = new ResizeObserver(syncBounds);
+    if (pillRef.current) observer.observe(pillRef.current);
+
+    const interval = window.setInterval(syncBounds, 50);
+
+    return () => {
+      observer.disconnect();
+      window.clearInterval(interval);
+    };
+  }, [expanded, menuState]);
+
+  const handleContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    refreshSettings();
+    const clampedX = Math.min(Math.max(e.clientX, 16), 920 - 272);
+    const clampedY = Math.min(Math.max(e.clientY, 8), 440 - 360);
+    setMenuState({ open: true, x: clampedX, y: clampedY });
+  };
+
+  const togglePlugin = (id: PluginId) => {
+    setPlugins((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, enabled: !p.enabled } : p))
+    );
+  };
+
+  const isEnabled = (id: PluginId) =>
+    plugins.find((p) => p.id === id)?.enabled ?? false;
+
+  return (
+    <div
+      className="relative flex h-screen w-screen justify-center pt-[2px]"
+      onClick={() => {
+        if (menuState.open) setMenuState((s) => ({ ...s, open: false }));
+      }}
+    >
+      <motion.div
+        ref={pillRef}
+        layout
+        transition={SPRING_TRANSITION}
+        onMouseEnter={() => setExpanded(true)}
+        onMouseLeave={() => {
+          if (!pinned && !menuState.open) setExpanded(false);
+        }}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (menuState.open) {
+            setMenuState((s) => ({ ...s, open: false }));
+            return;
+          }
+          setPinned((prev) => {
+            const next = !prev;
+            setExpanded(next);
+            return next;
+          });
+        }}
+        onContextMenu={handleContextMenu}
+        className={`cursor-pointer overflow-hidden border shadow-xl backdrop-blur-2xl transition-colors
+          bg-white/80 border-black/10 text-zinc-900 shadow-black/10
+          dark:bg-zinc-950/85 dark:border-white/15 dark:text-zinc-50 dark:shadow-black/50
+          ${
+            expanded
+              ? "w-[640px] rounded-[28px] px-5 py-4"
+              : "h-[34px] min-w-[260px] max-w-[460px] rounded-full px-4 flex items-center"
+          }`}
+      >
+        <AnimatePresence mode="wait" initial={false}>
+          {!expanded ? (
+            <motion.div
+              key="compact"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.14 }}
+              className="flex w-full items-center justify-between gap-4 text-xs font-medium"
+            >
+              {isEnabled("media") ? (
+                <MediaCompact media={media} />
+              ) : (
+                <span className="text-[11px] font-semibold tracking-wide opacity-70">
+                  Dynamic Island
+                </span>
+              )}
+
+              <div className="flex items-center gap-3 shrink-0 opacity-90">
+                {isEnabled("calendar") && <CalendarCompact google={google} />}
+                {isEnabled("weather") && <WeatherCompact weather={weather} />}
+              </div>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="expanded"
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.18 }}
+              className="grid grid-cols-2 gap-3"
+            >
+              {isEnabled("media") && (
+                <MediaExpandedCard
+                  media={media}
+                  onTogglePlayPause={togglePlayPause}
+                  onNext={nextTrack}
+                  onPrev={prevTrack}
+                />
+              )}
+
+              {isEnabled("weather") && (
+                <WeatherExpandedCard
+                  weather={weather}
+                  onSetCity={setCity}
+                  onRefresh={refresh}
+                />
+              )}
+
+              {isEnabled("calendar") && (
+                <CalendarExpandedCard
+                  google={google}
+                  onConnect={connectGoogle}
+                  onOpenUrl={openUrl}
+                />
+              )}
+
+              {isEnabled("drive") && (
+                <DriveExpandedCard
+                  google={google}
+                  onRefresh={refreshGoogle}
+                  onOpenUrl={openUrl}
+                />
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.div>
+
+      <ContextMenu
+        ref={menuRef}
+        open={menuState.open}
+        position={{ x: menuState.x, y: menuState.y }}
+        plugins={plugins}
+        systemSettings={settings}
+        googleEmail={google.email}
+        onTogglePlugin={togglePlugin}
+        onToggleAutostart={setAutostart}
+        onSelectMonitor={selectMonitor}
+        onManageGoogle={() => {
+          if (google.authenticated) {
+            disconnectGoogle();
+          } else {
+            connectGoogle();
+          }
+        }}
+        onQuit={() => invoke("quit_app")}
+        onClose={() => setMenuState((s) => ({ ...s, open: false }))}
+      />
+    </div>
+  );
+};
