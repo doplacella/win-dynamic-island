@@ -29,8 +29,8 @@ import { DriveExpandedCard } from "./plugins/DriveWidget";
 
 const SPRING_TRANSITION = {
   type: "spring" as const,
-  stiffness: 380,
-  damping: 28,
+  stiffness: 400,
+  damping: 30,
 };
 
 const INITIAL_PLUGINS: PluginConfig[] = [
@@ -63,7 +63,6 @@ export const DynamicIsland: React.FC = () => {
     y: number;
   }>({ open: false, x: 0, y: 0 });
 
-  // Module preferences persisted in localStorage
   const [weatherPrefs, setWeatherPrefs] = useState<WeatherPreferences>(() =>
     loadSavedJson("wdi_weather_prefs", {
       city: "",
@@ -285,9 +284,9 @@ export const DynamicIsland: React.FC = () => {
           ${
             expanded
               ? `${
-                  activeCount <= 2 ? "w-[540px]" : "w-[780px]"
-                } h-fit rounded-t-none rounded-b-[26px] px-3.5 pt-2.5 pb-3`
-              : "h-[36px] min-w-[300px] max-w-[680px] rounded-t-none rounded-b-[20px] px-4 flex items-center"
+                  activeCount <= 2 ? "w-[440px]" : "w-[640px]"
+                } h-fit rounded-t-none rounded-b-[20px] px-2.5 pt-2 pb-2.5`
+              : "h-[32px] min-w-[250px] max-w-[580px] rounded-t-none rounded-b-[16px] px-3 flex items-center"
           }`}
       >
         <AnimatePresence mode="wait" initial={false}>
@@ -298,20 +297,20 @@ export const DynamicIsland: React.FC = () => {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.14 }}
-              className="flex w-full items-center justify-between gap-3.5 text-xs font-medium"
+              className="flex w-full items-center justify-between gap-2.5 text-[11px] font-medium"
             >
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
                 {isEnabled("media") ? (
                   <MediaCompact media={media} />
                 ) : (
-                  <span className="text-[11px] font-semibold tracking-wide opacity-70">
+                  <span className="text-[10.5px] font-semibold tracking-wide opacity-70">
                     Dynamic Island
                   </span>
                 )}
                 {isEnabled("pomodoro") && <PomodoroCompact pomodoro={pomodoro} />}
               </div>
 
-              <div className="flex items-center gap-3 shrink-0 opacity-90">
+              <div className="flex items-center gap-2 shrink-0 opacity-90">
                 {isEnabled("sysmon") && (
                   <SysMonCompact sysmon={sysmon} prefs={sysMonPrefs} />
                 )}
@@ -339,7 +338,7 @@ export const DynamicIsland: React.FC = () => {
               transition={{ duration: 0.18 }}
               className={`grid ${
                 activeCount <= 2 ? "grid-cols-2" : "grid-cols-3"
-              } gap-2.5`}
+              } gap-1.5`}
             >
               {isEnabled("media") && (
                 <MediaExpandedCard
@@ -374,7 +373,6 @@ export const DynamicIsland: React.FC = () => {
                 <WeatherExpandedCard
                   weather={weather}
                   prefs={weatherPrefs}
-                  onSetCity={(city) => updateWeatherPrefs({ city: city ?? "" })}
                   onRefresh={refresh}
                 />
               )}

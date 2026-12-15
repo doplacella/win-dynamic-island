@@ -20,31 +20,23 @@ interface ContextMenuProps {
   systemSettings: SystemSettingsPayload;
   googleEmail: string | null;
   googleAuthenticated: boolean;
-  // SMTC props
   detectedMediaApps: DetectedMediaApp[];
   onRefreshMediaApps: () => void;
   onToggleMediaApp: (appId: string, enabled: boolean) => void;
-  // Weather props
   weatherPrefs: WeatherPreferences;
   onUpdateWeatherPrefs: (patch: Partial<WeatherPreferences>) => void;
-  // Calendar props
   calendarPrefs: CalendarPreferences;
   onUpdateCalendarPrefs: (patch: Partial<CalendarPreferences>) => void;
   onRefreshGoogle: () => void;
-  // Drive props
   drivePrefs: DrivePreferences;
   onUpdateDrivePrefs: (patch: Partial<DrivePreferences>) => void;
-  // SysMon props
   sysMonPrefs: SysMonPreferences;
   onUpdateSysMonPrefs: (patch: Partial<SysMonPreferences>) => void;
-  // Volume props
   volumePrefs: VolumePreferences;
   onUpdateVolumePrefs: (patch: Partial<VolumePreferences>) => void;
   onToggleMute: () => void;
-  // Pomodoro props
   pomodoroPrefs: PomodoroPreferences;
   onUpdatePomodoroPrefs: (patch: Partial<PomodoroPreferences>) => void;
-  // General actions
   onTogglePlugin: (id: PluginId) => void;
   onToggleAutostart: (enabled: boolean) => void;
   onSelectMonitor: (monitorId: string) => void;
@@ -251,7 +243,6 @@ export const ContextMenu = forwardRef<HTMLDivElement, ContextMenuProps>(
               </div>
             ) : (
               <div>
-                {/* Header sottomenu */}
                 <div className="mb-1.5 flex items-center justify-between border-b border-black/10 pb-1.5 dark:border-white/10">
                   <button
                     onClick={() => setActiveSubmenu(null)}
@@ -319,29 +310,47 @@ export const ContextMenu = forwardRef<HTMLDivElement, ContextMenuProps>(
                 {activeSubmenu === "weather" && (
                   <div className="space-y-2.5 px-1">
                     <div>
-                      <label className="block text-[10px] font-semibold uppercase opacity-60 mb-1">
-                        Località (vuoto = Automatica)
-                      </label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-[10px] font-semibold uppercase opacity-60">
+                          Località
+                        </label>
+                        <span className="text-[10px] font-medium text-amber-600 dark:text-amber-300">
+                          {weatherPrefs.city.trim() ? weatherPrefs.city.trim() : "Automatica (IP)"}
+                        </span>
+                      </div>
                       <form
                         onSubmit={(e) => {
                           e.preventDefault();
                           onUpdateWeatherPrefs({ city: cityDraft.trim() });
                         }}
-                        className="flex gap-1.5"
+                        className="flex gap-1"
                       >
                         <input
                           type="text"
                           value={cityDraft}
                           onChange={(e) => setCityDraft(e.target.value)}
-                          placeholder="Es. Torino, Milano, Roma"
+                          placeholder="Es. Torino, Milano..."
                           className="w-full rounded-lg border border-black/15 bg-white px-2 py-1 text-xs outline-none dark:border-white/15 dark:bg-zinc-800"
                         />
                         <button
                           type="submit"
-                          className="rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-400"
+                          className="shrink-0 rounded-lg bg-amber-500 px-2 py-1 text-xs font-semibold text-white hover:bg-amber-400"
                         >
                           Salva
                         </button>
+                        {weatherPrefs.city.trim() !== "" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCityDraft("");
+                              onUpdateWeatherPrefs({ city: "" });
+                            }}
+                            title="Torna a rilevamento automatico"
+                            className="shrink-0 rounded-lg border border-black/15 px-1.5 py-1 text-[10px] font-semibold opacity-80 hover:opacity-100 dark:border-white/15"
+                          >
+                            Auto
+                          </button>
+                        )}
                       </form>
                     </div>
 
@@ -368,7 +377,7 @@ export const ContextMenu = forwardRef<HTMLDivElement, ContextMenuProps>(
 
                     <div className="space-y-1 pt-0.5">
                       <div className="text-[10px] font-semibold uppercase opacity-60">
-                        Dettagli visibili nella card
+                        Dettagli visibili nel plugin
                       </div>
                       <button
                         onClick={() =>

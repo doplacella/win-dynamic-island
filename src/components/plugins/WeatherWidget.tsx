@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import { WeatherCondition, WeatherPayload, WeatherPreferences } from "../../types/plugins";
 
 function formatTemp(tempC: number, unit: "C" | "F"): number {
@@ -67,7 +67,7 @@ export const WeatherCompact: React.FC<{
   prefs: WeatherPreferences;
 }> = ({ weather, prefs }) => {
   if (!weather) {
-    return <span className="text-[11px] opacity-60">--°</span>;
+    return <span className="text-[10.5px] opacity-60">--°</span>;
   }
 
   return (
@@ -75,7 +75,7 @@ export const WeatherCompact: React.FC<{
       <WeatherIcon
         condition={weather.condition}
         isDay={weather.isDay}
-        className="h-3.5 w-3.5"
+        className="h-3 w-3"
       />
       <span>{formatTemp(weather.tempC, prefs.unit)}°</span>
     </div>
@@ -85,113 +85,74 @@ export const WeatherCompact: React.FC<{
 interface WeatherExpandedCardProps {
   weather: WeatherPayload | null;
   prefs: WeatherPreferences;
-  onSetCity: (city: string | null) => void;
   onRefresh: () => void;
 }
 
 export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
   weather,
   prefs,
-  onSetCity,
   onRefresh,
 }) => {
-  const [editingCity, setEditingCity] = useState(false);
-  const [cityInput, setCityInput] = useState("");
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    onSetCity(cityInput.trim() || null);
-    setEditingCity(false);
-  };
-
   const hasFooterItems = prefs.showMinMax || prefs.showHumidity || prefs.showWind;
 
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl border-[1.5px] border-amber-500/65 bg-gradient-to-br from-white via-white to-amber-50/80 p-3 shadow-sm shadow-amber-500/10
+      className="flex flex-col justify-between rounded-xl border-[1.5px] border-amber-500/65 bg-gradient-to-br from-white via-white to-amber-50/80 p-2 shadow-sm shadow-amber-500/10
                  dark:border-amber-400/70 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-amber-950/55"
     >
-      <div className="flex items-center justify-between gap-2">
-        {editingCity ? (
-          <form onSubmit={handleSubmit} className="flex w-full items-center gap-1.5">
-            <input
-              type="text"
-              autoFocus
-              value={cityInput}
-              onChange={(e) => setCityInput(e.target.value)}
-              placeholder="Città (vuoto = Auto)"
-              className="w-full rounded-lg border border-amber-400/50 bg-white px-2 py-0.5 text-xs outline-none dark:bg-zinc-900"
-            />
-            <button
-              type="submit"
-              className="rounded-lg bg-amber-500 px-2 py-0.5 text-[11px] font-semibold text-white"
-            >
-              OK
-            </button>
-          </form>
-        ) : (
-          <>
-            <button
-              onClick={() => {
-                setCityInput(weather?.city ?? "");
-                setEditingCity(true);
-              }}
-              title="Clicca per cambiare città"
-              className="truncate text-[11px] font-bold uppercase tracking-wider text-amber-700 hover:opacity-100 dark:text-amber-300"
-            >
-              {weather ? `${weather.city} ✎` : "Meteo · Caricamento..."}
-            </button>
+      <div className="flex items-center justify-between gap-1.5">
+        <span className="truncate text-[9px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+          {weather ? weather.city : "Meteo..."}
+        </span>
 
-            <button
-              onClick={onRefresh}
-              title="Aggiorna meteo"
-              className="rounded-full p-1 opacity-70 transition hover:bg-amber-500/15 hover:opacity-100"
-            >
-              <svg className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0 0 19.95 13M18.36 5.64A9 9 0 0 0 4.05 11" />
-              </svg>
-            </button>
-          </>
-        )}
+        <button
+          onClick={onRefresh}
+          title="Aggiorna meteo"
+          className="rounded-full p-0.5 opacity-70 transition hover:bg-amber-500/15 hover:opacity-100"
+        >
+          <svg className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0 0 19.95 13M18.36 5.64A9 9 0 0 0 4.05 11" />
+          </svg>
+        </button>
       </div>
 
-      <div className="my-1.5 flex items-center justify-between">
-        <div>
-          <div className="text-xl font-bold leading-none">
+      <div className="my-1 flex items-center justify-between gap-2">
+        <div className="flex items-baseline gap-1.5 min-w-0">
+          <span className="text-lg font-bold leading-none tabular-nums">
             {weather ? `${formatTemp(weather.tempC, prefs.unit)}°${prefs.unit}` : "--°"}
-          </div>
-          <div className="mt-1 text-[11px] opacity-80">
+          </span>
+          <span className="truncate text-[10px] opacity-80">
             {weather ? weather.conditionLabel : "Open-Meteo"}
-          </div>
+          </span>
         </div>
 
         {weather && (
           <WeatherIcon
             condition={weather.condition}
             isDay={weather.isDay}
-            className="h-9 w-9"
+            className="h-7 w-7 shrink-0"
           />
         )}
       </div>
 
       {hasFooterItems && (
-        <div className="flex flex-wrap items-center justify-between gap-1 border-t border-amber-500/20 pt-1 text-[10px] opacity-75">
+        <div className="flex items-center justify-between gap-1 border-t border-amber-500/20 pt-1 text-[9px] tabular-nums opacity-75">
           {prefs.showMinMax && (
             <span>
               {weather
-                ? `Max ${formatTemp(weather.maxTempC, prefs.unit)}° · Min ${formatTemp(
+                ? `↑${formatTemp(weather.maxTempC, prefs.unit)}° ↓${formatTemp(
                     weather.minTempC,
                     prefs.unit
                   )}°`
-                : "Max --° · Min --°"}
+                : "↑--° ↓--°"}
             </span>
           )}
           {(prefs.showHumidity || prefs.showWind) && weather && (
             <span>
-              {prefs.showHumidity ? `💧 ${weather.humidity}%` : ""}
-              {prefs.showHumidity && prefs.showWind ? " · " : ""}
-              {prefs.showWind ? `💨 ${Math.round(weather.windKmh)} km/h` : ""}
+              {prefs.showHumidity ? `💧${weather.humidity}%` : ""}
+              {prefs.showHumidity && prefs.showWind ? " " : ""}
+              {prefs.showWind ? `💨${Math.round(weather.windKmh)}km/h` : ""}
             </span>
           )}
         </div>

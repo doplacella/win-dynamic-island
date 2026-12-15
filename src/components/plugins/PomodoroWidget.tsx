@@ -16,7 +16,7 @@ export const PomodoroCompact: React.FC<{ pomodoro: PomodoroState }> = ({
   }
 
   return (
-    <div className="flex items-center gap-1.5 text-[11px] font-semibold tabular-nums">
+    <div className="flex items-center gap-1 text-[10.5px] font-semibold tabular-nums">
       <span
         className={`inline-block h-1.5 w-1.5 rounded-full ${
           pomodoro.isRunning
@@ -54,30 +54,31 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl border-[1.5px] border-rose-500/65 bg-gradient-to-br from-white via-white to-rose-50/80 p-3 shadow-sm shadow-rose-500/10
+      className="flex flex-col justify-between rounded-xl border-[1.5px] border-rose-500/65 bg-gradient-to-br from-white via-white to-rose-50/80 p-2 shadow-sm shadow-rose-500/10
                  dark:border-rose-400/70 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-rose-950/55"
     >
       <div className="flex items-center justify-between">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-300">
-          Timer Pomodoro
+        <span className="text-[9px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-300">
+          Pomodoro
         </span>
-        <span className="text-[10px] font-semibold opacity-75">
+        <span className="text-[9px] font-semibold opacity-70">
           {pomodoro.completedSessions} cicli
         </span>
       </div>
 
-      <div className="mt-1.5 flex items-center gap-1 rounded-xl bg-black/5 p-0.5 text-[10px] font-semibold dark:bg-white/10">
+      {/* Tab compatti fase */}
+      <div className="mt-1 flex items-center gap-0.5 rounded-lg bg-black/5 p-0.5 text-[9px] font-semibold dark:bg-white/10">
         {(
           [
-            { id: "focus", label: `Focus ${prefs.focusMinutes}m` },
-            { id: "shortBreak", label: `Pausa ${prefs.shortBreakMinutes}m` },
-            { id: "longBreak", label: `Lunga ${prefs.longBreakMinutes}m` },
+            { id: "focus", label: `${prefs.focusMinutes}m` },
+            { id: "shortBreak", label: `${prefs.shortBreakMinutes}m` },
+            { id: "longBreak", label: `${prefs.longBreakMinutes}m` },
           ] as { id: PomodoroPhase; label: string }[]
         ).map((tab) => (
           <button
             key={tab.id}
             onClick={() => onSwitchPhase(tab.id)}
-            className={`flex-1 rounded-lg py-0.5 transition ${
+            className={`flex-1 rounded py-0.5 transition ${
               pomodoro.phase === tab.id
                 ? "bg-rose-500 text-white shadow-sm"
                 : "opacity-75 hover:opacity-100"
@@ -88,15 +89,16 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
         ))}
       </div>
 
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <div className="text-xl font-bold tracking-tight tabular-nums">
+      {/* Orologio + pulsanti inline */}
+      <div className="mt-1 flex items-center justify-between gap-1.5">
+        <div className="text-base font-bold tracking-tight tabular-nums">
           {formatClock(pomodoro.secondsLeft)}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
           <button
             onClick={onToggleRunning}
-            className={`rounded-xl px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm transition ${
+            className={`rounded-lg px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm transition ${
               pomodoro.isRunning
                 ? "bg-amber-500 hover:bg-amber-600"
                 : "bg-rose-500 hover:bg-rose-600"
@@ -107,14 +109,14 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
           <button
             onClick={onReset}
             title="Azzera timer"
-            className="rounded-xl border border-black/15 px-2 py-1 text-[11px] font-medium opacity-80 hover:opacity-100 dark:border-white/20"
+            className="rounded-lg border border-black/15 px-1.5 py-0.5 text-[10px] font-medium opacity-80 hover:opacity-100 dark:border-white/20"
           >
-            Reset
+            ↺
           </button>
         </div>
       </div>
 
-      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/15">
+      <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/15">
         <div
           className={`h-full rounded-full transition-all duration-300 ${
             pomodoro.phase === "focus" ? "bg-rose-500" : "bg-emerald-500"

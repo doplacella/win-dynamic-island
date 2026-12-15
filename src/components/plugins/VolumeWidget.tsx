@@ -49,10 +49,10 @@ export const VolumeCompact: React.FC<VolumeCompactProps> = ({
         onStepVolume(e.deltaY < 0 ? wheelStep : -wheelStep);
       }}
       title="Scorri la rotellina per regolare il volume"
-      className="flex items-center gap-1 text-[11px] font-semibold tabular-nums"
+      className="flex items-center gap-1 text-[10.5px] font-semibold tabular-nums"
     >
-      <SpeakerIcon percent={volume.volumePercent} muted={volume.isMuted} />
-      <span>{volume.isMuted ? "Muto" : `${volume.volumePercent}%`}</span>
+      <SpeakerIcon percent={volume.volumePercent} muted={volume.isMuted} className="h-3 w-3" />
+      <span>{volume.isMuted ? "0%" : `${volume.volumePercent}%`}</span>
     </div>
   );
 };
@@ -74,26 +74,26 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl border-[1.5px] border-sky-500/65 bg-gradient-to-br from-white via-white to-sky-50/80 p-3 shadow-sm shadow-sky-500/10
+      className="flex flex-col justify-between rounded-xl border-[1.5px] border-sky-500/65 bg-gradient-to-br from-white via-white to-sky-50/80 p-2 shadow-sm shadow-sky-500/10
                  dark:border-sky-400/70 dark:from-zinc-800/95 dark:via-zinc-800/90 dark:to-sky-950/55"
     >
       <div className="flex items-center justify-between">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-300">
-          Audio · Volume Master
+        <span className="text-[9px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-300">
+          Volume
         </span>
-        <span className="text-xs font-bold tabular-nums">
+        <span className="text-[11px] font-bold tabular-nums">
           {volume ? (muted ? "Muto" : `${pct}%`) : "--%"}
         </span>
       </div>
 
-      <div className="my-2 flex items-center gap-2.5">
+      <div className="my-1 flex items-center gap-2">
         <button
           disabled={!volume}
           onClick={onToggleMute}
           title={muted ? "Riattiva audio" : "Disattiva audio"}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 transition hover:bg-sky-500/25 disabled:opacity-30"
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-sky-500/15 transition hover:bg-sky-500/25 disabled:opacity-30"
         >
-          <SpeakerIcon percent={pct} muted={muted} className="h-4 w-4" />
+          <SpeakerIcon percent={pct} muted={muted} className="h-3.5 w-3.5" />
         </button>
 
         <input
@@ -103,11 +103,11 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
           disabled={!volume}
           value={muted ? 0 : pct}
           onChange={(e) => onSetVolumePercent(Number(e.target.value))}
-          className="h-1.5 w-full cursor-pointer accent-sky-500"
+          className="h-1 w-full cursor-pointer accent-sky-500"
         />
       </div>
 
-      <div className="flex items-center justify-between gap-1 text-[10px] font-semibold">
+      <div className="flex items-center justify-between gap-1 text-[9px] font-semibold">
         {[
           { label: "Muto", action: onToggleMute, active: muted },
           { label: "25%", action: () => onSetVolumePercent(25), active: !muted && pct === 25 },
@@ -118,9 +118,9 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
             key={btn.label}
             disabled={!volume}
             onClick={btn.action}
-            className={`flex-1 rounded-lg py-1 transition ${
+            className={`flex-1 rounded-md py-0.5 transition ${
               btn.active
-                ? "bg-sky-500 text-white shadow-sm shadow-sky-500/30"
+                ? "bg-sky-500 text-white shadow-sm"
                 : "bg-black/5 opacity-80 hover:opacity-100 dark:bg-white/10"
             }`}
           >
