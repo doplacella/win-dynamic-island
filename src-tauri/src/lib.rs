@@ -521,8 +521,7 @@ fn set_target_monitor(
     Ok(payload)
 }
 
-#[tauri::command]
-pub fn open_settings_window(section: Option<String>, app: AppHandle) -> Result<(), String> {
+pub fn show_settings_window(section: Option<String>, app: &AppHandle) -> Result<(), String> {
     let target_section = section.unwrap_or_else(|| "bar".to_string());
 
     if let Some(win) = app.get_webview_window("settings") {
@@ -534,7 +533,7 @@ pub fn open_settings_window(section: Option<String>, app: AppHandle) -> Result<(
     }
 
     let url = WebviewUrl::App("index.html?window=settings".into());
-    let win = WebviewWindowBuilder::new(&app, "settings", url)
+    let win = WebviewWindowBuilder::new(app, "settings", url)
         .title("Impostazioni · Dynamic Island")
         .inner_size(790.0, 570.0)
         .min_inner_size(660.0, 460.0)
@@ -551,17 +550,26 @@ pub fn open_settings_window(section: Option<String>, app: AppHandle) -> Result<(
 }
 
 #[tauri::command]
+fn open_settings_window(section: Option<String>, app: AppHandle) -> Result<(), String> {
+    show_settings_window(section, &app)
+}
+
+#[tauri::command]
 fn update_interactive_bounds(rect: LogicalRect, state: State<'_, AppState>) {
     if let Ok(mut bounds) = state.hit_box.lock() {
         *bounds = rect;
     }
 }
 
-#[tauri::command]
-pub fn quit_app(app: AppHandle) {
+pub fn exit_application(app: &AppHandle) {
     LOCK_ACTIVE.store(false, Ordering::SeqCst);
     restore_neutral_gamma();
     app.exit(0);
+}
+
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    exit_application(&app);
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

@@ -62,10 +62,10 @@ pub fn setup_system_tray(app: &AppHandle) -> tauri::Result<()> {
                 crate::set_widgets_paused_state(app, next);
             }
             "tray_settings" => {
-                let _ = crate::open_settings_window(Some("bar".to_string()), app.clone());
+                let _ = crate::show_settings_window(Some("bar".to_string()), app);
             }
             "tray_quit" => {
-                crate::quit_app(app.clone());
+                crate::exit_application(app);
             }
             _ => {}
         })
