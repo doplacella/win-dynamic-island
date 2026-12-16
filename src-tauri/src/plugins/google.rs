@@ -744,7 +744,7 @@ async fn fetch_drive_files(
         .await?
     } else if let Some(ids) = selected_ids.filter(|ids| ids.len() <= 5) {
         // Interrogazione mirata: "Il mio Drive" + i singoli Drive condivisi selezionati
-        let user_fut = query_drive_endpoint(
+        let mut merged = query_drive_endpoint(
             client,
             access_token,
             &[
@@ -754,9 +754,9 @@ async fn fetch_drive_files(
                 ("corpora", "user"),
                 ("fields", fields_str),
             ],
-        );
-
-        let mut merged = user_fut.await.unwrap_or_default();
+        )
+        .await
+        .unwrap_or_default();
         for did in ids {
             if let Ok(mut d_files) = query_drive_endpoint(
                 client,

@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, State};
 use windows::core::{w, HSTRING};
 use windows::Win32::UI::Shell::ShellExecuteW;
