@@ -86,11 +86,17 @@ export interface SysMonPayload {
   ramPercent: number;
   ramUsedGb: number;
   ramTotalGb: number;
+  diskDrive: string;
+  diskUsedGb: number;
+  diskFreeGb: number;
+  diskTotalGb: number;
+  diskPercent: number;
 }
 
 export interface SysMonPreferences {
   showCpuCompact: boolean;
   showRamCompact: boolean;
+  showDiskSection: boolean;
 }
 
 export interface VolumePayload {

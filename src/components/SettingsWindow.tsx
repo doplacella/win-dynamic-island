@@ -507,7 +507,7 @@ export const SettingsWindow: React.FC = () => {
       }
       const payload = {
         app: "WinDynamicIsland",
-        version: "0.23.0",
+        version: "0.24.0",
         exportedAt: new Date().toISOString(),
         localStorage: localDump,
         system: {
@@ -561,10 +561,14 @@ export const SettingsWindow: React.FC = () => {
       );
       setWeatherPrefs(loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS));
       setCalendarPrefs(loadSavedJson(CALENDAR_PREFS_KEY, DEFAULT_CALENDAR_PREFS));
-      setDrivePrefs(loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS));
-      setRecentFilesPrefs(
-        loadSavedJson(RECENT_FILES_PREFS_KEY, DEFAULT_RECENT_FILES_PREFS)
+      const importedDrive = loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS);
+      const importedRecent = loadSavedJson(
+        RECENT_FILES_PREFS_KEY,
+        DEFAULT_RECENT_FILES_PREFS
       );
+      const unifiedFilesMax = importedRecent.maxItems || importedDrive.maxItems || 4;
+      setDrivePrefs({ maxItems: unifiedFilesMax });
+      setRecentFilesPrefs({ maxItems: unifiedFilesMax });
       setScreenshotPrefs(
         loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS)
       );
@@ -2066,7 +2070,7 @@ export const SettingsWindow: React.FC = () => {
               <div>
                 <h1 className="text-lg font-bold">File Recenti & Drive</h1>
                 <p className="text-xs opacity-65">
-                  Gestisci i file recenti aperti sul dispositivo e configura il sottomenu Google Drive.
+                  Configura il numero di elementi visualizzati e gestisci le sorgenti File Recenti Windows e Google Drive.
                 </p>
               </div>
               <button
@@ -2078,6 +2082,48 @@ export const SettingsWindow: React.FC = () => {
                 <ToggleSwitch checked={selectedPluginObj.enabled} />
               </button>
             </div>
+
+            {/* Selettore unico condiviso per File Recenti Windows e Google Drive */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-2.5 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Numero di file recenti mostrati
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Applicato in modo identico sia ai file recenti Windows sia a Google Drive.
+                  </div>
+                </div>
+                <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-sky-700 dark:text-sky-300">
+                  {recentFilesPrefs.maxItems} file
+                </span>
+              </div>
+
+              <div className="grid grid-cols-5 gap-2">
+                {[2, 3, 4, 6, 8].map((count) => {
+                  const active =
+                    recentFilesPrefs.maxItems === count &&
+                    drivePrefs.maxItems === count;
+                  return (
+                    <button
+                      key={count}
+                      type="button"
+                      onClick={() => {
+                        updateRecentFilesPrefs({ maxItems: count });
+                        updateDrivePrefs({ maxItems: count });
+                      }}
+                      className={`rounded-xl py-2 text-xs font-semibold transition cursor-pointer ${
+                        active
+                          ? "bg-sky-500 text-white shadow-sm"
+                          : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                      }`}
+                    >
+                      {count} file
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
 
             {/* Sottomenu di navigazione: File Recenti (Dispositivo) / Google Drive */}
             <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-100/90 p-1 dark:border-zinc-800 dark:bg-zinc-900">
@@ -2094,9 +2140,6 @@ export const SettingsWindow: React.FC = () => {
                 }`}
               >
                 <span>File Recenti (Dispositivo)</span>
-                <span className="rounded-md bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-sky-700 dark:text-sky-300">
-                  {recentFilesPrefs.maxItems}
-                </span>
               </button>
 
               <button
@@ -2109,159 +2152,50 @@ export const SettingsWindow: React.FC = () => {
                 }`}
               >
                 <span>Google Drive</span>
-                <span className="rounded-md bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-violet-700 dark:text-violet-300">
-                  {drivePrefs.maxItems}
-                </span>
               </button>
             </div>
 
             {/* SOTTOMENU 1: FILE RECENTI APERTI SUL DISPOSITIVO */}
             {filesSubmenu === "local" && (
-              <>
-                <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
-                  <div>
-                    <div className="mb-2 text-xs font-semibold">
-                      Numero di file recenti mostrati nella sezione sinistra
+              <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold">
+                      Cronologia file recenti Windows
                     </div>
-                    <div className="grid grid-cols-5 gap-2">
-                      {[3, 4, 6, 8, 10].map((count) => (
-                        <button
-                          key={count}
-                          type="button"
-                          onClick={() =>
-                            updateRecentFilesPrefs({ maxItems: count })
-                          }
-                          className={`rounded-xl py-2 text-xs font-semibold transition cursor-pointer ${
-                            recentFilesPrefs.maxItems === count
-                              ? "bg-sky-500 text-white shadow-sm"
-                              : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
-                          }`}
-                        >
-                          {count} file
-                        </button>
-                      ))}
+                    <div className="truncate font-mono text-[10.5px] opacity-60">
+                      {recentFiles.folderPath || "%APPDATA%\Microsoft\Windows\Recent"}
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold">
-                        Cronologia file recenti Windows
-                      </div>
-                      <div className="truncate font-mono text-[10.5px] opacity-60">
-                        {recentFiles.folderPath || "%APPDATA%\Microsoft\Windows\Recent"}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={refreshRecentFiles}
-                        className="rounded-xl bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/25 dark:text-sky-300 cursor-pointer"
-                      >
-                        {isRefreshingRecentFiles ? "Aggiorno..." : "Aggiorna"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={openRecentFolder}
-                        className="rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs font-semibold transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 cursor-pointer"
-                      >
-                        Apri cartella
-                      </button>
-                    </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={refreshRecentFiles}
+                      className="rounded-xl bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/25 dark:text-sky-300 cursor-pointer"
+                    >
+                      {isRefreshingRecentFiles ? "Aggiorno..." : "Aggiorna"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openRecentFolder}
+                      className="rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs font-semibold transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 cursor-pointer"
+                    >
+                      Apri cartella
+                    </button>
                   </div>
-                </section>
-
-                <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
-                      Ultimi File Aperti sul Dispositivo ({recentFiles.items.length})
-                    </h2>
-                  </div>
-
-                  {recentFiles.items.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-zinc-300 p-4 text-center text-xs opacity-65 dark:border-zinc-700">
-                      Nessun file recente trovato nella cronologia di Windows.
-                    </div>
-                  ) : (
-                    <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
-                      {recentFiles.items
-                        .slice(0, recentFilesPrefs.maxItems)
-                        .map((file) => (
-                          <div
-                            key={file.id}
-                            className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-950/50"
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                              <span className="shrink-0 rounded-md bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300">
-                                {file.extension}
-                              </span>
-                              <div className="min-w-0 flex-1">
-                                <div className="truncate text-xs font-semibold">
-                                  {file.name}
-                                </div>
-                                <div className="truncate text-[10.5px] opacity-60">
-                                  {file.folderName} · {file.modifiedLabel}
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  openRecentLocalFileLocation(file.filePath)
-                                }
-                                className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] font-semibold opacity-80 transition hover:opacity-100 dark:border-zinc-700 dark:bg-zinc-800 cursor-pointer"
-                              >
-                                Cartella
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => openRecentLocalFile(file.filePath)}
-                                className="rounded-lg bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-700 transition hover:bg-sky-500/25 dark:text-sky-300 cursor-pointer"
-                              >
-                                Apri
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                    </div>
-                  )}
-                </section>
-              </>
+                </div>
+              </section>
             )}
 
             {/* SOTTOMENU 2: GOOGLE DRIVE */}
             {filesSubmenu === "drive" && (
-              <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
-                <div>
-                  <div className="mb-2 text-xs font-semibold">
-                    Numero di file Google Drive mostrati nella sezione destra
-                  </div>
-                  <div className="grid grid-cols-5 gap-2">
-                    {[2, 3, 4, 6, 8].map((count) => (
-                      <button
-                        key={count}
-                        type="button"
-                        onClick={() => updateDrivePrefs({ maxItems: count })}
-                        className={`rounded-xl py-2 text-xs font-semibold transition cursor-pointer ${
-                          drivePrefs.maxItems === count
-                            ? "bg-violet-500 text-white shadow-sm"
-                            : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
-                        }`}
-                      >
-                        {count} file
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+              <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+                <div className="flex items-center justify-between gap-2">
                   <div className="text-xs opacity-75">
                     {google.authenticated
                       ? `Sincronizzato con ${google.email ?? "Google"}`
-                      : "Collega il tuo account Google nella scheda Google Calendar per sincronizzare Drive."}
+                      : "Collega il tuo account Google nella scheda Avvio, Risparmio & Backup per sincronizzare Drive."}
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
@@ -2276,7 +2210,7 @@ export const SettingsWindow: React.FC = () => {
                     ) : (
                       <button
                         type="button"
-                        onClick={() => handleSelectSection("calendar")}
+                        onClick={() => handleSelectSection("system")}
                         className="rounded-xl bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-400 cursor-pointer"
                       >
                         Configura Google
@@ -3158,7 +3092,7 @@ export const SettingsWindow: React.FC = () => {
               <div>
                 <h1 className="text-lg font-bold">Rete & Velocità Live</h1>
                 <p className="text-xs opacity-65">
-                  Monitora in tempo reale la velocità di Download/Upload, la latenza Ping e il traffico della sessione.
+                  Configura il server di destinazione per il controllo Ping e la visualizzazione dei totali di sessione.
                 </p>
               </div>
               <button
@@ -3172,38 +3106,7 @@ export const SettingsWindow: React.FC = () => {
             </div>
 
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
-              <div className="grid grid-cols-3 gap-2.5">
-                <div className="rounded-xl border border-blue-500/25 bg-blue-500/10 p-3">
-                  <div className="text-[10px] font-bold uppercase text-blue-700 dark:text-blue-300">
-                    Download Live
-                  </div>
-                  <div className="mt-1 text-base font-bold tabular-nums">
-                    {network
-                      ? formatSpeed(network.downloadBytesPerSec)
-                      : "0 B/s"}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-blue-500/25 bg-blue-500/10 p-3">
-                  <div className="text-[10px] font-bold uppercase text-blue-700 dark:text-blue-300">
-                    Upload Live
-                  </div>
-                  <div className="mt-1 text-base font-bold tabular-nums">
-                    {network ? formatSpeed(network.uploadBytesPerSec) : "0 B/s"}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-blue-500/25 bg-blue-500/10 p-3">
-                  <div className="text-[10px] font-bold uppercase text-blue-700 dark:text-blue-300">
-                    Latenza Ping
-                  </div>
-                  <div className="mt-1 text-base font-bold tabular-nums">
-                    {network?.pingMs !== null && network?.pingMs !== undefined
-                      ? `${network.pingMs} ms`
-                      : "-- ms"}
-                  </div>
-                </div>
-              </div>
-
-              <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
+              <div>
                 <div className="mb-1.5 flex items-center justify-between">
                   <label className="text-xs font-semibold">
                     Server destinazione Ping
@@ -3410,7 +3313,7 @@ export const SettingsWindow: React.FC = () => {
               <div>
                 <h1 className="text-lg font-bold">Monitoraggio CPU/RAM</h1>
                 <p className="text-xs opacity-65">
-                  Telemetria hardware in tempo reale tramite API native di Windows.
+                  Configura le metriche hardware e la visualizzazione dello spazio disco nella linguetta.
                 </p>
               </div>
               <button
@@ -3423,65 +3326,71 @@ export const SettingsWindow: React.FC = () => {
               </button>
             </div>
 
-            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-teal-500/30 bg-teal-500/10 p-3">
-                  <div className="text-[10px] font-bold uppercase text-teal-700 dark:text-teal-300">
-                    Carico CPU Attuale
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Monitoraggio attivo della CPU
                   </div>
-                  <div className="mt-1 text-xl font-bold tabular-nums">
-                    {sysmon ? `${sysmon.cpuPercent.toFixed(1)}%` : "--%"}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-teal-500/30 bg-teal-500/10 p-3">
-                  <div className="text-[10px] font-bold uppercase text-teal-700 dark:text-teal-300">
-                    Memoria RAM Attuale
-                  </div>
-                  <div className="mt-1 text-xl font-bold tabular-nums">
-                    {sysmon ? `${sysmon.ramPercent}%` : "--%"}
-                  </div>
-                  <div className="text-[11px] opacity-70">
-                    {sysmon
-                      ? `${sysmon.ramUsedGb.toFixed(1)} / ${sysmon.ramTotalGb.toFixed(0)} GB`
-                      : "Lettura..."}
+                  <div className="text-[11px] opacity-60">
+                    Mostra il carico percentuale del processore nella linguetta.
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateSysMonPrefs({
+                      showCpuCompact: !sysMonPrefs.showCpuCompact,
+                    })
+                  }
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={sysMonPrefs.showCpuCompact} />
+                </button>
               </div>
 
-              <div className="space-y-2.5 border-t border-zinc-200 pt-3 dark:border-zinc-800">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium">
-                    Monitoraggio attivo della CPU
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateSysMonPrefs({
-                        showCpuCompact: !sysMonPrefs.showCpuCompact,
-                      })
-                    }
-                    className="cursor-pointer"
-                  >
-                    <ToggleSwitch checked={sysMonPrefs.showCpuCompact} />
-                  </button>
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium">
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
                     Monitoraggio attivo della RAM
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateSysMonPrefs({
-                        showRamCompact: !sysMonPrefs.showRamCompact,
-                      })
-                    }
-                    className="cursor-pointer"
-                  >
-                    <ToggleSwitch checked={sysMonPrefs.showRamCompact} />
-                  </button>
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Mostra la memoria RAM in uso e il grafico live nella linguetta.
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateSysMonPrefs({
+                      showRamCompact: !sysMonPrefs.showRamCompact,
+                    })
+                  }
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={sysMonPrefs.showRamCompact} />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Mostra spazio disco usato / residuo
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Visualizza nella linguetta lo spazio utilizzato e quello disponibile sull'unità di sistema.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateSysMonPrefs({
+                      showDiskSection: !sysMonPrefs.showDiskSection,
+                    })
+                  }
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={sysMonPrefs.showDiskSection} />
+                </button>
               </div>
             </section>
           </div>

@@ -89,11 +89,14 @@ export const SysMonCompact: React.FC<{
 
 export const SysMonExpandedCard: React.FC<{
   sysmon: SysMonPayload | null;
+  prefs?: SysMonPreferences;
   cpuHistory?: number[];
   ramHistory?: number[];
-}> = ({ sysmon, cpuHistory = [], ramHistory = [] }) => {
+}> = ({ sysmon, prefs, cpuHistory = [], ramHistory = [] }) => {
   const cpu = sysmon ? Math.min(100, Math.max(0, sysmon.cpuPercent)) : 0;
   const ram = sysmon ? Math.min(100, Math.max(0, sysmon.ramPercent)) : 0;
+  const disk = sysmon ? Math.min(100, Math.max(0, sysmon.diskPercent ?? 0)) : 0;
+  const showDisk = prefs ? prefs.showDiskSection : true;
 
   return (
     <div
@@ -154,9 +157,41 @@ export const SysMonExpandedCard: React.FC<{
         </div>
       </div>
 
-      <div className="mt-1.5 text-right text-[9px] tabular-nums opacity-70">
+      {/* Spazio Disco Usato / Residuo */}
+      {showDisk && (
+        <div className="mt-1.5 rounded-xl border border-teal-500/20 bg-teal-500/[0.05] px-2.5 py-1.5">
+          <div className="flex items-center justify-between text-[9.5px] tabular-nums">
+            <span className="font-semibold opacity-80">
+              Disco {sysmon?.diskDrive ?? "C:"}
+            </span>
+            <span className="font-bold">{sysmon ? `${disk}%` : "--%"}</span>
+          </div>
+          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/15">
+            <div
+              className={`h-full rounded-full transition-all duration-500 ${loadColor(disk)}`}
+              style={{ width: `${disk}%` }}
+            />
+          </div>
+          <div className="mt-1 flex items-center justify-between text-[8.5px] tabular-nums opacity-75">
+            <span>
+              Usato:{" "}
+              <strong>
+                {sysmon ? `${sysmon.diskUsedGb.toFixed(1)} GB` : "-- GB"}
+              </strong>
+            </span>
+            <span>
+              Residuo:{" "}
+              <strong>
+                {sysmon ? `${sysmon.diskFreeGb.toFixed(1)} GB` : "-- GB"}
+              </strong>
+            </span>
+          </div>
+        </div>
+      )}
+
+      <div className="mt-1 text-right text-[8.5px] tabular-nums opacity-65">
         {sysmon
-          ? `Memoria: ${sysmon.ramUsedGb.toFixed(1)} / ${sysmon.ramTotalGb.toFixed(0)} GB`
+          ? `RAM: ${sysmon.ramUsedGb.toFixed(1)} / ${sysmon.ramTotalGb.toFixed(0)} GB`
           : "Lettura memoria..."}
       </div>
     </div>

@@ -1,5 +1,6 @@
 use serde::Serialize;
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
@@ -8,8 +9,10 @@ use windows::Win32::Devices::Display::{
     DestroyPhysicalMonitors, GetMonitorBrightness, GetNumberOfPhysicalMonitorsFromHMONITOR,
     GetPhysicalMonitorsFromHMONITOR, SetMonitorBrightness, PHYSICAL_MONITOR,
 };
-use windows::Win32::Foundation::{LocalFree, HLOCAL, POINT};
-use windows::Win32::Graphics::Gdi::{MonitorFromPoint, MONITOR_DEFAULTTOPRIMARY};
+use windows::Win32::Foundation::{BOOL, HWND, LPARAM, LocalFree, HLOCAL, RECT};
+use windows::Win32::Graphics::Gdi::{
+    EnumDisplayMonitors, GetDC, ReleaseDC, SetDeviceGammaRamp, HDC, HMONITOR,
+};
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoSetProxyBlanket, CoUninitialize, CLSCTX_INPROC_SERVER,
     COINIT_MULTITHREADED, EOAC_NONE, RPC_C_AUTHN_LEVEL_CALL, RPC_C_IMP_LEVEL_IMPERSONATE,
@@ -44,6 +47,9 @@ const GUID_HIGH_PERFORMANCE: GUID = GUID::from_values(
     0x4a96,
     [0x9a, 0x85, 0xa6, 0xe2, 0x3a, 0x8c, 0x63, 0x5c],
 );
+
+static SOFTWARE_BRIGHTNESS_ACTIVE: AtomicBool = AtomicBool::new(false);
+static SOFTWARE_BRIGHTNESS_PERCENT: AtomicU8 = AtomicU8::new(100);
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -212,78 +218,155 @@ unsafe fn set_wmi_brightness(percent: u8) -> Result<(), String> {
     }
 }
 
-unsafe fn read_ddcci_brightness() -> Option<u8> {
-    let hmon = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
-    if hmon.is_invalid() {
-        return None;
+unsafe extern "system" fn collect_hmonitor_proc(
+    hmon: HMONITOR,
+    _hdc: HDC,
+    _rect: *mut RECT,
+    data: LPARAM,
+) -> BOOL {
+    if data.0 != 0 && !hmon.is_invalid() {
+        let list = &mut *(data.0 as *mut Vec<HMONITOR>);
+        list.push(hmon);
     }
-    let mut count = 0u32;
-    if GetNumberOfPhysicalMonitorsFromHMONITOR(hmon, &mut count).is_err() || count == 0 {
-        return None;
-    }
-    let mut monitors = vec![PHYSICAL_MONITOR::default(); count as usize];
-    if GetPhysicalMonitorsFromHMONITOR(hmon, &mut monitors).is_err() {
-        return None;
-    }
+    BOOL(1)
+}
 
-    let mut result: Option<u8> = None;
-    for pm in &monitors {
-        let mut min_b = 0u32;
-        let mut cur_b = 0u32;
-        let mut max_b = 0u32;
-        if GetMonitorBrightness(pm.hPhysicalMonitor, &mut min_b, &mut cur_b, &mut max_b) != 0
-            && max_b > min_b
-        {
-            let pct = (((cur_b.saturating_sub(min_b)) as f64 / ((max_b - min_b) as f64)) * 100.0)
-                .round()
-                .clamp(0.0, 100.0) as u8;
-            result = Some(pct);
-            break;
+unsafe fn enumerate_all_hmonitors() -> Vec<HMONITOR> {
+    let mut list: Vec<HMONITOR> = Vec::new();
+    let ptr = &mut list as *mut Vec<HMONITOR> as isize;
+    let _ = EnumDisplayMonitors(
+        HDC(std::ptr::null_mut()),
+        None,
+        Some(collect_hmonitor_proc),
+        LPARAM(ptr),
+    );
+    list
+}
+
+unsafe fn read_ddcci_brightness() -> Option<u8> {
+    for hmon in enumerate_all_hmonitors() {
+        let mut count = 0u32;
+        if GetNumberOfPhysicalMonitorsFromHMONITOR(hmon, &mut count).is_err() || count == 0 {
+            continue;
+        }
+        let mut monitors = vec![PHYSICAL_MONITOR::default(); count as usize];
+        if GetPhysicalMonitorsFromHMONITOR(hmon, &mut monitors).is_err() {
+            continue;
+        }
+
+        let mut found: Option<u8> = None;
+        for pm in &monitors {
+            let mut min_b = 0u32;
+            let mut cur_b = 0u32;
+            let mut max_b = 0u32;
+            if GetMonitorBrightness(pm.hPhysicalMonitor, &mut min_b, &mut cur_b, &mut max_b) != 0
+                && max_b > min_b
+            {
+                let pct = (((cur_b.saturating_sub(min_b)) as f64 / ((max_b - min_b) as f64))
+                    * 100.0)
+                    .round()
+                    .clamp(0.0, 100.0) as u8;
+                found = Some(pct);
+                break;
+            }
+        }
+
+        let _ = DestroyPhysicalMonitors(&monitors);
+        if found.is_some() {
+            return found;
         }
     }
-
-    let _ = DestroyPhysicalMonitors(&monitors);
-    result
+    None
 }
 
 unsafe fn set_ddcci_brightness(percent: u8) -> Result<(), String> {
-    let hmon = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
-    if hmon.is_invalid() {
-        return Err("Monitor primario non trovato".to_string());
-    }
-    let mut count = 0u32;
-    if GetNumberOfPhysicalMonitorsFromHMONITOR(hmon, &mut count).is_err() || count == 0 {
-        return Err("Nessun monitor fisico DDC/CI".to_string());
-    }
-    let mut monitors = vec![PHYSICAL_MONITOR::default(); count as usize];
-    GetPhysicalMonitorsFromHMONITOR(hmon, &mut monitors).map_err(|e| e.to_string())?;
-
     let mut applied = false;
-    for pm in &monitors {
-        let mut min_b = 0u32;
-        let mut cur_b = 0u32;
-        let mut max_b = 0u32;
-        if GetMonitorBrightness(pm.hPhysicalMonitor, &mut min_b, &mut cur_b, &mut max_b) != 0
-            && max_b > min_b
-        {
-            let target = min_b
-                + (((percent.min(100) as f64 / 100.0) * ((max_b - min_b) as f64)).round() as u32);
-            if SetMonitorBrightness(pm.hPhysicalMonitor, target.clamp(min_b, max_b)) != 0 {
-                applied = true;
+
+    for hmon in enumerate_all_hmonitors() {
+        let mut count = 0u32;
+        if GetNumberOfPhysicalMonitorsFromHMONITOR(hmon, &mut count).is_err() || count == 0 {
+            continue;
+        }
+        let mut monitors = vec![PHYSICAL_MONITOR::default(); count as usize];
+        if GetPhysicalMonitorsFromHMONITOR(hmon, &mut monitors).is_err() {
+            continue;
+        }
+
+        for pm in &monitors {
+            let mut min_b = 0u32;
+            let mut cur_b = 0u32;
+            let mut max_b = 0u32;
+            if GetMonitorBrightness(pm.hPhysicalMonitor, &mut min_b, &mut cur_b, &mut max_b) != 0
+                && max_b > min_b
+            {
+                let target = min_b
+                    + (((percent.min(100) as f64 / 100.0) * ((max_b - min_b) as f64)).round()
+                        as u32);
+                if SetMonitorBrightness(pm.hPhysicalMonitor, target.clamp(min_b, max_b)) != 0 {
+                    applied = true;
+                }
             }
         }
+
+        let _ = DestroyPhysicalMonitors(&monitors);
     }
 
-    let _ = DestroyPhysicalMonitors(&monitors);
     if applied {
         Ok(())
     } else {
-        Err("Controllo luminosità DDC/CI non supportato".to_string())
+        Err("DDC/CI non disponibile".to_string())
+    }
+}
+
+/// Fallback universale GDI Gamma Ramp quando il monitor/driver non espone WMI né DDC/CI
+unsafe fn apply_software_gamma_brightness(percent: u8) -> Result<(), String> {
+    let clamped = percent.min(100);
+    // Mappa 0..100% su una scala sicura [0.38 .. 1.0] così lo schermo resta sempre leggibile
+    let scale = 0.38 + (clamped as f64 / 100.0) * 0.62;
+    let mut ramp = [[0u16; 256]; 3];
+
+    for i in 0..256 {
+        let base = (i as f64 / 255.0) * 65535.0 * scale;
+        let val = base.round().clamp(0.0, 65535.0) as u16;
+        ramp[0][i] = val;
+        ramp[1][i] = val;
+        ramp[2][i] = val;
+    }
+
+    let desktop_hwnd = HWND(std::ptr::null_mut());
+    let hdc = GetDC(desktop_hwnd);
+    if hdc.0.is_null() {
+        return Err("Impossibile accedere al contesto grafico del display".to_string());
+    }
+
+    let ok = SetDeviceGammaRamp(hdc, ramp.as_ptr() as *const c_void).as_bool();
+    let _ = ReleaseDC(desktop_hwnd, hdc);
+
+    if ok {
+        SOFTWARE_BRIGHTNESS_PERCENT.store(clamped, Ordering::SeqCst);
+        SOFTWARE_BRIGHTNESS_ACTIVE.store(clamped < 100, Ordering::SeqCst);
+        Ok(())
+    } else {
+        Err("Regolazione luminosità schermo non consentita dal driver grafico".to_string())
+    }
+}
+
+pub fn restore_neutral_gamma() {
+    if SOFTWARE_BRIGHTNESS_ACTIVE.load(Ordering::SeqCst) {
+        unsafe {
+            let _ = apply_software_gamma_brightness(100);
+        }
     }
 }
 
 unsafe fn read_monitor_brightness() -> Option<u8> {
-    read_wmi_brightness().or_else(|| read_ddcci_brightness())
+    if let Some(wmi) = read_wmi_brightness() {
+        return Some(wmi);
+    }
+    if let Some(ddcci) = read_ddcci_brightness() {
+        return Some(ddcci);
+    }
+    Some(SOFTWARE_BRIGHTNESS_PERCENT.load(Ordering::SeqCst))
 }
 
 unsafe fn read_active_power_profile() -> (String, String) {
@@ -443,13 +526,16 @@ pub fn set_monitor_brightness(
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let wmi_res = set_wmi_brightness(clamped);
-        let apply_res = if wmi_res.is_ok() {
+        let ddcci_res = if wmi_res.is_ok() {
             Ok(())
         } else {
             set_ddcci_brightness(clamped)
         };
         CoUninitialize();
-        apply_res?;
+
+        if ddcci_res.is_err() {
+            apply_software_gamma_brightness(clamped)?;
+        }
     }
 
     let updated = unsafe {

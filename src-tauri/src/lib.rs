@@ -9,7 +9,7 @@ use hit_test::{
     SharedWindowTransform, WindowTransform,
 };
 use hotkeys::{is_hotkeys_enabled, set_hotkeys_enabled, spawn_global_hotkeys};
-use plugins::battery::{get_battery_state, init_battery, set_monitor_brightness, set_power_profile};
+use plugins::battery::{get_battery_state, init_battery, restore_neutral_gamma, set_monitor_brightness, set_power_profile};
 use plugins::clipboard::{
     clear_clipboard_history, delete_clipboard_item, get_clipboard_state, init_clipboard,
     paste_clipboard_item, set_clipboard_max_items, set_clipboard_tracking,
@@ -696,6 +696,7 @@ pub fn run() {
     app.run(|_app_handle, event| {
         if let RunEvent::Exit = event {
             LOCK_ACTIVE.store(false, Ordering::SeqCst);
+            restore_neutral_gamma();
         }
     });
 }

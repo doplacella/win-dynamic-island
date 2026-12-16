@@ -1,9 +1,13 @@
 use serde::Serialize;
+use std::ffi::OsStr;
 use std::mem::size_of;
+use std::os::windows::ffi::OsStrExt;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
+use windows::core::PCWSTR;
 use windows::Win32::Foundation::FILETIME;
+use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows::Win32::System::Threading::GetSystemTimes;
 
@@ -14,6 +18,11 @@ pub struct SysMonPayload {
     pub ram_percent: u32,
     pub ram_used_gb: f64,
     pub ram_total_gb: f64,
+    pub disk_drive: String,
+    pub disk_used_gb: f64,
+    pub disk_free_gb: f64,
+    pub disk_total_gb: f64,
+    pub disk_percent: u32,
 }
 
 pub struct SysMonState {
@@ -62,6 +71,48 @@ fn read_memory_status() -> Option<(u32, f64, f64)> {
     }
 }
 
+fn read_system_disk_status() -> (String, f64, f64, f64, u32) {
+    let drive_label = std::env::var("SystemDrive")
+        .ok()
+        .map(|s| s.trim().trim_end_matches('\\').to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "C:".to_string());
+
+    let root_path = format!("{drive_label}\\");
+    let wide_root: Vec<u16> = OsStr::new(&root_path)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+
+    let mut free_avail = 0u64;
+    let mut total_bytes = 0u64;
+    let mut total_free = 0u64;
+
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(
+            PCWSTR(wide_root.as_ptr()),
+            Some(&mut free_avail),
+            Some(&mut total_bytes),
+            Some(&mut total_free),
+        )
+        .is_ok()
+    };
+
+    if ok && total_bytes > 0 {
+        let bytes_per_gb = 1024.0 * 1024.0 * 1024.0;
+        let used_bytes = total_bytes.saturating_sub(free_avail);
+        let total_gb = ((total_bytes as f64 / bytes_per_gb) * 10.0).round() / 10.0;
+        let free_gb = ((free_avail as f64 / bytes_per_gb) * 10.0).round() / 10.0;
+        let used_gb = ((used_bytes as f64 / bytes_per_gb) * 10.0).round() / 10.0;
+        let pct = ((used_bytes as f64 / total_bytes as f64) * 100.0)
+            .round()
+            .clamp(0.0, 100.0) as u32;
+        (drive_label, used_gb, free_gb, total_gb, pct)
+    } else {
+        (drive_label, 0.0, 0.0, 0.0, 0)
+    }
+}
+
 pub fn init_sysmon(app: AppHandle) -> SysMonState {
     let current: Arc<Mutex<Option<SysMonPayload>>> = Arc::new(Mutex::new(None));
     let current_clone = current.clone();
@@ -100,11 +151,19 @@ pub fn init_sysmon(app: AppHandle) -> SysMonState {
             prev_times = next_times;
 
             if let Some((ram_percent, ram_used_gb, ram_total_gb)) = read_memory_status() {
+                let (disk_drive, disk_used_gb, disk_free_gb, disk_total_gb, disk_percent) =
+                    read_system_disk_status();
+
                 let payload = SysMonPayload {
                     cpu_percent,
                     ram_percent,
                     ram_used_gb,
                     ram_total_gb,
+                    disk_drive,
+                    disk_used_gb,
+                    disk_free_gb,
+                    disk_total_gb,
+                    disk_percent,
                 };
 
                 let mut guard = current_clone.lock().unwrap();

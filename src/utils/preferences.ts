@@ -118,6 +118,7 @@ export const DEFAULT_NOTES_PREFS: NotesPreferences = {
 export const DEFAULT_SYSMON_PREFS: SysMonPreferences = {
   showCpuCompact: true,
   showRamCompact: true,
+  showDiskSection: true,
 };
 
 export const DEFAULT_VOLUME_PREFS: VolumePreferences = {

@@ -17,6 +17,7 @@ import {
   PomodoroPreferences,
   RecentFilesPreferences,
   ScreenshotPreferences,
+  SysMonPreferences,
   VolumePreferences,
   WeatherPreferences,
 } from "../types/plugins";
@@ -37,6 +38,7 @@ import {
   DEFAULT_POMODORO_PREFS,
   DEFAULT_RECENT_FILES_PREFS,
   DEFAULT_SCREENSHOT_PREFS,
+  DEFAULT_SYSMON_PREFS,
   DEFAULT_VOLUME_PREFS,
   DEFAULT_WEATHER_PREFS,
   DRIVE_PREFS_KEY,
@@ -50,6 +52,7 @@ import {
   RECENT_FILES_PREFS_KEY,
   savePrefJson,
   SCREENSHOT_PREFS_KEY,
+  SYSMON_PREFS_KEY,
   VOLUME_PREFS_KEY,
   WEATHER_PREFS_KEY,
 } from "../utils/preferences";
@@ -155,6 +158,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   );
   const [pomodoroPrefs, setPomodoroPrefs] = useState<PomodoroPreferences>(() =>
     loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS)
+  );
+  const [sysMonPrefs, setSysMonPrefs] = useState<SysMonPreferences>(() =>
+    loadSavedJson(SYSMON_PREFS_KEY, DEFAULT_SYSMON_PREFS)
   );
 
   const {
@@ -319,6 +325,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       setNotesPrefs(loadSavedJson(NOTES_PREFS_KEY, DEFAULT_NOTES_PREFS));
       setVolumePrefs(loadSavedJson(VOLUME_PREFS_KEY, DEFAULT_VOLUME_PREFS));
       setPomodoroPrefs(loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS));
+      setSysMonPrefs(loadSavedJson(SYSMON_PREFS_KEY, DEFAULT_SYSMON_PREFS));
     };
 
     let unlisten: (() => void) | undefined;
