@@ -41,6 +41,7 @@ struct StoredTokens {
 pub struct CalendarEventItem {
     pub id: String,
     pub title: String,
+    pub date_iso: String,
     pub time_range: String,
     pub starts_in_minutes: Option<i64>,
     pub is_all_day: bool,
@@ -278,7 +279,7 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
             }
 
             tokio::select! {
-                _ = tokio::time::sleep(Duration::from_secs(120)) => {}
+                _ = tokio::time::sleep(Duration::from_secs(15)) => {}
                 _ = notify_clone.notified() => {}
             }
         }
@@ -352,20 +353,35 @@ async fn fetch_calendar_events(
     access_token: &str,
 ) -> Result<Vec<CalendarEventItem>, String> {
     let now_local = Local::now();
-    let start_of_day_naive = now_local.date_naive().and_hms_opt(0, 0, 0).unwrap();
-    let start_of_day_utc = Local
-        .from_local_datetime(&start_of_day_naive)
+    let today_naive = now_local.date_naive();
+    let today_iso = today_naive.format("%Y-%m-%d").to_string();
+
+    // Carica da inizio mese corrente fino a +60 giorni per popolare sia lista oggi sia vista mese/settimana
+    let month_start_naive = NaiveDate::from_ymd_opt(
+        chrono::Datelike::year(&today_naive),
+        chrono::Datelike::month(&today_naive),
+        1,
+    )
+    .unwrap_or(today_naive)
+    .and_hms_opt(0, 0, 0)
+    .unwrap();
+
+    let time_min_utc = Local
+        .from_local_datetime(&month_start_naive)
         .single()
         .map(|dt| dt.with_timezone(&Utc))
         .unwrap_or_else(Utc::now)
         .to_rfc3339();
 
+    let time_max_utc = (Utc::now() + chrono::Duration::days(60)).to_rfc3339();
+
     let resp = client
         .get(CALENDAR_EVENTS_URL)
         .bearer_auth(access_token)
         .query(&[
-            ("timeMin", start_of_day_utc.as_str()),
-            ("maxResults", "15"),
+            ("timeMin", time_min_utc.as_str()),
+            ("timeMax", time_max_utc.as_str()),
+            ("maxResults", "100"),
             ("singleEvents", "true"),
             ("orderBy", "startTime"),
         ])
@@ -392,7 +408,7 @@ async fn fetch_calendar_events(
                 .filter(|s| !s.trim().is_empty())
                 .unwrap_or_else(|| "(Senza titolo)".to_string());
 
-            let (time_range, starts_in_minutes, is_all_day, is_past) = match (&ev.start, &ev.end) {
+            let (date_iso, time_range, starts_in_minutes, is_all_day, is_past) = match (&ev.start, &ev.end) {
                 (Some(s), Some(e)) if s.date_time.is_some() => {
                     let start_dt = DateTime::parse_from_rfc3339(s.date_time.as_deref().unwrap())
                         .map(|d| d.with_timezone(&Local));
@@ -404,47 +420,50 @@ async fn fetch_calendar_events(
 
                     match (start_dt, end_dt) {
                         (Ok(st), Some(en)) => {
+                            let d_iso = st.date_naive().format("%Y-%m-%d").to_string();
                             let diff_min = (st - now_local).num_minutes();
                             let past = en < now_local;
-                            let range = if st.date_naive() == now_local.date_naive() {
+                            let range = if st.date_naive() == today_naive {
                                 format!("{} - {}", st.format("%H:%M"), en.format("%H:%M"))
                             } else {
                                 format!("{} · {}", st.format("%d/%m"), st.format("%H:%M"))
                             };
-                            (range, Some(diff_min), false, past)
+                            (d_iso, range, Some(diff_min), false, past)
                         }
                         (Ok(st), None) => {
+                            let d_iso = st.date_naive().format("%Y-%m-%d").to_string();
                             let diff_min = (st - now_local).num_minutes();
                             let past = st < now_local;
-                            (st.format("%H:%M").to_string(), Some(diff_min), false, past)
+                            (d_iso, st.format("%H:%M").to_string(), Some(diff_min), false, past)
                         }
-                        _ => ("In programma".to_string(), None, false, false),
+                        _ => (today_iso.clone(), "In programma".to_string(), None, false, false),
                     }
                 }
                 (Some(s), _) if s.date.is_some() => {
-                    let today = now_local.date_naive();
-                    let (label, past) = s
+                    let (d_iso, label, past) = s
                         .date
                         .as_deref()
                         .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
                         .map(|d| {
-                            if d == today {
-                                ("Oggi · Tutto il giorno".to_string(), false)
-                            } else if d < today {
-                                (d.format("%d/%m · Tutto il giorno").to_string(), true)
+                            let iso = d.format("%Y-%m-%d").to_string();
+                            if d == today_naive {
+                                (iso, "Oggi · Tutto il giorno".to_string(), false)
+                            } else if d < today_naive {
+                                (iso, d.format("%d/%m · Tutto il giorno").to_string(), true)
                             } else {
-                                (d.format("%d/%m · Tutto il giorno").to_string(), false)
+                                (iso, d.format("%d/%m · Tutto il giorno").to_string(), false)
                             }
                         })
-                        .unwrap_or_else(|| ("Tutto il giorno".to_string(), false));
-                    (label, None, true, past)
+                        .unwrap_or_else(|| (today_iso.clone(), "Tutto il giorno".to_string(), false));
+                    (d_iso, label, None, true, past)
                 }
-                _ => ("In programma".to_string(), None, false, false),
+                _ => (today_iso.clone(), "In programma".to_string(), None, false, false),
             };
 
             CalendarEventItem {
                 id: ev.id,
                 title,
+                date_iso,
                 time_range,
                 starts_in_minutes,
                 is_all_day,

@@ -152,6 +152,7 @@ export const DynamicIsland: React.FC = () => {
   const { weather, refresh } = useWeather(weatherPrefs.city);
   const {
     google,
+    isSyncing: isGoogleSyncing,
     saveCredentialsAndConnect,
     connectGoogle,
     refreshGoogle,
@@ -292,11 +293,19 @@ export const DynamicIsland: React.FC = () => {
     return () => ro.disconnect();
   }, [activePlugin, plugins]);
 
-  // La larghezza resta pari alla barra principale; garantisce almeno 432px se i testi Karaoke sono aperti
+  // Aggiornamento rapido immediato all'apertura della linguetta Calendario
+  useEffect(() => {
+    if (activePlugin === "calendar" && google.authenticated) {
+      refreshGoogle();
+    }
+  }, [activePlugin, google.authenticated, refreshGoogle]);
+
+  // La larghezza resta pari alla barra principale; si adatta alle schede doppie Media (Karaoke) e Calendar
   const barWidth = Math.max(
     96,
     iconsRowWidth,
-    activePlugin === "media" && mediaPrefs.showLyrics ? 432 : 96
+    activePlugin === "media" && mediaPrefs.showLyrics ? 444 : 96,
+    activePlugin === "calendar" ? 472 : 96
   );
   const targetHeight =
     activePlugin && contentHeight > 0
@@ -619,6 +628,7 @@ export const DynamicIsland: React.FC = () => {
                 <CalendarExpandedCard
                   google={google}
                   prefs={calendarPrefs}
+                  isSyncing={isGoogleSyncing}
                   onConnect={connectGoogle}
                   onRefresh={refreshGoogle}
                   onSaveCredentialsAndConnect={saveCredentialsAndConnect}

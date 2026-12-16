@@ -16,22 +16,49 @@ const EMPTY_GOOGLE_STATE: GoogleWorkspacePayload = {
 
 export function useGoogleWorkspace() {
   const [google, setGoogle] = useState<GoogleWorkspacePayload>(EMPTY_GOOGLE_STATE);
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  const refreshGoogle = useCallback(() => {
+    setIsSyncing(true);
+    invoke("refresh_google")
+      .catch(console.error)
+      .finally(() => {
+        window.setTimeout(() => setIsSyncing(false), 600);
+      });
+  }, []);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
 
     invoke<GoogleWorkspacePayload>("get_google_state")
-      .then(setGoogle)
+      .then((state) => {
+        setGoogle(state);
+        if (state.authenticated) {
+          invoke("refresh_google").catch(() => {});
+        }
+      })
       .catch(console.error);
 
     listen<GoogleWorkspacePayload>("google:update", (event) => {
       setGoogle(event.payload);
+      setIsSyncing(false);
     }).then((fn) => {
       unlisten = fn;
     });
 
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "visible") {
+        invoke("refresh_google").catch(() => {});
+      }
+    };
+
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+
     return () => {
       if (unlisten) unlisten();
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
     };
   }, []);
 
@@ -60,10 +87,6 @@ export function useGoogleWorkspace() {
     invoke("google_logout").catch(console.error);
   }, []);
 
-  const refreshGoogle = useCallback(() => {
-    invoke("refresh_google").catch(console.error);
-  }, []);
-
   const openUrl = useCallback((url: string | null) => {
     if (!url) return;
     invoke("open_browser_url", { url }).catch(console.error);
@@ -71,6 +94,7 @@ export function useGoogleWorkspace() {
 
   return {
     google,
+    isSyncing,
     saveCredentialsAndConnect,
     connectGoogle,
     disconnectGoogle,

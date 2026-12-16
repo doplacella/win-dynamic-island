@@ -68,6 +68,7 @@ export const DEFAULT_WEATHER_PREFS: WeatherPreferences = {
 
 export const DEFAULT_CALENDAR_PREFS: CalendarPreferences = {
   showPastEvents: false,
+  maxItems: 4,
 };
 
 export const DEFAULT_DRIVE_PREFS: DrivePreferences = {

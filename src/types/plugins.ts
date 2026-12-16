@@ -144,6 +144,7 @@ export interface WeatherPayload {
 export interface CalendarEventItem {
   id: string;
   title: string;
+  dateIso: string;
   timeRange: string;
   startsInMinutes: number | null;
   isAllDay: boolean;
@@ -154,6 +155,7 @@ export interface CalendarEventItem {
 
 export interface CalendarPreferences {
   showPastEvents: boolean;
+  maxItems: number;
 }
 
 export interface DriveFileItem {

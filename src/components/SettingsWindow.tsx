@@ -82,6 +82,128 @@ const ToggleSwitch: React.FC<{ checked: boolean }> = ({ checked }) => (
   </span>
 );
 
+const SidebarStaticPluginIcon: React.FC<{ id: PluginId }> = ({ id }) => {
+  const cls = "h-4 w-4 shrink-0 text-current";
+  switch (id) {
+    case "media":
+      return (
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm12-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"
+          />
+        </svg>
+      );
+    case "volume":
+      return (
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"
+          />
+        </svg>
+      );
+    case "calendar":
+      return (
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+          <rect x="3" y="4" width="18" height="18" rx="3" />
+          <path strokeLinecap="round" d="M16 2v4M8 2v4M3 10h18" />
+        </svg>
+      );
+    case "drive":
+      return (
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"
+          />
+        </svg>
+      );
+    case "screenshot":
+      return (
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"
+          />
+          <circle cx="12" cy="13" r="4" />
+        </svg>
+      );
+    case "clipboard":
+      return (
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"
+          />
+          <rect x="8" y="2" width="8" height="4" rx="1" />
+          <path strokeLinecap="round" d="M8 12h8M8 16h5" />
+        </svg>
+      );
+    case "notes":
+      return (
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M9 11l3 3L22 4" />
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"
+          />
+        </svg>
+      );
+    case "weather":
+      return (
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M17.5 19H9a5 5 0 1 1 .9-9.9A6 6 0 0 1 21 12a4.5 4.5 0 0 1-3.5 7z"
+          />
+        </svg>
+      );
+    case "pomodoro":
+      return (
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+          <circle cx="12" cy="13" r="8" />
+          <path strokeLinecap="round" d="M12 9v4l2.5 2.5M9 2h6" />
+        </svg>
+      );
+    case "network":
+      return (
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"
+          />
+        </svg>
+      );
+    case "battery":
+      return (
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+          <rect x="2" y="7" width="18" height="10" rx="2" />
+          <path strokeLinecap="round" d="M22 11v2" />
+        </svg>
+      );
+    case "sysmon":
+      return (
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+          <rect x="5" y="5" width="14" height="14" rx="2" />
+          <rect x="9" y="9" width="6" height="6" rx="1" />
+          <path
+            strokeLinecap="round"
+            d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"
+          />
+        </svg>
+      );
+  }
+};
+
 export const SettingsWindow: React.FC = () => {
   const [activeSection, setActiveSection] = useState<SettingsSection>("general");
   const [previewExpanded, setPreviewExpanded] = useState<boolean>(false);
@@ -384,7 +506,7 @@ export const SettingsWindow: React.FC = () => {
                 <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-sky-500" />
               )}
               <svg
-                className="h-4 w-4 shrink-0 text-sky-500"
+                className="h-4 w-4 shrink-0 text-current"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="2"
@@ -412,7 +534,7 @@ export const SettingsWindow: React.FC = () => {
                 <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-sky-500" />
               )}
               <svg
-                className="h-4 w-4 shrink-0 text-sky-500"
+                className="h-4 w-4 shrink-0 text-current"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="2"
@@ -432,7 +554,7 @@ export const SettingsWindow: React.FC = () => {
             </button>
           </div>
 
-          {/* Linguette Widget */}
+          {/* Linguette Widget (icone monocromatiche e statiche) */}
           <div className="mt-4 px-2 pb-1 text-[10px] font-bold tracking-wider uppercase opacity-50">
             Widget ({plugins.length})
           </div>
@@ -444,7 +566,7 @@ export const SettingsWindow: React.FC = () => {
                   key={plugin.id}
                   type="button"
                   onClick={() => handleSelectSection(plugin.id)}
-                  className={`group relative flex w-full items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-left text-xs font-medium transition-all cursor-pointer ${
+                  className={`relative flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer ${
                     isSelected
                       ? "bg-white font-semibold text-zinc-950 shadow-sm ring-1 ring-black/10 dark:bg-zinc-800 dark:text-white dark:ring-white/15"
                       : "text-zinc-600 hover:bg-black/5 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-zinc-100"
@@ -453,34 +575,8 @@ export const SettingsWindow: React.FC = () => {
                   {isSelected && (
                     <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-sky-500" />
                   )}
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <PluginIcon
-                      id={plugin.id}
-                      media={media}
-                      volume={volume}
-                      pomodoro={pomodoro}
-                      weather={weather}
-                      sysmon={sysmon}
-                      network={network}
-                      battery={battery}
-                      calendarHasUpcoming={calendarHasUpcoming}
-                      isHighlighted={isSelected}
-                      screenshotCount={screenshots.items.length}
-                      clipboardCount={clipboard.items.length}
-                      pendingNotesCount={pendingNotesCount}
-                    />
-                    <span className="truncate">{plugin.label}</span>
-                  </div>
-                  <span
-                    title={
-                      plugin.enabled
-                        ? "Visibile sulla barra"
-                        : "Nascosto dalla barra"
-                    }
-                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                      plugin.enabled ? "bg-emerald-500" : "bg-zinc-400/40"
-                    }`}
-                  />
+                  <SidebarStaticPluginIcon id={plugin.id} />
+                  <span className="truncate">{plugin.label}</span>
                 </button>
               );
             })}
@@ -1183,6 +1279,28 @@ export const SettingsWindow: React.FC = () => {
                 >
                   <ToggleSwitch checked={calendarPrefs.showPastEvents} />
                 </button>
+              </div>
+
+              <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div className="mb-2 text-xs font-semibold">
+                  Numero di appuntamenti mostrati nella linguetta
+                </div>
+                <div className="grid grid-cols-5 gap-2">
+                  {[3, 4, 6, 8, 10].map((count) => (
+                    <button
+                      key={count}
+                      type="button"
+                      onClick={() => updateCalendarPrefs({ maxItems: count })}
+                      className={`rounded-xl py-2 text-xs font-semibold transition cursor-pointer ${
+                        calendarPrefs.maxItems === count
+                          ? "bg-indigo-500 text-white shadow-sm"
+                          : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                      }`}
+                    >
+                      {count}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">

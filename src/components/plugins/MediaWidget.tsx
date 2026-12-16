@@ -299,18 +299,18 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
               maskImage:
                 "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.85) 22%, black 38%, black 62%, rgba(0,0,0,0.85) 78%, transparent 100%)",
             }}
-            className="relative flex h-[116px] flex-1 min-w-0 flex-col items-center justify-center overflow-hidden px-1.5 text-center select-none"
+            className="relative flex h-[126px] flex-1 min-w-0 flex-col items-center justify-center overflow-hidden px-1.5 text-center select-none"
           >
             {!media ? (
-              <span className="text-[10.5px] font-medium text-zinc-500/75 dark:text-zinc-400/60">
+              <span className="text-[11px] font-medium text-zinc-500/75 dark:text-zinc-400/60">
                 Nessun brano in riproduzione
               </span>
             ) : lyrics.status === "loading" ? (
-              <span className="animate-pulse text-[10.5px] font-medium text-zinc-500/80 dark:text-zinc-400/70">
+              <span className="animate-pulse text-[11px] font-medium text-zinc-500/80 dark:text-zinc-400/70">
                 Ricerca testo sincronizzato...
               </span>
             ) : lyrics.lines.length === 0 ? (
-              <span className="text-[10.5px] font-medium text-zinc-500/75 dark:text-zinc-400/60">
+              <span className="text-[11px] font-medium text-zinc-500/75 dark:text-zinc-400/60">
                 Testo non disponibile per questo brano
               </span>
             ) : (
@@ -330,7 +330,7 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
                       initial={false}
                       animate={{
                         opacity: !line ? 0 : isCurrent ? 1 : 0.48,
-                        scale: isCurrent ? 1 : 0.94,
+                        scale: isCurrent ? 1 : 0.95,
                         y: 0,
                       }}
                       transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
@@ -344,8 +344,8 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
                         line && durationMs > 0 ? "cursor-pointer" : ""
                       } ${
                         isCurrent
-                          ? "line-clamp-2 text-[11.5px] font-bold text-zinc-950 dark:text-white dark:drop-shadow-[0_0_10px_rgba(255,255,255,0.28)]"
-                          : "line-clamp-1 text-[10px] font-medium text-zinc-500/80 dark:text-zinc-400/70"
+                          ? "line-clamp-2 text-[13px] font-bold text-zinc-950 dark:text-white dark:drop-shadow-[0_0_10px_rgba(255,255,255,0.28)]"
+                          : "line-clamp-1 text-[11px] font-medium text-zinc-500/80 dark:text-zinc-400/70"
                       }`}
                     >
                       {line ? line.text : "·"}
