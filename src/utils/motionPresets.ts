@@ -89,39 +89,23 @@ export function getContainerTransition(
 export function getContentMotionProps(enabled: boolean, preset: MotionPreset) {
   if (!enabled) {
     return {
-      initial: { opacity: 1, y: 0, scale: 1 },
-      animate: { opacity: 1, y: 0, scale: 1 },
+      initial: { opacity: 1, y: 0 },
+      animate: { opacity: 1, y: 0 },
       exit: { opacity: 0 },
       transition: { duration: 0 } as Transition,
     };
   }
 
-  if (preset === "bouncy" || preset === "elastic") {
-    return {
-      initial: { opacity: 0, y: -7, scale: 0.97 },
-      animate: { opacity: 1, y: 0, scale: 1 },
-      exit: { opacity: 0, y: -4, scale: 0.98 },
-      transition: {
-        type: "spring",
-        stiffness: preset === "bouncy" ? 430 : 460,
-        damping: preset === "bouncy" ? 21 : 28,
-      } as Transition,
-    };
-  }
-
-  if (preset === "snappy") {
-    return {
-      initial: { opacity: 0, y: -4 },
-      animate: { opacity: 1, y: 0 },
-      exit: { opacity: 0, y: -3 },
-      transition: { duration: 0.11, ease: "easeOut" } as Transition,
-    };
-  }
+  const syncedTransition = getContainerTransition(enabled, preset);
 
   return {
-    initial: { opacity: 0, y: -6 },
+    initial: { opacity: 0, y: -10 },
     animate: { opacity: 1, y: 0 },
-    exit: { opacity: 0, y: -4 },
-    transition: { duration: 0.18, ease: [0.22, 1, 0.36, 1] } as Transition,
+    exit: {
+      opacity: 0,
+      y: -6,
+      transition: { duration: 0.12, ease: "easeIn" } as Transition,
+    },
+    transition: syncedTransition,
   };
 }

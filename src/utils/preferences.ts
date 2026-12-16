@@ -5,6 +5,7 @@ import {
   CalendarPreferences,
   ClipboardPreferences,
   DrivePreferences,
+  RecentFilesPreferences,
   MediaPreferences,
   NetworkPreferences,
   NotesPreferences,
@@ -21,7 +22,7 @@ export const DEFAULT_PLUGINS: PluginConfig[] = [
   { id: "media", label: "Media Control (SMTC)", enabled: true },
   { id: "volume", label: "Controlli Volume", enabled: true },
   { id: "calendar", label: "Google Calendar", enabled: true },
-  { id: "drive", label: "Google Drive", enabled: true },
+  { id: "drive", label: "File Recenti & Drive", enabled: true },
   { id: "screenshot", label: "Screenshot", enabled: true },
   { id: "clipboard", label: "Cronologia Appunti", enabled: true },
   { id: "notes", label: "Note Rapide / To-Do", enabled: true },
@@ -38,6 +39,7 @@ export const MEDIA_PREFS_KEY = "wdi_media_prefs";
 export const WEATHER_PREFS_KEY = "wdi_weather_prefs";
 export const CALENDAR_PREFS_KEY = "wdi_calendar_prefs";
 export const DRIVE_PREFS_KEY = "wdi_drive_prefs";
+export const RECENT_FILES_PREFS_KEY = "wdi_recent_files_prefs";
 export const SCREENSHOT_PREFS_KEY = "wdi_screenshot_prefs";
 export const CLIPBOARD_PREFS_KEY = "wdi_clipboard_prefs";
 export const NETWORK_PREFS_KEY = "wdi_network_prefs";
@@ -71,8 +73,12 @@ export const DEFAULT_CALENDAR_PREFS: CalendarPreferences = {
   maxItems: 4,
 };
 
+export const DEFAULT_RECENT_FILES_PREFS: RecentFilesPreferences = {
+  maxItems: 4,
+};
+
 export const DEFAULT_DRIVE_PREFS: DrivePreferences = {
-  maxItems: 2,
+  maxItems: 4,
 };
 
 export const DEFAULT_SCREENSHOT_PREFS: ScreenshotPreferences = {

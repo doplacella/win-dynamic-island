@@ -156,6 +156,7 @@ export interface CalendarEventItem {
   id: string;
   title: string;
   dateIso: string;
+  endDateIso: string;
   timeRange: string;
   startsInMinutes: number | null;
   isAllDay: boolean;
@@ -179,6 +180,36 @@ export interface DriveFileItem {
 }
 
 export interface DrivePreferences {
+  maxItems: number;
+}
+
+export interface RecentLocalFileItem {
+  id: string;
+  name: string;
+  filePath: string;
+  folderName: string;
+  extension: string;
+  fileType:
+    | "doc"
+    | "sheet"
+    | "slide"
+    | "pdf"
+    | "image"
+    | "video"
+    | "audio"
+    | "archive"
+    | "code"
+    | "file";
+  modifiedLabel: string;
+  accessedAtUnix: number;
+}
+
+export interface RecentFilesStatePayload {
+  folderPath: string;
+  items: RecentLocalFileItem[];
+}
+
+export interface RecentFilesPreferences {
   maxItems: number;
 }
 

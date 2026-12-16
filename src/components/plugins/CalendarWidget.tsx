@@ -1,8 +1,32 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  CalendarEventItem,
   CalendarPreferences,
   GoogleWorkspacePayload,
 } from "../../types/plugins";
+
+function isEventOnDate(ev: CalendarEventItem, iso: string): boolean {
+  const start = ev.dateIso;
+  const end = ev.endDateIso || ev.dateIso;
+  return Boolean(start && iso >= start && iso <= end);
+}
+
+function enumerateIsoRange(startIso: string, endIso: string): string[] {
+  const [sy, sm, sd] = startIso.split("-").map(Number);
+  const [ey, em, ed] = (endIso || startIso).split("-").map(Number);
+  if (!sy || !sm || !sd) return [];
+  const start = new Date(sy, sm - 1, sd);
+  const end = ey && em && ed ? new Date(ey, em - 1, ed) : start;
+  const result: string[] = [];
+  const cur = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  let guard = 0;
+  while (cur <= end && guard < 62) {
+    result.push(toLocalIsoDate(cur));
+    cur.setDate(cur.getDate() + 1);
+    guard++;
+  }
+  return result;
+}
 
 function toLocalIsoDate(d: Date): string {
   const y = d.getFullYear();
@@ -64,9 +88,11 @@ export const CalendarCompact: React.FC<{
     return null;
   }
 
+  const todayIso = toLocalIsoDate(new Date());
+  const todaysEvents = google.events.filter((e) => isEventOnDate(e, todayIso));
   const visibleEvents = prefs.showPastEvents
-    ? google.events
-    : google.events.filter((e) => !e.isPast);
+    ? todaysEvents
+    : todaysEvents.filter((e) => !e.isPast);
 
   if (visibleEvents.length === 0) {
     return null;
@@ -136,25 +162,30 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
   const eventsCountByDate = useMemo(() => {
     const map = new Map<string, number>();
     for (const ev of google.events) {
-      if (ev.dateIso) {
-        map.set(ev.dateIso, (map.get(ev.dateIso) ?? 0) + 1);
+      for (const iso of enumerateIsoRange(ev.dateIso, ev.endDateIso)) {
+        map.set(iso, (map.get(iso) ?? 0) + 1);
       }
     }
     return map;
   }, [google.events]);
 
-  // Elenco appuntamenti mostrato a destra
+  // Elenco appuntamenti del giorno selezionato (incluso oggi)
   const displayedEvents = useMemo(() => {
-    if (!isTodaySelected) {
-      return google.events
-        .filter((e) => e.dateIso === selectedIso)
-        .slice(0, prefs.maxItems);
-    }
-    const base = prefs.showPastEvents
-      ? google.events
-      : google.events.filter((e) => !e.isPast);
-    return base.slice(0, prefs.maxItems);
-  }, [google.events, isTodaySelected, selectedIso, prefs.showPastEvents, prefs.maxItems]);
+    const dayEvents = google.events.filter((e) =>
+      isEventOnDate(e, selectedIso)
+    );
+    const filtered =
+      isTodaySelected && !prefs.showPastEvents
+        ? dayEvents.filter((e) => !e.isPast)
+        : dayEvents;
+    return filtered.slice(0, prefs.maxItems);
+  }, [
+    google.events,
+    isTodaySelected,
+    selectedIso,
+    prefs.showPastEvents,
+    prefs.maxItems,
+  ]);
 
   // Griglia giorni per la vista Mese
   const monthDays = useMemo(() => {

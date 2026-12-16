@@ -7,6 +7,7 @@ import {
   CalendarPreferences,
   ClipboardPreferences,
   DrivePreferences,
+  RecentFilesPreferences,
   MediaPreferences,
   NetworkPreferences,
   NotesPreferences,
@@ -25,6 +26,7 @@ import {
   DEFAULT_CALENDAR_PREFS,
   DEFAULT_CLIPBOARD_PREFS,
   DEFAULT_DRIVE_PREFS,
+  DEFAULT_RECENT_FILES_PREFS,
   DEFAULT_MEDIA_PREFS,
   DEFAULT_NETWORK_PREFS,
   DEFAULT_NOTES_PREFS,
@@ -33,6 +35,7 @@ import {
   DEFAULT_VOLUME_PREFS,
   DEFAULT_WEATHER_PREFS,
   DRIVE_PREFS_KEY,
+  RECENT_FILES_PREFS_KEY,
   MEDIA_PREFS_KEY,
   savePrefJson,
   loadSavedJson,
@@ -55,6 +58,7 @@ import { useVolume } from "../hooks/useVolume";
 import { usePomodoro } from "../hooks/usePomodoro";
 import { useWeather } from "../hooks/useWeather";
 import { useGoogleWorkspace } from "../hooks/useGoogleWorkspace";
+import { useRecentFiles } from "../hooks/useRecentFiles";
 import { useScreenshots } from "../hooks/useScreenshots";
 import { useClipboard } from "../hooks/useClipboard";
 import { useNetwork } from "../hooks/useNetwork";
@@ -101,6 +105,9 @@ export const DynamicIsland: React.FC = () => {
   );
   const [mediaPrefs, setMediaPrefs] = useState<MediaPreferences>(() =>
     loadSavedJson(MEDIA_PREFS_KEY, DEFAULT_MEDIA_PREFS)
+  );
+  const [recentFilesPrefs, setRecentFilesPrefs] = useState<RecentFilesPreferences>(() =>
+    loadSavedJson(RECENT_FILES_PREFS_KEY, DEFAULT_RECENT_FILES_PREFS)
   );
   const [drivePrefs, setDrivePrefs] = useState<DrivePreferences>(() =>
     loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS)
@@ -159,6 +166,13 @@ export const DynamicIsland: React.FC = () => {
     openUrl,
   } = useGoogleWorkspace();
   const {
+    recentFiles,
+    isRefreshing: isRefreshingRecentFiles,
+    refreshRecentFiles,
+    openFile: openRecentLocalFile,
+    openFileLocation: openRecentLocalFileLocation,
+  } = useRecentFiles();
+  const {
     screenshots,
     copiedId,
     refreshScreenshots,
@@ -192,6 +206,7 @@ export const DynamicIsland: React.FC = () => {
       setWeatherPrefs(loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS));
       setCalendarPrefs(loadSavedJson(CALENDAR_PREFS_KEY, DEFAULT_CALENDAR_PREFS));
       setMediaPrefs(loadSavedJson(MEDIA_PREFS_KEY, DEFAULT_MEDIA_PREFS));
+      setRecentFilesPrefs(loadSavedJson(RECENT_FILES_PREFS_KEY, DEFAULT_RECENT_FILES_PREFS));
       setDrivePrefs(loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS));
       setScreenshotPrefs(
         loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS)
@@ -293,20 +308,27 @@ export const DynamicIsland: React.FC = () => {
     return () => ro.disconnect();
   }, [activePlugin, plugins]);
 
-  // Aggiornamento rapido immediato all'apertura della linguetta Calendario
+  // Aggiornamento rapido immediato all'apertura delle linguette Calendario o File Recenti & Drive
   useEffect(() => {
     if (activePlugin === "calendar" && google.authenticated) {
       refreshGoogle();
     }
-  }, [activePlugin, google.authenticated, refreshGoogle]);
+    if (activePlugin === "drive") {
+      refreshRecentFiles();
+      if (google.authenticated) {
+        refreshGoogle();
+      }
+    }
+  }, [activePlugin, google.authenticated, refreshGoogle, refreshRecentFiles]);
 
-  // La larghezza resta pari alla barra principale; si adatta alle schede doppie Media (Karaoke), Calendar e Weather
+  // La larghezza resta pari alla barra principale; si adatta alle schede doppie Media (Karaoke), Calendar, Weather e File Recenti & Drive
   const barWidth = Math.max(
     96,
     iconsRowWidth,
     activePlugin === "media" && mediaPrefs.showLyrics ? 444 : 96,
     activePlugin === "calendar" ? 472 : 96,
-    activePlugin === "weather" ? 468 : 96
+    activePlugin === "weather" ? 468 : 96,
+    activePlugin === "drive" ? 488 : 96
   );
   const targetHeight =
     activePlugin && contentHeight > 0
@@ -348,8 +370,23 @@ export const DynamicIsland: React.FC = () => {
 
   const enabledPlugins = plugins.filter((p) => p.enabled);
 
+  const todayIsoStr = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
+      2,
+      "0"
+    )}-${String(d.getDate()).padStart(2, "0")}`;
+  })();
+
   const calendarHasUpcoming =
-    google.authenticated && google.events.some((e) => !e.isPast);
+    google.authenticated &&
+    google.events.some((e) => {
+      const start = e.dateIso;
+      const end = e.endDateIso || e.dateIso;
+      return Boolean(
+        start && todayIsoStr >= start && todayIsoStr <= end && !e.isPast
+      );
+    });
 
   const pendingNotesCount = notes.items.filter(
     (i) => i.isTodo && !i.done
@@ -541,9 +578,6 @@ export const DynamicIsland: React.FC = () => {
                     clipboardCount={clipboard.items.length}
                     pendingNotesCount={pendingNotesCount}
                   />
-                  {isPinned && (
-                    <span className="absolute -bottom-0.5 h-1 w-2.5 rounded-full bg-zinc-900 dark:bg-white" />
-                  )}
                 </button>
               );
             })
@@ -584,18 +618,24 @@ export const DynamicIsland: React.FC = () => {
           </button>
         </div>
 
-        {/* CONTENUTO DEL PLUGIN ESPANSO ALL'INTERNO DELLA LINGUETTA */}
-        <AnimatePresence mode="wait">
-          {activePlugin && (
-            <motion.div
-              key={activePlugin}
-              ref={expandedInnerRef}
-              initial={contentMotion.initial}
-              animate={contentMotion.animate}
-              exit={contentMotion.exit}
-              transition={contentMotion.transition}
-              className="w-full px-3.5 pb-3.5 pt-0.5"
-            >
+        {/* CONTENUTO DEL PLUGIN ESPANSO SINCRONIZZATO ALL'APERTURA DELLA LINGUETTA */}
+        <div
+          style={{
+            maxHeight: Math.max(0, liveBox.height - COLLAPSED_HEIGHT),
+          }}
+          className="w-full overflow-hidden rounded-b-[20px]"
+        >
+          <AnimatePresence mode="wait">
+            {activePlugin && (
+              <motion.div
+                key={activePlugin}
+                ref={expandedInnerRef}
+                initial={contentMotion.initial}
+                animate={contentMotion.animate}
+                exit={contentMotion.exit}
+                transition={contentMotion.transition}
+                className="w-full px-3.5 pb-3.5 pt-0.5"
+              >
               <div className="mb-2 h-px w-full bg-black/10 dark:bg-white/10" />
 
               {activePlugin === "media" && (
@@ -640,10 +680,19 @@ export const DynamicIsland: React.FC = () => {
 
               {activePlugin === "drive" && (
                 <DriveExpandedCard
+                  recentFiles={recentFiles}
+                  recentPrefs={recentFilesPrefs}
+                  isRefreshingRecent={isRefreshingRecentFiles}
+                  onRefreshRecent={refreshRecentFiles}
+                  onOpenRecentFile={openRecentLocalFile}
+                  onOpenRecentLocation={openRecentLocalFileLocation}
                   google={google}
-                  prefs={drivePrefs}
-                  onRefresh={refreshGoogle}
+                  drivePrefs={drivePrefs}
+                  isSyncingGoogle={isGoogleSyncing}
+                  onConnectGoogle={connectGoogle}
+                  onRefreshGoogle={refreshGoogle}
                   onOpenUrl={openUrl}
+                  onOpenDriveSettings={() => openSettings("drive:google")}
                 />
               )}
 
@@ -721,9 +770,10 @@ export const DynamicIsland: React.FC = () => {
               {activePlugin === "sysmon" && (
                 <SysMonExpandedCard sysmon={sysmon} />
               )}
-            </motion.div>
-          )}
-        </AnimatePresence>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       </motion.div>
     </div>
   );

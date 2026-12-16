@@ -42,6 +42,7 @@ pub struct CalendarEventItem {
     pub id: String,
     pub title: String,
     pub date_iso: String,
+    pub end_date_iso: String,
     pub time_range: String,
     pub starts_in_minutes: Option<i64>,
     pub is_all_day: bool,
@@ -408,62 +409,120 @@ async fn fetch_calendar_events(
                 .filter(|s| !s.trim().is_empty())
                 .unwrap_or_else(|| "(Senza titolo)".to_string());
 
-            let (date_iso, time_range, starts_in_minutes, is_all_day, is_past) = match (&ev.start, &ev.end) {
-                (Some(s), Some(e)) if s.date_time.is_some() => {
-                    let start_dt = DateTime::parse_from_rfc3339(s.date_time.as_deref().unwrap())
-                        .map(|d| d.with_timezone(&Local));
-                    let end_dt = e
-                        .date_time
-                        .as_deref()
-                        .and_then(|raw| DateTime::parse_from_rfc3339(raw).ok())
-                        .map(|d| d.with_timezone(&Local));
+            let (date_iso, end_date_iso, time_range, starts_in_minutes, is_all_day, is_past) =
+                match (&ev.start, &ev.end) {
+                    (Some(s), e_opt) if s.date_time.is_some() => {
+                        let start_dt =
+                            DateTime::parse_from_rfc3339(s.date_time.as_deref().unwrap())
+                                .map(|d| d.with_timezone(&Local));
+                        let end_dt = e_opt
+                            .as_ref()
+                            .and_then(|e| e.date_time.as_deref())
+                            .and_then(|raw| DateTime::parse_from_rfc3339(raw).ok())
+                            .map(|d| d.with_timezone(&Local));
 
-                    match (start_dt, end_dt) {
-                        (Ok(st), Some(en)) => {
-                            let d_iso = st.date_naive().format("%Y-%m-%d").to_string();
-                            let diff_min = (st - now_local).num_minutes();
-                            let past = en < now_local;
-                            let range = if st.date_naive() == today_naive {
-                                format!("{} - {}", st.format("%H:%M"), en.format("%H:%M"))
-                            } else {
-                                format!("{} · {}", st.format("%d/%m"), st.format("%H:%M"))
-                            };
-                            (d_iso, range, Some(diff_min), false, past)
-                        }
-                        (Ok(st), None) => {
-                            let d_iso = st.date_naive().format("%Y-%m-%d").to_string();
-                            let diff_min = (st - now_local).num_minutes();
-                            let past = st < now_local;
-                            (d_iso, st.format("%H:%M").to_string(), Some(diff_min), false, past)
-                        }
-                        _ => (today_iso.clone(), "In programma".to_string(), None, false, false),
-                    }
-                }
-                (Some(s), _) if s.date.is_some() => {
-                    let (d_iso, label, past) = s
-                        .date
-                        .as_deref()
-                        .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
-                        .map(|d| {
-                            let iso = d.format("%Y-%m-%d").to_string();
-                            if d == today_naive {
-                                (iso, "Oggi · Tutto il giorno".to_string(), false)
-                            } else if d < today_naive {
-                                (iso, d.format("%d/%m · Tutto il giorno").to_string(), true)
-                            } else {
-                                (iso, d.format("%d/%m · Tutto il giorno").to_string(), false)
+                        match (start_dt, end_dt) {
+                            (Ok(st), Some(en)) => {
+                                let start_d = st.date_naive();
+                                let adj_en = if en > st {
+                                    en - chrono::Duration::seconds(1)
+                                } else {
+                                    en
+                                };
+                                let end_d = adj_en.date_naive().max(start_d);
+                                let d_iso = start_d.format("%Y-%m-%d").to_string();
+                                let end_d_iso = end_d.format("%Y-%m-%d").to_string();
+                                let diff_min = (st - now_local).num_minutes();
+                                let past = en < now_local;
+                                let range = if st == en {
+                                    st.format("%H:%M").to_string()
+                                } else {
+                                    format!("{} - {}", st.format("%H:%M"), en.format("%H:%M"))
+                                };
+                                (d_iso, end_d_iso, range, Some(diff_min), false, past)
                             }
-                        })
-                        .unwrap_or_else(|| (today_iso.clone(), "Tutto il giorno".to_string(), false));
-                    (d_iso, label, None, true, past)
-                }
-                _ => (today_iso.clone(), "In programma".to_string(), None, false, false),
-            };
+                            (Ok(st), None) => {
+                                let d_iso = st.date_naive().format("%Y-%m-%d").to_string();
+                                let diff_min = (st - now_local).num_minutes();
+                                let past = st < now_local;
+                                (
+                                    d_iso.clone(),
+                                    d_iso,
+                                    st.format("%H:%M").to_string(),
+                                    Some(diff_min),
+                                    false,
+                                    past,
+                                )
+                            }
+                            _ => (
+                                today_iso.clone(),
+                                today_iso.clone(),
+                                "In programma".to_string(),
+                                None,
+                                false,
+                                false,
+                            ),
+                        }
+                    }
+                    (Some(s), e_opt) if s.date.is_some() => {
+                        let start_parsed = s
+                            .date
+                            .as_deref()
+                            .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok());
+
+                        match start_parsed {
+                            Some(sd) => {
+                                // Google Calendar usa end.date esclusivo per eventi giornata intera
+                                let ed_inclusive = e_opt
+                                    .as_ref()
+                                    .and_then(|e| e.date.as_deref())
+                                    .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
+                                    .and_then(|ed| {
+                                        if ed > sd {
+                                            ed.pred_opt()
+                                        } else {
+                                            Some(sd)
+                                        }
+                                    })
+                                    .unwrap_or(sd);
+
+                                let d_iso = sd.format("%Y-%m-%d").to_string();
+                                let end_d_iso = ed_inclusive.format("%Y-%m-%d").to_string();
+                                let past = ed_inclusive < today_naive;
+                                (
+                                    d_iso,
+                                    end_d_iso,
+                                    "Tutto il giorno".to_string(),
+                                    None,
+                                    true,
+                                    past,
+                                )
+                            }
+                            None => (
+                                today_iso.clone(),
+                                today_iso.clone(),
+                                "Tutto il giorno".to_string(),
+                                None,
+                                true,
+                                false,
+                            ),
+                        }
+                    }
+                    _ => (
+                        today_iso.clone(),
+                        today_iso.clone(),
+                        "In programma".to_string(),
+                        None,
+                        false,
+                        false,
+                    ),
+                };
 
             CalendarEventItem {
                 id: ev.id,
                 title,
                 date_iso,
+                end_date_iso,
                 time_range,
                 starts_in_minutes,
                 is_all_day,
@@ -485,7 +544,7 @@ async fn fetch_drive_files(
         .get(DRIVE_FILES_URL)
         .bearer_auth(access_token)
         .query(&[
-            ("pageSize", "5"),
+            ("pageSize", "15"),
             ("orderBy", "modifiedTime desc"),
             ("q", "trashed = false"),
             (

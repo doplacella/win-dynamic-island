@@ -4,6 +4,7 @@ pub mod google;
 pub mod lyrics;
 pub mod network;
 pub mod notes;
+pub mod recent_files;
 pub mod screenshot;
 pub mod smtc;
 pub mod sysmon;

@@ -23,6 +23,10 @@ use plugins::notes::{
     add_note_item, clear_completed_notes, delete_note_item, get_notes_state, init_notes,
     toggle_note_done, toggle_note_pin,
 };
+use plugins::recent_files::{
+    get_recent_files_state, init_recent_files, open_recent_file, open_recent_file_location,
+    open_windows_recent_folder, refresh_recent_files,
+};
 use plugins::screenshot::{
     copy_screenshot_to_clipboard, get_screenshot_state, init_screenshot, open_screenshot_file,
     open_screenshots_folder, refresh_screenshots, set_screenshot_folder,
@@ -452,6 +456,11 @@ pub fn run() {
             toggle_note_pin,
             delete_note_item,
             clear_completed_notes,
+            get_recent_files_state,
+            refresh_recent_files,
+            open_recent_file,
+            open_recent_file_location,
+            open_windows_recent_folder,
             get_volume_state,
             get_volume_spectrum,
             set_volume_level,
@@ -516,6 +525,9 @@ pub fn run() {
 
             let notes_state = init_notes(app.handle());
             app.manage(notes_state);
+
+            let recent_files_state = init_recent_files(app.handle().clone());
+            app.manage(recent_files_state);
 
             let volume_state = init_volume(app.handle().clone());
             app.manage(volume_state);
