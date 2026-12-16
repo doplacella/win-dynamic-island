@@ -56,7 +56,6 @@ import {
   WEATHER_PREFS_KEY,
 } from "../utils/preferences";
 import { MOTION_PRESETS, getContainerTransition } from "../utils/motionPresets";
-import { PluginIcon } from "./PluginIcon";
 import { useWindowsTheme } from "../hooks/useWindowsTheme";
 import { useSmtcMedia } from "../hooks/useSmtcMedia";
 import { useSysMon } from "../hooks/useSysMon";
@@ -73,7 +72,27 @@ import { useBattery } from "../hooks/useBattery";
 import { useNotes } from "../hooks/useNotes";
 import { formatBytesTotal, formatSpeed } from "./plugins/NetworkWidget";
 
-type SettingsSection = "general" | "appearance" | PluginId;
+type SystemSectionId = "bar" | "appearance" | "automation" | "system";
+type SettingsSection = SystemSectionId | PluginId;
+
+const WIDGET_GROUPS: { title: string; ids: PluginId[] }[] = [
+  {
+    title: "Multimedia & Audio",
+    ids: ["media", "volume"],
+  },
+  {
+    title: "Produttività & Cloud",
+    ids: ["calendar", "drive", "notes", "pomodoro"],
+  },
+  {
+    title: "Utilità & Cattura",
+    ids: ["screenshot", "clipboard"],
+  },
+  {
+    title: "Sistema & Ambiente",
+    ids: ["weather", "network", "battery", "sysmon"],
+  },
+];
 
 const ToggleSwitch: React.FC<{ checked: boolean }> = ({ checked }) => (
   <span
@@ -212,7 +231,7 @@ const SidebarStaticPluginIcon: React.FC<{ id: PluginId }> = ({ id }) => {
 };
 
 export const SettingsWindow: React.FC = () => {
-  const [activeSection, setActiveSection] = useState<SettingsSection>("general");
+  const [activeSection, setActiveSection] = useState<SettingsSection>("bar");
   const [backupStatus, setBackupStatus] = useState<string | null>(null);
   const [filesSubmenu, setFilesSubmenu] = useState<"local" | "drive">("local");
   const [previewExpanded, setPreviewExpanded] = useState<boolean>(false);
@@ -232,12 +251,14 @@ export const SettingsWindow: React.FC = () => {
   const [mediaPrefs, setMediaPrefs] = useState<MediaPreferences>(() =>
     loadSavedJson(MEDIA_PREFS_KEY, DEFAULT_MEDIA_PREFS)
   );
-  const [recentFilesPrefs, setRecentFilesPrefs] = useState<RecentFilesPreferences>(() =>
-    loadSavedJson(RECENT_FILES_PREFS_KEY, DEFAULT_RECENT_FILES_PREFS)
-  );
-  const [liveActivityPrefs, setLiveActivityPrefs] = useState<LiveActivityPreferences>(() =>
-    loadSavedJson(LIVE_ACTIVITY_PREFS_KEY, DEFAULT_LIVE_ACTIVITY_PREFS)
-  );
+  const [recentFilesPrefs, setRecentFilesPrefs] =
+    useState<RecentFilesPreferences>(() =>
+      loadSavedJson(RECENT_FILES_PREFS_KEY, DEFAULT_RECENT_FILES_PREFS)
+    );
+  const [liveActivityPrefs, setLiveActivityPrefs] =
+    useState<LiveActivityPreferences>(() =>
+      loadSavedJson(LIVE_ACTIVITY_PREFS_KEY, DEFAULT_LIVE_ACTIVITY_PREFS)
+    );
   const [drivePrefs, setDrivePrefs] = useState<DrivePreferences>(() =>
     loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS)
   );
@@ -277,7 +298,13 @@ export const SettingsWindow: React.FC = () => {
   const { sysmon } = useSysMon();
   const { network, setPingTarget, resetSession: resetNetworkSession } =
     useNetwork(networkPrefs.pingHost);
-  const { battery, profileError, brightnessError, selectPowerProfile, setBrightnessPercent } = useBattery();
+  const {
+    battery,
+    profileError,
+    brightnessError,
+    selectPowerProfile,
+    setBrightnessPercent,
+  } = useBattery();
   const {
     notes,
     addItem: addNoteItem,
@@ -344,10 +371,12 @@ export const SettingsWindow: React.FC = () => {
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     listen<string>("settings:select-section", (event) => {
-      const rawTarget = event.payload || "general";
+      const rawTarget = event.payload || "bar";
       if (rawTarget === "drive:google") {
         setActiveSection("drive");
         setFilesSubmenu("drive");
+      } else if (rawTarget === "general") {
+        setActiveSection("bar");
       } else {
         const target = rawTarget as SettingsSection;
         setActiveSection(target);
@@ -370,7 +399,7 @@ export const SettingsWindow: React.FC = () => {
     return () => {
       if (unlisten) unlisten();
     };
-  }, [refreshDetectedApps, refreshScreenshots, refreshSettings]);
+  }, [refreshDetectedApps, refreshRecentFiles, refreshScreenshots, refreshSettings]);
 
   const handleSelectSection = (sec: SettingsSection) => {
     setActiveSection(sec);
@@ -383,7 +412,7 @@ export const SettingsWindow: React.FC = () => {
     if (sec === "screenshot") {
       refreshScreenshots();
     }
-    if (sec === "general") {
+    if (sec === "bar" || sec === "system" || sec === "automation") {
       refreshSettings();
     }
   };
@@ -406,6 +435,12 @@ export const SettingsWindow: React.FC = () => {
     copy.splice(targetIdx, 0, removed);
     setPlugins(copy);
     savePluginsList(copy);
+  };
+
+  const enableAllPlugins = () => {
+    const next = plugins.map((p) => ({ ...p, enabled: true }));
+    setPlugins(next);
+    savePluginsList(next);
   };
 
   const resetPluginOrder = () => {
@@ -472,7 +507,7 @@ export const SettingsWindow: React.FC = () => {
       }
       const payload = {
         app: "WinDynamicIsland",
-        version: "0.22.0",
+        version: "0.23.0",
         exportedAt: new Date().toISOString(),
         localStorage: localDump,
         system: {
@@ -507,7 +542,11 @@ export const SettingsWindow: React.FC = () => {
     try {
       const text = await file.text();
       const parsed = JSON.parse(text);
-      if (!parsed || parsed.app !== "WinDynamicIsland" || typeof parsed.localStorage !== "object") {
+      if (
+        !parsed ||
+        parsed.app !== "WinDynamicIsland" ||
+        typeof parsed.localStorage !== "object"
+      ) {
         setBackupStatus("File di backup non valido.");
         return;
       }
@@ -517,13 +556,21 @@ export const SettingsWindow: React.FC = () => {
         }
       }
       setPlugins(loadSavedPlugins());
-      setLiveActivityPrefs(loadSavedJson(LIVE_ACTIVITY_PREFS_KEY, DEFAULT_LIVE_ACTIVITY_PREFS));
+      setLiveActivityPrefs(
+        loadSavedJson(LIVE_ACTIVITY_PREFS_KEY, DEFAULT_LIVE_ACTIVITY_PREFS)
+      );
       setWeatherPrefs(loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS));
       setCalendarPrefs(loadSavedJson(CALENDAR_PREFS_KEY, DEFAULT_CALENDAR_PREFS));
       setDrivePrefs(loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS));
-      setRecentFilesPrefs(loadSavedJson(RECENT_FILES_PREFS_KEY, DEFAULT_RECENT_FILES_PREFS));
-      setScreenshotPrefs(loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS));
-      setClipboardPrefs(loadSavedJson(CLIPBOARD_PREFS_KEY, DEFAULT_CLIPBOARD_PREFS));
+      setRecentFilesPrefs(
+        loadSavedJson(RECENT_FILES_PREFS_KEY, DEFAULT_RECENT_FILES_PREFS)
+      );
+      setScreenshotPrefs(
+        loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS)
+      );
+      setClipboardPrefs(
+        loadSavedJson(CLIPBOARD_PREFS_KEY, DEFAULT_CLIPBOARD_PREFS)
+      );
       setNetworkPrefs(loadSavedJson(NETWORK_PREFS_KEY, DEFAULT_NETWORK_PREFS));
       setNotesPrefs(loadSavedJson(NOTES_PREFS_KEY, DEFAULT_NOTES_PREFS));
       setSysMonPrefs(loadSavedJson(SYSMON_PREFS_KEY, DEFAULT_SYSMON_PREFS));
@@ -608,51 +655,68 @@ export const SettingsWindow: React.FC = () => {
     });
   };
 
-  const calendarHasUpcoming =
-    google.authenticated && google.events.some((e) => !e.isPast);
+  const isSystemSection = (sec: SettingsSection): sec is SystemSectionId =>
+    sec === "bar" ||
+    sec === "appearance" ||
+    sec === "automation" ||
+    sec === "system";
 
-  const pendingNotesCount = notes.items.filter(
-    (i) => i.isTodo && !i.done
-  ).length;
+  const selectedPluginObj = !isSystemSection(activeSection)
+    ? plugins.find((p) => p.id === activeSection) ?? null
+    : null;
 
-  const selectedPluginObj =
-    activeSection !== "general" && activeSection !== "appearance"
-      ? plugins.find((p) => p.id === activeSection) ?? null
-      : null;
+  const activeWidgetsCount = plugins.filter((p) => p.enabled).length;
+
+  const renderSidebarSystemItem = (
+    id: SystemSectionId,
+    label: string,
+    icon: React.ReactNode
+  ) => {
+    const selected = activeSection === id;
+    return (
+      <button
+        key={id}
+        type="button"
+        onClick={() => handleSelectSection(id)}
+        className={`relative flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-left text-xs font-semibold transition-colors cursor-pointer ${
+          selected
+            ? "bg-white text-zinc-950 shadow-sm ring-1 ring-black/10 dark:bg-zinc-800 dark:text-white dark:ring-white/15"
+            : "text-zinc-600 hover:bg-black/5 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-zinc-100"
+        }`}
+      >
+        {selected && (
+          <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-sky-500" />
+        )}
+        {icon}
+        <span className="truncate">{label}</span>
+      </button>
+    );
+  };
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
-      {/* LINGUETTE SUL LATO SINISTRO PER OGNI SEZIONE E WIDGET */}
-      <aside className="flex w-60 shrink-0 flex-col justify-between border-r border-zinc-200 bg-zinc-100/80 p-3 dark:border-zinc-800 dark:bg-zinc-900/75">
+      {/* MENU LATERALE SINISTRO RIORGANIZZATO PER CATEGORIE LOGICHE (ICONE STATICHE E MONOCROMATICHE) */}
+      <aside className="flex w-64 shrink-0 flex-col justify-between border-r border-zinc-200 bg-zinc-100/80 p-3 dark:border-zinc-800 dark:bg-zinc-900/75">
         <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
           {/* Intestazione App */}
           <div className="mb-3 flex items-center gap-2.5 px-2 pt-1">
-            <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-zinc-900 text-emerald-400 shadow-sm dark:bg-zinc-800">
-              <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+            <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-zinc-900 text-white shadow-sm dark:bg-zinc-800">
+              <span className="h-2.5 w-2.5 rounded-full bg-white" />
             </div>
             <div>
               <div className="text-xs font-bold leading-tight">Dynamic Island</div>
-              <div className="text-[10.5px] opacity-60">Pannello Impostazioni</div>
+              <div className="text-[10.5px] opacity-60">Impostazioni</div>
             </div>
           </div>
 
-          {/* Sezioni principali */}
+          {/* GRUPPO 1: SISTEMA & BARRA */}
           <div className="px-2 pb-1 text-[10px] font-bold tracking-wider uppercase opacity-50">
-            Sezioni
+            Sistema & Barra
           </div>
           <div className="space-y-0.5">
-            <button
-              type="button"
-              onClick={() => handleSelectSection("general")}
-              className={`relative flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-all cursor-pointer ${
-                activeSection === "general"
-                  ? "bg-white text-zinc-950 shadow-sm ring-1 ring-black/10 dark:bg-zinc-800 dark:text-white dark:ring-white/15"
-                  : "text-zinc-600 hover:bg-black/5 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-zinc-100"
-              }`}
-            >
-              {activeSection === "general" && (
-                <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-sky-500" />
-              )}
+            {renderSidebarSystemItem(
+              "bar",
+              "Barra & Monitor",
               <svg
                 className="h-4 w-4 shrink-0 text-current"
                 fill="none"
@@ -660,27 +724,14 @@ export const SettingsWindow: React.FC = () => {
                 strokeWidth="2"
                 viewBox="0 0 24 24"
               >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M4 6h16M4 12h16M4 18h16"
-                />
+                <rect x="2" y="4" width="20" height="14" rx="2" />
+                <path strokeLinecap="round" d="M8 21h8M12 18v3M8 8h8" />
               </svg>
-              <span className="truncate">Generale & Barra</span>
-            </button>
+            )}
 
-            <button
-              type="button"
-              onClick={() => handleSelectSection("appearance")}
-              className={`relative flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-all cursor-pointer ${
-                activeSection === "appearance"
-                  ? "bg-white text-zinc-950 shadow-sm ring-1 ring-black/10 dark:bg-zinc-800 dark:text-white dark:ring-white/15"
-                  : "text-zinc-600 hover:bg-black/5 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-zinc-100"
-              }`}
-            >
-              {activeSection === "appearance" && (
-                <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-sky-500" />
-              )}
+            {renderSidebarSystemItem(
+              "appearance",
+              "Aspetto & Motion",
               <svg
                 className="h-4 w-4 shrink-0 text-current"
                 fill="none"
@@ -698,37 +749,83 @@ export const SettingsWindow: React.FC = () => {
                 <circle cx="14.5" cy="7.5" r="1" fill="currentColor" />
                 <circle cx="16.5" cy="11.5" r="1" fill="currentColor" />
               </svg>
-              <span className="truncate">Aspetto & Temi</span>
-            </button>
+            )}
+
+            {renderSidebarSystemItem(
+              "automation",
+              "Automazioni & Scorciatoie",
+              <svg
+                className="h-4 w-4 shrink-0 text-current"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"
+                />
+              </svg>
+            )}
+
+            {renderSidebarSystemItem(
+              "system",
+              "Avvio, Risparmio & Backup",
+              <svg
+                className="h-4 w-4 shrink-0 text-current"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"
+                />
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M17 21v-8H7v8M7 3v5h8"
+                />
+              </svg>
+            )}
           </div>
 
-          {/* Linguette Widget (icone monocromatiche e statiche) */}
-          <div className="mt-4 px-2 pb-1 text-[10px] font-bold tracking-wider uppercase opacity-50">
-            Widget ({plugins.length})
-          </div>
-          <div className="space-y-0.5">
-            {plugins.map((plugin) => {
-              const isSelected = activeSection === plugin.id;
-              return (
-                <button
-                  key={plugin.id}
-                  type="button"
-                  onClick={() => handleSelectSection(plugin.id)}
-                  className={`relative flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer ${
-                    isSelected
-                      ? "bg-white font-semibold text-zinc-950 shadow-sm ring-1 ring-black/10 dark:bg-zinc-800 dark:text-white dark:ring-white/15"
-                      : "text-zinc-600 hover:bg-black/5 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-zinc-100"
-                  }`}
-                >
-                  {isSelected && (
-                    <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-sky-500" />
-                  )}
-                  <SidebarStaticPluginIcon id={plugin.id} />
-                  <span className="truncate">{plugin.label}</span>
-                </button>
-              );
-            })}
-          </div>
+          {/* GRUPPO 2: WIDGET SUDDIVISI PER CATEGORIA */}
+          {WIDGET_GROUPS.map((group) => (
+            <div key={group.title} className="mt-4">
+              <div className="px-2 pb-1 text-[10px] font-bold tracking-wider uppercase opacity-50">
+                {group.title}
+              </div>
+              <div className="space-y-0.5">
+                {group.ids.map((wid) => {
+                  const plugin = plugins.find((p) => p.id === wid);
+                  if (!plugin) return null;
+                  const isSelected = activeSection === plugin.id;
+                  return (
+                    <button
+                      key={plugin.id}
+                      type="button"
+                      onClick={() => handleSelectSection(plugin.id)}
+                      className={`relative flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer ${
+                        isSelected
+                          ? "bg-white font-semibold text-zinc-950 shadow-sm ring-1 ring-black/10 dark:bg-zinc-800 dark:text-white dark:ring-white/15"
+                          : "text-zinc-600 hover:bg-black/5 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-zinc-100"
+                      }`}
+                    >
+                      {isSelected && (
+                        <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-sky-500" />
+                      )}
+                      <SidebarStaticPluginIcon id={plugin.id} />
+                      <span className="truncate">{plugin.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
 
         {/* Footer barra laterale */}
@@ -745,33 +842,50 @@ export const SettingsWindow: React.FC = () => {
 
       {/* AREA CONTENUTO PRINCIPALE A DESTRA */}
       <main className="flex-1 overflow-y-auto p-6">
-        {/* 1. SEZIONE: GENERALE & BARRA */}
-        {activeSection === "general" && (
+        {/* 1. SEZIONE: BARRA & MONITOR */}
+        {activeSection === "bar" && (
           <div className="mx-auto max-w-xl space-y-5">
-            <div>
-              <h1 className="text-lg font-bold">Generale & Barra</h1>
-              <p className="text-xs opacity-65">
-                Gestisci l'ordine delle icone nella Dynamic Island, lo schermo di ancoraggio e l'avvio automatico.
-              </p>
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h1 className="text-lg font-bold">Barra & Monitor</h1>
+                <p className="text-xs opacity-65">
+                  Scegli quali icone mostrare, il loro ordine nella barra e lo schermo su cui ancorare la linguetta.
+                </p>
+              </div>
+              <span className="shrink-0 rounded-full bg-sky-500/15 px-2.5 py-1 text-[11px] font-bold text-sky-700 dark:text-sky-300">
+                {activeWidgetsCount}/{plugins.length} attivi
+              </span>
             </div>
 
+            {/* Card Ordine e Visibilità Icone */}
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-              <div className="mb-3 flex items-center justify-between">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
-                    Ordine e Visibilità Icone nella Barra
+                    Ordine e Visibilità Icone
                   </h2>
                   <p className="text-[11px] opacity-60">
-                    Usa le frecce per spostare le icone a sinistra o a destra nella barra superiore.
+                    La larghezza della barra rimane costante in base al modulo più ampio attivo.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={resetPluginOrder}
-                  className="rounded-lg border border-zinc-200 px-2.5 py-1 text-[11px] font-semibold text-sky-600 transition hover:bg-sky-500/10 dark:border-zinc-700 dark:text-sky-400 cursor-pointer"
-                >
-                  Ripristina ordine
-                </button>
+                <div className="flex items-center gap-1.5">
+                  {activeWidgetsCount < plugins.length && (
+                    <button
+                      type="button"
+                      onClick={enableAllPlugins}
+                      className="rounded-lg bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-700 transition hover:bg-sky-500/25 dark:text-sky-300 cursor-pointer"
+                    >
+                      Attiva tutti
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={resetPluginOrder}
+                    className="rounded-lg border border-zinc-200 px-2.5 py-1 text-[11px] font-semibold opacity-80 transition hover:bg-zinc-100 hover:opacity-100 dark:border-zinc-700 dark:hover:bg-zinc-800 cursor-pointer"
+                  >
+                    Ripristina ordine
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-1.5">
@@ -812,10 +926,10 @@ export const SettingsWindow: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleSelectSection(plugin.id)}
-                        title="Apri impostazioni widget"
+                        title="Configura questo widget"
                         className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] font-semibold opacity-80 transition hover:opacity-100 dark:border-zinc-700 dark:bg-zinc-800 cursor-pointer"
                       >
-                        Opzioni
+                        Configura
                       </button>
                       <button
                         type="button"
@@ -831,15 +945,16 @@ export const SettingsWindow: React.FC = () => {
               </div>
             </section>
 
+            {/* Card Schermo & Comportamento Finestra */}
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
               <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
-                Schermo & Sistema
+                Monitor & Visibilità a Schermo Intero
               </h2>
 
               {settings.monitors.length > 0 && (
                 <div className="space-y-1.5">
                   <div className="text-xs font-medium opacity-75">
-                    Monitor di ancoraggio
+                    Schermo di ancoraggio
                   </div>
                   <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                     {settings.monitors.map((mon) => {
@@ -871,81 +986,6 @@ export const SettingsWindow: React.FC = () => {
               <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
                 <div>
                   <div className="text-xs font-semibold">
-                    Avvio automatico con Windows
-                  </div>
-                  <div className="text-[11px] opacity-60">
-                    Avvia automaticamente Dynamic Island all'accesso utente.
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setAutostart(!settings.autostart)}
-                  className="cursor-pointer"
-                >
-                  <ToggleSwitch checked={settings.autostart} />
-                </button>
-              </div>
-
-              {/* Avvia in modalità Ultra-compatta */}
-              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
-                <div>
-                  <div className="text-xs font-semibold">
-                    Avvia in modalità Ultra-compatta
-                  </div>
-                  <div className="text-[11px] opacity-60">
-                    All'avvio mantiene la barra in modalità riposo e i widget totalmente spenti per non consumare memoria.
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setStartInUltraCompact(!settings.startInUltraCompact)
-                  }
-                  className="cursor-pointer"
-                >
-                  <ToggleSwitch checked={settings.startInUltraCompact} />
-                </button>
-              </div>
-
-              {/* Backup impostazioni (Esporta / Importa JSON) */}
-              <div className="flex items-center justify-between gap-3 border-t border-zinc-200 pt-3 dark:border-zinc-800">
-                <div>
-                  <div className="text-xs font-semibold">
-                    Backup impostazioni
-                  </div>
-                  <div className="text-[11px] opacity-60">
-                    Esporta o ripristina ordine widget, tema, motion e preferenze in un file JSON.
-                  </div>
-                  {backupStatus && (
-                    <div className="mt-1 text-[11px] font-semibold text-sky-600 dark:text-sky-400">
-                      {backupStatus}
-                    </div>
-                  )}
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handleExportBackup}
-                    className="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-semibold transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 cursor-pointer"
-                  >
-                    Esporta
-                  </button>
-                  <label className="rounded-xl bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/25 dark:text-sky-300 cursor-pointer">
-                    <span>Importa</span>
-                    <input
-                      type="file"
-                      accept=".json,application/json"
-                      onChange={handleImportBackup}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-              </div>
-
-              {/* Nascondi automaticamente a schermo intero */}
-              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
-                <div>
-                  <div className="text-xs font-semibold">
                     Nascondi automaticamente a schermo intero
                   </div>
                   <div className="text-[11px] opacity-60">
@@ -962,30 +1002,344 @@ export const SettingsWindow: React.FC = () => {
                   <ToggleSwitch checked={settings.hideInFullscreen} />
                 </button>
               </div>
+            </section>
+          </div>
+        )}
 
-              {/* Scorciatoie da tastiera globali */}
-              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+        {/* 2. SEZIONE: ASPETTO & MOTION */}
+        {activeSection === "appearance" && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <div>
+              <h1 className="text-lg font-bold">Aspetto & Motion</h1>
+              <p className="text-xs opacity-65">
+                Personalizza tema cromatico, trasparenza dello sfondo e fisica dell'animazione della linguetta.
+              </p>
+            </div>
+
+            {/* Card Tema Interfaccia */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between">
                 <div>
-                  <div className="text-xs font-semibold">
-                    Scorciatoie da tastiera globali
-                  </div>
-                  <div className="text-[11px] opacity-60">
-                    Alt+V (Appunti) · Alt+N (Note) · Alt+Shift+S (Screenshot) · Alt+I (Riposo)
-                  </div>
+                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                    Tema Interfaccia
+                  </h2>
+                  <p className="text-[11px] opacity-60">
+                    Applicato istantaneamente alla barra superiore e al pannello impostazioni.
+                  </p>
+                </div>
+                <span className="rounded-full bg-black/5 px-2.5 py-0.5 text-[10.5px] font-semibold dark:bg-white/10">
+                  Attivo: {effectiveTheme === "dark" ? "Scuro" : "Chiaro"}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                {(
+                  [
+                    {
+                      id: "light" as ThemeMode,
+                      label: "Chiaro",
+                      desc: "Superficie luminosa",
+                      previewClass:
+                        "bg-zinc-200/80 border-zinc-300 text-zinc-900",
+                    },
+                    {
+                      id: "dark" as ThemeMode,
+                      label: "Scuro",
+                      desc: "Contrasto cornice OLED",
+                      previewClass:
+                        "bg-zinc-900 border-zinc-700 text-zinc-100",
+                    },
+                    {
+                      id: "system" as ThemeMode,
+                      label: "Segui dispositivo",
+                      desc: `Windows (${osTheme === "dark" ? "Scuro" : "Chiaro"})`,
+                      previewClass:
+                        "bg-gradient-to-r from-zinc-200 via-zinc-200 to-zinc-900 border-zinc-400 text-zinc-800",
+                    },
+                  ] as const
+                ).map((item) => {
+                  const selected = appearance.themeMode === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => updateAppearance({ themeMode: item.id })}
+                      className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition cursor-pointer ${
+                        selected
+                          ? "border-sky-500 bg-sky-500/[0.06] ring-1 ring-sky-500"
+                          : "border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/60"
+                      }`}
+                    >
+                      <div
+                        className={`mb-2 flex h-10 w-full items-start justify-center rounded-lg border pt-0 ${item.previewClass}`}
+                      >
+                        <div className="h-3 w-14 rounded-b-lg border-x border-b border-current/25 bg-current/20" />
+                      </div>
+                      <div className="text-xs font-bold">{item.label}</div>
+                      <div className="text-[10.5px] opacity-60">{item.desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Card Trasparenza Barra */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                    Trasparenza Barra
+                  </h2>
+                  <p className="text-[11px] opacity-60">
+                    Regola l'opacità dello sfondo della Dynamic Island sul desktop.
+                  </p>
+                </div>
+                <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-sky-700 dark:text-sky-300">
+                  Opacità {appearance.barOpacity}%
+                </span>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <span className="text-[10.5px] font-semibold opacity-60">
+                  Trasparente
+                </span>
+                <input
+                  type="range"
+                  min={35}
+                  max={100}
+                  step={1}
+                  value={appearance.barOpacity}
+                  onChange={(e) =>
+                    updateAppearance({ barOpacity: Number(e.target.value) })
+                  }
+                  aria-label="Opacità della barra"
+                  className="h-2 w-full cursor-pointer accent-sky-500"
+                />
+                <span className="text-[10.5px] font-semibold opacity-60">
+                  Opaca
+                </span>
+              </div>
+
+              <div className="grid grid-cols-4 gap-2">
+                {[
+                  { label: "Opaca (100%)", value: 100 },
+                  { label: "Leggera (92%)", value: 92 },
+                  { label: "Vetro (75%)", value: 75 },
+                  { label: "Leggerissima (55%)", value: 55 },
+                ].map((preset) => {
+                  const active = appearance.barOpacity === preset.value;
+                  return (
+                    <button
+                      key={preset.value}
+                      type="button"
+                      onClick={() =>
+                        updateAppearance({ barOpacity: preset.value })
+                      }
+                      className={`rounded-xl py-1.5 text-[11px] font-semibold transition cursor-pointer ${
+                        active
+                          ? "bg-sky-500 text-white shadow-sm"
+                          : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Card Animazioni & Tipologia Motion */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                    Animazione Espansione (Motion)
+                  </h2>
+                  <p className="text-[11px] opacity-60">
+                    Attiva o disattiva l'animazione verticale e scegli la fisica del movimento.
+                  </p>
                 </div>
                 <button
                   type="button"
                   onClick={() =>
-                    setGlobalHotkeys(!settings.globalHotkeysEnabled)
+                    updateAppearance({
+                      animationsEnabled: !appearance.animationsEnabled,
+                    })
                   }
+                  aria-label="Attiva o disattiva animazioni motion"
                   className="cursor-pointer"
                 >
-                  <ToggleSwitch checked={settings.globalHotkeysEnabled} />
+                  <ToggleSwitch checked={appearance.animationsEnabled} />
                 </button>
               </div>
-            </section>
 
-            {/* Sezione Live Activities */}
+              <div
+                className={`space-y-2 border-t border-zinc-200 pt-3 transition-opacity dark:border-zinc-800 ${
+                  appearance.animationsEnabled
+                    ? "opacity-100"
+                    : "opacity-45 pointer-events-none"
+                }`}
+              >
+                <div className="text-xs font-semibold">Tipologia di Motion</div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {MOTION_PRESETS.map((preset) => {
+                    const isSelected = appearance.motionPreset === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          updateAppearance({
+                            motionPreset: preset.id as MotionPreset,
+                          });
+                          setPreviewExpanded(true);
+                          window.setTimeout(
+                            () => setPreviewExpanded(false),
+                            900
+                          );
+                        }}
+                        className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition cursor-pointer ${
+                          isSelected
+                            ? "border-sky-500 bg-sky-500/[0.07] ring-1 ring-sky-500"
+                            : "border-zinc-200 bg-zinc-50/70 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950/60 dark:hover:bg-zinc-800/70"
+                        }`}
+                      >
+                        <div className="flex w-full items-center justify-between gap-2">
+                          <span className="text-xs font-bold">
+                            {preset.label}
+                          </span>
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 text-[9.5px] font-bold ${
+                              isSelected
+                                ? "bg-sky-500 text-white"
+                                : "bg-black/5 opacity-70 dark:bg-white/10"
+                            }`}
+                          >
+                            {preset.badge}
+                          </span>
+                        </div>
+                        <div className="mt-1 text-[10.5px] opacity-65">
+                          {preset.description}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Anteprima interattiva */}
+              <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-[11px] font-semibold opacity-65">
+                    Anteprima linguetta fluida & test Motion
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewExpanded((v) => !v)}
+                    className="rounded-lg bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-700 transition hover:bg-sky-500/25 dark:text-sky-300 cursor-pointer"
+                  >
+                    {previewExpanded ? "Comprimi" : "Testa apertura"}
+                  </button>
+                </div>
+
+                <div
+                  style={{
+                    backgroundImage:
+                      "radial-gradient(circle at 22% 35%, rgba(14,165,233,0.28), transparent 48%), radial-gradient(circle at 78% 65%, rgba(16,185,129,0.24), transparent 50%), repeating-linear-gradient(45deg, rgba(120,120,128,0.09) 0px, rgba(120,120,128,0.09) 8px, transparent 8px, transparent 16px)",
+                  }}
+                  className="flex h-28 items-start justify-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-200/70 pt-0 dark:border-zinc-800 dark:bg-zinc-900/90"
+                >
+                  <motion.div
+                    initial={false}
+                    style={{ width: 224 }}
+                    animate={{
+                      height: previewExpanded ? 88 : 34,
+                    }}
+                    transition={getContainerTransition(
+                      appearance.animationsEnabled,
+                      appearance.motionPreset
+                    )}
+                    onClick={() => setPreviewExpanded((v) => !v)}
+                    className="relative z-10 flex flex-col items-center overflow-visible text-zinc-900 cursor-pointer dark:text-zinc-50"
+                  >
+                    {(() => {
+                      const pW = 224;
+                      const pH = previewExpanded ? 88 : 34;
+                      const ear = 14;
+                      const bot = 20;
+                      const sW = pW + ear * 2;
+                      const rIn = pW + ear;
+                      const vEnd = Math.max(ear, pH - bot);
+                      const rBot = rIn - bot;
+                      const lBot = ear + bot;
+                      const fillD = `M 0 0 L ${sW} 0 A ${ear} ${ear} 0 0 0 ${rIn} ${ear} L ${rIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pH} L ${lBot} ${pH} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0 Z`;
+                      const strokeD = `M ${sW} 0 A ${ear} ${ear} 0 0 0 ${rIn} ${ear} L ${rIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pH - 0.5} L ${lBot} ${pH - 0.5} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0`;
+                      return (
+                        <svg
+                          width={sW}
+                          height={pH}
+                          viewBox={`0 0 ${sW} ${pH}`}
+                          style={{ left: -ear, top: 0 }}
+                          className="pointer-events-none absolute -z-10 overflow-visible drop-shadow-md"
+                        >
+                          <path
+                            d={fillD}
+                            fillOpacity={Math.min(
+                              1,
+                              Math.max(0.25, appearance.barOpacity / 100)
+                            )}
+                            className="fill-white transition-colors duration-200 dark:fill-zinc-950"
+                          />
+                          <path
+                            d={strokeD}
+                            fill="none"
+                            strokeWidth="1.25"
+                            strokeOpacity={Math.min(
+                              1,
+                              Math.max(0.35, appearance.barOpacity / 100)
+                            )}
+                            className="stroke-zinc-300/90 transition-colors duration-200 dark:stroke-white/15"
+                          />
+                        </svg>
+                      );
+                    })()}
+
+                    <div className="flex h-[34px] w-full shrink-0 items-center justify-center gap-2 px-4">
+                      <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                      <span className="text-[11px] font-semibold">
+                        {effectiveTheme === "dark" ? "Scuro" : "Chiaro"} ·{" "}
+                        {appearance.animationsEnabled
+                          ? MOTION_PRESETS.find(
+                              (m) => m.id === appearance.motionPreset
+                            )?.label ?? "Elastica"
+                          : "Senza motion"}
+                      </span>
+                    </div>
+                    {previewExpanded && (
+                      <div className="w-full px-3 pb-2.5">
+                        <div className="rounded-xl bg-sky-500/10 px-2.5 py-2 text-center text-[10.5px] font-medium opacity-80">
+                          Larghezza costante · Espansione verticale
+                        </div>
+                      </div>
+                    )}
+                  </motion.div>
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* 3. SEZIONE: AUTOMAZIONI & SCORCIATOIE */}
+        {activeSection === "automation" && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <div>
+              <h1 className="text-lg font-bold">Automazioni & Scorciatoie</h1>
+              <p className="text-xs opacity-65">
+                Gestisci le aperture automatiche (Live Activities) e le scorciatoie da tastiera globali di Windows.
+              </p>
+            </div>
+
+            {/* Card Live Activities */}
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="flex items-center justify-between">
                 <div>
@@ -993,7 +1347,7 @@ export const SettingsWindow: React.FC = () => {
                     Live Activities (Apertura Automatica)
                   </h2>
                   <p className="text-[11px] opacity-60">
-                    Espande brevemente la linguetta in automatico per eventi rilevanti.
+                    Espande brevemente la linguetta in automatico in presenza di eventi rilevanti.
                   </p>
                 </div>
                 <button
@@ -1078,316 +1432,274 @@ export const SettingsWindow: React.FC = () => {
                 </div>
               </div>
             </section>
-          </div>
-        )}
 
-        {/* 2. SEZIONE: ASPETTO, TEMI & ANIMAZIONI */}
-        {activeSection === "appearance" && (
-          <div className="mx-auto max-w-xl space-y-5">
-            <div>
-              <h1 className="text-lg font-bold">Aspetto & Temi</h1>
-              <p className="text-xs opacity-65">
-                Configura il tema visivo (Chiaro, Scuro o Sistema) e personalizza le animazioni (Motion) della linguetta.
-              </p>
-            </div>
-
-            {/* Card Tema Interfaccia */}
-            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+            {/* Card Scorciatoie Globali */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
-                    Tema Interfaccia
+                    Scorciatoie da Tastiera Globali
                   </h2>
                   <p className="text-[11px] opacity-60">
-                    Applicato immediatamente sia alla Dynamic Island sia alla finestra impostazioni.
-                  </p>
-                </div>
-                <span className="rounded-full bg-black/5 px-2.5 py-0.5 text-[10.5px] font-semibold dark:bg-white/10">
-                  Attivo: {effectiveTheme === "dark" ? "Scuro" : "Chiaro"}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2.5">
-                {(
-                  [
-                    {
-                      id: "light" as ThemeMode,
-                      label: "Chiaro",
-                      desc: "Superficie luminosa",
-                      previewClass:
-                        "bg-zinc-200/80 border-zinc-300 text-zinc-900",
-                    },
-                    {
-                      id: "dark" as ThemeMode,
-                      label: "Scuro",
-                      desc: "Contrasto cornice OLED",
-                      previewClass:
-                        "bg-zinc-900 border-zinc-700 text-zinc-100",
-                    },
-                    {
-                      id: "system" as ThemeMode,
-                      label: "Segui dispositivo",
-                      desc: `Windows (${osTheme === "dark" ? "Scuro" : "Chiaro"})`,
-                      previewClass:
-                        "bg-gradient-to-r from-zinc-200 via-zinc-200 to-zinc-900 border-zinc-400 text-zinc-800",
-                    },
-                  ] as const
-                ).map((item) => {
-                  const selected = appearance.themeMode === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => updateAppearance({ themeMode: item.id })}
-                      className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition cursor-pointer ${
-                        selected
-                          ? "border-sky-500 bg-sky-500/[0.06] ring-1 ring-sky-500"
-                          : "border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/60"
-                      }`}
-                    >
-                      <div
-                        className={`mb-2 flex h-10 w-full items-start justify-center rounded-lg border pt-0 ${item.previewClass}`}
-                      >
-                        <div className="h-3 w-14 rounded-none border-x border-b border-current/25 bg-current/20" />
-                      </div>
-                      <div className="text-xs font-bold">{item.label}</div>
-                      <div className="text-[10.5px] opacity-60">{item.desc}</div>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* Card Trasparenza Barra */}
-            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
-                    Trasparenza Barra
-                  </h2>
-                  <p className="text-[11px] opacity-60">
-                    Regola l'opacità dello sfondo della Dynamic Island sul desktop.
-                  </p>
-                </div>
-                <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-sky-700 dark:text-sky-300">
-                  Opacità {appearance.barOpacity}%
-                </span>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <span className="text-[10.5px] font-semibold opacity-60">
-                  Trasparente
-                </span>
-                <input
-                  type="range"
-                  min={35}
-                  max={100}
-                  step={1}
-                  value={appearance.barOpacity}
-                  onChange={(e) =>
-                    updateAppearance({ barOpacity: Number(e.target.value) })
-                  }
-                  aria-label="Opacità della barra"
-                  className="h-2 w-full cursor-pointer accent-sky-500"
-                />
-                <span className="text-[10.5px] font-semibold opacity-60">
-                  Opaca
-                </span>
-              </div>
-
-              <div className="grid grid-cols-4 gap-2">
-                {[
-                  { label: "Opaca (100%)", value: 100 },
-                  { label: "Leggera (92%)", value: 92 },
-                  { label: "Vetro (75%)", value: 75 },
-                  { label: "Leggerissima (55%)", value: 55 },
-                ].map((preset) => {
-                  const active = appearance.barOpacity === preset.value;
-                  return (
-                    <button
-                      key={preset.value}
-                      type="button"
-                      onClick={() =>
-                        updateAppearance({ barOpacity: preset.value })
-                      }
-                      className={`rounded-xl py-1.5 text-[11px] font-semibold transition cursor-pointer ${
-                        active
-                          ? "bg-sky-500 text-white shadow-sm"
-                          : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
-                      }`}
-                    >
-                      {preset.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* Card Animazioni & Tipologia Motion */}
-            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
-                    Animazione Espansione (Motion)
-                  </h2>
-                  <p className="text-[11px] opacity-60">
-                    Attiva o disattiva l'animazione quando apri un widget e scegli la fisica del movimento.
+                    Richiama rapidamente i moduli da qualsiasi finestra attiva in Windows.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() =>
-                    updateAppearance({
-                      animationsEnabled: !appearance.animationsEnabled,
-                    })
+                    setGlobalHotkeys(!settings.globalHotkeysEnabled)
                   }
-                  aria-label="Attiva o disattiva animazioni motion"
                   className="cursor-pointer"
                 >
-                  <ToggleSwitch checked={appearance.animationsEnabled} />
+                  <ToggleSwitch checked={settings.globalHotkeysEnabled} />
                 </button>
               </div>
 
-              {/* Griglia tipologie di Motion */}
               <div
-                className={`space-y-2 border-t border-zinc-200 pt-3 transition-opacity dark:border-zinc-800 ${
-                  appearance.animationsEnabled
+                className={`grid grid-cols-1 gap-2 border-t border-zinc-200 pt-3 transition-opacity sm:grid-cols-2 dark:border-zinc-800 ${
+                  settings.globalHotkeysEnabled
                     ? "opacity-100"
                     : "opacity-45 pointer-events-none"
                 }`}
               >
-                <div className="text-xs font-semibold">Tipologia di Motion</div>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {MOTION_PRESETS.map((preset) => {
-                    const isSelected = appearance.motionPreset === preset.id;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => {
-                          updateAppearance({ motionPreset: preset.id as MotionPreset });
-                          setPreviewExpanded(true);
-                          window.setTimeout(() => setPreviewExpanded(false), 900);
-                        }}
-                        className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition cursor-pointer ${
-                          isSelected
-                            ? "border-sky-500 bg-sky-500/[0.07] ring-1 ring-sky-500"
-                            : "border-zinc-200 bg-zinc-50/70 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950/60 dark:hover:bg-zinc-800/70"
-                        }`}
-                      >
-                        <div className="flex w-full items-center justify-between gap-2">
-                          <span className="text-xs font-bold">{preset.label}</span>
-                          <span
-                            className={`rounded-md px-1.5 py-0.5 text-[9.5px] font-bold ${
-                              isSelected
-                                ? "bg-sky-500 text-white"
-                                : "bg-black/5 opacity-70 dark:bg-white/10"
-                            }`}
-                          >
-                            {preset.badge}
-                          </span>
-                        </div>
-                        <div className="mt-1 text-[10.5px] opacity-65">
-                          {preset.description}
-                        </div>
-                      </button>
-                    );
-                  })}
+                {[
+                  { keys: "Alt + V", desc: "Apri / chiudi Cronologia Appunti" },
+                  { keys: "Alt + N", desc: "Apri / chiudi Note Rapide" },
+                  { keys: "Alt + Shift + S", desc: "Cattura Screenshot rapido" },
+                  { keys: "Alt + I", desc: "Modalità riposo Ultra-compatta" },
+                ].map((sc) => (
+                  <div
+                    key={sc.keys}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-950/50"
+                  >
+                    <span className="text-[11px] opacity-80">{sc.desc}</span>
+                    <kbd className="shrink-0 rounded-md border border-zinc-300 bg-white px-2 py-0.5 font-mono text-[10.5px] font-bold shadow-2xs dark:border-zinc-700 dark:bg-zinc-800">
+                      {sc.keys}
+                    </kbd>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* 4. SEZIONE: AVVIO, RISPARMIO & BACKUP */}
+        {activeSection === "system" && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <div>
+              <h1 className="text-lg font-bold">Avvio, Risparmio & Backup</h1>
+              <p className="text-xs opacity-65">
+                Configura l'esecuzione con Windows, il risparmio memoria all'avvio, il backup e gli account collegati.
+              </p>
+            </div>
+
+            {/* Card Avvio & Risparmio Memoria */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
+              <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                Avvio & Consumo Risorse
+              </h2>
+
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Avvio automatico con Windows
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Avvia automaticamente Dynamic Island all'accesso utente.
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setAutostart(!settings.autostart)}
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={settings.autostart} />
+                </button>
               </div>
 
-              {/* Anteprima interattiva della linguetta fluida con profilo a S e test Motion */}
-              <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-[11px] font-semibold opacity-65">
-                    Anteprima linguetta fluida & test Motion
-                  </span>
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Avvia in modalità Ultra-compatta
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Mantiene la barra in modalità riposo e i widget totalmente spenti all'avvio per non consumare memoria.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStartInUltraCompact(!settings.startInUltraCompact)
+                  }
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={settings.startInUltraCompact} />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Backup impostazioni
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Esporta o ripristina ordine widget, tema, motion e preferenze in un file JSON.
+                  </div>
+                  {backupStatus && (
+                    <div className="mt-1 text-[11px] font-semibold text-sky-600 dark:text-sky-400">
+                      {backupStatus}
+                    </div>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => setPreviewExpanded((v) => !v)}
-                    className="rounded-lg bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-700 transition hover:bg-sky-500/25 dark:text-sky-300 cursor-pointer"
+                    onClick={handleExportBackup}
+                    className="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-semibold transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 cursor-pointer"
                   >
-                    {previewExpanded ? "Comprimi" : "Testa apertura"}
+                    Esporta
                   </button>
-                </div>
-
-                <div
-                  style={{
-                    backgroundImage:
-                      "radial-gradient(circle at 22% 35%, rgba(14,165,233,0.28), transparent 48%), radial-gradient(circle at 78% 65%, rgba(16,185,129,0.24), transparent 50%), repeating-linear-gradient(45deg, rgba(120,120,128,0.09) 0px, rgba(120,120,128,0.09) 8px, transparent 8px, transparent 16px)",
-                  }}
-                  className="flex h-28 items-start justify-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-200/70 pt-0 dark:border-zinc-800 dark:bg-zinc-900/90"
-                >
-                  <motion.div
-                    initial={false}
-                    animate={{
-                      width: 224,
-                      height: previewExpanded ? 88 : 34,
-                    }}
-                    transition={getContainerTransition(
-                      appearance.animationsEnabled,
-                      appearance.motionPreset
-                    )}
-                    onClick={() => setPreviewExpanded((v) => !v)}
-                    className="relative z-10 flex flex-col items-center overflow-visible text-zinc-900 cursor-pointer dark:text-zinc-50"
-                  >
-                    {(() => {
-                      const pW = 224;
-                      const pH = previewExpanded ? 88 : 34;
-                      const ear = 14;
-                      const bot = 20;
-                      const sW = pW + ear * 2;
-                      const rIn = pW + ear;
-                      const vEnd = Math.max(ear, pH - bot);
-                      const rBot = rIn - bot;
-                      const lBot = ear + bot;
-                      const fillD = `M 0 0 L ${sW} 0 A ${ear} ${ear} 0 0 0 ${rIn} ${ear} L ${rIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pH} L ${lBot} ${pH} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0 Z`;
-                      const strokeD = `M ${sW} 0 A ${ear} ${ear} 0 0 0 ${rIn} ${ear} L ${rIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pH - 0.5} L ${lBot} ${pH - 0.5} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0`;
-                      return (
-                        <svg
-                          width={sW}
-                          height={pH}
-                          viewBox={`0 0 ${sW} ${pH}`}
-                          style={{ left: -ear, top: 0 }}
-                          className="pointer-events-none absolute -z-10 overflow-visible drop-shadow-md"
-                        >
-                          <path
-                            d={fillD}
-                            fillOpacity={Math.min(1, Math.max(0.25, appearance.barOpacity / 100))}
-                            className="fill-white transition-colors duration-200 dark:fill-zinc-950"
-                          />
-                          <path
-                            d={strokeD}
-                            fill="none"
-                            strokeWidth="1.25"
-                            strokeOpacity={Math.min(1, Math.max(0.35, appearance.barOpacity / 100))}
-                            className="stroke-zinc-300/90 transition-colors duration-200 dark:stroke-white/15"
-                          />
-                        </svg>
-                      );
-                    })()}
-
-                    <div className="flex h-[34px] w-full shrink-0 items-center justify-center gap-2 px-4">
-                      <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                      <span className="text-[11px] font-semibold">
-                        {effectiveTheme === "dark" ? "Scuro" : "Chiaro"} ·{" "}
-                        {appearance.animationsEnabled
-                          ? MOTION_PRESETS.find(
-                              (m) => m.id === appearance.motionPreset
-                            )?.label ?? "Elastica"
-                          : "Senza motion"}
-                      </span>
-                    </div>
-                    {previewExpanded && (
-                      <div className="w-full px-3 pb-2.5">
-                        <div className="rounded-xl bg-sky-500/10 px-2.5 py-2 text-center text-[10.5px] font-medium opacity-80">
-                          Profilo a S · Espansione lineare
-                        </div>
-                      </div>
-                    )}
-                  </motion.div>
+                  <label className="rounded-xl bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/25 dark:text-sky-300 cursor-pointer">
+                    <span>Importa</span>
+                    <input
+                      type="file"
+                      accept=".json,application/json"
+                      onChange={handleImportBackup}
+                      className="hidden"
+                    />
+                  </label>
                 </div>
               </div>
+            </section>
+
+            {/* Card Account Google Workspace Centralizzata */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                    Account Google Workspace
+                  </h2>
+                  <p className="text-[11px] opacity-60">
+                    Utilizzato contemporaneamente da Google Calendar e dal sottomenu Google Drive.
+                  </p>
+                </div>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
+                    google.authenticated
+                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                      : "bg-black/5 opacity-70 dark:bg-white/10"
+                  }`}
+                >
+                  {google.authenticated ? "Connesso" : "Non collegato"}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div className="text-xs opacity-80">
+                  {google.authenticated
+                    ? `Account: ${google.email ?? "Google Workspace"}`
+                    : google.configuredClientIdPreview
+                    ? `Client ID: ${google.configuredClientIdPreview}`
+                    : "Nessuna credenziale OAuth2 configurata"}
+                </div>
+                <div className="flex items-center gap-2">
+                  {google.authenticated && (
+                    <button
+                      type="button"
+                      onClick={refreshGoogle}
+                      className="rounded-xl bg-indigo-500/15 px-3 py-1.5 text-xs font-semibold text-indigo-600 hover:bg-indigo-500/25 dark:text-indigo-300 cursor-pointer"
+                    >
+                      Sincronizza
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      google.authenticated ? disconnectGoogle() : connectGoogle()
+                    }
+                    disabled={
+                      google.authInProgress ||
+                      (!google.authenticated && !google.hasClientCredentials)
+                    }
+                    className={`rounded-xl px-3 py-1.5 text-xs font-semibold text-white transition disabled:opacity-40 cursor-pointer ${
+                      google.authenticated
+                        ? "bg-rose-500 hover:bg-rose-600"
+                        : "bg-indigo-500 hover:bg-indigo-400"
+                    }`}
+                  >
+                    {google.authenticated
+                      ? "Disconnetti"
+                      : google.authInProgress
+                      ? "Attesa browser..."
+                      : "Connetti Google"}
+                  </button>
+                </div>
+              </div>
+
+              {google.lastError && (
+                <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-[11px] text-rose-600 dark:text-rose-300">
+                  {google.lastError}
+                </div>
+              )}
+
+              {!google.hasClientCredentials || editingOauth ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!oauthClientId.trim()) return;
+                    saveCredentialsAndConnect(
+                      oauthClientId.trim(),
+                      oauthClientSecret.trim()
+                    );
+                    setEditingOauth(false);
+                  }}
+                  className="space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-950"
+                >
+                  <div className="text-[11px] font-semibold">
+                    Credenziali OAuth2 (App desktop Google Cloud)
+                  </div>
+                  <input
+                    type="text"
+                    value={oauthClientId}
+                    onChange={(e) => setOauthClientId(e.target.value)}
+                    placeholder="Client ID (...apps.googleusercontent.com)"
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs outline-none dark:border-zinc-700 dark:bg-zinc-900"
+                  />
+                  <input
+                    type="password"
+                    value={oauthClientSecret}
+                    onChange={(e) => setOauthClientSecret(e.target.value)}
+                    placeholder="Client Secret (GOCSPX-...)"
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs outline-none dark:border-zinc-700 dark:bg-zinc-900"
+                  />
+                  <div className="flex justify-end gap-2">
+                    {google.hasClientCredentials && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingOauth(false)}
+                        className="rounded-lg px-2.5 py-1 text-xs opacity-70 hover:opacity-100 cursor-pointer"
+                      >
+                        Annulla
+                      </button>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={!oauthClientId.trim()}
+                      className="rounded-lg bg-indigo-500 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-400 disabled:opacity-40 cursor-pointer"
+                    >
+                      Salva e Connetti
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setEditingOauth(true)}
+                  className="text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400 cursor-pointer"
+                >
+                  Modifica Client ID / Secret OAuth2
+                </button>
+              )}
             </section>
           </div>
         )}
@@ -1633,7 +1945,9 @@ export const SettingsWindow: React.FC = () => {
               <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
                 <div className="mb-2 flex items-center justify-between">
                   <div>
-                    <div className="text-xs font-semibold">Account Google Workspace</div>
+                    <div className="text-xs font-semibold">
+                      Account Google Workspace (condiviso con Drive)
+                    </div>
                     <div className="text-[11px] opacity-65">
                       {google.authenticated
                         ? `Collegato come ${google.email ?? "Account Google"}`

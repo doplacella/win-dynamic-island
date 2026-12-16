@@ -111,12 +111,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     null
   );
 
-  const [iconsRowWidth, setIconsRowWidth] = useState<number>(380);
+  const [iconsRowWidth, setIconsRowWidth] = useState<number>(460);
   const [contentHeight, setContentHeight] = useState<number>(0);
-  const [liveBox, setLiveBox] = useState<{ width: number; height: number }>({
-    width: 380,
-    height: COLLAPSED_HEIGHT,
-  });
+  const [liveHeight, setLiveHeight] = useState<number>(COLLAPSED_HEIGHT);
 
   const [liveActivityPrefs, setLiveActivityPrefs] =
     useState<LiveActivityPreferences>(() =>
@@ -519,14 +516,26 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     }
   }, [activePlugin, google.authenticated, refreshGoogle, refreshRecentFiles]);
 
-  const barWidth = Math.max(
-    96,
-    iconsRowWidth,
-    activePlugin === "media" && mediaPrefs.showLyrics ? 444 : 96,
-    activePlugin === "calendar" ? 472 : 96,
-    activePlugin === "weather" ? 468 : 96,
-    activePlugin === "drive" ? 488 : 96
-  );
+  const enabledPlugins = plugins.filter((p) => p.enabled);
+
+  // Calcola una larghezza fissa unica basata sulla linguetta più larga tra i plugin abilitati
+  // (e sulla riga icone), così chiusa e aperta hanno sempre la stessa identica larghezza senza artefatti
+  const maxEnabledTabWidth = enabledPlugins.reduce((maxW, p) => {
+    switch (p.id) {
+      case "drive":
+        return Math.max(maxW, 488);
+      case "calendar":
+        return Math.max(maxW, 472);
+      case "weather":
+        return Math.max(maxW, 468);
+      case "media":
+        return Math.max(maxW, mediaPrefs.showLyrics ? 444 : 340);
+      default:
+        return Math.max(maxW, 340);
+    }
+  }, 340);
+
+  const fixedBarWidth = Math.max(96, iconsRowWidth, maxEnabledTabWidth);
   const targetHeight =
     activePlugin && contentHeight > 0
       ? COLLAPSED_HEIGHT + contentHeight
@@ -538,19 +547,16 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     const syncGeometry = () => {
       if (notchRef.current) {
         const rect = notchRef.current.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0) {
-          setLiveBox((prev) =>
-            Math.abs(prev.width - rect.width) > 0.25 ||
-            Math.abs(prev.height - rect.height) > 0.25
-              ? { width: rect.width, height: rect.height }
-              : prev
+        if (rect.height > 0) {
+          setLiveHeight((prev) =>
+            Math.abs(prev - rect.height) > 0.25 ? rect.height : prev
           );
 
           invoke("update_interactive_bounds", {
             rect: {
               x: rect.left - EAR_RADIUS,
               y: 0,
-              width: rect.width + EAR_RADIUS * 2,
+              width: fixedBarWidth + EAR_RADIUS * 2,
               height: rect.height,
             },
           }).catch(() => {});
@@ -561,9 +567,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
 
     rafId = window.requestAnimationFrame(syncGeometry);
     return () => window.cancelAnimationFrame(rafId);
-  }, []);
-
-  const enabledPlugins = plugins.filter((p) => p.enabled);
+  }, [fixedBarWidth]);
 
   const todayIsoStr = (() => {
     const d = new Date();
@@ -597,8 +601,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     appearancePrefs.motionPreset
   );
 
-  const safeW = Math.max(80, liveBox.width);
-  const safeH = Math.max(COLLAPSED_HEIGHT, liveBox.height);
+  const safeW = Math.max(80, fixedBarWidth);
+  const safeH = Math.max(COLLAPSED_HEIGHT, liveHeight);
   const svgW = safeW + EAR_RADIUS * 2;
   const svgH = safeH;
   const rightInnerX = safeW + EAR_RADIUS;
@@ -647,8 +651,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       <motion.div
         ref={notchRef}
         initial={false}
+        style={{ width: fixedBarWidth }}
         animate={{
-          width: barWidth,
           height: targetHeight,
         }}
         transition={containerTransition}
@@ -859,7 +863,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         {/* CONTENUTO DEL PLUGIN ESPANSO SINCRONIZZATO ALL'APERTURA DELLA LINGUETTA */}
         <div
           style={{
-            maxHeight: Math.max(0, liveBox.height - COLLAPSED_HEIGHT),
+            maxHeight: Math.max(0, liveHeight - COLLAPSED_HEIGHT),
           }}
           className="w-full overflow-hidden rounded-b-[20px]"
         >
