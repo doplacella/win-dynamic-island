@@ -1,11 +1,58 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { DetectedMediaApp, MediaPayload } from "../types/plugins";
+import { DetectedMediaApp, LyricsPayload, MediaPayload } from "../types/plugins";
+
+const EMPTY_LYRICS: LyricsPayload = {
+  trackKey: "",
+  status: "idle",
+  instrumental: false,
+  lines: [],
+};
 
 export function useSmtcMedia() {
   const [media, setMedia] = useState<MediaPayload | null>(null);
+  const [lyrics, setLyrics] = useState<LyricsPayload>(EMPTY_LYRICS);
   const [detectedApps, setDetectedApps] = useState<DetectedMediaApp[]>([]);
+  const [livePositionMs, setLivePositionMs] = useState<number>(0);
+
+  const anchorRef = useRef<{
+    baseMs: number;
+    anchorTime: number;
+    isPlaying: boolean;
+    durationMs: number;
+  }>({
+    baseMs: 0,
+    anchorTime: performance.now(),
+    isPlaying: false,
+    durationMs: 0,
+  });
+
+  const syncAnchor = useCallback((payload: MediaPayload | null) => {
+    if (!payload) {
+      anchorRef.current = {
+        baseMs: 0,
+        anchorTime: performance.now(),
+        isPlaying: false,
+        durationMs: 0,
+      };
+      setLivePositionMs(0);
+      return;
+    }
+
+    const reportedMs =
+      payload.positionMs > 0 ? payload.positionMs : payload.positionSec * 1000;
+    const durMs =
+      payload.durationMs > 0 ? payload.durationMs : payload.durationSec * 1000;
+
+    anchorRef.current = {
+      baseMs: reportedMs,
+      anchorTime: performance.now(),
+      isPlaying: payload.isPlaying,
+      durationMs: durMs,
+    };
+    setLivePositionMs(reportedMs);
+  }, []);
 
   const refreshDetectedApps = useCallback(() => {
     invoke<DetectedMediaApp[]>("scan_media_apps")
@@ -15,10 +62,18 @@ export function useSmtcMedia() {
 
   useEffect(() => {
     let unlistenMedia: (() => void) | undefined;
+    let unlistenLyrics: (() => void) | undefined;
     let unlistenApps: (() => void) | undefined;
 
     invoke<MediaPayload | null>("get_media_state")
-      .then(setMedia)
+      .then((m) => {
+        setMedia(m);
+        syncAnchor(m);
+      })
+      .catch(console.error);
+
+    invoke<LyricsPayload>("get_media_lyrics")
+      .then(setLyrics)
       .catch(console.error);
 
     invoke<DetectedMediaApp[]>("get_detected_media_apps")
@@ -27,8 +82,15 @@ export function useSmtcMedia() {
 
     listen<MediaPayload | null>("smtc:update", (event) => {
       setMedia(event.payload);
+      syncAnchor(event.payload);
     }).then((fn) => {
       unlistenMedia = fn;
+    });
+
+    listen<LyricsPayload>("smtc:lyrics", (event) => {
+      setLyrics(event.payload);
+    }).then((fn) => {
+      unlistenLyrics = fn;
     });
 
     listen<DetectedMediaApp[]>("smtc:apps", (event) => {
@@ -39,9 +101,25 @@ export function useSmtcMedia() {
 
     return () => {
       if (unlistenMedia) unlistenMedia();
+      if (unlistenLyrics) unlistenLyrics();
       if (unlistenApps) unlistenApps();
     };
-  }, []);
+  }, [syncAnchor]);
+
+  // Avanzamento fluido continuo per la timeline e il karaoke in tempo reale
+  useEffect(() => {
+    if (!media?.isPlaying) return;
+
+    const timer = window.setInterval(() => {
+      const { baseMs, anchorTime, isPlaying, durationMs } = anchorRef.current;
+      if (!isPlaying) return;
+      const elapsed = performance.now() - anchorTime;
+      const next = baseMs + elapsed;
+      setLivePositionMs(durationMs > 0 ? Math.min(durationMs, next) : next);
+    }, 100);
+
+    return () => window.clearInterval(timer);
+  }, [media?.isPlaying, media?.title, media?.artist]);
 
   const toggleAppAllowed = useCallback((appId: string, enabled: boolean) => {
     invoke<DetectedMediaApp[]>("set_media_app_enabled", { appId, enabled })
@@ -61,13 +139,24 @@ export function useSmtcMedia() {
     invoke("media_prev_track").catch(console.error);
   }, []);
 
+  const seekToMs = useCallback((positionMs: number) => {
+    const clamped = Math.max(0, Math.round(positionMs));
+    anchorRef.current.baseMs = clamped;
+    anchorRef.current.anchorTime = performance.now();
+    setLivePositionMs(clamped);
+    invoke("media_seek_ms", { positionMs: clamped }).catch(console.error);
+  }, []);
+
   return {
     media,
+    lyrics,
+    livePositionMs,
     detectedApps,
     refreshDetectedApps,
     toggleAppAllowed,
     togglePlayPause,
     nextTrack,
     prevTrack,
+    seekToMs,
   };
 }

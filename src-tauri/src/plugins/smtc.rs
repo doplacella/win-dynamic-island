@@ -1,3 +1,4 @@
+use super::lyrics::{LyricsCoordinator, LyricsPayload};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -11,7 +12,8 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 use windows::core::PCWSTR;
 use windows::Media::Control::{
-    GlobalSystemMediaTransportControlsSession, GlobalSystemMediaTransportControlsSessionManager,
+    GlobalSystemMediaTransportControlsSession,
+    GlobalSystemMediaTransportControlsSessionManager,
     GlobalSystemMediaTransportControlsSessionPlaybackStatus,
 };
 use windows::Storage::Streams::DataReader;
@@ -41,6 +43,8 @@ pub struct MediaPayload {
     pub is_playing: bool,
     pub position_sec: u64,
     pub duration_sec: u64,
+    pub position_ms: u64,
+    pub duration_ms: u64,
     pub thumbnail: Option<String>,
 }
 
@@ -48,6 +52,7 @@ pub enum MediaCommand {
     TogglePlayPause,
     Next,
     Previous,
+    SeekMs(u64),
     RescanApps,
 }
 
@@ -55,15 +60,13 @@ pub struct SmtcState {
     pub current: Arc<Mutex<Option<MediaPayload>>>,
     pub detected_apps: Arc<Mutex<Vec<DetectedMediaApp>>>,
     pub allowed_map: Arc<Mutex<HashMap<String, bool>>>,
+    pub lyrics: Arc<LyricsCoordinator>,
     pub config_path: PathBuf,
     pub cmd_tx: Sender<MediaCommand>,
 }
 
 fn to_wide_null(s: &str) -> Vec<u16> {
-    OsStr::new(s)
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect()
+    OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
 }
 
 fn registry_app_path_exists(exe_name: &str) -> bool {
@@ -252,9 +255,7 @@ fn detect_installed_players() -> Vec<(String, String, String)> {
             "deezer",
             "Deezer",
             "Deezer.exe",
-            vec![format!(
-                r"{local_app_data}\Programs\deezer-desktop\Deezer.exe"
-            )],
+            vec![format!(r"{local_app_data}\Programs\deezer-desktop\Deezer.exe")],
         ),
         (
             "potplayer",
@@ -274,8 +275,7 @@ fn detect_installed_players() -> Vec<(String, String, String)> {
     ];
 
     for (id, name, reg_exe, paths) in candidates {
-        let exists =
-            paths.iter().any(|p| Path::new(p).exists()) || registry_app_path_exists(reg_exe);
+        let exists = paths.iter().any(|p| Path::new(p).exists()) || registry_app_path_exists(reg_exe);
         if exists && seen_ids.insert(id.to_string()) {
             found.push((
                 id.to_string(),
@@ -367,11 +367,9 @@ fn rebuild_detected_apps(
 
     let mut list: Vec<DetectedMediaApp> = apps_by_id.into_values().collect();
     list.sort_by(|a, b| {
-        b.is_active_session.cmp(&a.is_active_session).then_with(|| {
-            a.display_name
-                .to_lowercase()
-                .cmp(&b.display_name.to_lowercase())
-        })
+        b.is_active_session
+            .cmp(&a.is_active_session)
+            .then_with(|| a.display_name.to_lowercase().cmp(&b.display_name.to_lowercase()))
     });
     list
 }
@@ -446,11 +444,13 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
 
     let current: Arc<Mutex<Option<MediaPayload>>> = Arc::new(Mutex::new(None));
     let detected_apps: Arc<Mutex<Vec<DetectedMediaApp>>> = Arc::new(Mutex::new(initial_detected));
+    let lyrics = LyricsCoordinator::new(app.clone());
 
     let app_handle = app.clone();
     let current_clone = current.clone();
     let detected_clone = detected_apps.clone();
     let allowed_clone = allowed_map.clone();
+    let lyrics_clone = lyrics.clone();
     let config_path_clone = config_path.clone();
     let (cmd_tx, cmd_rx) = mpsc::channel::<MediaCommand>();
 
@@ -483,7 +483,7 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
         let mut tick_counter: u32 = 0;
 
         loop {
-            if let Ok(cmd) = cmd_rx.recv_timeout(Duration::from_millis(450)) {
+            if let Ok(cmd) = cmd_rx.recv_timeout(Duration::from_millis(350)) {
                 match cmd {
                     MediaCommand::RescanApps => {
                         let mut map_guard = allowed_clone.lock().unwrap();
@@ -510,6 +510,12 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
                                 MediaCommand::Previous => {
                                     let _ = session.TrySkipPreviousAsync().and_then(|op| op.get());
                                 }
+                                MediaCommand::SeekMs(pos_ms) => {
+                                    let ticks = (pos_ms as i64).saturating_mul(10_000);
+                                    let _ = session
+                                        .TryChangePlaybackPositionAsync(ticks)
+                                        .and_then(|op| op.get());
+                                }
                                 MediaCommand::RescanApps => {}
                             }
                         }
@@ -518,7 +524,7 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
             }
 
             tick_counter = tick_counter.wrapping_add(1);
-            if tick_counter.is_multiple_of(12) {
+            if tick_counter.is_multiple_of(15) {
                 let mut map_guard = allowed_clone.lock().unwrap();
                 let list = rebuild_detected_apps(Some(&manager), &mut map_guard);
                 let mut det_guard = detected_clone.lock().unwrap();
@@ -536,6 +542,23 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
                 &mut cached_thumbnail,
             );
 
+            match &next_payload {
+                Some(p) => {
+                    let key = format!("{}::{}::{}", p.app_id, p.title, p.artist);
+                    lyrics_clone.request_track(
+                        &key,
+                        &p.title,
+                        &p.artist,
+                        &p.album,
+                        p.duration_sec,
+                        &app_handle,
+                    );
+                }
+                None => {
+                    lyrics_clone.request_track("", "", "", "", 0, &app_handle);
+                }
+            }
+
             let mut guard = current_clone.lock().unwrap();
             if *guard != next_payload {
                 *guard = next_payload.clone();
@@ -548,6 +571,7 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
         current,
         detected_apps,
         allowed_map,
+        lyrics,
         config_path,
         cmd_tx,
     }
@@ -572,10 +596,7 @@ fn read_filtered_session(
 
     let title = props.Title().map(|s| s.to_string()).unwrap_or_default();
     let artist = props.Artist().map(|s| s.to_string()).unwrap_or_default();
-    let album = props
-        .AlbumTitle()
-        .map(|s| s.to_string())
-        .unwrap_or_default();
+    let album = props.AlbumTitle().map(|s| s.to_string()).unwrap_or_default();
 
     if title.is_empty() && artist.is_empty() {
         return None;
@@ -587,21 +608,21 @@ fn read_filtered_session(
         *cached_thumbnail = extract_thumbnail_data_url(&session);
     }
 
-    let (position_sec, duration_sec) = session
+    let (position_sec, duration_sec, position_ms, duration_ms) = session
         .GetTimelineProperties()
         .ok()
         .map(|tl| {
-            let pos = tl
+            let pos_ms = tl
                 .Position()
-                .map(|t| (t.Duration / 10_000_000).max(0) as u64)
+                .map(|t| (t.Duration / 10_000).max(0) as u64)
                 .unwrap_or(0);
-            let end = tl
+            let end_ms = tl
                 .EndTime()
-                .map(|t| (t.Duration / 10_000_000).max(0) as u64)
+                .map(|t| (t.Duration / 10_000).max(0) as u64)
                 .unwrap_or(0);
-            (pos, end)
+            (pos_ms / 1000, end_ms / 1000, pos_ms, end_ms)
         })
-        .unwrap_or((0, 0));
+        .unwrap_or((0, 0, 0, 0));
 
     Some(MediaPayload {
         app_id,
@@ -612,6 +633,8 @@ fn read_filtered_session(
         is_playing,
         position_sec,
         duration_sec,
+        position_ms,
+        duration_ms,
         thumbnail: cached_thumbnail.clone(),
     })
 }
@@ -647,6 +670,11 @@ fn extract_thumbnail_data_url(
 #[tauri::command]
 pub fn get_media_state(state: State<'_, SmtcState>) -> Option<MediaPayload> {
     state.current.lock().ok().and_then(|g| g.clone())
+}
+
+#[tauri::command]
+pub fn get_media_lyrics(state: State<'_, SmtcState>) -> LyricsPayload {
+    state.lyrics.current.lock().unwrap().clone()
 }
 
 #[tauri::command]
@@ -702,4 +730,9 @@ pub fn media_next_track(state: State<'_, SmtcState>) {
 #[tauri::command]
 pub fn media_prev_track(state: State<'_, SmtcState>) {
     let _ = state.cmd_tx.send(MediaCommand::Previous);
+}
+
+#[tauri::command]
+pub fn media_seek_ms(position_ms: u64, state: State<'_, SmtcState>) {
+    let _ = state.cmd_tx.send(MediaCommand::SeekMs(position_ms));
 }

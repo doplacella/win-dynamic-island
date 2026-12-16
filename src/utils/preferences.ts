@@ -5,6 +5,7 @@ import {
   CalendarPreferences,
   ClipboardPreferences,
   DrivePreferences,
+  MediaPreferences,
   NetworkPreferences,
   NotesPreferences,
   PluginConfig,
@@ -33,6 +34,7 @@ export const DEFAULT_PLUGINS: PluginConfig[] = [
 
 export const PLUGIN_STORAGE_KEY = "wdi_plugins_config_v1";
 export const APPEARANCE_PREFS_KEY = "wdi_appearance_prefs";
+export const MEDIA_PREFS_KEY = "wdi_media_prefs";
 export const WEATHER_PREFS_KEY = "wdi_weather_prefs";
 export const CALENDAR_PREFS_KEY = "wdi_calendar_prefs";
 export const DRIVE_PREFS_KEY = "wdi_drive_prefs";
@@ -50,6 +52,10 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePreferences = {
   animationsEnabled: true,
   motionPreset: "elastic",
   barOpacity: 96,
+};
+
+export const DEFAULT_MEDIA_PREFS: MediaPreferences = {
+  showLyrics: true,
 };
 
 export const DEFAULT_WEATHER_PREFS: WeatherPreferences = {

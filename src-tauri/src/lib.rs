@@ -29,8 +29,9 @@ use plugins::screenshot::{
     trigger_screenshot_capture,
 };
 use plugins::smtc::{
-    get_detected_media_apps, get_media_state, init_smtc, media_next_track, media_prev_track,
-    media_toggle_play_pause, scan_media_apps, set_media_app_enabled,
+    get_detected_media_apps, get_media_lyrics, get_media_state, init_smtc, media_next_track,
+    media_prev_track, media_seek_ms, media_toggle_play_pause, scan_media_apps,
+    set_media_app_enabled,
 };
 use plugins::sysmon::{get_sysmon_state, init_sysmon};
 use plugins::volume::{get_volume_state, init_volume, set_volume_level, toggle_volume_mute};
@@ -431,12 +432,14 @@ pub fn run() {
             toggle_autostart,
             set_target_monitor,
             get_media_state,
+            get_media_lyrics,
             get_detected_media_apps,
             scan_media_apps,
             set_media_app_enabled,
             media_toggle_play_pause,
             media_next_track,
             media_prev_track,
+            media_seek_ms,
             get_sysmon_state,
             get_network_state,
             set_network_ping_target,

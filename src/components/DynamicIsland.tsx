@@ -7,6 +7,7 @@ import {
   CalendarPreferences,
   ClipboardPreferences,
   DrivePreferences,
+  MediaPreferences,
   NetworkPreferences,
   NotesPreferences,
   PluginConfig,
@@ -24,6 +25,7 @@ import {
   DEFAULT_CALENDAR_PREFS,
   DEFAULT_CLIPBOARD_PREFS,
   DEFAULT_DRIVE_PREFS,
+  DEFAULT_MEDIA_PREFS,
   DEFAULT_NETWORK_PREFS,
   DEFAULT_NOTES_PREFS,
   DEFAULT_POMODORO_PREFS,
@@ -31,6 +33,8 @@ import {
   DEFAULT_VOLUME_PREFS,
   DEFAULT_WEATHER_PREFS,
   DRIVE_PREFS_KEY,
+  MEDIA_PREFS_KEY,
+  savePrefJson,
   loadSavedJson,
   loadSavedPlugins,
   NETWORK_PREFS_KEY,
@@ -95,6 +99,9 @@ export const DynamicIsland: React.FC = () => {
   const [calendarPrefs, setCalendarPrefs] = useState<CalendarPreferences>(() =>
     loadSavedJson(CALENDAR_PREFS_KEY, DEFAULT_CALENDAR_PREFS)
   );
+  const [mediaPrefs, setMediaPrefs] = useState<MediaPreferences>(() =>
+    loadSavedJson(MEDIA_PREFS_KEY, DEFAULT_MEDIA_PREFS)
+  );
   const [drivePrefs, setDrivePrefs] = useState<DrivePreferences>(() =>
     loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS)
   );
@@ -117,7 +124,15 @@ export const DynamicIsland: React.FC = () => {
     loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS)
   );
 
-  const { media, togglePlayPause, nextTrack, prevTrack } = useSmtcMedia();
+  const {
+    media,
+    lyrics,
+    livePositionMs,
+    togglePlayPause,
+    nextTrack,
+    prevTrack,
+    seekToMs,
+  } = useSmtcMedia();
   const { sysmon } = useSysMon();
   const { network, resetSession: resetNetworkSession } = useNetwork(
     networkPrefs.pingHost
@@ -175,6 +190,7 @@ export const DynamicIsland: React.FC = () => {
       );
       setWeatherPrefs(loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS));
       setCalendarPrefs(loadSavedJson(CALENDAR_PREFS_KEY, DEFAULT_CALENDAR_PREFS));
+      setMediaPrefs(loadSavedJson(MEDIA_PREFS_KEY, DEFAULT_MEDIA_PREFS));
       setDrivePrefs(loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS));
       setScreenshotPrefs(
         loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS)
@@ -276,8 +292,12 @@ export const DynamicIsland: React.FC = () => {
     return () => ro.disconnect();
   }, [activePlugin, plugins]);
 
-  // La larghezza resta pari alla barra principale; l'espansione scende linearmente in verticale
-  const barWidth = Math.max(96, iconsRowWidth);
+  // La larghezza resta pari alla barra principale; garantisce almeno 432px se i testi Karaoke sono aperti
+  const barWidth = Math.max(
+    96,
+    iconsRowWidth,
+    activePlugin === "media" && mediaPrefs.showLyrics ? 432 : 96
+  );
   const targetHeight =
     activePlugin && contentHeight > 0
       ? COLLAPSED_HEIGHT + contentHeight
@@ -571,9 +591,18 @@ export const DynamicIsland: React.FC = () => {
               {activePlugin === "media" && (
                 <MediaExpandedCard
                   media={media}
+                  lyrics={lyrics}
+                  livePositionMs={livePositionMs}
+                  showLyrics={mediaPrefs.showLyrics}
+                  onToggleLyrics={() => {
+                    const next = { showLyrics: !mediaPrefs.showLyrics };
+                    setMediaPrefs(next);
+                    savePrefJson(MEDIA_PREFS_KEY, next);
+                  }}
                   onTogglePlayPause={togglePlayPause}
                   onNext={nextTrack}
                   onPrev={prevTrack}
+                  onSeekMs={seekToMs}
                 />
               )}
 

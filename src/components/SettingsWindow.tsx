@@ -6,6 +6,7 @@ import {
   CalendarPreferences,
   ClipboardPreferences,
   DrivePreferences,
+  MediaPreferences,
   MotionPreset,
   NetworkPreferences,
   NotesPreferences,
@@ -25,6 +26,7 @@ import {
   DEFAULT_CALENDAR_PREFS,
   DEFAULT_CLIPBOARD_PREFS,
   DEFAULT_DRIVE_PREFS,
+  DEFAULT_MEDIA_PREFS,
   DEFAULT_NETWORK_PREFS,
   DEFAULT_NOTES_PREFS,
   DEFAULT_PLUGINS,
@@ -34,6 +36,7 @@ import {
   DEFAULT_VOLUME_PREFS,
   DEFAULT_WEATHER_PREFS,
   DRIVE_PREFS_KEY,
+  MEDIA_PREFS_KEY,
   loadSavedJson,
   loadSavedPlugins,
   NETWORK_PREFS_KEY,
@@ -94,6 +97,9 @@ export const SettingsWindow: React.FC = () => {
 
   const [calendarPrefs, setCalendarPrefs] = useState<CalendarPreferences>(() =>
     loadSavedJson(CALENDAR_PREFS_KEY, DEFAULT_CALENDAR_PREFS)
+  );
+  const [mediaPrefs, setMediaPrefs] = useState<MediaPreferences>(() =>
+    loadSavedJson(MEDIA_PREFS_KEY, DEFAULT_MEDIA_PREFS)
   );
   const [drivePrefs, setDrivePrefs] = useState<DrivePreferences>(() =>
     loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS)
@@ -970,7 +976,7 @@ export const SettingsWindow: React.FC = () => {
               <div>
                 <h1 className="text-lg font-bold">Media Control (SMTC)</h1>
                 <p className="text-xs opacity-65">
-                  Rileva i lettori audio e video sul PC e scegli quali applicazioni controllare dalla barra.
+                  Rileva i lettori audio e video sul PC, scegli quali controllare e attiva i testi sincronizzati Karaoke.
                 </p>
               </div>
               <button
@@ -982,6 +988,30 @@ export const SettingsWindow: React.FC = () => {
                 <ToggleSwitch checked={selectedPluginObj.enabled} />
               </button>
             </div>
+
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Mostra testo sincronizzato (Karaoke) nella linguetta
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Affianca ai controlli del brano il testo sincronizzato in tempo reale con dissolvenza superiore e inferiore.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = { showLyrics: !mediaPrefs.showLyrics };
+                    setMediaPrefs(next);
+                    savePrefJson(MEDIA_PREFS_KEY, next);
+                  }}
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={mediaPrefs.showLyrics} />
+                </button>
+              </div>
+            </section>
 
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
               <div className="mb-3 flex items-center justify-between">

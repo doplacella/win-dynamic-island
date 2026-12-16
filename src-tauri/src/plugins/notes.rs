@@ -1,7 +1,7 @@
 use chrono::{DateTime, Local, Utc};
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -62,7 +62,7 @@ fn sort_and_refresh(items: &mut [NoteItem]) {
     });
 }
 
-fn persist_notes(path: &PathBuf, data: &StoredNotesData) {
+fn persist_notes(path: &Path, data: &StoredNotesData) {
     if let Ok(json) = serde_json::to_string_pretty(data) {
         let _ = fs::write(path, json);
     }
@@ -186,7 +186,10 @@ pub fn delete_note_item(
 }
 
 #[tauri::command]
-pub fn clear_completed_notes(app: AppHandle, state: State<'_, NotesState>) -> NotesStatePayload {
+pub fn clear_completed_notes(
+    app: AppHandle,
+    state: State<'_, NotesState>,
+) -> NotesStatePayload {
     let mut guard = state.data.lock().unwrap();
     guard.items.retain(|i| !i.done);
     persist_notes(&state.storage_path, &guard);

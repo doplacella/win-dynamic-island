@@ -51,7 +51,25 @@ export interface MediaPayload {
   isPlaying: boolean;
   positionSec: number;
   durationSec: number;
+  positionMs: number;
+  durationMs: number;
   thumbnail: string | null;
+}
+
+export interface LyricLine {
+  timeMs: number;
+  text: string;
+}
+
+export interface LyricsPayload {
+  trackKey: string;
+  status: "idle" | "loading" | "synced" | "plain" | "not_found";
+  instrumental: boolean;
+  lines: LyricLine[];
+}
+
+export interface MediaPreferences {
+  showLyrics: boolean;
 }
 
 export interface SysMonPayload {

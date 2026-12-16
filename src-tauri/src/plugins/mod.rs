@@ -1,6 +1,7 @@
 pub mod battery;
 pub mod clipboard;
 pub mod google;
+pub mod lyrics;
 pub mod network;
 pub mod notes;
 pub mod screenshot;
