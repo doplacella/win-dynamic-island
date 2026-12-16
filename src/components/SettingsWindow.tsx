@@ -802,11 +802,11 @@ export const SettingsWindow: React.FC = () => {
                 </div>
               </div>
 
-              {/* Anteprima interattiva della linguetta a lati dritti e del motion scelto */}
+              {/* Anteprima interattiva della linguetta fluida con profilo a S e test Motion */}
               <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="text-[11px] font-semibold opacity-65">
-                    Anteprima linguetta ancorata & test Motion
+                    Anteprima linguetta fluida & test Motion
                   </span>
                   <button
                     type="button"
@@ -821,17 +821,51 @@ export const SettingsWindow: React.FC = () => {
                   <motion.div
                     initial={false}
                     animate={{
-                      width: 230,
-                      height: previewExpanded ? 88 : 32,
+                      width: 224,
+                      height: previewExpanded ? 88 : 34,
                     }}
                     transition={getContainerTransition(
                       appearance.animationsEnabled,
                       appearance.motionPreset
                     )}
                     onClick={() => setPreviewExpanded((v) => !v)}
-                    className="flex flex-col items-center overflow-hidden rounded-none border-x border-b border-t-0 border-zinc-300 bg-white text-zinc-900 shadow-md cursor-pointer dark:border-white/15 dark:bg-zinc-950 dark:text-zinc-50"
+                    className="relative z-10 flex flex-col items-center overflow-visible text-zinc-900 cursor-pointer dark:text-zinc-50"
                   >
-                    <div className="flex h-8 w-full shrink-0 items-center justify-center gap-2 px-3">
+                    {(() => {
+                      const pW = 224;
+                      const pH = previewExpanded ? 88 : 34;
+                      const ear = 14;
+                      const bot = 20;
+                      const sW = pW + ear * 2;
+                      const rIn = pW + ear;
+                      const vEnd = Math.max(ear, pH - bot);
+                      const rBot = rIn - bot;
+                      const lBot = ear + bot;
+                      const fillD = `M 0 0 L ${sW} 0 A ${ear} ${ear} 0 0 0 ${rIn} ${ear} L ${rIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pH} L ${lBot} ${pH} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0 Z`;
+                      const strokeD = `M ${sW} 0 A ${ear} ${ear} 0 0 0 ${rIn} ${ear} L ${rIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pH - 0.5} L ${lBot} ${pH - 0.5} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0`;
+                      return (
+                        <svg
+                          width={sW}
+                          height={pH}
+                          viewBox={`0 0 ${sW} ${pH}`}
+                          style={{ left: -ear, top: 0 }}
+                          className="pointer-events-none absolute -z-10 overflow-visible drop-shadow-md"
+                        >
+                          <path
+                            d={fillD}
+                            className="fill-white/96 transition-colors duration-200 dark:fill-zinc-950"
+                          />
+                          <path
+                            d={strokeD}
+                            fill="none"
+                            strokeWidth="1.25"
+                            className="stroke-zinc-300/90 transition-colors duration-200 dark:stroke-white/15"
+                          />
+                        </svg>
+                      );
+                    })()}
+
+                    <div className="flex h-[34px] w-full shrink-0 items-center justify-center gap-2 px-4">
                       <span className="h-2 w-2 rounded-full bg-emerald-400" />
                       <span className="text-[11px] font-semibold">
                         {effectiveTheme === "dark" ? "Scuro" : "Chiaro"} ·{" "}
@@ -843,9 +877,9 @@ export const SettingsWindow: React.FC = () => {
                       </span>
                     </div>
                     {previewExpanded && (
-                      <div className="w-full px-2.5 pb-2">
-                        <div className="rounded-lg bg-sky-500/10 px-2.5 py-2 text-center text-[10.5px] font-medium opacity-80">
-                          Larghezza fissa · Espansione verticale
+                      <div className="w-full px-3 pb-2.5">
+                        <div className="rounded-xl bg-sky-500/10 px-2.5 py-2 text-center text-[10.5px] font-medium opacity-80">
+                          Profilo a S · Espansione lineare
                         </div>
                       </div>
                     )}

@@ -70,6 +70,8 @@ import { BatteryExpandedCard } from "./plugins/BatteryWidget";
 import { NotesExpandedCard } from "./plugins/NotesWidget";
 
 const COLLAPSED_HEIGHT = 36;
+const EAR_RADIUS = 16; // Raccordi concavi superiori da 16px che si fondono nella cornice del monitor
+const BOTTOM_RADIUS = 20; // Angoli inferiori arrotondati da 20px (16 + 20 = 36: profilo continuo a S)
 
 export const DynamicIsland: React.FC = () => {
   const [plugins, setPlugins] = useState<PluginConfig[]>(loadSavedPlugins);
@@ -82,6 +84,10 @@ export const DynamicIsland: React.FC = () => {
 
   const [iconsRowWidth, setIconsRowWidth] = useState<number>(380);
   const [contentHeight, setContentHeight] = useState<number>(0);
+  const [liveBox, setLiveBox] = useState<{ width: number; height: number }>({
+    width: 380,
+    height: COLLAPSED_HEIGHT,
+  });
 
   const [weatherPrefs, setWeatherPrefs] = useState<WeatherPreferences>(() =>
     loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS)
@@ -245,7 +251,7 @@ export const DynamicIsland: React.FC = () => {
     }
   };
 
-  // Misura larghezza fissa della barra principale e altezza del contenuto espanso
+  // Misura larghezza della barra principale e altezza del contenuto espanso
   useEffect(() => {
     const measureInner = () => {
       if (iconsRowRef.current) {
@@ -270,14 +276,15 @@ export const DynamicIsland: React.FC = () => {
     return () => ro.disconnect();
   }, [activePlugin, plugins]);
 
-  // La larghezza resta sempre uguale alla barra principale (non la supera mai)
+  // La larghezza resta pari alla barra principale; l'espansione scende linearmente in verticale
   const barWidth = Math.max(96, iconsRowWidth);
   const targetHeight =
     activePlugin && contentHeight > 0
       ? COLLAPSED_HEIGHT + contentHeight
       : COLLAPSED_HEIGHT;
 
-  // Sincronizzazione continua con l'hit-tester Win32
+  // Sincronizzazione continua ad alta frequenza tra geometria animata,
+  // silhouette vettoriale SVG e hit-box Win32 esteso ai raccordi laterali da 16px
   useEffect(() => {
     let rafId = 0;
 
@@ -285,11 +292,18 @@ export const DynamicIsland: React.FC = () => {
       if (notchRef.current) {
         const rect = notchRef.current.getBoundingClientRect();
         if (rect.width > 0 && rect.height > 0) {
+          setLiveBox((prev) =>
+            Math.abs(prev.width - rect.width) > 0.25 ||
+            Math.abs(prev.height - rect.height) > 0.25
+              ? { width: rect.width, height: rect.height }
+              : prev
+          );
+
           invoke("update_interactive_bounds", {
             rect: {
-              x: rect.left,
+              x: rect.left - EAR_RADIUS,
               y: 0,
-              width: rect.width,
+              width: rect.width + EAR_RADIUS * 2,
               height: rect.height,
             },
           }).catch(() => {});
@@ -321,6 +335,50 @@ export const DynamicIsland: React.FC = () => {
     appearancePrefs.motionPreset
   );
 
+  // Calcolo silhouette vettoriale dinamica:
+  // - Raccordi concavi superiori da 16px (EAR_RADIUS) a y = 0..16
+  // - Discesa lineare verticale da y = 16 a y = svgH - BOTTOM_RADIUS (0px a riposo = profilo continuo a S)
+  // - Angoli inferiori arrotondati da 20px (BOTTOM_RADIUS)
+  const safeW = Math.max(80, liveBox.width);
+  const safeH = Math.max(COLLAPSED_HEIGHT, liveBox.height);
+  const svgW = safeW + EAR_RADIUS * 2;
+  const svgH = safeH;
+  const rightInnerX = safeW + EAR_RADIUS;
+  const verticalEndY = Math.max(EAR_RADIUS, svgH - BOTTOM_RADIUS);
+  const rightBottomFlatX = Math.max(
+    EAR_RADIUS + BOTTOM_RADIUS,
+    rightInnerX - BOTTOM_RADIUS
+  );
+  const leftBottomFlatX = Math.min(
+    rightBottomFlatX,
+    EAR_RADIUS + BOTTOM_RADIUS
+  );
+
+  const notchFillPath = [
+    `M 0 0`,
+    `L ${svgW} 0`,
+    `A ${EAR_RADIUS} ${EAR_RADIUS} 0 0 0 ${rightInnerX} ${EAR_RADIUS}`,
+    `L ${rightInnerX} ${verticalEndY}`,
+    `A ${BOTTOM_RADIUS} ${BOTTOM_RADIUS} 0 0 1 ${rightBottomFlatX} ${svgH}`,
+    `L ${leftBottomFlatX} ${svgH}`,
+    `A ${BOTTOM_RADIUS} ${BOTTOM_RADIUS} 0 0 1 ${EAR_RADIUS} ${verticalEndY}`,
+    `L ${EAR_RADIUS} ${EAR_RADIUS}`,
+    `A ${EAR_RADIUS} ${EAR_RADIUS} 0 0 0 0 0`,
+    `Z`,
+  ].join(" ");
+
+  // Contorno esterno aperto sul lato alto (nessun bordo a y = 0)
+  const notchStrokePath = [
+    `M ${svgW} 0`,
+    `A ${EAR_RADIUS} ${EAR_RADIUS} 0 0 0 ${rightInnerX} ${EAR_RADIUS}`,
+    `L ${rightInnerX} ${verticalEndY}`,
+    `A ${BOTTOM_RADIUS} ${BOTTOM_RADIUS} 0 0 1 ${rightBottomFlatX} ${svgH - 0.5}`,
+    `L ${leftBottomFlatX} ${svgH - 0.5}`,
+    `A ${BOTTOM_RADIUS} ${BOTTOM_RADIUS} 0 0 1 ${EAR_RADIUS} ${verticalEndY}`,
+    `L ${EAR_RADIUS} ${EAR_RADIUS}`,
+    `A ${EAR_RADIUS} ${EAR_RADIUS} 0 0 0 0 0`,
+  ].join(" ");
+
   return (
     <div
       className="relative flex h-screen w-screen items-start justify-center pt-0 m-0"
@@ -328,7 +386,7 @@ export const DynamicIsland: React.FC = () => {
         if (pinnedPlugin) setPinnedPlugin(null);
       }}
     >
-      {/* LINGUETTA ANCORATA AL BORDO ALTO: LATI DRITTI VERTICALI E LARGHEZZA FISSA PARI ALLA BARRA */}
+      {/* LINGUETTA FLUIDA ANCORATA AL BORDO SUPERIORE CON PROFILO CONTINUO A S */}
       <motion.div
         ref={notchRef}
         initial={false}
@@ -344,15 +402,33 @@ export const DynamicIsland: React.FC = () => {
           openSettings(activePlugin ?? "general");
         }}
         onClick={(e) => e.stopPropagation()}
-        className="relative z-30 flex flex-col items-center overflow-hidden rounded-none border-x border-b border-t-0
-                   border-zinc-300/90 bg-white/96 text-zinc-900 shadow-[0_12px_28px_rgba(0,0,0,0.28)] backdrop-blur-2xl
-                   dark:border-white/15 dark:bg-zinc-950/96 dark:text-zinc-50 dark:shadow-[0_14px_32px_rgba(0,0,0,0.65)]"
+        className="relative z-30 flex flex-col items-center overflow-visible text-zinc-900 dark:text-zinc-50"
       >
-        {/* RIGA SUPERIORE DELLE ICONE (DETERMINA LA LARGHEZZA DELLA BARRA PRINCIPALE) */}
+        {/* Silhouette SVG dinamica senza bordo sul lato alto */}
+        <svg
+          width={svgW}
+          height={svgH}
+          viewBox={`0 0 ${svgW} ${svgH}`}
+          style={{ left: -EAR_RADIUS, top: 0 }}
+          className="pointer-events-none absolute -z-10 overflow-visible drop-shadow-[0_12px_26px_rgba(0,0,0,0.34)]"
+        >
+          <path
+            d={notchFillPath}
+            className="fill-white/96 transition-colors duration-200 dark:fill-zinc-950"
+          />
+          <path
+            d={notchStrokePath}
+            fill="none"
+            strokeWidth="1.25"
+            className="stroke-zinc-300/90 transition-colors duration-200 dark:stroke-white/15"
+          />
+        </svg>
+
+        {/* RIGA SUPERIORE DELLE ICONE */}
         <div
           ref={iconsRowRef}
           style={{ height: COLLAPSED_HEIGHT }}
-          className="flex shrink-0 items-center justify-center gap-1 px-3"
+          className="flex shrink-0 items-center justify-center gap-1 px-4"
         >
           {enabledPlugins.length === 0 ? (
             <span className="px-1.5 text-[11px] font-semibold opacity-70">
@@ -390,7 +466,7 @@ export const DynamicIsland: React.FC = () => {
                       prev === plugin.id ? null : plugin.id
                     );
                   }}
-                  className={`group relative flex h-7 w-7 items-center justify-center rounded-lg transition-all cursor-pointer
+                  className={`group relative flex h-7 w-7 items-center justify-center rounded-full transition-all cursor-pointer
                     ${
                       isActive
                         ? "bg-black/10 scale-105 dark:bg-white/15"
@@ -441,7 +517,7 @@ export const DynamicIsland: React.FC = () => {
               e.stopPropagation();
               openSettings("general");
             }}
-            className="group flex h-7 w-7 items-center justify-center rounded-lg text-zinc-900 transition-all cursor-pointer hover:bg-black/10 dark:text-white dark:hover:bg-white/15"
+            className="group flex h-7 w-7 items-center justify-center rounded-full text-zinc-900 transition-all cursor-pointer hover:bg-black/10 dark:text-white dark:hover:bg-white/15"
           >
             <svg
               className="h-4 w-4 transition-all duration-300 group-hover:rotate-45 group-hover:text-sky-500 dark:group-hover:text-sky-400"
@@ -460,7 +536,7 @@ export const DynamicIsland: React.FC = () => {
           </button>
         </div>
 
-        {/* CONTENUTO DEL PLUGIN ESPANSO ALL'INTERNO DELLA LARGHEZZA DELLA BARRA */}
+        {/* CONTENUTO DEL PLUGIN ESPANSO ALL'INTERNO DELLA LINGUETTA */}
         <AnimatePresence mode="wait">
           {activePlugin && (
             <motion.div
@@ -470,7 +546,7 @@ export const DynamicIsland: React.FC = () => {
               animate={contentMotion.animate}
               exit={contentMotion.exit}
               transition={contentMotion.transition}
-              className="w-full px-2.5 pb-2.5 pt-0.5"
+              className="w-full px-3.5 pb-3.5 pt-0.5"
             >
               <div className="mb-2 h-px w-full bg-black/10 dark:bg-white/10" />
 
