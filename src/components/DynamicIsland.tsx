@@ -7,6 +7,7 @@ import {
   BatteryPreferences,
   CalendarPreferences,
   ClipboardPreferences,
+  CompactIndicatorsPreferences,
   DrivePreferences,
   LiveActivityPreferences,
   MediaPreferences,
@@ -27,10 +28,12 @@ import {
   BATTERY_PREFS_KEY,
   CALENDAR_PREFS_KEY,
   CLIPBOARD_PREFS_KEY,
+  COMPACT_INDICATORS_PREFS_KEY,
   DEFAULT_APPEARANCE_PREFS,
   DEFAULT_BATTERY_PREFS,
   DEFAULT_CALENDAR_PREFS,
   DEFAULT_CLIPBOARD_PREFS,
+  DEFAULT_COMPACT_INDICATORS_PREFS,
   DEFAULT_DRIVE_PREFS,
   DEFAULT_LIVE_ACTIVITY_PREFS,
   DEFAULT_MEDIA_PREFS,
@@ -76,6 +79,7 @@ import { useScreenshots } from "../hooks/useScreenshots";
 import { useClipboard } from "../hooks/useClipboard";
 import { useNetwork } from "../hooks/useNetwork";
 import { useBattery } from "../hooks/useBattery";
+import { useQuickActions } from "../hooks/useQuickActions";
 import { useNotes } from "../hooks/useNotes";
 import { SystemSettingsPayload } from "../hooks/useSystemSettings";
 import { MediaExpandedCard } from "./plugins/MediaWidget";
@@ -90,6 +94,8 @@ import { ScreenshotExpandedCard } from "./plugins/ScreenshotWidget";
 import { ClipboardExpandedCard } from "./plugins/ClipboardWidget";
 import { NetworkExpandedCard } from "./plugins/NetworkWidget";
 import { BatteryExpandedCard } from "./plugins/BatteryWidget";
+import { QuickActionsExpandedCard } from "./plugins/QuickActionsWidget";
+import { SpotlightExpandedCard } from "./plugins/SpotlightWidget";
 import { NotesExpandedCard } from "./plugins/NotesWidget";
 
 const COLLAPSED_HEIGHT = 36;
@@ -170,6 +176,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const [whatsappPrefs, setWhatsappPrefs] = useState<WhatsAppPreferences>(() =>
     loadSavedJson(WHATSAPP_PREFS_KEY, DEFAULT_WHATSAPP_PREFS)
   );
+  const [compactPrefs, setCompactPrefs] = useState<CompactIndicatorsPreferences>(() =>
+    loadSavedJson(COMPACT_INDICATORS_PREFS_KEY, DEFAULT_COMPACT_INDICATORS_PREFS)
+  );
 
   const {
     media,
@@ -180,7 +189,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     prevTrack,
     seekToMs,
   } = useSmtcMedia();
-  const { sysmon, cpuHistory, ramHistory } = useSysMon();
+  const { sysmon, cpuHistory, ramHistory, killError, terminateProcess } = useSysMon();
   const { network, dlHistory, ulHistory, resetSession: resetNetworkSession } =
     useNetwork(networkPrefs.pingHost);
   const {
@@ -191,6 +200,14 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     setBrightnessPercent,
   } = useBattery();
   const {
+    quickActions,
+    actionError: quickActionError,
+    busyAction: quickBusyAction,
+    toggleBluetooth,
+    emptyRecycleBin,
+    runSystemAction,
+  } = useQuickActions();
+  const {
     notes,
     addItem: addNoteItem,
     toggleDone: toggleNoteDone,
@@ -198,7 +215,15 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     deleteItem: deleteNoteItem,
     clearCompleted: clearCompletedNotes,
   } = useNotes();
-  const { volume, spectrum, setVolumePercent, toggleMute } = useVolume();
+  const {
+    volume,
+    spectrum,
+    setVolumePercent,
+    toggleMute,
+    selectOutputDevice,
+    setAppVolumePercent,
+    toggleAppMute,
+  } = useVolume();
   const { pomodoro, toggleRunning, resetTimer, switchPhase } =
     usePomodoro(pomodoroPrefs);
   const { weather, refresh } = useWeather(weatherPrefs.city);
@@ -344,6 +369,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       setPomodoroPrefs(loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS));
       setSysMonPrefs(loadSavedJson(SYSMON_PREFS_KEY, DEFAULT_SYSMON_PREFS));
       setWhatsappPrefs(loadSavedJson(WHATSAPP_PREFS_KEY, DEFAULT_WHATSAPP_PREFS));
+      setCompactPrefs(loadSavedJson(COMPACT_INDICATORS_PREFS_KEY, DEFAULT_COMPACT_INDICATORS_PREFS));
     };
 
     let unlisten: (() => void) | undefined;
@@ -580,12 +606,20 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         return Math.max(maxW, mediaPrefs.showLyrics ? 444 : 340);
       case "whatsapp":
         return Math.max(maxW, 436);
+      case "spotlight":
+        return Math.max(maxW, 476);
       default:
         return Math.max(maxW, 340);
     }
   }, 340);
 
-  const fixedBarWidth = Math.max(96, iconsRowWidth, maxEnabledTabWidth);
+  const compactStripReserve = compactPrefs.enabled ? 225 : 0;
+  const fixedBarWidth = Math.max(
+    96,
+    iconsRowWidth,
+    maxEnabledTabWidth,
+    380 + compactStripReserve
+  );
   const targetHeight =
     activePlugin && contentHeight > 0
       ? COLLAPSED_HEIGHT + contentHeight
@@ -841,6 +875,119 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
             })
           )}
 
+          {/* INDICATORI COMPATTI NELLA BARRA A RIPOSO (Copertina/Brano, Countdown Pomodoro, Meteo) */}
+          {compactPrefs.enabled && (
+            <>
+              <div className="mx-0.5 h-4 w-px bg-black/15 dark:bg-white/15" />
+              <div className="flex items-center gap-1.5 px-1 text-[10.5px]">
+                {/* 1. Piccola copertina e titolo brano in riproduzione */}
+                {compactPrefs.showMedia && (
+                  <button
+                    type="button"
+                    onMouseEnter={() => handleIconEnter("media")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPinnedPlugin((prev) =>
+                        prev === "media" ? null : "media"
+                      );
+                    }}
+                    title={
+                      media
+                        ? `${media.title}${media.artist ? ` · ${media.artist}` : ""}`
+                        : "Nessun brano in riproduzione"
+                    }
+                    className="flex h-6 w-[108px] items-center gap-1.5 rounded-full bg-black/[0.045] px-1.5 text-left transition hover:bg-black/10 dark:bg-white/[0.06] dark:hover:bg-white/12 cursor-pointer"
+                  >
+                    {media?.thumbnail ? (
+                      <img
+                        src={media.thumbnail}
+                        alt=""
+                        className="h-4 w-4 shrink-0 rounded-[5px] object-cover ring-1 ring-black/10 dark:ring-white/15"
+                      />
+                    ) : (
+                      <span
+                        className={`h-2 w-2 shrink-0 rounded-full ${
+                          media?.isPlaying
+                            ? "animate-pulse bg-emerald-400"
+                            : "bg-zinc-400/60"
+                        }`}
+                      />
+                    )}
+                    <span className="truncate font-semibold leading-none">
+                      {media ? media.title : "In pausa"}
+                    </span>
+                  </button>
+                )}
+
+                {/* 2. Countdown Pomodoro attivo */}
+                {compactPrefs.showPomodoro && pomodoro.isRunning && (
+                  <button
+                    type="button"
+                    onMouseEnter={() => handleIconEnter("pomodoro")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPinnedPlugin((prev) =>
+                        prev === "pomodoro" ? null : "pomodoro"
+                      );
+                    }}
+                    title="Timer Pomodoro attivo"
+                    className="flex h-6 items-center gap-1 rounded-full bg-rose-500/15 px-2 font-bold tabular-nums text-rose-600 transition hover:bg-rose-500/25 dark:text-rose-300 cursor-pointer"
+                  >
+                    <span className="h-1.5 w-1.5 animate-ping rounded-full bg-rose-500" />
+                    <span>
+                      {String(Math.floor(pomodoro.secondsLeft / 60)).padStart(
+                        2,
+                        "0"
+                      )}
+                      :{String(pomodoro.secondsLeft % 60).padStart(2, "0")}
+                    </span>
+                  </button>
+                )}
+
+                {/* 3. Piccola icona meteo e temperatura */}
+                {compactPrefs.showWeather && (
+                  <button
+                    type="button"
+                    onMouseEnter={() => handleIconEnter("weather")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPinnedPlugin((prev) =>
+                        prev === "weather" ? null : "weather"
+                      );
+                    }}
+                    title={
+                      weather
+                        ? `${weather.city}: ${weather.conditionLabel}`
+                        : "Meteo locale"
+                    }
+                    className="flex h-6 items-center gap-1 rounded-full bg-black/[0.045] px-2 font-bold tabular-nums transition hover:bg-black/10 dark:bg-white/[0.06] dark:hover:bg-white/12 cursor-pointer"
+                  >
+                    <PluginIcon
+                      id="weather"
+                      media={media}
+                      volume={volume}
+                      pomodoro={pomodoro}
+                      weather={weather}
+                      sysmon={sysmon}
+                      network={network}
+                      battery={battery}
+                      calendarHasUpcoming={calendarHasUpcoming}
+                    />
+                    <span>
+                      {weather
+                        ? `${Math.round(
+                            weatherPrefs.unit === "F"
+                              ? (weather.tempC * 9) / 5 + 32
+                              : weather.tempC
+                          )}°`
+                        : "--°"}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+
           {/* Separatore verticale */}
           <div className="mx-0.5 h-4 w-px bg-black/15 dark:bg-white/15" />
 
@@ -949,6 +1096,36 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                   />
                 )}
 
+                {activePlugin === "spotlight" && (
+                  <SpotlightExpandedCard
+                    clipboard={clipboard}
+                    notes={notes}
+                    recentFiles={recentFiles}
+                    google={google}
+                    whatsapp={whatsapp}
+                    onTriggerClipboard={handleTriggerClipboard}
+                    onToggleNoteDone={toggleNoteDone}
+                    onOpenRecentFile={openRecentLocalFile}
+                    onOpenUrl={openUrl}
+                    onOpenWhatsApp={(msgId) => {
+                      clearCloseTimer();
+                      setHoveredPlugin(null);
+                      setPinnedPlugin(null);
+                      setLiveActivityPlugin(null);
+                      openWhatsApp(msgId);
+                    }}
+                    onRunSystemAction={runSystemAction}
+                    onCaptureScreenshot={handleTriggerCapture}
+                    onOpenSettings={openSettings}
+                    onCloseSpotlight={() => {
+                      clearCloseTimer();
+                      setHoveredPlugin(null);
+                      setPinnedPlugin(null);
+                      setLiveActivityPlugin(null);
+                    }}
+                  />
+                )}
+
                 {activePlugin === "volume" && (
                   <VolumeExpandedCard
                     volume={volume}
@@ -956,6 +1133,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     wheelStep={volumePrefs.wheelStep}
                     onSetVolumePercent={setVolumePercent}
                     onToggleMute={toggleMute}
+                    onSelectOutputDevice={selectOutputDevice}
+                    onSetAppVolumePercent={setAppVolumePercent}
+                    onToggleAppMute={toggleAppMute}
                   />
                 )}
 

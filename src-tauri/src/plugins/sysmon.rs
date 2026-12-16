@@ -1,4 +1,5 @@
 use serde::Serialize;
+use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::mem::size_of;
 use std::os::windows::ffi::OsStrExt;
@@ -6,10 +7,43 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 use windows::core::PCWSTR;
-use windows::Win32::Foundation::FILETIME;
-use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+use windows::Win32::Foundation::{CloseHandle, FILETIME};
+use windows::Win32::Storage::FileSystem::{
+    GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW,
+};
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+};
+use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
 use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-use windows::Win32::System::Threading::GetSystemTimes;
+use windows::Win32::System::Threading::{
+    GetProcessTimes, GetSystemTimes, OpenProcess, TerminateProcess,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, PROCESS_VM_READ,
+};
+
+const DRIVE_REMOVABLE_TYPE: u32 = 2;
+const DRIVE_FIXED_TYPE: u32 = 3;
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DiskVolumeInfo {
+    pub drive: String,
+    pub label: String,
+    pub is_removable: bool,
+    pub used_gb: f64,
+    pub free_gb: f64,
+    pub total_gb: f64,
+    pub percent: u32,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessUsageInfo {
+    pub pid: u32,
+    pub name: String,
+    pub cpu_percent: f64,
+    pub ram_mb: f64,
+}
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -18,11 +52,9 @@ pub struct SysMonPayload {
     pub ram_percent: u32,
     pub ram_used_gb: f64,
     pub ram_total_gb: f64,
-    pub disk_drive: String,
-    pub disk_used_gb: f64,
-    pub disk_free_gb: f64,
-    pub disk_total_gb: f64,
-    pub disk_percent: u32,
+    pub disks: Vec<DiskVolumeInfo>,
+    pub top_cpu_processes: Vec<ProcessUsageInfo>,
+    pub top_ram_processes: Vec<ProcessUsageInfo>,
 }
 
 pub struct SysMonState {
@@ -71,35 +103,88 @@ fn read_memory_status() -> Option<(u32, f64, f64)> {
     }
 }
 
-fn read_system_disk_status() -> (String, f64, f64, f64, u32) {
-    let drive_label = std::env::var("SystemDrive")
-        .ok()
-        .map(|s| s.trim().trim_end_matches('\\').to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "C:".to_string());
+fn read_all_connected_disks() -> Vec<DiskVolumeInfo> {
+    let mut list = Vec::new();
+    let mask = unsafe { GetLogicalDrives() };
+    if mask == 0 {
+        return list;
+    }
 
-    let root_path = format!("{drive_label}\\");
-    let wide_root: Vec<u16> = OsStr::new(&root_path)
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect();
+    let bytes_per_gb = 1024.0 * 1024.0 * 1024.0;
 
-    let mut free_avail = 0u64;
-    let mut total_bytes = 0u64;
-    let mut total_free = 0u64;
+    for bit in 0..26u32 {
+        if (mask & (1 << bit)) == 0 {
+            continue;
+        }
+        let letter = (b'A' + (bit as u8)) as char;
+        // Esclude i vecchi drive floppy A: / B:
+        if letter == 'A' || letter == 'B' {
+            continue;
+        }
 
-    let ok = unsafe {
-        GetDiskFreeSpaceExW(
-            PCWSTR(wide_root.as_ptr()),
-            Some(&mut free_avail),
-            Some(&mut total_bytes),
-            Some(&mut total_free),
-        )
-        .is_ok()
-    };
+        let drive = format!("{letter}:");
+        let root_path = format!("{letter}:\\");
+        let wide_root: Vec<u16> = OsStr::new(&root_path)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
 
-    if ok && total_bytes > 0 {
-        let bytes_per_gb = 1024.0 * 1024.0 * 1024.0;
+        let dtype = unsafe { GetDriveTypeW(PCWSTR(wide_root.as_ptr())) };
+        if dtype != DRIVE_FIXED_TYPE && dtype != DRIVE_REMOVABLE_TYPE {
+            continue;
+        }
+
+        let mut free_avail = 0u64;
+        let mut total_bytes = 0u64;
+        let mut total_free = 0u64;
+
+        let ok = unsafe {
+            GetDiskFreeSpaceExW(
+                PCWSTR(wide_root.as_ptr()),
+                Some(&mut free_avail),
+                Some(&mut total_bytes),
+                Some(&mut total_free),
+            )
+            .is_ok()
+        };
+
+        if !ok || total_bytes == 0 {
+            continue;
+        }
+
+        let mut vol_name_buf = [0u16; 128];
+        let vol_ok = unsafe {
+            GetVolumeInformationW(
+                PCWSTR(wide_root.as_ptr()),
+                Some(&mut vol_name_buf),
+                None,
+                None,
+                None,
+                None,
+            )
+            .is_ok()
+        };
+
+        let raw_label = if vol_ok {
+            let end = vol_name_buf
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(vol_name_buf.len());
+            String::from_utf16_lossy(&vol_name_buf[..end])
+                .trim()
+                .to_string()
+        } else {
+            String::new()
+        };
+
+        let label = if !raw_label.is_empty() {
+            raw_label
+        } else if dtype == DRIVE_REMOVABLE_TYPE {
+            "Unità Esterna".to_string()
+        } else {
+            "Disco Locale".to_string()
+        };
+
         let used_bytes = total_bytes.saturating_sub(free_avail);
         let total_gb = ((total_bytes as f64 / bytes_per_gb) * 10.0).round() / 10.0;
         let free_gb = ((free_avail as f64 / bytes_per_gb) * 10.0).round() / 10.0;
@@ -107,18 +192,158 @@ fn read_system_disk_status() -> (String, f64, f64, f64, u32) {
         let pct = ((used_bytes as f64 / total_bytes as f64) * 100.0)
             .round()
             .clamp(0.0, 100.0) as u32;
-        (drive_label, used_gb, free_gb, total_gb, pct)
-    } else {
-        (drive_label, 0.0, 0.0, 0.0, 0)
+
+        list.push(DiskVolumeInfo {
+            drive,
+            label,
+            is_removable: dtype == DRIVE_REMOVABLE_TYPE,
+            used_gb,
+            free_gb,
+            total_gb,
+            percent: pct,
+        });
     }
+
+    list
+}
+
+fn read_top_processes(
+    prev_proc_times: &mut HashMap<u32, u64>,
+    total_sys_delta: u64,
+    own_pid: u32,
+) -> (Vec<ProcessUsageInfo>, Vec<ProcessUsageInfo>) {
+    let mut next_proc_times: HashMap<u32, u64> = HashMap::new();
+    let mut all_procs: Vec<ProcessUsageInfo> = Vec::new();
+
+    unsafe {
+        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return (Vec::new(), Vec::new());
+        };
+
+        let mut entry = PROCESSENTRY32W {
+            dwSize: size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+
+        if Process32FirstW(snapshot, &mut entry).is_ok() {
+            loop {
+                let pid = entry.th32ProcessID;
+                if pid > 4 && pid != own_pid {
+                    let end = entry
+                        .szExeFile
+                        .iter()
+                        .position(|&c| c == 0)
+                        .unwrap_or(entry.szExeFile.len());
+                    let exe_name = String::from_utf16_lossy(&entry.szExeFile[..end])
+                        .trim()
+                        .to_string();
+
+                    if !exe_name.is_empty() {
+                        if let Ok(hproc) = OpenProcess(
+                            PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ,
+                            false,
+                            pid,
+                        ) {
+                            let mut creation = FILETIME::default();
+                            let mut exit = FILETIME::default();
+                            let mut kernel = FILETIME::default();
+                            let mut user = FILETIME::default();
+
+                            let cpu_pct = if GetProcessTimes(
+                                hproc,
+                                &mut creation,
+                                &mut exit,
+                                &mut kernel,
+                                &mut user,
+                            )
+                            .is_ok()
+                            {
+                                let cur_proc_time =
+                                    filetime_to_u64(kernel).saturating_add(filetime_to_u64(user));
+                                next_proc_times.insert(pid, cur_proc_time);
+
+                                if let Some(&prev_time) = prev_proc_times.get(&pid) {
+                                    if total_sys_delta > 0 && cur_proc_time >= prev_time {
+                                        let d_proc = cur_proc_time - prev_time;
+                                        let raw = (d_proc as f64 / total_sys_delta as f64) * 100.0;
+                                        ((raw.clamp(0.0, 100.0)) * 10.0).round() / 10.0
+                                    } else {
+                                        0.0
+                                    }
+                                } else {
+                                    0.0
+                                }
+                            } else {
+                                0.0
+                            };
+
+                            let mut pmc = PROCESS_MEMORY_COUNTERS {
+                                cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
+                                ..Default::default()
+                            };
+                            let ram_mb = if GetProcessMemoryInfo(
+                                hproc,
+                                &mut pmc,
+                                size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
+                            )
+                            .is_ok()
+                            {
+                                ((pmc.WorkingSetSize as f64 / (1024.0 * 1024.0)) * 10.0).round()
+                                    / 10.0
+                            } else {
+                                0.0
+                            };
+
+                            let _ = CloseHandle(hproc);
+
+                            all_procs.push(ProcessUsageInfo {
+                                pid,
+                                name: exe_name,
+                                cpu_percent: cpu_pct,
+                                ram_mb,
+                            });
+                        }
+                    }
+                }
+
+                if Process32NextW(snapshot, &mut entry).is_err() {
+                    break;
+                }
+            }
+        }
+
+        let _ = CloseHandle(snapshot);
+    }
+
+    *prev_proc_times = next_proc_times;
+
+    let mut by_cpu = all_procs.clone();
+    by_cpu.sort_by(|a, b| {
+        b.cpu_percent
+            .total_cmp(&a.cpu_percent)
+            .then_with(|| b.ram_mb.total_cmp(&a.ram_mb))
+    });
+    by_cpu.truncate(3);
+
+    let mut by_ram = all_procs;
+    by_ram.sort_by(|a, b| {
+        b.ram_mb
+            .total_cmp(&a.ram_mb)
+            .then_with(|| b.cpu_percent.total_cmp(&a.cpu_percent))
+    });
+    by_ram.truncate(3);
+
+    (by_cpu, by_ram)
 }
 
 pub fn init_sysmon(app: AppHandle) -> SysMonState {
     let current: Arc<Mutex<Option<SysMonPayload>>> = Arc::new(Mutex::new(None));
     let current_clone = current.clone();
+    let own_pid = std::process::id();
 
     std::thread::spawn(move || {
         let mut prev_times = read_cpu_times();
+        let mut prev_proc_times: HashMap<u32, u64> = HashMap::new();
 
         loop {
             std::thread::sleep(Duration::from_millis(1500));
@@ -128,11 +353,12 @@ pub fn init_sysmon(app: AppHandle) -> SysMonState {
                     *guard = None;
                 }
                 prev_times = None;
+                prev_proc_times.clear();
                 continue;
             }
 
             let next_times = read_cpu_times();
-            let cpu_percent = match (prev_times, next_times) {
+            let (cpu_percent, total_sys_delta) = match (prev_times, next_times) {
                 (Some((p_idle, p_kernel, p_user)), Some((n_idle, n_kernel, n_user))) => {
                     let d_idle = n_idle.saturating_sub(p_idle);
                     let d_kernel = n_kernel.saturating_sub(p_kernel);
@@ -141,29 +367,28 @@ pub fn init_sysmon(app: AppHandle) -> SysMonState {
                     if total_sys > 0 {
                         let busy = total_sys.saturating_sub(d_idle);
                         let raw_pct = (busy as f64 / total_sys as f64) * 100.0;
-                        ((raw_pct.clamp(0.0, 100.0)) * 10.0).round() / 10.0
+                        (((raw_pct.clamp(0.0, 100.0)) * 10.0).round() / 10.0, total_sys)
                     } else {
-                        0.0
+                        (0.0, 0)
                     }
                 }
-                _ => 0.0,
+                _ => (0.0, 0),
             };
             prev_times = next_times;
 
             if let Some((ram_percent, ram_used_gb, ram_total_gb)) = read_memory_status() {
-                let (disk_drive, disk_used_gb, disk_free_gb, disk_total_gb, disk_percent) =
-                    read_system_disk_status();
+                let disks = read_all_connected_disks();
+                let (top_cpu_processes, top_ram_processes) =
+                    read_top_processes(&mut prev_proc_times, total_sys_delta, own_pid);
 
                 let payload = SysMonPayload {
                     cpu_percent,
                     ram_percent,
                     ram_used_gb,
                     ram_total_gb,
-                    disk_drive,
-                    disk_used_gb,
-                    disk_free_gb,
-                    disk_total_gb,
-                    disk_percent,
+                    disks,
+                    top_cpu_processes,
+                    top_ram_processes,
                 };
 
                 let mut guard = current_clone.lock().unwrap();
@@ -181,4 +406,18 @@ pub fn init_sysmon(app: AppHandle) -> SysMonState {
 #[tauri::command]
 pub fn get_sysmon_state(state: State<'_, SysMonState>) -> Option<SysMonPayload> {
     state.current.lock().ok().and_then(|g| g.clone())
+}
+
+#[tauri::command]
+pub fn kill_process(pid: u32) -> Result<(), String> {
+    if pid <= 4 || pid == std::process::id() {
+        return Err("Impossibile terminare questo processo di sistema".to_string());
+    }
+    unsafe {
+        let hproc = OpenProcess(PROCESS_TERMINATE, false, pid)
+            .map_err(|_| "Accesso negato: privilegi insufficienti per chiudere il processo".to_string())?;
+        let res = TerminateProcess(hproc, 1);
+        let _ = CloseHandle(hproc);
+        res.map_err(|e| format!("Impossibile terminare il processo: {e}"))
+    }
 }

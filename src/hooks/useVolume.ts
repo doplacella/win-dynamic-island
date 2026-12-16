@@ -11,7 +11,8 @@ const EMPTY_SPECTRUM: VolumeSpectrumPayload = {
 
 export function useVolume() {
   const [volume, setVolume] = useState<VolumePayload | null>(null);
-  const [spectrum, setSpectrum] = useState<VolumeSpectrumPayload>(EMPTY_SPECTRUM);
+  const [spectrum, setSpectrum] =
+    useState<VolumeSpectrumPayload>(EMPTY_SPECTRUM);
 
   useEffect(() => {
     let unlistenVol: (() => void) | undefined;
@@ -55,5 +56,53 @@ export function useVolume() {
     invoke("toggle_volume_mute").catch(console.error);
   }, []);
 
-  return { volume, spectrum, setVolumePercent, toggleMute };
+  const selectOutputDevice = useCallback((deviceId: string) => {
+    if (!deviceId) return;
+    setVolume((prev) =>
+      prev
+        ? {
+            ...prev,
+            activeDeviceId: deviceId,
+            outputDevices: prev.outputDevices.map((d) => ({
+              ...d,
+              isDefault: d.id === deviceId,
+            })),
+          }
+        : prev
+    );
+    invoke("set_audio_output_device", { deviceId }).catch(console.error);
+  }, []);
+
+  const setAppVolumePercent = useCallback((pid: number, percent: number) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+    setVolume((prev) =>
+      prev
+        ? {
+            ...prev,
+            appSessions: prev.appSessions.map((s) =>
+              s.pid === pid
+                ? { ...s, volumePercent: clamped, isMuted: clamped === 0 }
+                : s
+            ),
+          }
+        : prev
+    );
+    invoke("set_app_audio_volume", { pid, percent: clamped }).catch(
+      console.error
+    );
+  }, []);
+
+  const toggleAppMute = useCallback((pid: number) => {
+    invoke("toggle_app_audio_mute", { pid }).catch(console.error);
+  }, []);
+
+  return {
+    volume,
+    spectrum,
+    setVolumePercent,
+    toggleMute,
+    selectOutputDevice,
+    setAppVolumePercent,
+    toggleAppMute,
+  };
 }

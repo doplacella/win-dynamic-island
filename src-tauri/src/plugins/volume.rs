@@ -1,24 +1,126 @@
 use serde::Serialize;
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::f32::consts::PI;
-use std::ffi::c_void;
+use std::ffi::{c_void, OsStr};
+use std::os::windows::ffi::OsStrExt;
+use std::path::Path;
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, State};
+use windows::core::{Interface, GUID, HRESULT, PCWSTR, PWSTR};
+use windows::Win32::Foundation::{CloseHandle, MAX_PATH};
 use windows::Win32::Media::Audio::Endpoints::{IAudioEndpointVolume, IAudioMeterInformation};
 use windows::Win32::Media::Audio::{
-    eMultimedia, eRender, IAudioCaptureClient, IAudioClient, IMMDeviceEnumerator,
-    MMDeviceEnumerator, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, WAVEFORMATEX,
+    eCommunications, eConsole, eMultimedia, eRender, IAudioCaptureClient, IAudioClient,
+    IAudioSessionControl, IAudioSessionControl2, IAudioSessionEnumerator, IAudioSessionManager2,
+    IMMDevice, IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator,
+    AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, DEVICE_STATE_ACTIVE, ERole,
+    WAVEFORMATEX,
+};
+use windows::Win32::System::Com::StructuredStorage::{
+    PropVariantClear, PropVariantToStringAlloc, STGM_READ,
 };
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL,
     COINIT_MULTITHREADED,
 };
+use windows::Win32::System::Threading::{
+    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION,
+};
+use windows::Win32::UI::Shell::PropertiesSystem::PROPERTYKEY;
 
 const BAND_COUNT: usize = 16;
 const FFT_WINDOW_SIZE: usize = 1024;
 const AUDCLNT_BUFFERFLAGS_SILENT_MASK: u32 = 0x2;
+
+// PKEY_Device_FriendlyName = {a45c254e-df1c-4efd-8020-67d146a850e0}, 14
+const PKEY_DEVICE_FRIENDLY_NAME: PROPERTYKEY = PROPERTYKEY {
+    fmtid: GUID::from_values(
+        0xa45c254e,
+        0xdf1c,
+        0x4efd,
+        [0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0],
+    ),
+    pid: 14,
+};
+
+// COM CLSID & IID for Windows PolicyConfigClient (switching default audio playback device)
+const CLSID_POLICY_CONFIG_CLIENT: GUID = GUID::from_values(
+    0x870af99c,
+    0x171d,
+    0x4f9e,
+    [0xaf, 0x0d, 0xe6, 0x3d, 0xf4, 0x0c, 0x2b, 0xc9],
+);
+
+const IID_POLICY_CONFIG: GUID = GUID::from_values(
+    0xf8679f50,
+    0x850a,
+    0x41cf,
+    [0x9c, 0x72, 0x43, 0x0f, 0x29, 0x02, 0x90, 0xc8],
+);
+
+#[repr(C)]
+struct IPolicyConfigVtbl {
+    query_interface:
+        unsafe extern "system" fn(*mut c_void, *const GUID, *mut *mut c_void) -> HRESULT,
+    add_ref: unsafe extern "system" fn(*mut c_void) -> u32,
+    release: unsafe extern "system" fn(*mut c_void) -> u32,
+    get_mix_format: unsafe extern "system" fn(*mut c_void, PCWSTR, *mut *mut c_void) -> HRESULT,
+    get_device_format:
+        unsafe extern "system" fn(*mut c_void, PCWSTR, i32, *mut *mut c_void) -> HRESULT,
+    reset_device_format: unsafe extern "system" fn(*mut c_void, PCWSTR) -> HRESULT,
+    set_device_format:
+        unsafe extern "system" fn(*mut c_void, PCWSTR, *mut c_void, *mut c_void) -> HRESULT,
+    get_processing_period:
+        unsafe extern "system" fn(*mut c_void, PCWSTR, i32, *mut i64, *mut i64) -> HRESULT,
+    set_processing_period: unsafe extern "system" fn(*mut c_void, PCWSTR, *mut i64) -> HRESULT,
+    get_share_mode: unsafe extern "system" fn(*mut c_void, PCWSTR, *mut c_void) -> HRESULT,
+    set_share_mode: unsafe extern "system" fn(*mut c_void, PCWSTR, *mut c_void) -> HRESULT,
+    get_property_value:
+        unsafe extern "system" fn(*mut c_void, PCWSTR, *const PROPERTYKEY, *mut c_void) -> HRESULT,
+    set_property_value:
+        unsafe extern "system" fn(*mut c_void, PCWSTR, *const PROPERTYKEY, *mut c_void) -> HRESULT,
+    set_default_endpoint: unsafe extern "system" fn(*mut c_void, PCWSTR, ERole) -> HRESULT,
+    set_endpoint_visibility: unsafe extern "system" fn(*mut c_void, PCWSTR, i32) -> HRESULT,
+}
+
+#[repr(C)]
+struct IPolicyConfigRaw {
+    vtbl: *const IPolicyConfigVtbl,
+}
+
+unsafe fn set_system_default_audio_device(device_id: &str) -> Result<(), String> {
+    let unk: windows::core::IUnknown =
+        CoCreateInstance(&CLSID_POLICY_CONFIG_CLIENT, None, CLSCTX_ALL)
+            .map_err(|e| format!("PolicyConfig non disponibile: {e}"))?;
+
+    let mut raw_ptr: *mut c_void = std::ptr::null_mut();
+    let hr = unk.query(&IID_POLICY_CONFIG, &mut raw_ptr);
+    if hr.is_err() || raw_ptr.is_null() {
+        return Err("Interfaccia audio IPolicyConfig non supportata".to_string());
+    }
+
+    let policy = raw_ptr as *mut IPolicyConfigRaw;
+    let wide_id: Vec<u16> = OsStr::new(device_id)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let pcw = PCWSTR(wide_id.as_ptr());
+
+    let r1 = ((*(*policy).vtbl).set_default_endpoint)(raw_ptr, pcw, eConsole);
+    let _ = ((*(*policy).vtbl).set_default_endpoint)(raw_ptr, pcw, eMultimedia);
+    let _ = ((*(*policy).vtbl).set_default_endpoint)(raw_ptr, pcw, eCommunications);
+
+    ((*(*policy).vtbl).release)(raw_ptr);
+
+    if r1.is_ok() {
+        Ok(())
+    } else {
+        Err(format!("Cambio dispositivo audio fallito ({:?})", r1))
+    }
+}
 
 // 16 frequenze centrali spaziate logaritmicamente dai sub-bassi (55 Hz) agli acuti (11 kHz)
 const BAND_FREQS_HZ: [f32; BAND_COUNT] = [
@@ -28,9 +130,31 @@ const BAND_FREQS_HZ: [f32; BAND_COUNT] = [
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct AudioOutputDevice {
+    pub id: String,
+    pub name: String,
+    pub is_default: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AppAudioSessionItem {
+    pub pid: u32,
+    pub name: String,
+    pub volume_percent: u32,
+    pub is_muted: bool,
+    pub is_system_sounds: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct VolumePayload {
     pub volume_percent: u32,
     pub is_muted: bool,
+    pub active_device_id: String,
+    pub active_device_name: String,
+    pub output_devices: Vec<AudioOutputDevice>,
+    pub app_sessions: Vec<AppAudioSessionItem>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -54,6 +178,9 @@ impl Default for VolumeSpectrumPayload {
 pub enum VolumeCommand {
     SetLevel(u32),
     ToggleMute,
+    SelectDevice(String),
+    SetAppVolume(u32, u32),
+    ToggleAppMute(u32),
 }
 
 pub struct VolumeState {
@@ -76,15 +203,307 @@ unsafe fn get_default_meter_info() -> windows::core::Result<IAudioMeterInformati
     device.Activate(CLSCTX_ALL, None)
 }
 
+unsafe fn read_device_id(device: &IMMDevice) -> String {
+    if let Ok(pwstr) = device.GetId() {
+        let s = pwstr.to_string().unwrap_or_default();
+        CoTaskMemFree(Some(pwstr.0 as *const c_void));
+        s
+    } else {
+        String::new()
+    }
+}
+
+unsafe fn read_device_friendly_name(device: &IMMDevice) -> String {
+    if let Ok(store) = device.OpenPropertyStore(STGM_READ) {
+        if let Ok(mut prop) = store.GetValue(&PKEY_DEVICE_FRIENDLY_NAME) {
+            let name = PropVariantToStringAlloc(&prop)
+                .ok()
+                .map(|pw: PWSTR| {
+                    let s = pw.to_string().unwrap_or_default();
+                    CoTaskMemFree(Some(pw.0 as *const c_void));
+                    s
+                })
+                .unwrap_or_default();
+            let _ = PropVariantClear(&mut prop);
+            if !name.trim().is_empty() {
+                return name.trim().to_string();
+            }
+        }
+    }
+    "Dispositivo Audio".to_string()
+}
+
+unsafe fn enumerate_output_devices(enumerator: &IMMDeviceEnumerator) -> (String, String, Vec<AudioOutputDevice>) {
+    let default_id = enumerator
+        .GetDefaultAudioEndpoint(eRender, eMultimedia)
+        .ok()
+        .map(|d| read_device_id(&d))
+        .unwrap_or_default();
+
+    let mut devices = Vec::new();
+    let mut active_name = "Altoparlanti".to_string();
+
+    if let Ok(collection) = enumerator.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE) {
+        let count = collection.GetCount().unwrap_or(0);
+        for i in 0..count {
+            if let Ok(dev) = collection.Item(i) {
+                let id = read_device_id(&dev);
+                let name = read_device_friendly_name(&dev);
+                let is_default = !default_id.is_empty() && id == default_id;
+                if is_default {
+                    active_name = name.clone();
+                }
+                devices.push(AudioOutputDevice {
+                    id,
+                    name,
+                    is_default,
+                });
+            }
+        }
+    }
+
+    (default_id, active_name, devices)
+}
+
+fn friendly_process_name(pid: u32) -> Option<String> {
+    if pid == 0 {
+        return None;
+    }
+    unsafe {
+        let hproc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; MAX_PATH as usize];
+        let mut len = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(
+            hproc,
+            PROCESS_NAME_WIN32,
+            PWSTR(buf.as_mut_ptr()),
+            &mut len,
+        )
+        .is_ok();
+        let _ = CloseHandle(hproc);
+        if !ok || len == 0 {
+            return None;
+        }
+        let full = String::from_utf16_lossy(&buf[..len as usize]);
+        let stem = Path::new(&full)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .trim();
+        if stem.is_empty() {
+            return None;
+        }
+        let pretty = match stem.to_ascii_lowercase().as_str() {
+            "chrome" => "Google Chrome".to_string(),
+            "msedge" => "Microsoft Edge".to_string(),
+            "firefox" => "Mozilla Firefox".to_string(),
+            "brave" => "Brave Browser".to_string(),
+            "opera" => "Opera".to_string(),
+            "spotify" => "Spotify".to_string(),
+            "vlc" => "VLC Media Player".to_string(),
+            "discord" => "Discord".to_string(),
+            "teams" | "ms-teams" => "Microsoft Teams".to_string(),
+            "zoom" => "Zoom".to_string(),
+            "whatsapp" | "whatsapp.root" => "WhatsApp".to_string(),
+            "telegram" => "Telegram".to_string(),
+            "steamwebhelper" | "steam" => "Steam".to_string(),
+            "obs64" | "obs32" => "OBS Studio".to_string(),
+            _ => {
+                let mut chars = stem.chars();
+                match chars.next() {
+                    Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                    None => stem.to_string(),
+                }
+            }
+        };
+        Some(pretty)
+    }
+}
+
+unsafe fn enumerate_app_sessions(default_device: &IMMDevice) -> Vec<AppAudioSessionItem> {
+    let Ok(session_mgr) = default_device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else {
+        return Vec::new();
+    };
+    let Ok(session_enum) = session_mgr.GetSessionEnumerator() else {
+        return Vec::new();
+    };
+    let count = session_enum.GetCount().unwrap_or(0);
+    let mut grouped: HashMap<(u32, String), AppAudioSessionItem> = HashMap::new();
+
+    for i in 0..count {
+        let Ok(ctrl): windows::core::Result<IAudioSessionControl> = session_enum.GetSession(i) else {
+            continue;
+        };
+        let Ok(ctrl2) = ctrl.cast::<IAudioSessionControl2>() else {
+            continue;
+        };
+        let Ok(simple_vol) = ctrl.cast::<ISimpleAudioVolume>() else {
+            continue;
+        };
+
+        let is_sys = ctrl2.IsSystemSoundsSession().0 == 0;
+        let pid = ctrl2.GetProcessId().unwrap_or(0);
+
+        if !is_sys && pid == 0 {
+            continue;
+        }
+
+        let app_name = if is_sys {
+            "Suoni di sistema".to_string()
+        } else {
+            let disp = ctrl
+                .GetDisplayName()
+                .ok()
+                .map(|pw| {
+                    let s = pw.to_string().unwrap_or_default();
+                    CoTaskMemFree(Some(pw.0 as *const c_void));
+                    s
+                })
+                .unwrap_or_default();
+            if !disp.trim().is_empty() && !disp.starts_with('@') {
+                disp.trim().to_string()
+            } else {
+                friendly_process_name(pid).unwrap_or_else(|| format!("App #{pid}"))
+            }
+        };
+
+        let scalar = simple_vol.GetMasterVolume().unwrap_or(1.0);
+        let vol_pct = (scalar.clamp(0.0, 1.0) * 100.0).round() as u32;
+        let muted = simple_vol.GetMute().map(|b| b.as_bool()).unwrap_or(false);
+
+        let key = (if is_sys { 0 } else { pid }, app_name.clone());
+        grouped
+            .entry(key)
+            .and_modify(|existing| {
+                if vol_pct > existing.volume_percent {
+                    existing.volume_percent = vol_pct;
+                }
+                existing.is_muted = existing.is_muted && muted;
+            })
+            .or_insert(AppAudioSessionItem {
+                pid: if is_sys { 0 } else { pid },
+                name: app_name,
+                volume_percent: vol_pct,
+                is_muted: muted,
+                is_system_sounds: is_sys,
+            });
+    }
+
+    let mut items: Vec<AppAudioSessionItem> = grouped.into_values().collect();
+    items.sort_by(|a, b| {
+        a.is_system_sounds
+            .cmp(&b.is_system_sounds)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    items
+}
+
+unsafe fn set_session_volume_for_pid(target_pid: u32, percent: u32) {
+    let Ok(enumerator): windows::core::Result<IMMDeviceEnumerator> =
+        CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
+    else {
+        return;
+    };
+    let Ok(device) = enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia) else {
+        return;
+    };
+    let Ok(session_mgr) = device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else {
+        return;
+    };
+    let Ok(session_enum) = session_mgr.GetSessionEnumerator() else {
+        return;
+    };
+    let count = session_enum.GetCount().unwrap_or(0);
+    let scalar = (percent.min(100) as f32) / 100.0;
+
+    for i in 0..count {
+        let Ok(ctrl) = session_enum.GetSession(i) else {
+            continue;
+        };
+        let Ok(ctrl2) = ctrl.cast::<IAudioSessionControl2>() else {
+            continue;
+        };
+        let is_sys = ctrl2.IsSystemSoundsSession().0 == 0;
+        let pid = if is_sys {
+            0
+        } else {
+            ctrl2.GetProcessId().unwrap_or(0)
+        };
+        if pid == target_pid {
+            if let Ok(simple_vol) = ctrl.cast::<ISimpleAudioVolume>() {
+                let _ = simple_vol.SetMasterVolume(scalar, std::ptr::null());
+                if percent > 0 {
+                    let _ = simple_vol.SetMute(false, std::ptr::null());
+                }
+            }
+        }
+    }
+}
+
+unsafe fn toggle_session_mute_for_pid(target_pid: u32) {
+    let Ok(enumerator): windows::core::Result<IMMDeviceEnumerator> =
+        CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
+    else {
+        return;
+    };
+    let Ok(device) = enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia) else {
+        return;
+    };
+    let Ok(session_mgr) = device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else {
+        return;
+    };
+    let Ok(session_enum) = session_mgr.GetSessionEnumerator() else {
+        return;
+    };
+    let count = session_enum.GetCount().unwrap_or(0);
+    let mut target_mute: Option<bool> = None;
+
+    for i in 0..count {
+        let Ok(ctrl) = session_enum.GetSession(i) else {
+            continue;
+        };
+        let Ok(ctrl2) = ctrl.cast::<IAudioSessionControl2>() else {
+            continue;
+        };
+        let is_sys = ctrl2.IsSystemSoundsSession().0 == 0;
+        let pid = if is_sys {
+            0
+        } else {
+            ctrl2.GetProcessId().unwrap_or(0)
+        };
+        if pid == target_pid {
+            if let Ok(simple_vol) = ctrl.cast::<ISimpleAudioVolume>() {
+                let next_m = target_mute.unwrap_or_else(|| {
+                    !simple_vol.GetMute().map(|b| b.as_bool()).unwrap_or(false)
+                });
+                target_mute = Some(next_m);
+                let _ = simple_vol.SetMute(next_m, std::ptr::null());
+            }
+        }
+    }
+}
+
 unsafe fn read_volume_payload() -> Option<VolumePayload> {
-    let endpoint = get_default_endpoint_volume().ok()?;
+    let enumerator: IMMDeviceEnumerator =
+        CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+    let device = enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia).ok()?;
+    let endpoint: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None).ok()?;
+
     let scalar = endpoint.GetMasterVolumeLevelScalar().ok()?;
     let muted = endpoint.GetMute().ok().map(|b| b.as_bool()).unwrap_or(false);
     let percent = (scalar.clamp(0.0, 1.0) * 100.0).round() as u32;
 
+    let (active_device_id, active_device_name, output_devices) =
+        enumerate_output_devices(&enumerator);
+    let app_sessions = enumerate_app_sessions(&device);
+
     Some(VolumePayload {
         volume_percent: percent,
         is_muted: muted,
+        active_device_id,
+        active_device_name,
+        output_devices,
+        app_sessions,
     })
 }
 
@@ -120,13 +539,12 @@ unsafe fn open_loopback_capture() -> windows::core::Result<LoopbackCapture> {
     let channels = ((*pwfx).nChannels as usize).max(1);
     let bits_per_sample = (*pwfx).wBitsPerSample;
     let format_tag = (*pwfx).wFormatTag;
-    // WAVE_FORMAT_IEEE_FLOAT = 3, WAVE_FORMAT_EXTENSIBLE = 0xFFFE (in Windows mix format 32-bit è sempre float)
     let is_float = bits_per_sample == 32 && (format_tag == 3 || format_tag == 0xFFFE);
 
     let init_res = audio_client.Initialize(
         AUDCLNT_SHAREMODE_SHARED,
         AUDCLNT_STREAMFLAGS_LOOPBACK,
-        10_000_000, // buffer da 1 secondo (unità da 100ns)
+        10_000_000,
         0,
         pwfx,
         None,
@@ -268,12 +686,10 @@ fn compute_goertzel_bands(
         let power = (q1 * q1 + q2 * q2 - q1 * q2 * coeff).max(0.0);
         let magnitude = power.sqrt() / (n * 0.5);
 
-        // Compensazione psicoacustica per bilanciare bassi, medi e acuti
         let tilt = 1.0 + (band_idx as f32) * 0.16;
         let scaled = (magnitude * 15.0 * tilt).powf(0.62) * 100.0;
         let clamped = scaled.clamp(0.0, 100.0);
 
-        // Attacco rapido e rilascio fluido
         let alpha = if clamped > smoothed[band_idx] {
             0.62
         } else {
@@ -341,9 +757,9 @@ pub fn init_volume(app: AppHandle) -> VolumeState {
             }
 
             if let Ok(cmd) = cmd_rx.recv_timeout(Duration::from_millis(42)) {
-                if let Ok(endpoint) = get_default_endpoint_volume() {
-                    match cmd {
-                        VolumeCommand::SetLevel(percent) => {
+                match cmd {
+                    VolumeCommand::SetLevel(percent) => {
+                        if let Ok(endpoint) = get_default_endpoint_volume() {
                             let clamped = percent.min(100);
                             let scalar = (clamped as f32) / 100.0;
                             let _ = endpoint.SetMasterVolumeLevelScalar(scalar, std::ptr::null());
@@ -351,18 +767,32 @@ pub fn init_volume(app: AppHandle) -> VolumeState {
                                 let _ = endpoint.SetMute(false, std::ptr::null());
                             }
                         }
-                        VolumeCommand::ToggleMute => {
+                    }
+                    VolumeCommand::ToggleMute => {
+                        if let Ok(endpoint) = get_default_endpoint_volume() {
                             if let Ok(muted) = endpoint.GetMute() {
                                 let _ = endpoint.SetMute(!muted.as_bool(), std::ptr::null());
                             }
                         }
                     }
-                    last_vol_poll = Instant::now() - Duration::from_secs(1);
+                    VolumeCommand::SelectDevice(device_id) => {
+                        if set_system_default_audio_device(&device_id).is_ok() {
+                            // Ricrea il loopback sul nuovo dispositivo audio predefinito
+                            loopback = open_loopback_capture().ok();
+                        }
+                    }
+                    VolumeCommand::SetAppVolume(pid, percent) => {
+                        set_session_volume_for_pid(pid, percent);
+                    }
+                    VolumeCommand::ToggleAppMute(pid) => {
+                        toggle_session_mute_for_pid(pid);
+                    }
                 }
+                last_vol_poll = Instant::now() - Duration::from_secs(1);
             }
 
-            // 1. Aggiorna livello volume master (~ogni 220ms o subito dopo comando)
-            if last_vol_poll.elapsed() >= Duration::from_millis(220) {
+            // 1. Aggiorna livello volume master, dispositivi e sessioni app
+            if last_vol_poll.elapsed() >= Duration::from_millis(300) {
                 last_vol_poll = Instant::now();
                 let next_payload = read_volume_payload();
                 let mut guard = current_clone.lock().unwrap();
@@ -389,13 +819,11 @@ pub fn init_volume(app: AppHandle) -> VolumeState {
                         compute_goertzel_bands(&ring, cap.sample_rate, &hann, &mut smoothed)
                     }
                     Err(()) => {
-                        // Dispositivo audio cambiato o disconnesso: ricrea al prossimo ciclo
                         loopback = None;
                         VolumeSpectrumPayload::default()
                     }
                 }
             } else if let Ok(meter) = get_default_meter_info() {
-                // Fallback tramite Peak Meter Windows se il loopback non è supportato dal driver
                 let peak = meter.GetPeakValue().unwrap_or(0.0).clamp(0.0, 1.0);
                 phase_acc += 0.35;
                 let mut out_bands = Vec::with_capacity(BAND_COUNT);
@@ -453,4 +881,19 @@ pub fn set_volume_level(percent: u32, state: State<'_, VolumeState>) {
 #[tauri::command]
 pub fn toggle_volume_mute(state: State<'_, VolumeState>) {
     let _ = state.cmd_tx.send(VolumeCommand::ToggleMute);
+}
+
+#[tauri::command]
+pub fn set_audio_output_device(device_id: String, state: State<'_, VolumeState>) {
+    let _ = state.cmd_tx.send(VolumeCommand::SelectDevice(device_id));
+}
+
+#[tauri::command]
+pub fn set_app_audio_volume(pid: u32, percent: u32, state: State<'_, VolumeState>) {
+    let _ = state.cmd_tx.send(VolumeCommand::SetAppVolume(pid, percent));
+}
+
+#[tauri::command]
+pub fn toggle_app_audio_mute(pid: u32, state: State<'_, VolumeState>) {
+    let _ = state.cmd_tx.send(VolumeCommand::ToggleAppMute(pid));
 }

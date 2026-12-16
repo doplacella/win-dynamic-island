@@ -57,46 +57,15 @@ const SpeakerIcon: React.FC<{
   );
 };
 
-interface VolumeCompactProps {
-  volume: VolumePayload | null;
-  wheelStep: number;
-  onStepVolume: (delta: number) => void;
-}
-
-export const VolumeCompact: React.FC<VolumeCompactProps> = ({
-  volume,
-  wheelStep,
-  onStepVolume,
-}) => {
-  if (!volume) {
-    return null;
-  }
-
-  return (
-    <div
-      onWheel={(e) => {
-        e.stopPropagation();
-        onStepVolume(e.deltaY < 0 ? wheelStep : -wheelStep);
-      }}
-      title="Scorri la rotellina per regolare il volume"
-      className="flex items-center gap-1 text-[10.5px] font-semibold tabular-nums"
-    >
-      <SpeakerIcon
-        percent={volume.volumePercent}
-        muted={volume.isMuted}
-        className="h-3 w-3"
-      />
-      <span>{volume.isMuted ? "0%" : `${volume.volumePercent}%`}</span>
-    </div>
-  );
-};
-
 interface VolumeExpandedCardProps {
   volume: VolumePayload | null;
   spectrum?: VolumeSpectrumPayload;
   wheelStep?: number;
   onSetVolumePercent: (percent: number) => void;
   onToggleMute: () => void;
+  onSelectOutputDevice?: (deviceId: string) => void;
+  onSetAppVolumePercent?: (pid: number, percent: number) => void;
+  onToggleAppMute?: (pid: number) => void;
 }
 
 const DEFAULT_BANDS = new Array(16).fill(0);
@@ -107,12 +76,17 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
   wheelStep = 5,
   onSetVolumePercent,
   onToggleMute,
+  onSelectOutputDevice,
+  onSetAppVolumePercent,
+  onToggleAppMute,
 }) => {
   const pct = volume ? volume.volumePercent : 0;
   const muted = volume ? volume.isMuted : false;
   const rawBands =
     spectrum && spectrum.bands.length > 0 ? spectrum.bands : DEFAULT_BANDS;
   const isPlayingStream = Boolean(spectrum?.isActive && !muted && pct > 0);
+  const devices = volume?.outputDevices ?? [];
+  const sessions = volume?.appSessions ?? [];
 
   return (
     <div
@@ -124,7 +98,7 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <span className="text-[9px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-300">
-            Volume
+            Volume & Audio
           </span>
           <span className="rounded bg-sky-500/15 px-1.5 py-0.2 text-[8px] font-semibold text-sky-700 dark:text-sky-300">
             Rotellina ±{wheelStep}%
@@ -144,9 +118,45 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
         </div>
       </div>
 
+      {/* SELETTORE DISPOSITIVO DI USCITA AUDIO */}
+      {devices.length > 0 && (
+        <div className="mt-1.5 flex items-center gap-1.5">
+          <svg
+            className="h-3.5 w-3.5 shrink-0 text-sky-600 dark:text-sky-300"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M3 18v-6a9 9 0 0 1 18 0v6"
+            />
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"
+            />
+          </svg>
+          <select
+            value={volume?.activeDeviceId ?? ""}
+            onChange={(e) => onSelectOutputDevice?.(e.target.value)}
+            aria-label="Dispositivo di uscita audio"
+            className="w-full truncate rounded-lg border border-sky-500/20 bg-white/80 px-2 py-1 text-[10px] font-semibold text-zinc-900 outline-none transition focus:border-sky-500 dark:border-white/10 dark:bg-zinc-900/85 dark:text-zinc-100 cursor-pointer"
+          >
+            {devices.map((dev) => (
+              <option key={dev.id} value={dev.id}>
+                {dev.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
       {/* EQUALIZZATORE GRAFICO SINCRONIZZATO AL FLUSSO AUDIO */}
       <div className="mt-2 rounded-xl border border-sky-500/15 bg-white/65 px-2.5 pt-2 pb-1.5 dark:border-white/10 dark:bg-zinc-900/75">
-        <div className="flex h-11 items-end justify-between gap-[3px]">
+        <div className="flex h-9 items-end justify-between gap-[3px]">
           {rawBands.map((level, idx) => {
             const effectiveLevel = muted || pct === 0 ? 0 : level;
             const heightPct = Math.max(8, Math.min(100, effectiveLevel));
@@ -182,7 +192,7 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
         </div>
       </div>
 
-      {/* Slider e pulsante Muto */}
+      {/* Slider Master e pulsante Muto */}
       <div className="my-2 flex items-center gap-2">
         <button
           disabled={!volume}
@@ -238,6 +248,60 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
           </button>
         ))}
       </div>
+
+      {/* MIXER PER SINGOLA APPLICAZIONE */}
+      {sessions.length > 0 && (
+        <div className="mt-2 border-t border-sky-500/15 pt-2">
+          <div className="mb-1 flex items-center justify-between text-[8.5px] font-bold uppercase tracking-wider opacity-60">
+            <span>Mixer Applicazioni</span>
+            <span>{sessions.length} attive</span>
+          </div>
+          <div className="max-h-[96px] space-y-1.5 overflow-y-auto pr-0.5">
+            {sessions.map((app) => (
+              <div
+                key={`${app.pid}-${app.name}`}
+                className="flex items-center gap-2 rounded-lg bg-white/55 px-2 py-1 dark:bg-white/[0.04]"
+              >
+                <button
+                  type="button"
+                  onClick={() => onToggleAppMute?.(app.pid)}
+                  title={
+                    app.isMuted
+                      ? `Riattiva ${app.name}`
+                      : `Silenzia ${app.name}`
+                  }
+                  className="shrink-0 cursor-pointer"
+                >
+                  <SpeakerIcon
+                    percent={app.volumePercent}
+                    muted={app.isMuted}
+                    className="h-3 w-3"
+                  />
+                </button>
+                <span
+                  title={app.name}
+                  className="w-24 truncate text-[9.5px] font-semibold"
+                >
+                  {app.name}
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={app.isMuted ? 0 : app.volumePercent}
+                  onChange={(e) =>
+                    onSetAppVolumePercent?.(app.pid, Number(e.target.value))
+                  }
+                  className="h-1 flex-1 cursor-pointer accent-sky-500"
+                />
+                <span className="w-7 text-right text-[9px] font-bold tabular-nums opacity-75">
+                  {app.isMuted ? "0%" : `${app.volumePercent}%`}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

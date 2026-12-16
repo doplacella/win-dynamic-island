@@ -5,6 +5,8 @@ import { listen } from "@tauri-apps/api/event";
 import {
   CalendarPreferences,
   ClipboardPreferences,
+  CompactIndicatorsPreferences,
+  HotkeyBindings,
   DrivePreferences,
   LiveActivityPreferences,
   RecentFilesPreferences,
@@ -26,8 +28,10 @@ import {
 import {
   CALENDAR_PREFS_KEY,
   CLIPBOARD_PREFS_KEY,
+  COMPACT_INDICATORS_PREFS_KEY,
   DEFAULT_CALENDAR_PREFS,
   DEFAULT_CLIPBOARD_PREFS,
+  DEFAULT_COMPACT_INDICATORS_PREFS,
   DEFAULT_DRIVE_PREFS,
   DEFAULT_LIVE_ACTIVITY_PREFS,
   DEFAULT_RECENT_FILES_PREFS,
@@ -68,7 +72,8 @@ import { useWeather } from "../hooks/useWeather";
 import { useWhatsApp } from "../hooks/useWhatsApp";
 import { useGoogleWorkspace } from "../hooks/useGoogleWorkspace";
 import { useRecentFiles } from "../hooks/useRecentFiles";
-import { useSystemSettings } from "../hooks/useSystemSettings";
+import { DEFAULT_HOTKEY_BINDINGS, useSystemSettings } from "../hooks/useSystemSettings";
+import { useQuickActions } from "../hooks/useQuickActions";
 import { useScreenshots } from "../hooks/useScreenshots";
 import { useClipboard } from "../hooks/useClipboard";
 import { useNetwork } from "../hooks/useNetwork";
@@ -90,11 +95,11 @@ const WIDGET_GROUPS: { title: string; ids: PluginId[] }[] = [
   },
   {
     title: "Utilità & Cattura",
-    ids: ["screenshot", "clipboard"],
+    ids: ["spotlight", "screenshot", "clipboard"],
   },
   {
     title: "Sistema & Ambiente",
-    ids: ["weather", "network", "battery", "sysmon"],
+    ids: ["weather", "network", "battery", "quickactions", "sysmon"],
   },
 ];
 
@@ -235,6 +240,23 @@ const SidebarStaticPluginIcon: React.FC<{ id: PluginId }> = ({ id }) => {
           />
         </svg>
       );
+    case "spotlight":
+      return (
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="7" />
+          <path strokeLinecap="round" d="M20 20l-3.5-3.5" />
+        </svg>
+      );
+    case "quickactions":
+      return (
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"
+          />
+        </svg>
+      );
     case "sysmon":
       return (
         <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -310,6 +332,10 @@ export const SettingsWindow: React.FC = () => {
   const [whatsappPrefs, setWhatsappPrefs] = useState<WhatsAppPreferences>(() =>
     loadSavedJson(WHATSAPP_PREFS_KEY, DEFAULT_WHATSAPP_PREFS)
   );
+  const [compactPrefs, setCompactPrefs] = useState<CompactIndicatorsPreferences>(() =>
+    loadSavedJson(COMPACT_INDICATORS_PREFS_KEY, DEFAULT_COMPACT_INDICATORS_PREFS)
+  );
+  const [recordingHotkey, setRecordingHotkey] = useState<keyof HotkeyBindings | null>(null);
 
   const [oauthClientId, setOauthClientId] = useState("");
   const [oauthClientSecret, setOauthClientSecret] = useState("");
@@ -393,9 +419,18 @@ export const SettingsWindow: React.FC = () => {
     setStartInUltraCompact,
     setHideInFullscreen,
     setGlobalHotkeys,
+    updateHotkeyBindings,
     selectMonitor,
     refreshSettings,
   } = useSystemSettings();
+  const {
+    quickActions,
+    actionError: quickActionError,
+    busyAction: quickBusyAction,
+    toggleBluetooth,
+    emptyRecycleBin,
+    runSystemAction,
+  } = useQuickActions();
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -536,7 +571,7 @@ export const SettingsWindow: React.FC = () => {
       }
       const payload = {
         app: "WinDynamicIsland",
-        version: "0.25.0",
+        version: "0.27.0",
         exportedAt: new Date().toISOString(),
         localStorage: localDump,
         system: {
@@ -596,7 +631,10 @@ export const SettingsWindow: React.FC = () => {
         DEFAULT_RECENT_FILES_PREFS
       );
       const unifiedFilesMax = importedRecent.maxItems || importedDrive.maxItems || 4;
-      setDrivePrefs({ maxItems: unifiedFilesMax });
+      setDrivePrefs({
+        maxItems: unifiedFilesMax,
+        includeSharedDrives: importedDrive.includeSharedDrives ?? true,
+      });
       setRecentFilesPrefs({ maxItems: unifiedFilesMax });
       setScreenshotPrefs(
         loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS)
@@ -695,6 +733,41 @@ export const SettingsWindow: React.FC = () => {
       savePrefJson(WHATSAPP_PREFS_KEY, next);
       return next;
     });
+  };
+
+  const updateCompactPrefs = (patch: Partial<CompactIndicatorsPreferences>) => {
+    setCompactPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePrefJson(COMPACT_INDICATORS_PREFS_KEY, next);
+      return next;
+    });
+  };
+
+  const handleCaptureHotkey = (
+    keyField: keyof HotkeyBindings,
+    e: React.KeyboardEvent<HTMLButtonElement>
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return;
+
+    const parts: string[] = [];
+    if (e.ctrlKey) parts.push("Ctrl");
+    if (e.altKey) parts.push("Alt");
+    if (e.shiftKey) parts.push("Shift");
+    if (e.metaKey) parts.push("Win");
+    if (parts.length === 0) return;
+
+    let mainKey = e.key === " " ? "Space" : e.key.toUpperCase();
+    if (mainKey.startsWith("ARROW")) mainKey = mainKey.replace("ARROW", "");
+    parts.push(mainKey);
+
+    const combo = parts.join("+");
+    updateHotkeyBindings({
+      ...settings.hotkeyBindings,
+      [keyField]: combo,
+    });
+    setRecordingHotkey(null);
   };
 
   const isSystemSection = (sec: SettingsSection): sec is SystemSectionId =>
@@ -1043,6 +1116,70 @@ export const SettingsWindow: React.FC = () => {
                 >
                   <ToggleSwitch checked={settings.hideInFullscreen} />
                 </button>
+              </div>
+            </section>
+
+            {/* Indicatori Compatti nella barra a riposo */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                    Indicatori Compatti nella Barra a Riposo
+                  </h2>
+                  <p className="text-[11px] opacity-60">
+                    Mostra informazioni contestuali nella barra chiusa mantenendo la larghezza fissa.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateCompactPrefs({ enabled: !compactPrefs.enabled })
+                  }
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={compactPrefs.enabled} />
+                </button>
+              </div>
+
+              <div
+                className={`space-y-2.5 border-t border-zinc-200 pt-3 transition-opacity dark:border-zinc-800 ${
+                  compactPrefs.enabled
+                    ? "opacity-100"
+                    : "opacity-45 pointer-events-none"
+                }`}
+              >
+                {[
+                  {
+                    key: "showMedia" as const,
+                    label: "Copertina e titolo del brano in riproduzione",
+                  },
+                  {
+                    key: "showPomodoro" as const,
+                    label: "Countdown del Timer Pomodoro attivo",
+                  },
+                  {
+                    key: "showWeather" as const,
+                    label: "Icona meteo e temperatura attuale",
+                  },
+                ].map((item) => (
+                  <div
+                    key={item.key}
+                    className="flex items-center justify-between"
+                  >
+                    <span className="text-xs">{item.label}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateCompactPrefs({
+                          [item.key]: !compactPrefs[item.key],
+                        })
+                      }
+                      className="cursor-pointer"
+                    >
+                      <ToggleSwitch checked={compactPrefs[item.key]} />
+                    </button>
+                  </div>
+                ))}
               </div>
             </section>
           </div>
@@ -1502,28 +1639,79 @@ export const SettingsWindow: React.FC = () => {
               </div>
 
               <div
-                className={`grid grid-cols-1 gap-2 border-t border-zinc-200 pt-3 transition-opacity sm:grid-cols-2 dark:border-zinc-800 ${
+                className={`space-y-2 border-t border-zinc-200 pt-3 transition-opacity dark:border-zinc-800 ${
                   settings.globalHotkeysEnabled
                     ? "opacity-100"
                     : "opacity-45 pointer-events-none"
                 }`}
               >
-                {[
-                  { keys: "Alt + V", desc: "Apri / chiudi Cronologia Appunti" },
-                  { keys: "Alt + N", desc: "Apri / chiudi Note Rapide" },
-                  { keys: "Alt + Shift + S", desc: "Cattura Screenshot rapido" },
-                  { keys: "Alt + I", desc: "Modalità riposo Ultra-compatta" },
-                ].map((sc) => (
-                  <div
-                    key={sc.keys}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-950/50"
+                <div className="mb-1 flex items-center justify-between">
+                  <span className="text-[11px] opacity-65">
+                    Clicca su una scorciatoia e premi la nuova combinazione (es. Alt+Space, Ctrl+Shift+K).
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRecordingHotkey(null);
+                      updateHotkeyBindings(DEFAULT_HOTKEY_BINDINGS);
+                    }}
+                    className="shrink-0 rounded-lg border border-zinc-200 px-2 py-0.5 text-[10.5px] font-semibold opacity-80 hover:opacity-100 dark:border-zinc-700 cursor-pointer"
                   >
-                    <span className="text-[11px] opacity-80">{sc.desc}</span>
-                    <kbd className="shrink-0 rounded-md border border-zinc-300 bg-white px-2 py-0.5 font-mono text-[10.5px] font-bold shadow-2xs dark:border-zinc-700 dark:bg-zinc-800">
-                      {sc.keys}
-                    </kbd>
-                  </div>
-                ))}
+                    Predefinite
+                  </button>
+                </div>
+
+                {(
+                  [
+                    {
+                      field: "spotlight" as const,
+                      desc: "Apri Ricerca Rapida (Spotlight)",
+                    },
+                    {
+                      field: "clipboard" as const,
+                      desc: "Apri / chiudi Cronologia Appunti",
+                    },
+                    {
+                      field: "notes" as const,
+                      desc: "Apri / chiudi Note Rapide",
+                    },
+                    {
+                      field: "screenshot" as const,
+                      desc: "Cattura Screenshot rapido",
+                    },
+                    {
+                      field: "ultraCompact" as const,
+                      desc: "Modalità riposo Ultra-compatta",
+                    },
+                  ] as const
+                ).map((sc) => {
+                  const isRec = recordingHotkey === sc.field;
+                  const val =
+                    settings.hotkeyBindings?.[sc.field] ??
+                    DEFAULT_HOTKEY_BINDINGS[sc.field];
+                  return (
+                    <div
+                      key={sc.field}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-950/50"
+                    >
+                      <span className="text-xs font-medium">{sc.desc}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRecordingHotkey(isRec ? null : sc.field)
+                        }
+                        onKeyDown={(e) => handleCaptureHotkey(sc.field, e)}
+                        className={`shrink-0 rounded-lg border px-2.5 py-1 font-mono text-[11px] font-bold transition cursor-pointer ${
+                          isRec
+                            ? "border-sky-500 bg-sky-500 text-white animate-pulse"
+                            : "border-zinc-300 bg-white hover:border-sky-500 dark:border-zinc-700 dark:bg-zinc-800"
+                        }`}
+                      >
+                        {isRec ? "Premi tasti..." : val}
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </section>
           </div>
@@ -2230,10 +2418,35 @@ export const SettingsWindow: React.FC = () => {
               </section>
             )}
 
-            {/* SOTTOMENU 2: GOOGLE DRIVE */}
+            {/* SOTTOMENU 2: GOOGLE DRIVE & DRIVE CONDIVISI */}
             {filesSubmenu === "drive" && (
-              <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-                <div className="flex items-center justify-between gap-2">
+              <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-semibold">
+                      Includi Drive condivisi
+                    </div>
+                    <div className="text-[11px] opacity-60">
+                      Mostra anche i file modificati nei Drive condivisi e l'autore dell'ultima modifica
+                      {google.authenticated && google.sharedDrivesCount > 0
+                        ? ` (${google.sharedDrivesCount} Drive condivisi rilevati)`
+                        : ""}.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateDrivePrefs({
+                        includeSharedDrives: !drivePrefs.includeSharedDrives,
+                      })
+                    }
+                    className="cursor-pointer"
+                  >
+                    <ToggleSwitch checked={drivePrefs.includeSharedDrives} />
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
                   <div className="text-xs opacity-75">
                     {google.authenticated
                       ? `Sincronizzato con ${google.email ?? "Google"}`
@@ -3459,6 +3672,132 @@ export const SettingsWindow: React.FC = () => {
           </div>
         )}
 
+        {/* 13C. WIDGET: RICERCA SPOTLIGHT */}
+        {activeSection === "spotlight" && selectedPluginObj && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h1 className="text-lg font-bold">Ricerca Spotlight</h1>
+                <p className="text-xs opacity-65">
+                  Ricerca istantanea unificata in Appunti, Note, File Recenti, Google Drive, Calendar, WhatsApp e comandi PC.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => togglePlugin("spotlight")}
+                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
+              >
+                <span>Mostra icona</span>
+                <ToggleSwitch checked={selectedPluginObj.enabled} />
+              </button>
+            </div>
+
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Scorciatoia globale di apertura rapida
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Richiama Spotlight da qualsiasi finestra Windows (personalizzabile in Automazioni & Scorciatoie).
+                  </div>
+                </div>
+                <kbd className="rounded-lg border border-zinc-300 bg-zinc-50 px-2.5 py-1 font-mono text-xs font-bold dark:border-zinc-700 dark:bg-zinc-800">
+                  {settings.hotkeyBindings?.spotlight ?? "Alt+Space"}
+                </kbd>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* 13D. WIDGET: AZIONI RAPIDE & CONNETTIVITÀ */}
+        {activeSection === "quickactions" && selectedPluginObj && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h1 className="text-lg font-bold">Azioni Rapide & Connettività</h1>
+                <p className="text-xs opacity-65">
+                  Controlla Bluetooth, spegnimento display, blocco PC, sospensione, riavvio e svuotamento del Cestino.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => togglePlugin("quickactions")}
+                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
+              >
+                <span>Mostra icona</span>
+                <ToggleSwitch checked={selectedPluginObj.enabled} />
+              </button>
+            </div>
+
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-semibold">Adattatore Bluetooth</div>
+                  <div className="text-[11px] opacity-60">
+                    {!quickActions.bluetoothAvailable
+                      ? "Nessun adattatore Bluetooth rilevato"
+                      : quickActions.bluetoothEnabled
+                      ? "Attivo"
+                      : "Disattivato"}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={!quickActions.bluetoothAvailable || quickBusyAction === "bluetooth"}
+                  onClick={toggleBluetooth}
+                  className="cursor-pointer disabled:opacity-40"
+                >
+                  <ToggleSwitch checked={quickActions.bluetoothEnabled} />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">Cestino di Windows</div>
+                  <div className="text-[11px] opacity-60">
+                    {quickActions.recycleBinItems === 0
+                      ? "Il Cestino è vuoto"
+                      : `${quickActions.recycleBinItems} elementi (${quickActions.recycleBinSizeMb.toFixed(1)} MB)`}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={quickActions.recycleBinItems === 0 || quickBusyAction === "recycle"}
+                  onClick={emptyRecycleBin}
+                  className="rounded-xl bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-500/25 disabled:opacity-40 dark:text-emerald-300 cursor-pointer"
+                >
+                  Svuota Cestino
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <span className="text-xs font-semibold">Comandi immediati</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => runSystemAction("display_off")}
+                    className="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 cursor-pointer"
+                  >
+                    Spegni Display
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => runSystemAction("lock")}
+                    className="rounded-xl bg-indigo-500/15 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-500/25 dark:text-indigo-300 cursor-pointer"
+                  >
+                    Blocca PC
+                  </button>
+                </div>
+              </div>
+
+              {quickActionError && (
+                <div className="text-xs text-rose-500">{quickActionError}</div>
+              )}
+            </section>
+          </div>
+        )}
+
         {/* 14. WIDGET: MONITORAGGIO CPU/RAM */}
         {activeSection === "sysmon" && selectedPluginObj && (
           <div className="mx-auto max-w-xl space-y-5">
@@ -3527,10 +3866,10 @@ export const SettingsWindow: React.FC = () => {
               <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
                 <div>
                   <div className="text-xs font-semibold">
-                    Mostra spazio disco usato / residuo
+                    Mostra unità disco collegate (usato / residuo)
                   </div>
                   <div className="text-[11px] opacity-60">
-                    Visualizza nella linguetta lo spazio utilizzato e quello disponibile sull'unità di sistema.
+                    Visualizza lo spazio usato e libero per tutti i dischi fissi ed esterni collegati.
                   </div>
                 </div>
                 <button
@@ -3543,6 +3882,28 @@ export const SettingsWindow: React.FC = () => {
                   className="cursor-pointer"
                 >
                   <ToggleSwitch checked={sysMonPrefs.showDiskSection} />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Mostra Top 3 processi (CPU / RAM)
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Elenca i 3 processi con maggior consumo di CPU o RAM con chiusura rapida.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateSysMonPrefs({
+                      showTopProcesses: !sysMonPrefs.showTopProcesses,
+                    })
+                  }
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={sysMonPrefs.showTopProcesses} />
                 </button>
               </div>
             </section>

@@ -12,6 +12,7 @@ const EMPTY_GOOGLE_STATE: GoogleWorkspacePayload = {
   lastError: null,
   events: [],
   recentFiles: [],
+  sharedDrivesCount: 0,
 };
 
 export function useGoogleWorkspace() {

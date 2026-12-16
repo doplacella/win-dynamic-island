@@ -4,15 +4,16 @@ import {
   BatteryPreferences,
   CalendarPreferences,
   ClipboardPreferences,
+  CompactIndicatorsPreferences,
   DrivePreferences,
   LiveActivityPreferences,
-  RecentFilesPreferences,
   MediaPreferences,
   NetworkPreferences,
   NotesPreferences,
   PluginConfig,
   PluginId,
   PomodoroPreferences,
+  RecentFilesPreferences,
   ScreenshotPreferences,
   SysMonPreferences,
   VolumePreferences,
@@ -21,6 +22,7 @@ import {
 } from "../types/plugins";
 
 export const DEFAULT_PLUGINS: PluginConfig[] = [
+  { id: "spotlight", label: "Ricerca Spotlight", enabled: true },
   { id: "media", label: "Media Control (SMTC)", enabled: true },
   { id: "volume", label: "Controlli Volume", enabled: true },
   { id: "calendar", label: "Google Calendar", enabled: true },
@@ -33,10 +35,12 @@ export const DEFAULT_PLUGINS: PluginConfig[] = [
   { id: "pomodoro", label: "Timer Pomodoro", enabled: true },
   { id: "network", label: "Rete & Velocità Live", enabled: true },
   { id: "battery", label: "Batteria & Profilo Energetico", enabled: true },
+  { id: "quickactions", label: "Azioni Rapide & Connettività", enabled: true },
   { id: "sysmon", label: "Monitoraggio CPU/RAM", enabled: true },
 ];
 
 export const PLUGIN_STORAGE_KEY = "wdi_plugins_config_v1";
+export const COMPACT_INDICATORS_PREFS_KEY = "wdi_compact_indicators_prefs";
 export const APPEARANCE_PREFS_KEY = "wdi_appearance_prefs";
 export const LIVE_ACTIVITY_PREFS_KEY = "wdi_live_activity_prefs";
 export const MEDIA_PREFS_KEY = "wdi_media_prefs";
@@ -53,6 +57,13 @@ export const SYSMON_PREFS_KEY = "wdi_sysmon_prefs";
 export const VOLUME_PREFS_KEY = "wdi_volume_prefs";
 export const POMODORO_PREFS_KEY = "wdi_pomodoro_prefs";
 export const WHATSAPP_PREFS_KEY = "wdi_whatsapp_prefs";
+
+export const DEFAULT_COMPACT_INDICATORS_PREFS: CompactIndicatorsPreferences = {
+  enabled: true,
+  showMedia: true,
+  showPomodoro: true,
+  showWeather: true,
+};
 
 export const DEFAULT_LIVE_ACTIVITY_PREFS: LiveActivityPreferences = {
   enabled: true,
@@ -94,6 +105,7 @@ export const DEFAULT_RECENT_FILES_PREFS: RecentFilesPreferences = {
 
 export const DEFAULT_DRIVE_PREFS: DrivePreferences = {
   maxItems: 4,
+  includeSharedDrives: true,
 };
 
 export const DEFAULT_SCREENSHOT_PREFS: ScreenshotPreferences = {
@@ -123,6 +135,7 @@ export const DEFAULT_SYSMON_PREFS: SysMonPreferences = {
   showCpuCompact: true,
   showRamCompact: true,
   showDiskSection: true,
+  showTopProcesses: true,
 };
 
 export const DEFAULT_VOLUME_PREFS: VolumePreferences = {

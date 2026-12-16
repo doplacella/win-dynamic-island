@@ -1,4 +1,5 @@
 export type PluginId =
+  | "spotlight"
   | "media"
   | "sysmon"
   | "volume"
@@ -10,6 +11,7 @@ export type PluginId =
   | "clipboard"
   | "network"
   | "battery"
+  | "quickactions"
   | "notes"
   | "whatsapp";
 
@@ -21,6 +23,21 @@ export type MotionPreset =
   | "smooth"
   | "snappy"
   | "gentle";
+
+export interface HotkeyBindings {
+  spotlight: string;
+  clipboard: string;
+  notes: string;
+  screenshot: string;
+  ultraCompact: string;
+}
+
+export interface CompactIndicatorsPreferences {
+  enabled: boolean;
+  showMedia: boolean;
+  showPomodoro: boolean;
+  showWeather: boolean;
+}
 
 export interface LiveActivityPreferences {
   enabled: boolean;
@@ -83,27 +100,61 @@ export interface MediaPreferences {
   showLyrics: boolean;
 }
 
+export interface DiskVolumeInfo {
+  drive: string;
+  label: string;
+  isRemovable: boolean;
+  usedGb: number;
+  freeGb: number;
+  totalGb: number;
+  percent: number;
+}
+
+export interface ProcessUsageInfo {
+  pid: number;
+  name: string;
+  cpuPercent: number;
+  ramMb: number;
+}
+
 export interface SysMonPayload {
   cpuPercent: number;
   ramPercent: number;
   ramUsedGb: number;
   ramTotalGb: number;
-  diskDrive: string;
-  diskUsedGb: number;
-  diskFreeGb: number;
-  diskTotalGb: number;
-  diskPercent: number;
+  disks: DiskVolumeInfo[];
+  topCpuProcesses: ProcessUsageInfo[];
+  topRamProcesses: ProcessUsageInfo[];
 }
 
 export interface SysMonPreferences {
   showCpuCompact: boolean;
   showRamCompact: boolean;
   showDiskSection: boolean;
+  showTopProcesses: boolean;
+}
+
+export interface AudioOutputDevice {
+  id: string;
+  name: string;
+  isDefault: boolean;
+}
+
+export interface AppAudioSessionItem {
+  pid: number;
+  name: string;
+  volumePercent: number;
+  isMuted: boolean;
+  isSystemSounds: boolean;
 }
 
 export interface VolumePayload {
   volumePercent: number;
   isMuted: boolean;
+  activeDeviceId: string;
+  activeDeviceName: string;
+  outputDevices: AudioOutputDevice[];
+  appSessions: AppAudioSessionItem[];
 }
 
 export interface VolumeSpectrumPayload {
@@ -194,10 +245,13 @@ export interface DriveFileItem {
   modifiedLabel: string;
   modifiedBy: string | null;
   webViewLink: string | null;
+  isSharedDrive: boolean;
+  sharedDriveName: string | null;
 }
 
 export interface DrivePreferences {
   maxItems: number;
+  includeSharedDrives: boolean;
 }
 
 export interface RecentLocalFileItem {
@@ -239,6 +293,7 @@ export interface GoogleWorkspacePayload {
   lastError: string | null;
   events: CalendarEventItem[];
   recentFiles: DriveFileItem[];
+  sharedDrivesCount: number;
 }
 
 export interface ScreenshotItem {
@@ -317,6 +372,13 @@ export interface BatteryPayload {
 
 export interface BatteryPreferences {
   lowBatteryThreshold: number;
+}
+
+export interface QuickActionsPayload {
+  bluetoothAvailable: boolean;
+  bluetoothEnabled: boolean;
+  recycleBinItems: number;
+  recycleBinSizeMb: number;
 }
 
 export interface NoteItem {

@@ -2,14 +2,21 @@ mod autostart;
 mod hit_test;
 mod hotkeys;
 mod plugins;
+mod tray;
 
 use autostart::{is_autostart_enabled, set_autostart_enabled};
 use hit_test::{
     set_hide_in_fullscreen, spawn_cursor_hit_tester, LogicalRect, SharedHitBox,
     SharedWindowTransform, WindowTransform,
 };
-use hotkeys::{is_hotkeys_enabled, set_hotkeys_enabled, spawn_global_hotkeys};
-use plugins::battery::{get_battery_state, init_battery, restore_neutral_gamma, set_monitor_brightness, set_power_profile};
+use hotkeys::{
+    get_hotkey_bindings, is_hotkeys_enabled, set_hotkey_bindings, set_hotkeys_enabled,
+    spawn_global_hotkeys, HotkeyBindings,
+};
+use plugins::battery::{
+    get_battery_state, init_battery, restore_neutral_gamma, set_monitor_brightness,
+    set_power_profile,
+};
 use plugins::clipboard::{
     clear_clipboard_history, delete_clipboard_item, get_clipboard_state, init_clipboard,
     paste_clipboard_item, set_clipboard_max_items, set_clipboard_tracking,
@@ -26,6 +33,10 @@ use plugins::notes::{
     add_note_item, clear_completed_notes, delete_note_item, get_notes_state, init_notes,
     toggle_note_done, toggle_note_pin,
 };
+use plugins::quickactions::{
+    empty_system_recycle_bin, get_quickactions_state, init_quickactions, toggle_bluetooth_radio,
+    trigger_quick_system_action,
+};
 use plugins::recent_files::{
     get_recent_files_state, init_recent_files, open_recent_file, open_recent_file_location,
     open_windows_recent_folder, refresh_recent_files,
@@ -40,9 +51,10 @@ use plugins::smtc::{
     media_prev_track, media_seek_ms, media_toggle_play_pause, scan_media_apps,
     set_media_app_enabled,
 };
-use plugins::sysmon::{get_sysmon_state, init_sysmon};
+use plugins::sysmon::{get_sysmon_state, init_sysmon, kill_process};
 use plugins::volume::{
-    get_volume_spectrum, get_volume_state, init_volume, set_volume_level, toggle_volume_mute,
+    get_volume_spectrum, get_volume_state, init_volume, set_app_audio_volume,
+    set_audio_output_device, set_volume_level, toggle_app_audio_mute, toggle_volume_mute,
 };
 use plugins::weather::{get_weather_state, init_weather, refresh_weather, set_weather_city};
 use plugins::whatsapp::{
@@ -60,6 +72,7 @@ use tauri::{
     AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, RunEvent, State,
     WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
+use tray::setup_system_tray;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
     CallWindowProcW, DefWindowProcW, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos,
@@ -80,6 +93,16 @@ static WIDGETS_PAUSED: AtomicBool = AtomicBool::new(false);
 
 pub fn is_widgets_paused() -> bool {
     WIDGETS_PAUSED.load(Ordering::SeqCst)
+}
+
+pub fn set_widgets_paused_state(app: &AppHandle, enabled: bool) {
+    WIDGETS_PAUSED.store(enabled, Ordering::SeqCst);
+    let _ = app.emit("system:ultra-compact", enabled);
+    if let Some(state) = app.try_state::<AppState>() {
+        if let Ok(payload) = get_system_settings(app.clone(), state) {
+            let _ = app.emit("system:settings", &payload);
+        }
+    }
 }
 
 unsafe extern "system" fn top_dock_wndproc(
@@ -160,6 +183,8 @@ struct PersistedSettings {
     hide_in_fullscreen: bool,
     #[serde(default = "default_true")]
     global_hotkeys_enabled: bool,
+    #[serde(default)]
+    hotkey_bindings: HotkeyBindings,
 }
 
 impl Default for PersistedSettings {
@@ -169,6 +194,7 @@ impl Default for PersistedSettings {
             start_in_ultra_compact: false,
             hide_in_fullscreen: true,
             global_hotkeys_enabled: true,
+            hotkey_bindings: HotkeyBindings::default(),
         }
     }
 }
@@ -191,6 +217,7 @@ pub struct SystemSettingsPayload {
     pub ultra_compact_active: bool,
     pub hide_in_fullscreen: bool,
     pub global_hotkeys_enabled: bool,
+    pub hotkey_bindings: HotkeyBindings,
     pub active_monitor_id: String,
     pub monitors: Vec<MonitorItem>,
 }
@@ -267,6 +294,7 @@ fn build_system_payload(
         ultra_compact_active: is_widgets_paused(),
         hide_in_fullscreen: persisted.hide_in_fullscreen,
         global_hotkeys_enabled: is_hotkeys_enabled(),
+        hotkey_bindings: get_hotkey_bindings(),
         active_monitor_id: active_id,
         monitors: items,
     }
@@ -457,6 +485,23 @@ fn set_global_hotkeys_mode(
 }
 
 #[tauri::command]
+fn update_hotkey_bindings(
+    bindings: HotkeyBindings,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<SystemSettingsPayload, String> {
+    set_hotkey_bindings(bindings.clone());
+    {
+        let mut settings = state.settings.lock().unwrap();
+        settings.hotkey_bindings = bindings;
+        persist_settings_to_disk(&state, &settings);
+    }
+    let payload = get_system_settings(app.clone(), state)?;
+    let _ = app.emit("system:settings", &payload);
+    Ok(payload)
+}
+
+#[tauri::command]
 fn set_target_monitor(
     monitor_id: String,
     app: AppHandle,
@@ -477,8 +522,8 @@ fn set_target_monitor(
 }
 
 #[tauri::command]
-fn open_settings_window(section: Option<String>, app: AppHandle) -> Result<(), String> {
-    let target_section = section.unwrap_or_else(|| "general".to_string());
+pub fn open_settings_window(section: Option<String>, app: AppHandle) -> Result<(), String> {
+    let target_section = section.unwrap_or_else(|| "bar".to_string());
 
     if let Some(win) = app.get_webview_window("settings") {
         let _ = win.unminimize();
@@ -513,8 +558,9 @@ fn update_interactive_bounds(rect: LogicalRect, state: State<'_, AppState>) {
 }
 
 #[tauri::command]
-fn quit_app(app: AppHandle) {
+pub fn quit_app(app: AppHandle) {
     LOCK_ACTIVE.store(false, Ordering::SeqCst);
+    restore_neutral_gamma();
     app.exit(0);
 }
 
@@ -545,6 +591,7 @@ pub fn run() {
             set_ultra_compact_mode,
             set_hide_in_fullscreen_mode,
             set_global_hotkeys_mode,
+            update_hotkey_bindings,
             set_target_monitor,
             get_media_state,
             get_media_lyrics,
@@ -556,12 +603,17 @@ pub fn run() {
             media_prev_track,
             media_seek_ms,
             get_sysmon_state,
+            kill_process,
             get_network_state,
             set_network_ping_target,
             reset_network_session,
             get_battery_state,
             set_power_profile,
             set_monitor_brightness,
+            get_quickactions_state,
+            toggle_bluetooth_radio,
+            empty_system_recycle_bin,
+            trigger_quick_system_action,
             get_notes_state,
             add_note_item,
             toggle_note_done,
@@ -577,6 +629,9 @@ pub fn run() {
             get_volume_spectrum,
             set_volume_level,
             toggle_volume_mute,
+            set_audio_output_device,
+            set_app_audio_volume,
+            toggle_app_audio_mute,
             get_weather_state,
             set_weather_city,
             refresh_weather,
@@ -622,9 +677,9 @@ pub fn run() {
 
             let preferred_id = saved_settings.preferred_monitor_id.clone();
 
-            // Applica subito lo stato iniziale prima di avviare i thread dei widget
             WIDGETS_PAUSED.store(saved_settings.start_in_ultra_compact, Ordering::SeqCst);
             set_hide_in_fullscreen(saved_settings.hide_in_fullscreen);
+            set_hotkey_bindings(saved_settings.hotkey_bindings.clone());
             set_hotkeys_enabled(saved_settings.global_hotkeys_enabled);
 
             app.manage(AppState {
@@ -645,6 +700,9 @@ pub fn run() {
 
             let battery_state = init_battery(app.handle().clone());
             app.manage(battery_state);
+
+            let quickactions_state = init_quickactions(app.handle().clone());
+            app.manage(quickactions_state);
 
             let notes_state = init_notes(app.handle());
             app.manage(notes_state);
@@ -669,6 +727,8 @@ pub fn run() {
 
             let clipboard_state = init_clipboard(app.handle());
             app.manage(clipboard_state);
+
+            let _ = setup_system_tray(app.handle());
 
             let window = app
                 .get_webview_window("main")

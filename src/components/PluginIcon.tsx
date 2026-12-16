@@ -48,6 +48,51 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
   const uid = React.useId();
 
   switch (id) {
+    case "spotlight": {
+      const colorClass = isHighlighted
+        ? "text-sky-500 dark:text-sky-400"
+        : `${MONO_BASE} group-hover:text-sky-500 dark:group-hover:text-sky-400`;
+
+      return (
+        <div className="relative flex items-center justify-center">
+          <svg
+            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path strokeLinecap="round" d="M20 20l-3.5-3.5" />
+          </svg>
+        </div>
+      );
+    }
+
+    case "quickactions": {
+      const colorClass = isHighlighted
+        ? "text-amber-500 dark:text-amber-400"
+        : `${MONO_BASE} group-hover:text-amber-500 dark:group-hover:text-amber-400`;
+
+      return (
+        <div className="relative flex items-center justify-center">
+          <svg
+            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"
+            />
+          </svg>
+        </div>
+      );
+    }
+
     case "media": {
       const playing = Boolean(media?.isPlaying);
       const colorClass =

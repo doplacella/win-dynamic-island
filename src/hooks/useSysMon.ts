@@ -7,6 +7,7 @@ const HISTORY_LEN = 28;
 
 export function useSysMon() {
   const [sysmon, setSysmon] = useState<SysMonPayload | null>(null);
+  const [killError, setKillError] = useState<string | null>(null);
   const [cpuHistory, setCpuHistory] = useState<number[]>(() =>
     new Array(HISTORY_LEN).fill(0)
   );
@@ -48,5 +49,23 @@ export function useSysMon() {
     };
   }, [pushSample]);
 
-  return { sysmon, cpuHistory, ramHistory };
+  const terminateProcess = useCallback(async (pid: number) => {
+    try {
+      setKillError(null);
+      await invoke("kill_process", { pid });
+      setSysmon((prev) =>
+        prev
+          ? {
+              ...prev,
+              topCpuProcesses: prev.topCpuProcesses.filter((p) => p.pid !== pid),
+              topRamProcesses: prev.topRamProcesses.filter((p) => p.pid !== pid),
+            }
+          : prev
+      );
+    } catch (err) {
+      setKillError(String(err));
+    }
+  }, []);
+
+  return { sysmon, cpuHistory, ramHistory, killError, terminateProcess };
 }

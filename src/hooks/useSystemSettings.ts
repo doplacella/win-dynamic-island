@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { HotkeyBindings } from "../types/plugins";
 
 export interface MonitorItem {
   id: string;
@@ -16,9 +17,18 @@ export interface SystemSettingsPayload {
   ultraCompactActive: boolean;
   hideInFullscreen: boolean;
   globalHotkeysEnabled: boolean;
+  hotkeyBindings: HotkeyBindings;
   activeMonitorId: string;
   monitors: MonitorItem[];
 }
+
+export const DEFAULT_HOTKEY_BINDINGS: HotkeyBindings = {
+  spotlight: "Alt+Space",
+  clipboard: "Alt+V",
+  notes: "Alt+N",
+  screenshot: "Alt+Shift+S",
+  ultraCompact: "Alt+I",
+};
 
 export function useSystemSettings() {
   const [settings, setSettings] = useState<SystemSettingsPayload>({
@@ -27,6 +37,7 @@ export function useSystemSettings() {
     ultraCompactActive: false,
     hideInFullscreen: true,
     globalHotkeysEnabled: true,
+    hotkeyBindings: DEFAULT_HOTKEY_BINDINGS,
     activeMonitorId: "",
     monitors: [],
   });
@@ -83,6 +94,12 @@ export function useSystemSettings() {
       .catch(console.error);
   }, []);
 
+  const updateHotkeyBindings = useCallback((bindings: HotkeyBindings) => {
+    invoke<SystemSettingsPayload>("update_hotkey_bindings", { bindings })
+      .then(setSettings)
+      .catch(console.error);
+  }, []);
+
   const selectMonitor = useCallback((monitorId: string) => {
     invoke<SystemSettingsPayload>("set_target_monitor", { monitorId })
       .then(setSettings)
@@ -96,6 +113,7 @@ export function useSystemSettings() {
     setUltraCompactMode,
     setHideInFullscreen,
     setGlobalHotkeys,
+    updateHotkeyBindings,
     selectMonitor,
     refreshSettings,
   };

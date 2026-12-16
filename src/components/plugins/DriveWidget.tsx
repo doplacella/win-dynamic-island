@@ -133,7 +133,11 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
   onOpenDriveSettings,
 }) => {
   const visibleLocalFiles = recentFiles.items.slice(0, recentPrefs.maxItems);
-  const visibleDriveFiles = google.recentFiles.slice(0, drivePrefs.maxItems);
+  const filteredDriveSource = drivePrefs.includeSharedDrives
+    ? google.recentFiles
+    : google.recentFiles.filter((f) => !f.isSharedDrive);
+  const visibleDriveFiles = filteredDriveSource.slice(0, drivePrefs.maxItems);
+  const hasSharedItems = visibleDriveFiles.some((f) => f.isSharedDrive);
 
   return (
     <div
@@ -182,7 +186,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
               Nessun file recente rilevato sul PC.
             </div>
           ) : (
-            <div className="max-h-[152px] space-y-1 overflow-y-auto pr-0.5">
+            <div className="max-h-[164px] space-y-1 overflow-y-auto pr-0.5">
               {visibleLocalFiles.map((file) => {
                 const badge = localFileBadge(file);
                 return (
@@ -244,7 +248,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
         </div>
       </div>
 
-      {/* SEZIONE DI DESTRA: File recenti Google Drive */}
+      {/* SEZIONE DI DESTRA: File recenti Google Drive & Drive Condivisi */}
       <div className="flex min-w-0 flex-1 flex-col justify-between rounded-2xl bg-violet-500/[0.06] p-2.5 dark:bg-violet-400/[0.08]">
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-1">
@@ -257,13 +261,23 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
                   {visibleDriveFiles.length}
                 </span>
               )}
+              {google.authenticated &&
+                drivePrefs.includeSharedDrives &&
+                (hasSharedItems || google.sharedDrivesCount > 0) && (
+                  <span
+                    title="Include anche i file dai Drive condivisi"
+                    className="truncate rounded bg-indigo-500/15 px-1.5 py-0.2 text-[8px] font-semibold text-indigo-700 dark:text-indigo-300"
+                  >
+                    + Condivisi
+                  </span>
+                )}
             </div>
 
             {google.authenticated ? (
               <button
                 type="button"
                 onClick={onRefreshGoogle}
-                title="Aggiorna file Google Drive"
+                title="Aggiorna file Google Drive e Drive condivisi"
                 className="rounded-full p-0.5 opacity-75 transition hover:bg-violet-500/15 hover:opacity-100 cursor-pointer"
               >
                 <svg
@@ -297,7 +311,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
           {!google.authenticated ? (
             <div className="my-2 flex flex-col items-start gap-1.5 rounded-xl border border-dashed border-violet-500/25 p-2.5">
               <div className="text-[10px] opacity-75">
-                Collega Google per visualizzare i file Drive.
+                Collega Google per visualizzare i file Drive e i Drive condivisi.
               </div>
               <button
                 type="button"
@@ -321,25 +335,50 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
               Nessun file recente su Drive.
             </div>
           ) : (
-            <div className="max-h-[152px] space-y-1 overflow-y-auto pr-0.5">
+            <div className="max-h-[164px] space-y-1 overflow-y-auto pr-0.5">
               {visibleDriveFiles.map((file) => {
                 const badge = driveFileBadge(file.fileType);
+                const sharedLabel = file.isSharedDrive
+                  ? file.sharedDriveName ?? "Drive condiviso"
+                  : null;
+                const authorLabel = file.modifiedBy
+                  ? `Mod. da ${file.modifiedBy}`
+                  : null;
+                const tooltipParts = [
+                  file.name,
+                  sharedLabel ? `Drive condiviso: ${sharedLabel}` : "Il mio Drive",
+                  authorLabel ? `Ultima modifica: ${file.modifiedBy}` : null,
+                  `Aggiornato: ${file.modifiedLabel}`,
+                ].filter(Boolean);
+
                 return (
                   <div
                     key={file.id}
                     onClick={() => onOpenUrl(file.webViewLink)}
-                    title={file.name}
+                    title={tooltipParts.join("\n")}
                     className="group flex items-center justify-between gap-1.5 rounded-lg bg-white/60 px-1.5 py-1 transition hover:bg-violet-500/15 dark:bg-white/[0.04] cursor-pointer"
                   >
-                    <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
                       <span
                         className={`shrink-0 rounded px-1 py-0.2 text-[7.5px] font-bold ${badge.color}`}
                       >
                         {badge.label}
                       </span>
-                      <span className="truncate text-[10.5px] font-medium group-hover:text-violet-600 dark:group-hover:text-violet-300">
-                        {file.name}
-                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[10.5px] font-medium leading-tight group-hover:text-violet-600 dark:group-hover:text-violet-300">
+                          {file.name}
+                        </div>
+                        <div className="flex items-center gap-1 truncate text-[8.5px] opacity-65">
+                          {sharedLabel && (
+                            <span className="shrink-0 rounded bg-indigo-500/15 px-1 text-[7.5px] font-bold text-indigo-700 dark:text-indigo-300">
+                              {sharedLabel}
+                            </span>
+                          )}
+                          <span className="truncate">
+                            {authorLabel ?? "Il mio Drive"}
+                          </span>
+                        </div>
+                      </div>
                     </div>
 
                     <span className="shrink-0 text-[8.5px] tabular-nums opacity-60">
