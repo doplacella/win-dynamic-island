@@ -111,8 +111,8 @@ unsafe fn read_wmi_brightness() -> Option<u8> {
                 .Get(w!("CurrentBrightness"), 0, &mut val, None, None)
                 .is_ok()
             {
-                if let Ok(pct) = u8::try_from(&val) {
-                    return Some(pct.min(100));
+                if let Ok(pct) = u32::try_from(&val) {
+                    return Some((pct_u32.min(100)) as u8);
                 }
                 if let Ok(pct_i32) = i32::try_from(&val) {
                     return Some((pct_i32.clamp(0, 100)) as u8);
