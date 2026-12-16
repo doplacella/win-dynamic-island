@@ -17,6 +17,7 @@ import {
   SysMonPreferences,
   VolumePreferences,
   WeatherPreferences,
+  WhatsAppPreferences,
 } from "../types/plugins";
 
 export const DEFAULT_PLUGINS: PluginConfig[] = [
@@ -24,6 +25,7 @@ export const DEFAULT_PLUGINS: PluginConfig[] = [
   { id: "volume", label: "Controlli Volume", enabled: true },
   { id: "calendar", label: "Google Calendar", enabled: true },
   { id: "drive", label: "File Recenti & Drive", enabled: true },
+  { id: "whatsapp", label: "Notifiche WhatsApp", enabled: true },
   { id: "screenshot", label: "Screenshot", enabled: true },
   { id: "clipboard", label: "Cronologia Appunti", enabled: true },
   { id: "notes", label: "Note Rapide / To-Do", enabled: true },
@@ -50,10 +52,12 @@ export const NOTES_PREFS_KEY = "wdi_notes_prefs";
 export const SYSMON_PREFS_KEY = "wdi_sysmon_prefs";
 export const VOLUME_PREFS_KEY = "wdi_volume_prefs";
 export const POMODORO_PREFS_KEY = "wdi_pomodoro_prefs";
+export const WHATSAPP_PREFS_KEY = "wdi_whatsapp_prefs";
 
 export const DEFAULT_LIVE_ACTIVITY_PREFS: LiveActivityPreferences = {
   enabled: true,
   calendarAlert: true,
+  whatsappAlert: true,
   pomodoroComplete: true,
   mediaTrackChange: true,
   batteryLow: true,
@@ -123,6 +127,11 @@ export const DEFAULT_SYSMON_PREFS: SysMonPreferences = {
 
 export const DEFAULT_VOLUME_PREFS: VolumePreferences = {
   wheelStep: 5,
+};
+
+export const DEFAULT_WHATSAPP_PREFS: WhatsAppPreferences = {
+  maxItems: 5,
+  showPreview: true,
 };
 
 export const DEFAULT_POMODORO_PREFS: PomodoroPreferences = {

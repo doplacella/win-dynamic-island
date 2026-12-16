@@ -20,6 +20,7 @@ import {
   SysMonPreferences,
   VolumePreferences,
   WeatherPreferences,
+  WhatsAppPreferences,
 } from "../types/plugins";
 import {
   APPEARANCE_PREFS_KEY,
@@ -55,6 +56,8 @@ import {
   SYSMON_PREFS_KEY,
   VOLUME_PREFS_KEY,
   WEATHER_PREFS_KEY,
+  WHATSAPP_PREFS_KEY,
+  DEFAULT_WHATSAPP_PREFS,
 } from "../utils/preferences";
 import {
   getContainerTransition,
@@ -66,6 +69,7 @@ import { useSysMon } from "../hooks/useSysMon";
 import { useVolume } from "../hooks/useVolume";
 import { usePomodoro } from "../hooks/usePomodoro";
 import { useWeather } from "../hooks/useWeather";
+import { useWhatsApp } from "../hooks/useWhatsApp";
 import { useGoogleWorkspace } from "../hooks/useGoogleWorkspace";
 import { useRecentFiles } from "../hooks/useRecentFiles";
 import { useScreenshots } from "../hooks/useScreenshots";
@@ -79,6 +83,7 @@ import { SysMonExpandedCard } from "./plugins/SysMonWidget";
 import { VolumeExpandedCard } from "./plugins/VolumeWidget";
 import { PomodoroExpandedCard } from "./plugins/PomodoroWidget";
 import { WeatherExpandedCard } from "./plugins/WeatherWidget";
+import { WhatsAppExpandedCard } from "./plugins/WhatsAppWidget";
 import { CalendarExpandedCard } from "./plugins/CalendarWidget";
 import { DriveExpandedCard } from "./plugins/DriveWidget";
 import { ScreenshotExpandedCard } from "./plugins/ScreenshotWidget";
@@ -162,6 +167,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const [sysMonPrefs, setSysMonPrefs] = useState<SysMonPreferences>(() =>
     loadSavedJson(SYSMON_PREFS_KEY, DEFAULT_SYSMON_PREFS)
   );
+  const [whatsappPrefs, setWhatsappPrefs] = useState<WhatsAppPreferences>(() =>
+    loadSavedJson(WHATSAPP_PREFS_KEY, DEFAULT_WHATSAPP_PREFS)
+  );
 
   const {
     media,
@@ -194,6 +202,15 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const { pomodoro, toggleRunning, resetTimer, switchPhase } =
     usePomodoro(pomodoroPrefs);
   const { weather, refresh } = useWeather(weatherPrefs.city);
+  const {
+    whatsapp,
+    isRefreshing: isRefreshingWhatsApp,
+    refreshWhatsApp,
+    markAsRead: markWhatsAppRead,
+    markAllAsRead: markAllWhatsAppRead,
+    clearAll: clearAllWhatsApp,
+    openWhatsApp,
+  } = useWhatsApp();
   const {
     google,
     isSyncing: isGoogleSyncing,
@@ -326,6 +343,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       setVolumePrefs(loadSavedJson(VOLUME_PREFS_KEY, DEFAULT_VOLUME_PREFS));
       setPomodoroPrefs(loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS));
       setSysMonPrefs(loadSavedJson(SYSMON_PREFS_KEY, DEFAULT_SYSMON_PREFS));
+      setWhatsappPrefs(loadSavedJson(WHATSAPP_PREFS_KEY, DEFAULT_WHATSAPP_PREFS));
     };
 
     let unlisten: (() => void) | undefined;
@@ -413,7 +431,21 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     triggerLiveActivity,
   ]);
 
-  // 4. Batteria scarica sotto la soglia configurata
+  // 4. Nuovi messaggi WhatsApp in arrivo
+  const prevWhatsAppUnreadRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (prevWhatsAppUnreadRef.current === null) {
+      prevWhatsAppUnreadRef.current = whatsapp.unreadCount;
+      return;
+    }
+    const increased = whatsapp.unreadCount > prevWhatsAppUnreadRef.current;
+    prevWhatsAppUnreadRef.current = whatsapp.unreadCount;
+    if (increased && liveActivityPrefs.whatsappAlert) {
+      triggerLiveActivity("whatsapp");
+    }
+  }, [whatsapp.unreadCount, liveActivityPrefs.whatsappAlert, triggerLiveActivity]);
+
+  // 5. Batteria scarica sotto la soglia configurata
   const lowBatteryAlertedRef = useRef<boolean>(false);
   useEffect(() => {
     if (!battery || !battery.hasBattery) return;
@@ -521,7 +553,16 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         refreshGoogle();
       }
     }
-  }, [activePlugin, google.authenticated, refreshGoogle, refreshRecentFiles]);
+    if (activePlugin === "whatsapp") {
+      refreshWhatsApp();
+    }
+  }, [
+    activePlugin,
+    google.authenticated,
+    refreshGoogle,
+    refreshRecentFiles,
+    refreshWhatsApp,
+  ]);
 
   const enabledPlugins = plugins.filter((p) => p.enabled);
 
@@ -537,6 +578,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         return Math.max(maxW, 468);
       case "media":
         return Math.max(maxW, mediaPrefs.showLyrics ? 444 : 340);
+      case "whatsapp":
+        return Math.max(maxW, 436);
       default:
         return Math.max(maxW, 340);
     }
@@ -791,6 +834,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     screenshotCount={screenshots.items.length}
                     clipboardCount={clipboard.items.length}
                     pendingNotesCount={pendingNotesCount}
+                    whatsappUnreadCount={whatsapp.unreadCount}
                   />
                 </button>
               );

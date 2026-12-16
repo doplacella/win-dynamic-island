@@ -45,6 +45,10 @@ use plugins::volume::{
     get_volume_spectrum, get_volume_state, init_volume, set_volume_level, toggle_volume_mute,
 };
 use plugins::weather::{get_weather_state, init_weather, refresh_weather, set_weather_city};
+use plugins::whatsapp::{
+    get_whatsapp_state, init_whatsapp, open_whatsapp_app, refresh_whatsapp, whatsapp_clear_all,
+    whatsapp_mark_all_read, whatsapp_mark_read,
+};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde::{Deserialize, Serialize};
 use std::ffi::c_void;
@@ -576,6 +580,12 @@ pub fn run() {
             get_weather_state,
             set_weather_city,
             refresh_weather,
+            get_whatsapp_state,
+            refresh_whatsapp,
+            whatsapp_mark_read,
+            whatsapp_mark_all_read,
+            whatsapp_clear_all,
+            open_whatsapp_app,
             get_google_state,
             save_google_credentials,
             start_google_oauth,
@@ -647,6 +657,9 @@ pub fn run() {
 
             let weather_state = init_weather(app.handle().clone());
             app.manage(weather_state);
+
+            let whatsapp_state = init_whatsapp(app.handle().clone());
+            app.manage(whatsapp_state);
 
             let google_state = init_google(app.handle());
             app.manage(google_state);

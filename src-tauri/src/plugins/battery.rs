@@ -11,8 +11,13 @@ use windows::Win32::Devices::Display::{
 };
 use windows::Win32::Foundation::{BOOL, HWND, LPARAM, LocalFree, HLOCAL, RECT};
 use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, GetDC, ReleaseDC, SetDeviceGammaRamp, HDC, HMONITOR,
+    EnumDisplayMonitors, GetDC, ReleaseDC, HDC, HMONITOR,
 };
+
+#[link(name = "gdi32")]
+extern "system" {
+    fn SetDeviceGammaRamp(hdc: HDC, lpramp: *const c_void) -> BOOL;
+}
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoSetProxyBlanket, CoUninitialize, CLSCTX_INPROC_SERVER,
     COINIT_MULTITHREADED, EOAC_NONE, RPC_C_AUTHN_LEVEL_CALL, RPC_C_IMP_LEVEL_IMPERSONATE,

@@ -21,6 +21,7 @@ import {
   ThemeMode,
   VolumePreferences,
   WeatherPreferences,
+  WhatsAppPreferences,
 } from "../types/plugins";
 import {
   CALENDAR_PREFS_KEY,
@@ -54,6 +55,8 @@ import {
   SYSMON_PREFS_KEY,
   VOLUME_PREFS_KEY,
   WEATHER_PREFS_KEY,
+  WHATSAPP_PREFS_KEY,
+  DEFAULT_WHATSAPP_PREFS,
 } from "../utils/preferences";
 import { MOTION_PRESETS, getContainerTransition } from "../utils/motionPresets";
 import { useWindowsTheme } from "../hooks/useWindowsTheme";
@@ -62,6 +65,7 @@ import { useSysMon } from "../hooks/useSysMon";
 import { useVolume } from "../hooks/useVolume";
 import { usePomodoro } from "../hooks/usePomodoro";
 import { useWeather } from "../hooks/useWeather";
+import { useWhatsApp } from "../hooks/useWhatsApp";
 import { useGoogleWorkspace } from "../hooks/useGoogleWorkspace";
 import { useRecentFiles } from "../hooks/useRecentFiles";
 import { useSystemSettings } from "../hooks/useSystemSettings";
@@ -82,7 +86,7 @@ const WIDGET_GROUPS: { title: string; ids: PluginId[] }[] = [
   },
   {
     title: "Produttività & Cloud",
-    ids: ["calendar", "drive", "notes", "pomodoro"],
+    ids: ["calendar", "drive", "whatsapp", "notes", "pomodoro"],
   },
   {
     title: "Utilità & Cattura",
@@ -216,6 +220,21 @@ const SidebarStaticPluginIcon: React.FC<{ id: PluginId }> = ({ id }) => {
           <path strokeLinecap="round" d="M22 11v2" />
         </svg>
       );
+    case "whatsapp":
+      return (
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"
+          />
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M9.5 9.5c.3 1.7 2.3 3.7 4 4l1.2-1.2 1.8.8v1.4a1 1 0 0 1-1 1A6.5 6.5 0 0 1 9 9a1 1 0 0 1 1-1h1.4l.8 1.8-1.2 1.2"
+          />
+        </svg>
+      );
     case "sysmon":
       return (
         <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -288,6 +307,9 @@ export const SettingsWindow: React.FC = () => {
   const [pomodoroPrefs, setPomodoroPrefs] = useState<PomodoroPreferences>(() =>
     loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS)
   );
+  const [whatsappPrefs, setWhatsappPrefs] = useState<WhatsAppPreferences>(() =>
+    loadSavedJson(WHATSAPP_PREFS_KEY, DEFAULT_WHATSAPP_PREFS)
+  );
 
   const [oauthClientId, setOauthClientId] = useState("");
   const [oauthClientSecret, setOauthClientSecret] = useState("");
@@ -318,6 +340,13 @@ export const SettingsWindow: React.FC = () => {
   const { weather, setCity, refresh: refreshWeather } = useWeather(
     weatherPrefs.city
   );
+  const {
+    whatsapp,
+    refreshWhatsApp,
+    markAllAsRead: markAllWhatsAppRead,
+    clearAll: clearAllWhatsApp,
+    openWhatsApp,
+  } = useWhatsApp();
   const {
     google,
     saveCredentialsAndConnect,
@@ -507,7 +536,7 @@ export const SettingsWindow: React.FC = () => {
       }
       const payload = {
         app: "WinDynamicIsland",
-        version: "0.24.0",
+        version: "0.25.0",
         exportedAt: new Date().toISOString(),
         localStorage: localDump,
         system: {
@@ -580,6 +609,7 @@ export const SettingsWindow: React.FC = () => {
       setSysMonPrefs(loadSavedJson(SYSMON_PREFS_KEY, DEFAULT_SYSMON_PREFS));
       setVolumePrefs(loadSavedJson(VOLUME_PREFS_KEY, DEFAULT_VOLUME_PREFS));
       setPomodoroPrefs(loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS));
+      setWhatsappPrefs(loadSavedJson(WHATSAPP_PREFS_KEY, DEFAULT_WHATSAPP_PREFS));
 
       if (parsed.system && typeof parsed.system === "object") {
         if (typeof parsed.system.startInUltraCompact === "boolean") {
@@ -655,6 +685,14 @@ export const SettingsWindow: React.FC = () => {
     setPomodoroPrefs((prev) => {
       const next = { ...prev, ...patch };
       savePrefJson(POMODORO_PREFS_KEY, next);
+      return next;
+    });
+  };
+
+  const updateWhatsAppPrefs = (patch: Partial<WhatsAppPreferences>) => {
+    setWhatsappPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePrefJson(WHATSAPP_PREFS_KEY, next);
       return next;
     });
   };
@@ -1378,6 +1416,10 @@ export const SettingsWindow: React.FC = () => {
                   {
                     key: "calendarAlert" as const,
                     label: "Riunioni Google Calendar (2 minuti prima)",
+                  },
+                  {
+                    key: "whatsappAlert" as const,
+                    label: "Nuovi messaggi WhatsApp in arrivo",
                   },
                   {
                     key: "pomodoroComplete" as const,
@@ -3301,6 +3343,117 @@ export const SettingsWindow: React.FC = () => {
                     {brightnessError}
                   </div>
                 )}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* 13B. WIDGET: NOTIFICHE WHATSAPP */}
+        {activeSection === "whatsapp" && selectedPluginObj && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h1 className="text-lg font-bold">Notifiche WhatsApp</h1>
+                <p className="text-xs opacity-65">
+                  Intercetta le notifiche di WhatsApp Desktop e Web da Windows e personalizza la visualizzazione nella barra.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => togglePlugin("whatsapp")}
+                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
+              >
+                <span>Mostra icona</span>
+                <ToggleSwitch checked={selectedPluginObj.enabled} />
+              </button>
+            </div>
+
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <div>
+                <div className="mb-2 text-xs font-semibold">
+                  Numero di messaggi mostrati nella linguetta
+                </div>
+                <div className="grid grid-cols-5 gap-2">
+                  {[3, 4, 5, 8, 10].map((count) => (
+                    <button
+                      key={count}
+                      type="button"
+                      onClick={() => updateWhatsAppPrefs({ maxItems: count })}
+                      className={`rounded-xl py-2 text-xs font-semibold transition cursor-pointer ${
+                        whatsappPrefs.maxItems === count
+                          ? "bg-emerald-500 text-white shadow-sm"
+                          : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                      }`}
+                    >
+                      {count}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Mostra anteprima testo del messaggio
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Disattiva per mostrare solo il mittente e nascondere il contenuto del messaggio.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateWhatsAppPrefs({
+                      showPreview: !whatsappPrefs.showPreview,
+                    })
+                  }
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={whatsappPrefs.showPreview} />
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div className="text-[11px] opacity-70">
+                  {whatsapp.unreadCount > 0
+                    ? `${whatsapp.unreadCount} messaggi non letti rilevati`
+                    : "Nessun messaggio non letto"}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={refreshWhatsApp}
+                    className="rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs font-semibold transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 cursor-pointer"
+                  >
+                    Aggiorna
+                  </button>
+                  {whatsapp.unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={markAllWhatsAppRead}
+                      className="rounded-xl bg-emerald-500/15 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-500/25 dark:text-emerald-300 cursor-pointer"
+                    >
+                      Segna letti
+                    </button>
+                  )}
+                  {whatsapp.items.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={clearAllWhatsApp}
+                      className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-500/20 dark:text-rose-400 cursor-pointer"
+                    >
+                      Svuota
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => openWhatsApp(null)}
+                    className="rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-400 cursor-pointer"
+                  >
+                    Apri WhatsApp
+                  </button>
+                </div>
               </div>
             </section>
           </div>

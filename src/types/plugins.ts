@@ -10,7 +10,8 @@ export type PluginId =
   | "clipboard"
   | "network"
   | "battery"
-  | "notes";
+  | "notes"
+  | "whatsapp";
 
 export type ThemeMode = "light" | "dark" | "system";
 
@@ -24,6 +25,7 @@ export type MotionPreset =
 export interface LiveActivityPreferences {
   enabled: boolean;
   calendarAlert: boolean;
+  whatsappAlert: boolean;
   pomodoroComplete: boolean;
   mediaTrackChange: boolean;
   batteryLow: boolean;
@@ -334,4 +336,28 @@ export interface NotesStatePayload {
 export interface NotesPreferences {
   defaultIsTodo: boolean;
   showCompleted: boolean;
+}
+
+export interface WhatsAppMessageItem {
+  id: string;
+  sender: string;
+  groupName: string | null;
+  message: string;
+  timeLabel: string;
+  timestampUnix: number;
+  unread: boolean;
+  source: "desktop" | "web";
+}
+
+export interface WhatsAppStatePayload {
+  unreadCount: number;
+  totalCount: number;
+  whatsappInstalled: boolean;
+  isRunning: boolean;
+  items: WhatsAppMessageItem[];
+}
+
+export interface WhatsAppPreferences {
+  maxItems: number;
+  showPreview: boolean;
 }

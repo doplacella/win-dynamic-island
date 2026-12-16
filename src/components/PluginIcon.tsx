@@ -24,6 +24,7 @@ interface PluginIconProps {
   screenshotCount?: number;
   clipboardCount?: number;
   pendingNotesCount?: number;
+  whatsappUnreadCount?: number;
 }
 
 const MONO_BASE = "text-zinc-900 dark:text-white";
@@ -42,6 +43,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
   screenshotCount = 0,
   clipboardCount = 0,
   pendingNotesCount = 0,
+  whatsappUnreadCount = 0,
 }) => {
   const uid = React.useId();
 
@@ -472,6 +474,40 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
           </svg>
           {running && (
             <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 animate-ping rounded-full bg-rose-500" />
+          )}
+        </div>
+      );
+    }
+
+    case "whatsapp": {
+      const hasUnread = whatsappUnreadCount > 0;
+      const colorClass =
+        hasUnread || isHighlighted
+          ? "text-emerald-500 dark:text-emerald-400"
+          : `${MONO_BASE} group-hover:text-emerald-500 dark:group-hover:text-emerald-400`;
+
+      return (
+        <div className="relative flex items-center justify-center">
+          <svg
+            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"
+            />
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M9.5 9.5c.3 1.7 2.3 3.7 4 4l1.2-1.2 1.8.8v1.4a1 1 0 0 1-1 1A6.5 6.5 0 0 1 9 9a1 1 0 0 1 1-1h1.4l.8 1.8-1.2 1.2"
+            />
+          </svg>
+          {hasUnread && (
+            <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-emerald-500" />
           )}
         </div>
       );
