@@ -47,6 +47,8 @@ export const POMODORO_PREFS_KEY = "wdi_pomodoro_prefs";
 
 export const DEFAULT_APPEARANCE_PREFS: AppearancePreferences = {
   themeMode: "system",
+  animationsEnabled: true,
+  motionPreset: "elastic",
 };
 
 export const DEFAULT_WEATHER_PREFS: WeatherPreferences = {

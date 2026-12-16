@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from "react";
+import { motion } from "motion/react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   CalendarPreferences,
   ClipboardPreferences,
   DrivePreferences,
+  MotionPreset,
   NetworkPreferences,
   NotesPreferences,
   PluginConfig,
@@ -44,6 +46,7 @@ import {
   VOLUME_PREFS_KEY,
   WEATHER_PREFS_KEY,
 } from "../utils/preferences";
+import { MOTION_PRESETS, getContainerTransition } from "../utils/motionPresets";
 import { PluginIcon } from "./PluginIcon";
 import { useWindowsTheme } from "../hooks/useWindowsTheme";
 import { useSmtcMedia } from "../hooks/useSmtcMedia";
@@ -78,6 +81,7 @@ const ToggleSwitch: React.FC<{ checked: boolean }> = ({ checked }) => (
 
 export const SettingsWindow: React.FC = () => {
   const [activeSection, setActiveSection] = useState<SettingsSection>("general");
+  const [previewExpanded, setPreviewExpanded] = useState<boolean>(false);
   const [plugins, setPlugins] = useState<PluginConfig[]>(loadSavedPlugins);
 
   const { effectiveTheme, osTheme, appearance, updateAppearance } =
@@ -648,16 +652,17 @@ export const SettingsWindow: React.FC = () => {
           </div>
         )}
 
-        {/* 2. SEZIONE: ASPETTO & TEMI */}
+        {/* 2. SEZIONE: ASPETTO, TEMI & ANIMAZIONI */}
         {activeSection === "appearance" && (
           <div className="mx-auto max-w-xl space-y-5">
             <div>
               <h1 className="text-lg font-bold">Aspetto & Temi</h1>
               <p className="text-xs opacity-65">
-                Scegli il tema chiaro, scuro oppure sincronizzato automaticamente con le impostazioni di Windows.
+                Configura il tema visivo (Chiaro, Scuro o Sistema) e personalizza le animazioni (Motion) della linguetta.
               </p>
             </div>
 
+            {/* Card Tema Interfaccia */}
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="flex items-center justify-between">
                 <div>
@@ -714,7 +719,7 @@ export const SettingsWindow: React.FC = () => {
                       <div
                         className={`mb-2 flex h-10 w-full items-start justify-center rounded-lg border pt-0 ${item.previewClass}`}
                       >
-                        <div className="h-3 w-14 rounded-b-xl border-x border-b border-current/25 bg-current/20" />
+                        <div className="h-3 w-14 rounded-none border-x border-b border-current/25 bg-current/20" />
                       </div>
                       <div className="text-xs font-bold">{item.label}</div>
                       <div className="text-[10.5px] opacity-60">{item.desc}</div>
@@ -722,30 +727,129 @@ export const SettingsWindow: React.FC = () => {
                   );
                 })}
               </div>
+            </section>
 
-              <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
-                <div className="mb-1.5 text-[11px] font-semibold opacity-65">
-                  Anteprima linguetta integrata nel bordo superiore
+            {/* Card Animazioni & Tipologia Motion */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                    Animazione Espansione (Motion)
+                  </h2>
+                  <p className="text-[11px] opacity-60">
+                    Attiva o disattiva l'animazione quando apri un widget e scegli la fisica del movimento.
+                  </p>
                 </div>
-                <div className="flex items-start justify-center rounded-xl border border-zinc-200 bg-zinc-200/70 pb-4 pt-0 dark:border-zinc-800 dark:bg-zinc-900/90">
-                  <div className="relative flex h-8 items-center gap-2 px-5 text-zinc-900 dark:text-zinc-50">
-                    <svg
-                      width="196"
-                      height="32"
-                      viewBox="0 0 196 32"
-                      style={{ left: -14, top: 0 }}
-                      className="pointer-events-none absolute -z-0 drop-shadow-md"
-                    >
-                      <path
-                        d="M 0 0 L 196 0 A 14 14 0 0 0 182 14 A 18 18 0 0 1 164 32 L 32 32 A 18 18 0 0 1 14 14 A 14 14 0 0 0 0 0 Z"
-                        className="fill-white dark:fill-zinc-950"
-                      />
-                    </svg>
-                    <span className="relative z-10 h-2 w-2 rounded-full bg-emerald-400" />
-                    <span className="relative z-10 text-[11px] font-semibold">
-                      {effectiveTheme === "dark" ? "Tema Scuro" : "Tema Chiaro"}
-                    </span>
-                  </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateAppearance({
+                      animationsEnabled: !appearance.animationsEnabled,
+                    })
+                  }
+                  aria-label="Attiva o disattiva animazioni motion"
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={appearance.animationsEnabled} />
+                </button>
+              </div>
+
+              {/* Griglia tipologie di Motion */}
+              <div
+                className={`space-y-2 border-t border-zinc-200 pt-3 transition-opacity dark:border-zinc-800 ${
+                  appearance.animationsEnabled
+                    ? "opacity-100"
+                    : "opacity-45 pointer-events-none"
+                }`}
+              >
+                <div className="text-xs font-semibold">Tipologia di Motion</div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {MOTION_PRESETS.map((preset) => {
+                    const isSelected = appearance.motionPreset === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          updateAppearance({ motionPreset: preset.id as MotionPreset });
+                          setPreviewExpanded(true);
+                          window.setTimeout(() => setPreviewExpanded(false), 900);
+                        }}
+                        className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition cursor-pointer ${
+                          isSelected
+                            ? "border-sky-500 bg-sky-500/[0.07] ring-1 ring-sky-500"
+                            : "border-zinc-200 bg-zinc-50/70 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950/60 dark:hover:bg-zinc-800/70"
+                        }`}
+                      >
+                        <div className="flex w-full items-center justify-between gap-2">
+                          <span className="text-xs font-bold">{preset.label}</span>
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 text-[9.5px] font-bold ${
+                              isSelected
+                                ? "bg-sky-500 text-white"
+                                : "bg-black/5 opacity-70 dark:bg-white/10"
+                            }`}
+                          >
+                            {preset.badge}
+                          </span>
+                        </div>
+                        <div className="mt-1 text-[10.5px] opacity-65">
+                          {preset.description}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Anteprima interattiva della linguetta a lati dritti e del motion scelto */}
+              <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-[11px] font-semibold opacity-65">
+                    Anteprima linguetta ancorata & test Motion
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewExpanded((v) => !v)}
+                    className="rounded-lg bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-700 transition hover:bg-sky-500/25 dark:text-sky-300 cursor-pointer"
+                  >
+                    {previewExpanded ? "Comprimi" : "Testa apertura"}
+                  </button>
+                </div>
+
+                <div className="flex h-28 items-start justify-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-200/70 pt-0 dark:border-zinc-800 dark:bg-zinc-900/90">
+                  <motion.div
+                    initial={false}
+                    animate={{
+                      width: 230,
+                      height: previewExpanded ? 88 : 32,
+                    }}
+                    transition={getContainerTransition(
+                      appearance.animationsEnabled,
+                      appearance.motionPreset
+                    )}
+                    onClick={() => setPreviewExpanded((v) => !v)}
+                    className="flex flex-col items-center overflow-hidden rounded-none border-x border-b border-t-0 border-zinc-300 bg-white text-zinc-900 shadow-md cursor-pointer dark:border-white/15 dark:bg-zinc-950 dark:text-zinc-50"
+                  >
+                    <div className="flex h-8 w-full shrink-0 items-center justify-center gap-2 px-3">
+                      <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                      <span className="text-[11px] font-semibold">
+                        {effectiveTheme === "dark" ? "Scuro" : "Chiaro"} ·{" "}
+                        {appearance.animationsEnabled
+                          ? MOTION_PRESETS.find(
+                              (m) => m.id === appearance.motionPreset
+                            )?.label ?? "Elastica"
+                          : "Senza motion"}
+                      </span>
+                    </div>
+                    {previewExpanded && (
+                      <div className="w-full px-2.5 pb-2">
+                        <div className="rounded-lg bg-sky-500/10 px-2.5 py-2 text-center text-[10.5px] font-medium opacity-80">
+                          Larghezza fissa · Espansione verticale
+                        </div>
+                      </div>
+                    )}
+                  </motion.div>
                 </div>
               </div>
             </section>

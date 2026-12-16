@@ -14,8 +14,17 @@ export type PluginId =
 
 export type ThemeMode = "light" | "dark" | "system";
 
+export type MotionPreset =
+  | "elastic"
+  | "bouncy"
+  | "smooth"
+  | "snappy"
+  | "gentle";
+
 export interface AppearancePreferences {
   themeMode: ThemeMode;
+  animationsEnabled: boolean;
+  motionPreset: MotionPreset;
 }
 
 export interface PluginConfig {
