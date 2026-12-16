@@ -1,3 +1,4 @@
+use chrono::Timelike;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -18,6 +19,11 @@ pub struct WeatherPayload {
     pub condition_label: String,
     pub is_day: bool,
     pub updated_at: String,
+    pub sunrise: String,
+    pub sunset: String,
+    pub sunrise_minutes: u32,
+    pub sunset_minutes: u32,
+    pub city_time_minutes: u32,
 }
 
 pub struct WeatherState {
@@ -66,6 +72,21 @@ struct OpenMeteoCurrent {
 struct OpenMeteoDaily {
     temperature_2m_max: Vec<f64>,
     temperature_2m_min: Vec<f64>,
+    sunrise: Option<Vec<String>>,
+    sunset: Option<Vec<String>>,
+}
+
+fn parse_iso_hhmm(iso_dt: &str, fallback_hhmm: &str, fallback_mins: u32) -> (String, u32) {
+    if let Some(time_part) = iso_dt.split('T').nth(1) {
+        let mut parts = time_part.split(':');
+        if let (Some(h_str), Some(m_str)) = (parts.next(), parts.next()) {
+            if let (Ok(h), Ok(m)) = (h_str.parse::<u32>(), m_str.parse::<u32>()) {
+                let hhmm = format!("{:02}:{:02}", h.min(23), m.min(59));
+                return (hhmm, h.min(23) * 60 + m.min(59));
+            }
+        }
+    }
+    (fallback_hhmm.to_string(), fallback_mins)
 }
 
 pub fn init_weather(app: AppHandle) -> WeatherState {
@@ -80,7 +101,7 @@ pub fn init_weather(app: AppHandle) -> WeatherState {
     tauri::async_runtime::spawn(async move {
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(10))
-            .user_agent("WinDynamicIsland/0.4")
+            .user_agent("WinDynamicIsland/0.18.0")
             .build()
             .expect("Errore creazione client HTTP reqwest");
 
@@ -174,7 +195,7 @@ async fn fetch_weather(
             ),
             (
                 "daily",
-                "temperature_2m_max,temperature_2m_min".to_string(),
+                "temperature_2m_max,temperature_2m_min,sunrise,sunset".to_string(),
             ),
             ("timezone", "auto".to_string()),
             ("forecast_days", "1".to_string()),
@@ -187,13 +208,31 @@ async fn fetch_weather(
         .map_err(|e| e.to_string())?;
 
     let (condition, condition_label) = map_wmo_code(forecast.current.weather_code);
-    let updated_at = forecast
-        .current
-        .time
-        .split('T')
-        .nth(1)
-        .unwrap_or("--:--")
-        .to_string();
+    let now_local = chrono::Local::now();
+    let fallback_now_mins = now_local.hour() * 60 + now_local.minute();
+    let fallback_now_str = format!("{:02}:{:02}", now_local.hour(), now_local.minute());
+
+    let (updated_at, city_time_minutes) = parse_iso_hhmm(
+        &forecast.current.time,
+        &fallback_now_str,
+        fallback_now_mins,
+    );
+
+    let (sunrise, sunrise_minutes) = forecast
+        .daily
+        .sunrise
+        .as_ref()
+        .and_then(|v| v.first())
+        .map(|s| parse_iso_hhmm(s, "06:30", 6 * 60 + 30))
+        .unwrap_or_else(|| ("06:30".to_string(), 6 * 60 + 30));
+
+    let (sunset, sunset_minutes) = forecast
+        .daily
+        .sunset
+        .as_ref()
+        .and_then(|v| v.first())
+        .map(|s| parse_iso_hhmm(s, "18:30", 18 * 60 + 30))
+        .unwrap_or_else(|| ("18:30".to_string(), 18 * 60 + 30));
 
     Ok(WeatherPayload {
         city: city_name,
@@ -217,6 +256,11 @@ async fn fetch_weather(
         condition_label: condition_label.to_string(),
         is_day: forecast.current.is_day == 1,
         updated_at,
+        sunrise,
+        sunset,
+        sunrise_minutes,
+        sunset_minutes,
+        city_time_minutes,
     })
 }
 

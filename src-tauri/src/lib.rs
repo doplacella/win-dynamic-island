@@ -34,7 +34,7 @@ use plugins::smtc::{
     set_media_app_enabled,
 };
 use plugins::sysmon::{get_sysmon_state, init_sysmon};
-use plugins::volume::{get_volume_state, init_volume, set_volume_level, toggle_volume_mute};
+use plugins::volume::{get_volume_spectrum, get_volume_state, init_volume, set_volume_level, toggle_volume_mute};
 use plugins::weather::{get_weather_state, init_weather, refresh_weather, set_weather_city};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde::{Deserialize, Serialize};
@@ -453,6 +453,7 @@ pub fn run() {
             delete_note_item,
             clear_completed_notes,
             get_volume_state,
+            get_volume_spectrum,
             set_volume_level,
             toggle_volume_mute,
             get_weather_state,

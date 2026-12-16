@@ -89,6 +89,12 @@ export interface VolumePayload {
   isMuted: boolean;
 }
 
+export interface VolumeSpectrumPayload {
+  bands: number[];
+  peakPercent: number;
+  isActive: boolean;
+}
+
 export interface VolumePreferences {
   wheelStep: number;
 }
@@ -139,6 +145,11 @@ export interface WeatherPayload {
   conditionLabel: string;
   isDay: boolean;
   updatedAt: string;
+  sunrise: string;
+  sunset: string;
+  sunriseMinutes: number;
+  sunsetMinutes: number;
+  cityTimeMinutes: number;
 }
 
 export interface CalendarEventItem {

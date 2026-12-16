@@ -146,7 +146,7 @@ export const DynamicIsland: React.FC = () => {
     deleteItem: deleteNoteItem,
     clearCompleted: clearCompletedNotes,
   } = useNotes();
-  const { volume, setVolumePercent, toggleMute } = useVolume();
+  const { volume, spectrum, setVolumePercent, toggleMute } = useVolume();
   const { pomodoro, toggleRunning, resetTimer, switchPhase } =
     usePomodoro(pomodoroPrefs);
   const { weather, refresh } = useWeather(weatherPrefs.city);
@@ -300,12 +300,13 @@ export const DynamicIsland: React.FC = () => {
     }
   }, [activePlugin, google.authenticated, refreshGoogle]);
 
-  // La larghezza resta pari alla barra principale; si adatta alle schede doppie Media (Karaoke) e Calendar
+  // La larghezza resta pari alla barra principale; si adatta alle schede doppie Media (Karaoke), Calendar e Weather
   const barWidth = Math.max(
     96,
     iconsRowWidth,
     activePlugin === "media" && mediaPrefs.showLyrics ? 444 : 96,
-    activePlugin === "calendar" ? 472 : 96
+    activePlugin === "calendar" ? 472 : 96,
+    activePlugin === "weather" ? 468 : 96
   );
   const targetHeight =
     activePlugin && contentHeight > 0
@@ -618,6 +619,7 @@ export const DynamicIsland: React.FC = () => {
               {activePlugin === "volume" && (
                 <VolumeExpandedCard
                   volume={volume}
+                  spectrum={spectrum}
                   wheelStep={volumePrefs.wheelStep}
                   onSetVolumePercent={setVolumePercent}
                   onToggleMute={toggleMute}
