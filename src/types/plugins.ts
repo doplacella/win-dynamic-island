@@ -238,6 +238,11 @@ export interface CalendarPreferences {
   maxItems: number;
 }
 
+export interface SharedDriveItem {
+  id: string;
+  name: string;
+}
+
 export interface DriveFileItem {
   id: string;
   name: string;
@@ -246,12 +251,14 @@ export interface DriveFileItem {
   modifiedBy: string | null;
   webViewLink: string | null;
   isSharedDrive: boolean;
+  sharedDriveId: string | null;
   sharedDriveName: string | null;
 }
 
 export interface DrivePreferences {
   maxItems: number;
   includeSharedDrives: boolean;
+  enabledSharedDriveIds: string[] | null;
 }
 
 export interface RecentLocalFileItem {
@@ -293,6 +300,7 @@ export interface GoogleWorkspacePayload {
   lastError: string | null;
   events: CalendarEventItem[];
   recentFiles: DriveFileItem[];
+  sharedDrives: SharedDriveItem[];
   sharedDrivesCount: number;
 }
 

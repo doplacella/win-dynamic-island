@@ -106,6 +106,7 @@ export const DEFAULT_RECENT_FILES_PREFS: RecentFilesPreferences = {
 export const DEFAULT_DRIVE_PREFS: DrivePreferences = {
   maxItems: 4,
   includeSharedDrives: true,
+  enabledSharedDriveIds: null,
 };
 
 export const DEFAULT_SCREENSHOT_PREFS: ScreenshotPreferences = {

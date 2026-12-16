@@ -12,6 +12,7 @@ const EMPTY_GOOGLE_STATE: GoogleWorkspacePayload = {
   lastError: null,
   events: [],
   recentFiles: [],
+  sharedDrives: [],
   sharedDrivesCount: 0,
 };
 
@@ -27,6 +28,24 @@ export function useGoogleWorkspace() {
         window.setTimeout(() => setIsSyncing(false), 600);
       });
   }, []);
+
+  const syncSharedDriveFilter = useCallback(
+    (
+      includeSharedDrives: boolean,
+      enabledSharedDriveIds: string[] | null
+    ) => {
+      setIsSyncing(true);
+      invoke("set_google_shared_drive_filter", {
+        includeSharedDrives,
+        enabledSharedDriveIds,
+      })
+        .catch(console.error)
+        .finally(() => {
+          window.setTimeout(() => setIsSyncing(false), 600);
+        });
+    },
+    []
+  );
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -100,6 +119,7 @@ export function useGoogleWorkspace() {
     connectGoogle,
     disconnectGoogle,
     refreshGoogle,
+    syncSharedDriveFilter,
     openUrl,
   };
 }

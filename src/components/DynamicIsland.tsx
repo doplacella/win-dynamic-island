@@ -1102,6 +1102,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     notes={notes}
                     recentFiles={recentFiles}
                     google={google}
+                    drivePrefs={drivePrefs}
                     whatsapp={whatsapp}
                     onTriggerClipboard={handleTriggerClipboard}
                     onToggleNoteDone={toggleNoteDone}

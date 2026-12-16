@@ -24,7 +24,7 @@ use plugins::clipboard::{
 };
 use plugins::google::{
     get_google_state, google_logout, init_google, open_browser_url, refresh_google,
-    save_google_credentials, start_google_oauth,
+    save_google_credentials, set_google_shared_drive_filter, start_google_oauth,
 };
 use plugins::network::{
     get_network_state, init_network, reset_network_session, set_network_ping_target,
@@ -654,6 +654,7 @@ pub fn run() {
             start_google_oauth,
             google_logout,
             refresh_google,
+            set_google_shared_drive_filter,
             open_browser_url,
             get_screenshot_state,
             refresh_screenshots,

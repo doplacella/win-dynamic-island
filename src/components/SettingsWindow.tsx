@@ -375,10 +375,12 @@ export const SettingsWindow: React.FC = () => {
   } = useWhatsApp();
   const {
     google,
+    isSyncing: isGoogleSyncing,
     saveCredentialsAndConnect,
     connectGoogle,
     disconnectGoogle,
     refreshGoogle,
+    syncSharedDriveFilter,
     openUrl,
   } = useGoogleWorkspace();
   const {
@@ -555,7 +557,35 @@ export const SettingsWindow: React.FC = () => {
     setDrivePrefs((prev) => {
       const next = { ...prev, ...patch };
       savePrefJson(DRIVE_PREFS_KEY, next);
+      if (
+        patch.includeSharedDrives !== undefined ||
+        patch.enabledSharedDriveIds !== undefined
+      ) {
+        syncSharedDriveFilter(
+          next.includeSharedDrives,
+          next.enabledSharedDriveIds
+        );
+      }
       return next;
+    });
+  };
+
+  const toggleSingleSharedDrive = (driveId: string) => {
+    const allIds = google.sharedDrives.map((d) => d.id);
+    const currentSet = new Set(
+      drivePrefs.enabledSharedDriveIds === null
+        ? allIds
+        : drivePrefs.enabledSharedDriveIds
+    );
+    if (currentSet.has(driveId)) {
+      currentSet.delete(driveId);
+    } else {
+      currentSet.add(driveId);
+    }
+    const nextIds = Array.from(currentSet);
+    updateDrivePrefs({
+      enabledSharedDriveIds:
+        nextIds.length === allIds.length ? null : nextIds,
     });
   };
 
@@ -631,10 +661,16 @@ export const SettingsWindow: React.FC = () => {
         DEFAULT_RECENT_FILES_PREFS
       );
       const unifiedFilesMax = importedRecent.maxItems || importedDrive.maxItems || 4;
+      const nextIncludeShared = importedDrive.includeSharedDrives ?? true;
+      const nextEnabledSharedIds = Array.isArray(importedDrive.enabledSharedDriveIds)
+        ? importedDrive.enabledSharedDriveIds
+        : null;
       setDrivePrefs({
         maxItems: unifiedFilesMax,
-        includeSharedDrives: importedDrive.includeSharedDrives ?? true,
+        includeSharedDrives: nextIncludeShared,
+        enabledSharedDriveIds: nextEnabledSharedIds,
       });
+      syncSharedDriveFilter(nextIncludeShared, nextEnabledSharedIds);
       setRecentFilesPrefs({ maxItems: unifiedFilesMax });
       setScreenshotPrefs(
         loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS)
@@ -2418,19 +2454,16 @@ export const SettingsWindow: React.FC = () => {
               </section>
             )}
 
-            {/* SOTTOMENU 2: GOOGLE DRIVE & DRIVE CONDIVISI */}
+            {/* SOTTOMENU 2: GOOGLE DRIVE & SELEZIONE PUNTUALE DRIVE CONDIVISI */}
             {filesSubmenu === "drive" && (
-              <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
+              <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3.5 dark:border-zinc-800 dark:bg-zinc-900">
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <div className="text-xs font-semibold">
                       Includi Drive condivisi
                     </div>
                     <div className="text-[11px] opacity-60">
-                      Mostra anche i file modificati nei Drive condivisi e l'autore dell'ultima modifica
-                      {google.authenticated && google.sharedDrivesCount > 0
-                        ? ` (${google.sharedDrivesCount} Drive condivisi rilevati)`
-                        : ""}.
+                      Mostra anche i file modificati nei Drive condivisi e l'autore dell'ultima modifica.
                     </div>
                   </div>
                   <button
@@ -2446,6 +2479,103 @@ export const SettingsWindow: React.FC = () => {
                   </button>
                 </div>
 
+                {/* Selezione puntuale dei singoli Drive condivisi */}
+                {google.authenticated && drivePrefs.includeSharedDrives && (
+                  <div className="space-y-2.5 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-semibold">
+                          Drive condivisi da monitorare
+                        </div>
+                        <div className="text-[11px] opacity-60">
+                          {google.sharedDrives.length === 0
+                            ? "Nessun Drive condiviso rilevato su questo account."
+                            : (() => {
+                                const activeCount =
+                                  drivePrefs.enabledSharedDriveIds === null
+                                    ? google.sharedDrives.length
+                                    : google.sharedDrives.filter((d) =>
+                                        drivePrefs.enabledSharedDriveIds?.includes(
+                                          d.id
+                                        )
+                                      ).length;
+                                return `${activeCount} di ${google.sharedDrives.length} Drive condivisi selezionati`;
+                              })()}
+                        </div>
+                      </div>
+
+                      {google.sharedDrives.length > 0 && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateDrivePrefs({ enabledSharedDriveIds: null })
+                            }
+                            className="rounded-lg bg-violet-500/15 px-2.5 py-1 text-[11px] font-semibold text-violet-700 transition hover:bg-violet-500/25 dark:text-violet-300 cursor-pointer"
+                          >
+                            Seleziona tutti
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateDrivePrefs({ enabledSharedDriveIds: [] })
+                            }
+                            className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] font-semibold opacity-80 transition hover:bg-zinc-100 hover:opacity-100 dark:border-zinc-700 dark:bg-zinc-800 cursor-pointer"
+                          >
+                            Deseleziona tutti
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {google.sharedDrives.length > 0 && (
+                      <div className="max-h-52 space-y-1.5 overflow-y-auto pr-1">
+                        {google.sharedDrives.map((sd) => {
+                          const isChecked =
+                            drivePrefs.enabledSharedDriveIds === null ||
+                            drivePrefs.enabledSharedDriveIds.includes(sd.id);
+                          return (
+                            <div
+                              key={sd.id}
+                              onClick={() => toggleSingleSharedDrive(sd.id)}
+                              className={`flex items-center justify-between gap-2.5 rounded-xl border px-3 py-2 transition cursor-pointer ${
+                                isChecked
+                                  ? "border-violet-500/35 bg-violet-500/[0.06] dark:bg-violet-400/[0.08]"
+                                  : "border-zinc-200/80 bg-zinc-50/70 opacity-75 hover:opacity-100 dark:border-zinc-800 dark:bg-zinc-950/50"
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <svg
+                                  className="h-4 w-4 shrink-0 text-current opacity-80"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                  viewBox="0 0 24 24"
+                                >
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"
+                                  />
+                                  <path
+                                    strokeLinecap="round"
+                                    d="M9 13h6M12 10v6"
+                                  />
+                                </svg>
+                                <span className="truncate text-xs font-semibold">
+                                  {sd.name}
+                                </span>
+                              </div>
+
+                              <ToggleSwitch checked={isChecked} />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="flex items-center justify-between gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
                   <div className="text-xs opacity-75">
                     {google.authenticated
@@ -2460,7 +2590,7 @@ export const SettingsWindow: React.FC = () => {
                         onClick={refreshGoogle}
                         className="rounded-xl bg-violet-500/15 px-3 py-1.5 text-xs font-semibold text-violet-600 transition hover:bg-violet-500/25 dark:text-violet-300 cursor-pointer"
                       >
-                        Sincronizza
+                        {isGoogleSyncing ? "Sincronizzo..." : "Sincronizza"}
                       </button>
                     ) : (
                       <button

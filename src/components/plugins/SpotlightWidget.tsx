@@ -1,6 +1,8 @@
+import { isDriveFileAllowed } from "./DriveWidget";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ClipboardStatePayload,
+  DrivePreferences,
   GoogleWorkspacePayload,
   NotesStatePayload,
   RecentFilesStatePayload,
@@ -21,6 +23,7 @@ interface SpotlightExpandedCardProps {
   notes: NotesStatePayload;
   recentFiles: RecentFilesStatePayload;
   google: GoogleWorkspacePayload;
+  drivePrefs?: DrivePreferences;
   whatsapp: WhatsAppStatePayload;
   onTriggerClipboard: (id: string, autoPaste: boolean) => void;
   onToggleNoteDone: (id: string) => void;
@@ -38,6 +41,7 @@ export const SpotlightExpandedCard: React.FC<SpotlightExpandedCardProps> = ({
   notes,
   recentFiles,
   google,
+  drivePrefs,
   whatsapp,
   onTriggerClipboard,
   onToggleNoteDone,
@@ -179,8 +183,11 @@ export const SpotlightExpandedCard: React.FC<SpotlightExpandedCardProps> = ({
       }
     }
 
-    // 5. Google Drive & Drive Condivisi
+    // 5. Google Drive & Drive Condivisi (filtrati per i Drive abilitati)
     for (const df of google.recentFiles) {
+      if (drivePrefs && !isDriveFileAllowed(df, drivePrefs)) {
+        continue;
+      }
       const matchesDrive =
         !q ||
         df.name.toLowerCase().includes(q) ||
@@ -251,6 +258,7 @@ export const SpotlightExpandedCard: React.FC<SpotlightExpandedCardProps> = ({
     notes.items,
     recentFiles.items,
     google.recentFiles,
+    drivePrefs,
     google.events,
     whatsapp.items,
     onTriggerClipboard,

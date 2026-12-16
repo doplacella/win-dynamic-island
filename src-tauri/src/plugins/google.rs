@@ -53,6 +53,13 @@ pub struct CalendarEventItem {
     pub html_link: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedDriveItem {
+    pub id: String,
+    pub name: String,
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct DriveFileItem {
@@ -63,6 +70,7 @@ pub struct DriveFileItem {
     pub modified_by: Option<String>,
     pub web_view_link: Option<String>,
     pub is_shared_drive: bool,
+    pub shared_drive_id: Option<String>,
     pub shared_drive_name: Option<String>,
 }
 
@@ -77,12 +85,22 @@ pub struct GoogleWorkspacePayload {
     pub last_error: Option<String>,
     pub events: Vec<CalendarEventItem>,
     pub recent_files: Vec<DriveFileItem>,
+    pub shared_drives: Vec<SharedDriveItem>,
     pub shared_drives_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct StoredDriveFilter {
+    include_shared_drives: Option<bool>,
+    enabled_shared_drive_ids: Option<Vec<String>>,
 }
 
 pub struct GoogleState {
     pub payload: Arc<Mutex<GoogleWorkspacePayload>>,
     tokens: Arc<Mutex<Option<StoredTokens>>>,
+    drive_filter: Arc<Mutex<StoredDriveFilter>>,
+    filter_path: PathBuf,
     token_path: PathBuf,
     creds_path: PathBuf,
     refresh_notify: Arc<Notify>,
@@ -217,10 +235,16 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
     let _ = fs::create_dir_all(&data_dir);
     let token_path = data_dir.join("google_oauth.json");
     let creds_path = data_dir.join("google_client_config.json");
+    let filter_path = data_dir.join("google_drive_filter.json");
 
     let initial_tokens: Option<StoredTokens> = fs::read_to_string(&token_path)
         .ok()
         .and_then(|raw| serde_json::from_str(&raw).ok());
+
+    let initial_filter: StoredDriveFilter = fs::read_to_string(&filter_path)
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default();
 
     let creds_preview = resolve_oauth_credentials(&creds_path)
         .ok()
@@ -236,11 +260,13 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
 
     let payload = Arc::new(Mutex::new(initial_payload));
     let tokens = Arc::new(Mutex::new(initial_tokens));
+    let drive_filter = Arc::new(Mutex::new(initial_filter));
     let refresh_notify = Arc::new(Notify::new());
 
     let app_handle = app.clone();
     let payload_clone = payload.clone();
     let tokens_clone = tokens.clone();
+    let filter_clone = drive_filter.clone();
     let token_path_clone = token_path.clone();
     let creds_path_clone = creds_path.clone();
     let notify_clone = refresh_notify.clone();
@@ -269,9 +295,10 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                 .await
                 {
                     Ok(access_token) => {
+                        let filter_snapshot = filter_clone.lock().unwrap().clone();
                         let (events_res, files_res) = tokio::join!(
                             fetch_calendar_events(&client, &access_token),
-                            fetch_drive_files(&client, &access_token)
+                            fetch_drive_files(&client, &access_token, &filter_snapshot)
                         );
 
                         let mut guard = payload_clone.lock().unwrap();
@@ -288,9 +315,10 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                             }
                         }
 
-                        if let Ok((fl, shared_count)) = files_res {
+                        if let Ok((fl, shared_list)) = files_res {
+                            guard.shared_drives_count = shared_list.len();
+                            guard.shared_drives = shared_list;
                             guard.recent_files = fl;
-                            guard.shared_drives_count = shared_count;
                         }
                         let _ = app_handle.emit("google:update", &*guard);
                     }
@@ -312,6 +340,8 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
     GoogleState {
         payload,
         tokens,
+        drive_filter,
+        filter_path,
         token_path,
         creds_path,
         refresh_notify,
@@ -559,72 +589,48 @@ async fn fetch_calendar_events(
     Ok(events)
 }
 
-async fn fetch_shared_drives_map(
+async fn fetch_shared_drives_list(
     client: &reqwest::Client,
     access_token: &str,
-) -> HashMap<String, String> {
-    let mut map = HashMap::new();
+) -> Vec<SharedDriveItem> {
+    let mut list = Vec::new();
     let Ok(resp) = client
         .get(DRIVE_SHARED_DRIVES_URL)
         .bearer_auth(access_token)
-        .query(&[("pageSize", "50"), ("fields", "drives(id,name)")])
+        .query(&[("pageSize", "100"), ("fields", "drives(id,name)")])
         .send()
         .await
     else {
-        return map;
+        return list;
     };
 
     if !resp.status().is_success() {
-        return map;
+        return list;
     }
 
     if let Ok(parsed) = resp.json::<SharedDrivesListResponse>().await {
         for d in parsed.drives.unwrap_or_default() {
-            if !d.id.is_empty() && !d.name.trim().is_empty() {
-                map.insert(d.id, d.name.trim().to_string());
+            let clean_id = d.id.trim().to_string();
+            let clean_name = d.name.trim().to_string();
+            if !clean_id.is_empty() && !clean_name.is_empty() {
+                list.push(SharedDriveItem {
+                    id: clean_id,
+                    name: clean_name,
+                });
             }
         }
     }
 
-    map
+    list.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    list
 }
 
-async fn fetch_drive_files(
-    client: &reqwest::Client,
-    access_token: &str,
-) -> Result<(Vec<DriveFileItem>, usize), String> {
-    let shared_drives_map = fetch_shared_drives_map(client, access_token).await;
-    let shared_drives_count = shared_drives_map.len();
-
-    let resp = client
-        .get(DRIVE_FILES_URL)
-        .bearer_auth(access_token)
-        .query(&[
-            ("pageSize", "20"),
-            ("orderBy", "modifiedTime desc"),
-            ("q", "trashed = false"),
-            ("includeItemsFromAllDrives", "true"),
-            ("supportsAllDrives", "true"),
-            ("corpora", "allDrives"),
-            (
-                "fields",
-                "files(id,name,mimeType,modifiedTime,webViewLink,driveId,lastModifyingUser(displayName))",
-            ),
-        ])
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-
-    if !resp.status().is_success() {
-        return Err(format!("Drive API HTTP {}", resp.status()));
-    }
-
-    let data: DriveListResponse = resp.json().await.map_err(|e| e.to_string())?;
-    let now = Utc::now();
-
-    let files = data
-        .files
-        .unwrap_or_default()
+fn map_raw_drive_files(
+    raw_files: Vec<RawDriveFile>,
+    shared_drives_map: &HashMap<String, String>,
+    now: DateTime<Utc>,
+) -> Vec<(i64, DriveFileItem)> {
+    raw_files
         .into_iter()
         .map(|f| {
             let file_type = match f.mime_type.as_str() {
@@ -637,10 +643,13 @@ async fn fetch_drive_files(
             }
             .to_string();
 
-            let modified_label = f
+            let parsed_dt = f
                 .modified_time
                 .as_deref()
-                .and_then(|raw| DateTime::parse_from_rfc3339(raw).ok())
+                .and_then(|raw| DateTime::parse_from_rfc3339(raw).ok());
+
+            let ts_unix = parsed_dt.map(|dt| dt.timestamp()).unwrap_or(0);
+            let modified_label = parsed_dt
                 .map(|dt| format_relative_minutes((now - dt.with_timezone(&Utc)).num_minutes()))
                 .unwrap_or_else(|| "Recente".to_string());
 
@@ -661,20 +670,164 @@ async fn fetch_drive_files(
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty());
 
-            DriveFileItem {
-                id: f.id,
-                name: f.name,
-                file_type,
-                modified_label,
-                modified_by,
-                web_view_link: f.web_view_link,
-                is_shared_drive,
-                shared_drive_name,
-            }
+            (
+                ts_unix,
+                DriveFileItem {
+                    id: f.id,
+                    name: f.name,
+                    file_type,
+                    modified_label,
+                    modified_by,
+                    web_view_link: f.web_view_link,
+                    is_shared_drive,
+                    shared_drive_id: effective_drive_id,
+                    shared_drive_name,
+                },
+            )
         })
+        .collect()
+}
+
+async fn query_drive_endpoint(
+    client: &reqwest::Client,
+    access_token: &str,
+    params: &[(&str, &str)],
+) -> Result<Vec<RawDriveFile>, String> {
+    let resp = client
+        .get(DRIVE_FILES_URL)
+        .bearer_auth(access_token)
+        .query(params)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    if !resp.status().is_success() {
+        return Err(format!("Drive API HTTP {}", resp.status()));
+    }
+
+    let data: DriveListResponse = resp.json().await.map_err(|e| e.to_string())?;
+    Ok(data.files.unwrap_or_default())
+}
+
+async fn fetch_drive_files(
+    client: &reqwest::Client,
+    access_token: &str,
+    filter: &StoredDriveFilter,
+) -> Result<(Vec<DriveFileItem>, Vec<SharedDriveItem>), String> {
+    let shared_drives_list = fetch_shared_drives_list(client, access_token).await;
+    let shared_drives_map: HashMap<String, String> = shared_drives_list
+        .iter()
+        .map(|d| (d.id.clone(), d.name.clone()))
         .collect();
 
-    Ok((files, shared_drives_count))
+    let include_shared = filter.include_shared_drives.unwrap_or(true);
+    let selected_ids = filter.enabled_shared_drive_ids.as_ref();
+
+    let fields_str =
+        "files(id,name,mimeType,modifiedTime,webViewLink,driveId,lastModifyingUser(displayName))";
+
+    let raw_collected: Vec<RawDriveFile> = if !include_shared
+        || matches!(selected_ids, Some(ids) if ids.is_empty())
+    {
+        // Solo "Il mio Drive"
+        query_drive_endpoint(
+            client,
+            access_token,
+            &[
+                ("pageSize", "20"),
+                ("orderBy", "modifiedTime desc"),
+                ("q", "trashed = false"),
+                ("corpora", "user"),
+                ("fields", fields_str),
+            ],
+        )
+        .await?
+    } else if let Some(ids) = selected_ids.filter(|ids| ids.len() <= 5) {
+        // Interrogazione mirata: "Il mio Drive" + i singoli Drive condivisi selezionati
+        let user_fut = query_drive_endpoint(
+            client,
+            access_token,
+            &[
+                ("pageSize", "15"),
+                ("orderBy", "modifiedTime desc"),
+                ("q", "trashed = false"),
+                ("corpora", "user"),
+                ("fields", fields_str),
+            ],
+        );
+
+        let mut merged = user_fut.await.unwrap_or_default();
+        for did in ids {
+            if let Ok(mut d_files) = query_drive_endpoint(
+                client,
+                access_token,
+                &[
+                    ("pageSize", "15"),
+                    ("orderBy", "modifiedTime desc"),
+                    ("q", "trashed = false"),
+                    ("includeItemsFromAllDrives", "true"),
+                    ("supportsAllDrives", "true"),
+                    ("corpora", "drive"),
+                    ("driveId", did.as_str()),
+                    ("fields", fields_str),
+                ],
+            )
+            .await
+            {
+                merged.append(&mut d_files);
+            }
+        }
+        merged
+    } else {
+        // Tutti i Drive condivisi abilitati
+        query_drive_endpoint(
+            client,
+            access_token,
+            &[
+                ("pageSize", "35"),
+                ("orderBy", "modifiedTime desc"),
+                ("q", "trashed = false"),
+                ("includeItemsFromAllDrives", "true"),
+                ("supportsAllDrives", "true"),
+                ("corpora", "allDrives"),
+                ("fields", fields_str),
+            ],
+        )
+        .await?
+    };
+
+    let now = Utc::now();
+    let mut mapped = map_raw_drive_files(raw_collected, &shared_drives_map, now);
+    mapped.sort_by(|a, b| b.0.cmp(&a.0));
+
+    let mut seen_ids = std::collections::HashSet::new();
+    let mut files = Vec::new();
+    for (_, item) in mapped {
+        if !seen_ids.insert(item.id.clone()) {
+            continue;
+        }
+        if item.is_shared_drive {
+            if !include_shared {
+                continue;
+            }
+            if let Some(allowed_ids) = selected_ids {
+                let allowed = item
+                    .shared_drive_id
+                    .as_ref()
+                    .map(|did| allowed_ids.iter().any(|a| a == did))
+                    .unwrap_or(false);
+                if !allowed {
+                    continue;
+                }
+            }
+        }
+        files.push(item);
+        if files.len() >= 25 {
+            break;
+        }
+    }
+
+    Ok((files, shared_drives_list))
 }
 
 fn format_relative_minutes(mins: i64) -> String {
@@ -741,6 +894,23 @@ pub fn save_google_credentials(
 
 #[tauri::command]
 pub fn refresh_google(state: State<'_, GoogleState>) {
+    state.refresh_notify.notify_one();
+}
+
+#[tauri::command]
+pub fn set_google_shared_drive_filter(
+    include_shared_drives: bool,
+    enabled_shared_drive_ids: Option<Vec<String>>,
+    state: State<'_, GoogleState>,
+) {
+    let next_filter = StoredDriveFilter {
+        include_shared_drives: Some(include_shared_drives),
+        enabled_shared_drive_ids,
+    };
+    if let Ok(json) = serde_json::to_string_pretty(&next_filter) {
+        let _ = fs::write(&state.filter_path, json);
+    }
+    *state.drive_filter.lock().unwrap() = next_filter;
     state.refresh_notify.notify_one();
 }
 

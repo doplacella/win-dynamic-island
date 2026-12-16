@@ -8,6 +8,25 @@ import {
   RecentLocalFileItem,
 } from "../../types/plugins";
 
+export function isDriveFileAllowed(
+  file: DriveFileItem,
+  prefs: DrivePreferences
+): boolean {
+  if (!file.isSharedDrive) {
+    return true;
+  }
+  if (!prefs.includeSharedDrives) {
+    return false;
+  }
+  if (prefs.enabledSharedDriveIds === null || prefs.enabledSharedDriveIds === undefined) {
+    return true;
+  }
+  if (!file.sharedDriveId) {
+    return false;
+  }
+  return prefs.enabledSharedDriveIds.includes(file.sharedDriveId);
+}
+
 function driveFileBadge(type: DriveFileItem["fileType"]): {
   label: string;
   color: string;
@@ -133,11 +152,32 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
   onOpenDriveSettings,
 }) => {
   const visibleLocalFiles = recentFiles.items.slice(0, recentPrefs.maxItems);
-  const filteredDriveSource = drivePrefs.includeSharedDrives
-    ? google.recentFiles
-    : google.recentFiles.filter((f) => !f.isSharedDrive);
+  const filteredDriveSource = google.recentFiles.filter((f) =>
+    isDriveFileAllowed(f, drivePrefs)
+  );
   const visibleDriveFiles = filteredDriveSource.slice(0, drivePrefs.maxItems);
-  const hasSharedItems = visibleDriveFiles.some((f) => f.isSharedDrive);
+
+  const selectedSharedDrives =
+    !drivePrefs.includeSharedDrives
+      ? []
+      : drivePrefs.enabledSharedDriveIds === null
+      ? google.sharedDrives
+      : google.sharedDrives.filter((d) =>
+          drivePrefs.enabledSharedDriveIds?.includes(d.id)
+        );
+
+  const hasAnySharedEnabled =
+    drivePrefs.includeSharedDrives &&
+    (drivePrefs.enabledSharedDriveIds === null
+      ? google.sharedDrivesCount > 0 ||
+        visibleDriveFiles.some((f) => f.isSharedDrive)
+      : selectedSharedDrives.length > 0 ||
+        visibleDriveFiles.some((f) => f.isSharedDrive));
+
+  const sharedHeaderTag =
+    selectedSharedDrives.length === 1
+      ? selectedSharedDrives[0].name
+      : "+ Condivisi";
 
   return (
     <div
@@ -261,16 +301,14 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
                   {visibleDriveFiles.length}
                 </span>
               )}
-              {google.authenticated &&
-                drivePrefs.includeSharedDrives &&
-                (hasSharedItems || google.sharedDrivesCount > 0) && (
-                  <span
-                    title="Include anche i file dai Drive condivisi"
-                    className="truncate rounded bg-indigo-500/15 px-1.5 py-0.2 text-[8px] font-semibold text-indigo-700 dark:text-indigo-300"
-                  >
-                    + Condivisi
-                  </span>
-                )}
+              {google.authenticated && hasAnySharedEnabled && (
+                <span
+                  title="Drive condivisi attivi"
+                  className="truncate max-w-[92px] rounded bg-indigo-500/15 px-1.5 py-0.2 text-[8px] font-semibold text-indigo-700 dark:text-indigo-300"
+                >
+                  {sharedHeaderTag}
+                </span>
+              )}
             </div>
 
             {google.authenticated ? (
@@ -332,7 +370,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
             </div>
           ) : visibleDriveFiles.length === 0 ? (
             <div className="my-2 rounded-xl border border-dashed border-violet-500/25 px-2 py-3 text-center text-[10px] opacity-70">
-              Nessun file recente su Drive.
+              Nessun file recente sui Drive selezionati.
             </div>
           ) : (
             <div className="max-h-[164px] space-y-1 overflow-y-auto pr-0.5">
