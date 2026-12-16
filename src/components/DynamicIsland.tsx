@@ -397,6 +397,14 @@ export const DynamicIsland: React.FC = () => {
         transition={containerTransition}
         onMouseEnter={clearCloseTimer}
         onMouseLeave={scheduleCloseExpanded}
+        onWheel={(e) => {
+          if (activePlugin === "volume" && volume) {
+            e.stopPropagation();
+            const delta =
+              e.deltaY < 0 ? volumePrefs.wheelStep : -volumePrefs.wheelStep;
+            setVolumePercent(volume.volumePercent + delta);
+          }
+        }}
         onContextMenu={(e) => {
           e.preventDefault();
           openSettings(activePlugin ?? "general");
@@ -414,12 +422,14 @@ export const DynamicIsland: React.FC = () => {
         >
           <path
             d={notchFillPath}
-            className="fill-white/96 transition-colors duration-200 dark:fill-zinc-950"
+            fillOpacity={Math.min(1, Math.max(0.25, appearancePrefs.barOpacity / 100))}
+            className="fill-white transition-colors duration-200 dark:fill-zinc-950"
           />
           <path
             d={notchStrokePath}
             fill="none"
             strokeWidth="1.25"
+            strokeOpacity={Math.min(1, Math.max(0.35, appearancePrefs.barOpacity / 100))}
             className="stroke-zinc-300/90 transition-colors duration-200 dark:stroke-white/15"
           />
         </svg>
@@ -442,7 +452,15 @@ export const DynamicIsland: React.FC = () => {
                 <button
                   key={plugin.id}
                   type="button"
-                  title={plugin.label}
+                  title={
+                    plugin.id === "battery" && battery
+                      ? battery.hasBattery
+                        ? `Batteria: ${battery.percent}%${
+                            battery.isCharging ? " (In carica)" : ""
+                          } · ${battery.powerProfileLabel}`
+                        : `Alimentazione CA · ${battery.powerProfileLabel}`
+                      : plugin.label
+                  }
                   aria-label={plugin.label}
                   onMouseEnter={() => handleIconEnter(plugin.id)}
                   onContextMenu={(e) => {
@@ -562,6 +580,7 @@ export const DynamicIsland: React.FC = () => {
               {activePlugin === "volume" && (
                 <VolumeExpandedCard
                   volume={volume}
+                  wheelStep={volumePrefs.wheelStep}
                   onSetVolumePercent={setVolumePercent}
                   onToggleMute={toggleMute}
                 />

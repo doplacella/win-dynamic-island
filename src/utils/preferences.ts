@@ -49,6 +49,7 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePreferences = {
   themeMode: "system",
   animationsEnabled: true,
   motionPreset: "elastic",
+  barOpacity: 96,
 };
 
 export const DEFAULT_WEATHER_PREFS: WeatherPreferences = {

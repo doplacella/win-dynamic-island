@@ -59,12 +59,14 @@ export const VolumeCompact: React.FC<VolumeCompactProps> = ({
 
 interface VolumeExpandedCardProps {
   volume: VolumePayload | null;
+  wheelStep?: number;
   onSetVolumePercent: (percent: number) => void;
   onToggleMute: () => void;
 }
 
 export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
   volume,
+  wheelStep = 5,
   onSetVolumePercent,
   onToggleMute,
 }) => {
@@ -74,12 +76,18 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
+      title={`Usa la rotellina del mouse per regolare il volume (±${wheelStep}%)`}
       className="flex flex-col justify-between rounded-2xl bg-sky-500/[0.06] p-2.5 dark:bg-sky-400/[0.08]"
     >
       <div className="flex items-center justify-between">
-        <span className="text-[9px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-300">
-          Volume
-        </span>
+        <div className="flex items-center gap-1.5">
+          <span className="text-[9px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-300">
+            Volume
+          </span>
+          <span className="rounded bg-sky-500/15 px-1.5 py-0.2 text-[8px] font-semibold text-sky-700 dark:text-sky-300">
+            Rotellina ±{wheelStep}%
+          </span>
+        </div>
         <span className="text-[11px] font-bold tabular-nums">
           {volume ? (muted ? "Muto" : `${pct}%`) : "--%"}
         </span>

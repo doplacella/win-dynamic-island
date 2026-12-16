@@ -729,6 +729,71 @@ export const SettingsWindow: React.FC = () => {
               </div>
             </section>
 
+            {/* Card Trasparenza Barra */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                    Trasparenza Barra
+                  </h2>
+                  <p className="text-[11px] opacity-60">
+                    Regola l'opacità dello sfondo della Dynamic Island sul desktop.
+                  </p>
+                </div>
+                <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-sky-700 dark:text-sky-300">
+                  Opacità {appearance.barOpacity}%
+                </span>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <span className="text-[10.5px] font-semibold opacity-60">
+                  Trasparente
+                </span>
+                <input
+                  type="range"
+                  min={35}
+                  max={100}
+                  step={1}
+                  value={appearance.barOpacity}
+                  onChange={(e) =>
+                    updateAppearance({ barOpacity: Number(e.target.value) })
+                  }
+                  aria-label="Opacità della barra"
+                  className="h-2 w-full cursor-pointer accent-sky-500"
+                />
+                <span className="text-[10.5px] font-semibold opacity-60">
+                  Opaca
+                </span>
+              </div>
+
+              <div className="grid grid-cols-4 gap-2">
+                {[
+                  { label: "Opaca (100%)", value: 100 },
+                  { label: "Leggera (92%)", value: 92 },
+                  { label: "Vetro (75%)", value: 75 },
+                  { label: "Leggerissima (55%)", value: 55 },
+                ].map((preset) => {
+                  const active = appearance.barOpacity === preset.value;
+                  return (
+                    <button
+                      key={preset.value}
+                      type="button"
+                      onClick={() =>
+                        updateAppearance({ barOpacity: preset.value })
+                      }
+                      className={`rounded-xl py-1.5 text-[11px] font-semibold transition cursor-pointer ${
+                        active
+                          ? "bg-sky-500 text-white shadow-sm"
+                          : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
             {/* Card Animazioni & Tipologia Motion */}
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="flex items-center justify-between gap-3">
@@ -817,7 +882,13 @@ export const SettingsWindow: React.FC = () => {
                   </button>
                 </div>
 
-                <div className="flex h-28 items-start justify-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-200/70 pt-0 dark:border-zinc-800 dark:bg-zinc-900/90">
+                <div
+                  style={{
+                    backgroundImage:
+                      "radial-gradient(circle at 22% 35%, rgba(14,165,233,0.28), transparent 48%), radial-gradient(circle at 78% 65%, rgba(16,185,129,0.24), transparent 50%), repeating-linear-gradient(45deg, rgba(120,120,128,0.09) 0px, rgba(120,120,128,0.09) 8px, transparent 8px, transparent 16px)",
+                  }}
+                  className="flex h-28 items-start justify-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-200/70 pt-0 dark:border-zinc-800 dark:bg-zinc-900/90"
+                >
                   <motion.div
                     initial={false}
                     animate={{
@@ -853,12 +924,14 @@ export const SettingsWindow: React.FC = () => {
                         >
                           <path
                             d={fillD}
-                            className="fill-white/96 transition-colors duration-200 dark:fill-zinc-950"
+                            fillOpacity={Math.min(1, Math.max(0.25, appearance.barOpacity / 100))}
+                            className="fill-white transition-colors duration-200 dark:fill-zinc-950"
                           />
                           <path
                             d={strokeD}
                             fill="none"
                             strokeWidth="1.25"
+                            strokeOpacity={Math.min(1, Math.max(0.35, appearance.barOpacity / 100))}
                             className="stroke-zinc-300/90 transition-colors duration-200 dark:stroke-white/15"
                           />
                         </svg>

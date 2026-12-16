@@ -43,6 +43,8 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
   clipboardCount = 0,
   pendingNotesCount = 0,
 }) => {
+  const uid = React.useId();
+
   switch (id) {
     case "media": {
       const playing = Boolean(media?.isPlaying);
@@ -299,7 +301,8 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
     }
 
     case "battery": {
-      const pct = battery?.percent ?? 100;
+      const hasBat = battery ? battery.hasBattery : true;
+      const pct = battery ? Math.max(0, Math.min(100, battery.percent)) : 100;
       const charging = Boolean(battery?.isCharging);
       const lowBattery = Boolean(battery && battery.hasBattery && pct <= 20);
       const colorClass = charging
@@ -310,23 +313,55 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
         ? "text-lime-600 dark:text-lime-400"
         : `${MONO_BASE} group-hover:text-lime-600 dark:group-hover:text-lime-400`;
 
+      const maxInnerWidth = 13.8;
+      const fillWidth = !hasBat
+        ? maxInnerWidth
+        : pct > 0
+        ? Math.max(1.5, (pct / 100) * maxInnerWidth)
+        : 0;
+      const maskId = `battery-bolt-${uid.replace(/:/g, "")}`;
+      const boltPath = "M11.6 8.3L9.1 12.1h2.2l-.7 3.6 2.5-3.8h-2.2l.7-3.6z";
+
       return (
         <div className="relative flex items-center justify-center">
           <svg
             className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="1.8"
             viewBox="0 0 24 24"
           >
-            <rect x="2" y="7" width="18" height="10" rx="2" />
-            <path strokeLinecap="round" d="M22 11v2" />
             {charging && (
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M11 9.5L9.5 12h3L11 14.5"
+              <defs>
+                <mask id={maskId}>
+                  <rect x="0" y="0" width="24" height="24" fill="white" />
+                  <path d={boltPath} fill="black" />
+                </mask>
+              </defs>
+            )}
+
+            {/* Corpo batteria */}
+            <rect x="1.5" y="6.5" width="18.5" height="11" rx="2.4" />
+            {/* Polo positivo */}
+            <path strokeLinecap="round" strokeWidth="2" d="M22 10v4" />
+
+            {/* Livello reale di carica */}
+            {fillWidth > 0 && (
+              <rect
+                x="3.85"
+                y="8.85"
+                width={fillWidth}
+                height="6.3"
+                rx="1.1"
+                stroke="none"
+                fill="currentColor"
+                mask={charging ? `url(#${maskId})` : undefined}
               />
+            )}
+
+            {/* Fulmine di ricarica visibile anche quando la carica è bassa */}
+            {charging && pct < 55 && (
+              <path d={boltPath} stroke="none" fill="currentColor" />
             )}
           </svg>
         </div>

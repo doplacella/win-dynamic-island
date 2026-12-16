@@ -25,6 +25,7 @@ export interface AppearancePreferences {
   themeMode: ThemeMode;
   animationsEnabled: boolean;
   motionPreset: MotionPreset;
+  barOpacity: number;
 }
 
 export interface PluginConfig {
