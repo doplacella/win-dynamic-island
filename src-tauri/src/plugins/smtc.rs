@@ -483,6 +483,20 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
         let mut tick_counter: u32 = 0;
 
         loop {
+            if crate::is_widgets_paused() {
+                cached_track_key.clear();
+                cached_thumbnail = None;
+                {
+                    let mut guard = current_clone.lock().unwrap();
+                    if guard.is_some() {
+                        *guard = None;
+                    }
+                }
+                lyrics_clone.request_track("", "", "", "", 0, &app_handle);
+                std::thread::sleep(Duration::from_millis(500));
+                continue;
+            }
+
             if let Ok(cmd) = cmd_rx.recv_timeout(Duration::from_millis(350)) {
                 match cmd {
                     MediaCommand::RescanApps => {

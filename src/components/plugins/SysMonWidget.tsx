@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useId } from "react";
 import { SysMonPayload, SysMonPreferences } from "../../types/plugins";
 
 function loadColor(pct: number): string {
@@ -6,6 +6,54 @@ function loadColor(pct: number): string {
   if (pct >= 60) return "bg-amber-500";
   return "bg-teal-400";
 }
+
+function loadStroke(pct: number): string {
+  if (pct >= 85) return "#f43f5e";
+  if (pct >= 60) return "#f59e0b";
+  return "#14b8a6";
+}
+
+const HardwareSparkline: React.FC<{
+  samples: number[];
+  strokeColor: string;
+}> = ({ samples, strokeColor }) => {
+  const uid = useId().replace(/:/g, "");
+  const w = 110;
+  const h = 24;
+  const pts = samples.map((val, idx) => {
+    const x = samples.length > 1 ? (idx / (samples.length - 1)) * w : w;
+    const ratio = Math.min(1, Math.max(0, val / 100));
+    const y = h - 2 - ratio * (h - 5);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+
+  const linePath = `M ${pts.join(" L ")}`;
+  const areaPath = `M 0,${h} L ${pts.join(" L ")} L ${w},${h} Z`;
+
+  return (
+    <svg
+      viewBox={`0 0 ${w} ${h}`}
+      preserveAspectRatio="none"
+      className="mt-1.5 h-6 w-full overflow-visible"
+    >
+      <defs>
+        <linearGradient id={`hwGrad-${uid}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={strokeColor} stopOpacity="0.35" />
+          <stop offset="100%" stopColor={strokeColor} stopOpacity="0.0" />
+        </linearGradient>
+      </defs>
+      <path d={areaPath} fill={`url(#hwGrad-${uid})`} />
+      <path
+        d={linePath}
+        fill="none"
+        stroke={strokeColor}
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+};
 
 export const SysMonCompact: React.FC<{
   sysmon: SysMonPayload | null;
@@ -39,9 +87,11 @@ export const SysMonCompact: React.FC<{
   );
 };
 
-export const SysMonExpandedCard: React.FC<{ sysmon: SysMonPayload | null }> = ({
-  sysmon,
-}) => {
+export const SysMonExpandedCard: React.FC<{
+  sysmon: SysMonPayload | null;
+  cpuHistory?: number[];
+  ramHistory?: number[];
+}> = ({ sysmon, cpuHistory = [], ramHistory = [] }) => {
   const cpu = sysmon ? Math.min(100, Math.max(0, sysmon.cpuPercent)) : 0;
   const ram = sysmon ? Math.min(100, Math.max(0, sysmon.ramPercent)) : 0;
 
@@ -50,44 +100,61 @@ export const SysMonExpandedCard: React.FC<{ sysmon: SysMonPayload | null }> = ({
       onClick={(e) => e.stopPropagation()}
       className="flex flex-col justify-between rounded-2xl bg-teal-500/[0.06] p-2.5 dark:bg-teal-400/[0.08]"
     >
-      <div className="flex items-center justify-between mb-1">
+      <div className="mb-1.5 flex items-center justify-between">
         <span className="text-[9px] font-bold uppercase tracking-wider text-teal-600 dark:text-teal-300">
           Risorse PC
         </span>
-        <span className="rounded bg-teal-500/15 px-1 text-[8px] font-bold text-teal-600 dark:text-teal-300">
+        <span className="rounded bg-teal-500/15 px-1.5 py-0.2 text-[8px] font-bold text-teal-600 dark:text-teal-300">
           LIVE
         </span>
       </div>
 
-      <div className="space-y-1.5">
-        <div className="flex items-center gap-2 text-[10.5px] tabular-nums">
-          <span className="w-7 font-semibold opacity-80">CPU</span>
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-black/10 dark:bg-white/15">
+      {/* Due schede affiancate con sparkline in tempo reale */}
+      <div className="grid grid-cols-2 gap-1.5">
+        <div className="rounded-xl border border-teal-500/20 bg-teal-500/[0.05] px-2.5 py-1.5">
+          <div className="flex items-center justify-between text-[9.5px] tabular-nums">
+            <span className="font-semibold opacity-75">CPU</span>
+            <span className="font-bold">
+              {sysmon ? `${sysmon.cpuPercent.toFixed(0)}%` : "--%"}
+            </span>
+          </div>
+          <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/15">
             <div
               className={`h-full rounded-full transition-all duration-500 ${loadColor(cpu)}`}
               style={{ width: `${cpu}%` }}
             />
           </div>
-          <span className="w-10 text-right font-bold">
-            {sysmon ? `${sysmon.cpuPercent.toFixed(0)}%` : "--%"}
-          </span>
+          {cpuHistory.length > 1 && (
+            <HardwareSparkline
+              samples={cpuHistory}
+              strokeColor={loadStroke(cpu)}
+            />
+          )}
         </div>
 
-        <div className="flex items-center gap-2 text-[10.5px] tabular-nums">
-          <span className="w-7 font-semibold opacity-80">RAM</span>
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-black/10 dark:bg-white/15">
+        <div className="rounded-xl border border-teal-500/20 bg-teal-500/[0.05] px-2.5 py-1.5">
+          <div className="flex items-center justify-between text-[9.5px] tabular-nums">
+            <span className="font-semibold opacity-75">RAM</span>
+            <span className="font-bold">
+              {sysmon ? `${sysmon.ramPercent}%` : "--%"}
+            </span>
+          </div>
+          <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/15">
             <div
               className={`h-full rounded-full transition-all duration-500 ${loadColor(ram)}`}
               style={{ width: `${ram}%` }}
             />
           </div>
-          <span className="w-10 text-right font-bold">
-            {sysmon ? `${sysmon.ramPercent}%` : "--%"}
-          </span>
+          {ramHistory.length > 1 && (
+            <HardwareSparkline
+              samples={ramHistory}
+              strokeColor="#0ea5e9"
+            />
+          )}
         </div>
       </div>
 
-      <div className="mt-1 text-right text-[9px] tabular-nums opacity-65">
+      <div className="mt-1.5 text-right text-[9px] tabular-nums opacity-70">
         {sysmon
           ? `Memoria: ${sysmon.ramUsedGb.toFixed(1)} / ${sysmon.ramTotalGb.toFixed(0)} GB`
           : "Lettura memoria..."}

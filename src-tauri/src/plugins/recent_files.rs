@@ -406,6 +406,9 @@ pub fn init_recent_files(app: AppHandle) -> RecentFilesState {
 
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_secs(4));
+        if crate::is_widgets_paused() {
+            continue;
+        }
         let dir = resolve_windows_recent_dir();
         let next = scan_recent_files(&dir, 24);
         let mut guard = payload_clone.lock().unwrap();

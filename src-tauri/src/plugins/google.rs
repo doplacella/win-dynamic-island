@@ -234,6 +234,10 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
             .expect("Errore creazione client HTTP Google");
 
         loop {
+            if crate::is_widgets_paused() {
+                tokio::time::sleep(Duration::from_millis(600)).await;
+                continue;
+            }
             let current_tokens = tokens_clone.lock().unwrap().clone();
 
             if let Some(mut tok) = current_tokens {

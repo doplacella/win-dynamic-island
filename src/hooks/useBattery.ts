@@ -6,6 +6,7 @@ import { BatteryPayload, PowerProfileId } from "../types/plugins";
 export function useBattery() {
   const [battery, setBattery] = useState<BatteryPayload | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
+  const [brightnessError, setBrightnessError] = useState<string | null>(null);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -39,5 +40,30 @@ export function useBattery() {
     }
   }, []);
 
-  return { battery, profileError, selectPowerProfile };
+  const setBrightnessPercent = useCallback(async (percent: number) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+    setBattery((prev) =>
+      prev ? { ...prev, brightnessPercent: clamped } : prev
+    );
+    try {
+      setBrightnessError(null);
+      const updated = await invoke<BatteryPayload | null>(
+        "set_monitor_brightness",
+        { percent: clamped }
+      );
+      if (updated) {
+        setBattery(updated);
+      }
+    } catch (err) {
+      setBrightnessError(String(err));
+    }
+  }, []);
+
+  return {
+    battery,
+    profileError,
+    brightnessError,
+    selectPowerProfile,
+    setBrightnessPercent,
+  };
 }

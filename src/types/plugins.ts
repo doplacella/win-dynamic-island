@@ -21,6 +21,15 @@ export type MotionPreset =
   | "snappy"
   | "gentle";
 
+export interface LiveActivityPreferences {
+  enabled: boolean;
+  calendarAlert: boolean;
+  pomodoroComplete: boolean;
+  mediaTrackChange: boolean;
+  batteryLow: boolean;
+  autoCloseSeconds: number;
+}
+
 export interface AppearancePreferences {
   themeMode: ThemeMode;
   animationsEnabled: boolean;
@@ -270,6 +279,7 @@ export interface NetworkPayload {
   isConnected: boolean;
   adapterName: string;
   connectionType: string;
+  localIp: string | null;
   downloadBytesPerSec: number;
   uploadBytesPerSec: number;
   sessionDownloadBytes: number;
@@ -294,6 +304,7 @@ export interface BatteryPayload {
   remainingMinutes: number | null;
   powerProfile: PowerProfileId;
   powerProfileLabel: string;
+  brightnessPercent: number | null;
 }
 
 export interface BatteryPreferences {

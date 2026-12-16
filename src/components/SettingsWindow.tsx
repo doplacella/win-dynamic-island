@@ -6,6 +6,7 @@ import {
   CalendarPreferences,
   ClipboardPreferences,
   DrivePreferences,
+  LiveActivityPreferences,
   RecentFilesPreferences,
   MediaPreferences,
   MotionPreset,
@@ -27,6 +28,7 @@ import {
   DEFAULT_CALENDAR_PREFS,
   DEFAULT_CLIPBOARD_PREFS,
   DEFAULT_DRIVE_PREFS,
+  DEFAULT_LIVE_ACTIVITY_PREFS,
   DEFAULT_RECENT_FILES_PREFS,
   DEFAULT_MEDIA_PREFS,
   DEFAULT_NETWORK_PREFS,
@@ -38,6 +40,7 @@ import {
   DEFAULT_VOLUME_PREFS,
   DEFAULT_WEATHER_PREFS,
   DRIVE_PREFS_KEY,
+  LIVE_ACTIVITY_PREFS_KEY,
   RECENT_FILES_PREFS_KEY,
   MEDIA_PREFS_KEY,
   loadSavedJson,
@@ -210,6 +213,7 @@ const SidebarStaticPluginIcon: React.FC<{ id: PluginId }> = ({ id }) => {
 
 export const SettingsWindow: React.FC = () => {
   const [activeSection, setActiveSection] = useState<SettingsSection>("general");
+  const [backupStatus, setBackupStatus] = useState<string | null>(null);
   const [filesSubmenu, setFilesSubmenu] = useState<"local" | "drive">("local");
   const [previewExpanded, setPreviewExpanded] = useState<boolean>(false);
   const [plugins, setPlugins] = useState<PluginConfig[]>(loadSavedPlugins);
@@ -230,6 +234,9 @@ export const SettingsWindow: React.FC = () => {
   );
   const [recentFilesPrefs, setRecentFilesPrefs] = useState<RecentFilesPreferences>(() =>
     loadSavedJson(RECENT_FILES_PREFS_KEY, DEFAULT_RECENT_FILES_PREFS)
+  );
+  const [liveActivityPrefs, setLiveActivityPrefs] = useState<LiveActivityPreferences>(() =>
+    loadSavedJson(LIVE_ACTIVITY_PREFS_KEY, DEFAULT_LIVE_ACTIVITY_PREFS)
   );
   const [drivePrefs, setDrivePrefs] = useState<DrivePreferences>(() =>
     loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS)
@@ -270,7 +277,7 @@ export const SettingsWindow: React.FC = () => {
   const { sysmon } = useSysMon();
   const { network, setPingTarget, resetSession: resetNetworkSession } =
     useNetwork(networkPrefs.pingHost);
-  const { battery, profileError, selectPowerProfile } = useBattery();
+  const { battery, profileError, brightnessError, selectPowerProfile, setBrightnessPercent } = useBattery();
   const {
     notes,
     addItem: addNoteItem,
@@ -324,8 +331,15 @@ export const SettingsWindow: React.FC = () => {
 
   const [folderDraft, setFolderDraft] = useState("");
 
-  const { settings, setAutostart, selectMonitor, refreshSettings } =
-    useSystemSettings();
+  const {
+    settings,
+    setAutostart,
+    setStartInUltraCompact,
+    setHideInFullscreen,
+    setGlobalHotkeys,
+    selectMonitor,
+    refreshSettings,
+  } = useSystemSettings();
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -430,12 +444,109 @@ export const SettingsWindow: React.FC = () => {
     });
   };
 
+  const updateLiveActivityPrefs = (patch: Partial<LiveActivityPreferences>) => {
+    setLiveActivityPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePrefJson(LIVE_ACTIVITY_PREFS_KEY, next);
+      return next;
+    });
+  };
+
   const updateDrivePrefs = (patch: Partial<DrivePreferences>) => {
     setDrivePrefs((prev) => {
       const next = { ...prev, ...patch };
       savePrefJson(DRIVE_PREFS_KEY, next);
       return next;
     });
+  };
+
+  const handleExportBackup = () => {
+    try {
+      const localDump: Record<string, string> = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith("wdi_")) {
+          const val = localStorage.getItem(key);
+          if (val !== null) localDump[key] = val;
+        }
+      }
+      const payload = {
+        app: "WinDynamicIsland",
+        version: "0.22.0",
+        exportedAt: new Date().toISOString(),
+        localStorage: localDump,
+        system: {
+          activeMonitorId: settings.activeMonitorId,
+          startInUltraCompact: settings.startInUltraCompact,
+          hideInFullscreen: settings.hideInFullscreen,
+          globalHotkeysEnabled: settings.globalHotkeysEnabled,
+        },
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const dateTag = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `win-dynamic-island-backup-${dateTag}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setBackupStatus("Backup impostazioni esportato.");
+    } catch (err) {
+      setBackupStatus(`Errore esportazione: ${String(err)}`);
+    }
+  };
+
+  const handleImportBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      if (!parsed || parsed.app !== "WinDynamicIsland" || typeof parsed.localStorage !== "object") {
+        setBackupStatus("File di backup non valido.");
+        return;
+      }
+      for (const [k, v] of Object.entries(parsed.localStorage)) {
+        if (k.startsWith("wdi_") && typeof v === "string") {
+          localStorage.setItem(k, v);
+        }
+      }
+      setPlugins(loadSavedPlugins());
+      setLiveActivityPrefs(loadSavedJson(LIVE_ACTIVITY_PREFS_KEY, DEFAULT_LIVE_ACTIVITY_PREFS));
+      setWeatherPrefs(loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS));
+      setCalendarPrefs(loadSavedJson(CALENDAR_PREFS_KEY, DEFAULT_CALENDAR_PREFS));
+      setDrivePrefs(loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS));
+      setRecentFilesPrefs(loadSavedJson(RECENT_FILES_PREFS_KEY, DEFAULT_RECENT_FILES_PREFS));
+      setScreenshotPrefs(loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS));
+      setClipboardPrefs(loadSavedJson(CLIPBOARD_PREFS_KEY, DEFAULT_CLIPBOARD_PREFS));
+      setNetworkPrefs(loadSavedJson(NETWORK_PREFS_KEY, DEFAULT_NETWORK_PREFS));
+      setNotesPrefs(loadSavedJson(NOTES_PREFS_KEY, DEFAULT_NOTES_PREFS));
+      setSysMonPrefs(loadSavedJson(SYSMON_PREFS_KEY, DEFAULT_SYSMON_PREFS));
+      setVolumePrefs(loadSavedJson(VOLUME_PREFS_KEY, DEFAULT_VOLUME_PREFS));
+      setPomodoroPrefs(loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS));
+
+      if (parsed.system && typeof parsed.system === "object") {
+        if (typeof parsed.system.startInUltraCompact === "boolean") {
+          setStartInUltraCompact(parsed.system.startInUltraCompact);
+        }
+        if (typeof parsed.system.hideInFullscreen === "boolean") {
+          setHideInFullscreen(parsed.system.hideInFullscreen);
+        }
+        if (typeof parsed.system.globalHotkeysEnabled === "boolean") {
+          setGlobalHotkeys(parsed.system.globalHotkeysEnabled);
+        }
+      }
+
+      savePrefJson("wdi_backup_restored", Date.now());
+      setBackupStatus("Impostazioni ripristinate con successo!");
+    } catch (err) {
+      setBackupStatus(`Errore importazione: ${String(err)}`);
+    }
   };
 
   const updateScreenshotPrefs = (patch: Partial<ScreenshotPreferences>) => {
@@ -773,6 +884,198 @@ export const SettingsWindow: React.FC = () => {
                 >
                   <ToggleSwitch checked={settings.autostart} />
                 </button>
+              </div>
+
+              {/* Avvia in modalità Ultra-compatta */}
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Avvia in modalità Ultra-compatta
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    All'avvio mantiene la barra in modalità riposo e i widget totalmente spenti per non consumare memoria.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStartInUltraCompact(!settings.startInUltraCompact)
+                  }
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={settings.startInUltraCompact} />
+                </button>
+              </div>
+
+              {/* Backup impostazioni (Esporta / Importa JSON) */}
+              <div className="flex items-center justify-between gap-3 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Backup impostazioni
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Esporta o ripristina ordine widget, tema, motion e preferenze in un file JSON.
+                  </div>
+                  {backupStatus && (
+                    <div className="mt-1 text-[11px] font-semibold text-sky-600 dark:text-sky-400">
+                      {backupStatus}
+                    </div>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleExportBackup}
+                    className="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-semibold transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 cursor-pointer"
+                  >
+                    Esporta
+                  </button>
+                  <label className="rounded-xl bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/25 dark:text-sky-300 cursor-pointer">
+                    <span>Importa</span>
+                    <input
+                      type="file"
+                      accept=".json,application/json"
+                      onChange={handleImportBackup}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {/* Nascondi automaticamente a schermo intero */}
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Nascondi automaticamente a schermo intero
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Nasconde la linguetta durante giochi o video a schermo intero sul monitor attivo.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setHideInFullscreen(!settings.hideInFullscreen)
+                  }
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={settings.hideInFullscreen} />
+                </button>
+              </div>
+
+              {/* Scorciatoie da tastiera globali */}
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Scorciatoie da tastiera globali
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Alt+V (Appunti) · Alt+N (Note) · Alt+Shift+S (Screenshot) · Alt+I (Riposo)
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setGlobalHotkeys(!settings.globalHotkeysEnabled)
+                  }
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={settings.globalHotkeysEnabled} />
+                </button>
+              </div>
+            </section>
+
+            {/* Sezione Live Activities */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                    Live Activities (Apertura Automatica)
+                  </h2>
+                  <p className="text-[11px] opacity-60">
+                    Espande brevemente la linguetta in automatico per eventi rilevanti.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateLiveActivityPrefs({
+                      enabled: !liveActivityPrefs.enabled,
+                    })
+                  }
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={liveActivityPrefs.enabled} />
+                </button>
+              </div>
+
+              <div
+                className={`space-y-2.5 border-t border-zinc-200 pt-3 transition-opacity dark:border-zinc-800 ${
+                  liveActivityPrefs.enabled
+                    ? "opacity-100"
+                    : "opacity-45 pointer-events-none"
+                }`}
+              >
+                {[
+                  {
+                    key: "calendarAlert" as const,
+                    label: "Riunioni Google Calendar (2 minuti prima)",
+                  },
+                  {
+                    key: "pomodoroComplete" as const,
+                    label: "Termine ciclo Timer Pomodoro",
+                  },
+                  {
+                    key: "mediaTrackChange" as const,
+                    label: "Cambio brano in riproduzione",
+                  },
+                  {
+                    key: "batteryLow" as const,
+                    label: "Avviso batteria scarica",
+                  },
+                ].map((item) => (
+                  <div
+                    key={item.key}
+                    className="flex items-center justify-between"
+                  >
+                    <span className="text-xs">{item.label}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateLiveActivityPrefs({
+                          [item.key]: !liveActivityPrefs[item.key],
+                        })
+                      }
+                      className="cursor-pointer"
+                    >
+                      <ToggleSwitch checked={liveActivityPrefs[item.key]} />
+                    </button>
+                  </div>
+                ))}
+
+                <div className="flex items-center justify-between border-t border-zinc-200 pt-2.5 dark:border-zinc-800">
+                  <span className="text-xs font-medium">
+                    Durata visualizzazione automatica
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {[4, 6, 8, 10].map((sec) => (
+                      <button
+                        key={sec}
+                        type="button"
+                        onClick={() =>
+                          updateLiveActivityPrefs({ autoCloseSeconds: sec })
+                        }
+                        className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
+                          liveActivityPrefs.autoCloseSeconds === sec
+                            ? "bg-sky-500 text-white"
+                            : "border border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950"
+                        }`}
+                      >
+                        {sec}s
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             </section>
           </div>
@@ -2754,6 +3057,31 @@ export const SettingsWindow: React.FC = () => {
                 {profileError && (
                   <div className="mt-2 text-xs text-rose-500">
                     {profileError}
+                  </div>
+                )}
+              </div>
+
+              <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div className="mb-1.5 flex items-center justify-between text-xs">
+                  <span className="font-semibold">Luminosità Monitor</span>
+                  <span className="font-bold tabular-nums text-amber-600 dark:text-amber-400">
+                    {battery?.brightnessPercent !== null &&
+                    battery?.brightnessPercent !== undefined
+                      ? `${battery.brightnessPercent}%`
+                      : "Auto"}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={battery?.brightnessPercent ?? 70}
+                  onChange={(e) => setBrightnessPercent(Number(e.target.value))}
+                  className="h-2 w-full cursor-pointer accent-amber-500"
+                />
+                {brightnessError && (
+                  <div className="mt-1 text-xs text-rose-500">
+                    {brightnessError}
                   </div>
                 )}
               </div>

@@ -3,10 +3,25 @@ use std::ffi::c_void;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
-use windows::core::GUID;
-use windows::Win32::Foundation::{LocalFree, HLOCAL};
+use windows::core::{w, BSTR, GUID};
+use windows::Win32::Devices::Display::{
+    DestroyPhysicalMonitors, GetMonitorBrightness, GetNumberOfPhysicalMonitorsFromHMONITOR,
+    GetPhysicalMonitorsFromHMONITOR, SetMonitorBrightness, PHYSICAL_MONITOR,
+};
+use windows::Win32::Foundation::{LocalFree, HLOCAL, POINT};
+use windows::Win32::Graphics::Gdi::{MonitorFromPoint, MONITOR_DEFAULTTOPRIMARY};
+use windows::Win32::System::Com::{
+    CoCreateInstance, CoInitializeEx, CoSetProxyBlanket, CoUninitialize, CLSCTX_INPROC_SERVER,
+    COINIT_MULTITHREADED, EOAC_NONE, RPC_C_AUTHN_LEVEL_CALL, RPC_C_IMP_LEVEL_IMPERSONATE,
+};
 use windows::Win32::System::Power::{
     GetSystemPowerStatus, PowerGetActiveScheme, PowerSetActiveScheme, SYSTEM_POWER_STATUS,
+};
+use windows::Win32::System::Rpc::{RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE};
+use windows::Win32::System::Variant::VARIANT;
+use windows::Win32::System::Wmi::{
+    IWbemClassObject, IWbemLocator, IWbemServices, WbemLocator, WBEM_FLAG_FORWARD_ONLY,
+    WBEM_FLAG_RETURN_IMMEDIATELY, WBEM_FLAG_RETURN_WBEM_COMPLETE, WBEM_INFINITE,
 };
 
 // GUID ufficiali dei piani di alimentazione Windows
@@ -42,10 +57,234 @@ pub struct BatteryPayload {
     pub remaining_minutes: Option<u32>,
     pub power_profile: String, // "power-saver" | "balanced" | "high-performance" | "custom"
     pub power_profile_label: String,
+    pub brightness_percent: Option<u8>,
 }
 
 pub struct BatteryState {
     pub current: Arc<Mutex<Option<BatteryPayload>>>,
+}
+
+unsafe fn connect_wmi_root() -> windows::core::Result<IWbemServices> {
+    let locator: IWbemLocator = CoCreateInstance(&WbemLocator, None, CLSCTX_INPROC_SERVER)?;
+    let services = locator.ConnectServer(
+        &BSTR::from("ROOT\\WMI"),
+        &BSTR::new(),
+        &BSTR::new(),
+        &BSTR::new(),
+        0,
+        &BSTR::new(),
+        None,
+    )?;
+    let _ = CoSetProxyBlanket(
+        &services,
+        RPC_C_AUTHN_WINNT,
+        RPC_C_AUTHZ_NONE,
+        None,
+        RPC_C_AUTHN_LEVEL_CALL,
+        RPC_C_IMP_LEVEL_IMPERSONATE,
+        None,
+        EOAC_NONE,
+    );
+    Ok(services)
+}
+
+unsafe fn read_wmi_brightness() -> Option<u8> {
+    let services = connect_wmi_root().ok()?;
+    let enumerator = services
+        .ExecQuery(
+            &BSTR::from("WQL"),
+            &BSTR::from("SELECT CurrentBrightness FROM WmiMonitorBrightness"),
+            WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY,
+            None,
+        )
+        .ok()?;
+
+    let mut objs = [None; 1];
+    let mut returned = 0u32;
+    if enumerator
+        .Next(WBEM_INFINITE, &mut objs, &mut returned)
+        .is_ok()
+        && returned > 0
+    {
+        if let Some(ref obj) = objs[0] {
+            let mut val = VARIANT::default();
+            if obj
+                .Get(w!("CurrentBrightness"), 0, &mut val, None, None)
+                .is_ok()
+            {
+                if let Ok(pct) = u8::try_from(&val) {
+                    return Some(pct.min(100));
+                }
+                if let Ok(pct_i32) = i32::try_from(&val) {
+                    return Some((pct_i32.clamp(0, 100)) as u8);
+                }
+            }
+        }
+    }
+    None
+}
+
+unsafe fn set_wmi_brightness(percent: u8) -> Result<(), String> {
+    let services = connect_wmi_root().map_err(|e| e.to_string())?;
+    let mut class_obj: Option<IWbemClassObject> = None;
+    services
+        .GetObject(
+            &BSTR::from("WmiMonitorBrightnessMethods"),
+            WBEM_FLAG_RETURN_WBEM_COMPLETE,
+            None,
+            Some(&mut class_obj),
+            None,
+        )
+        .map_err(|e| e.to_string())?;
+
+    let class_obj = class_obj.ok_or_else(|| "Classe WMI non trovata".to_string())?;
+    let mut in_params_def: Option<IWbemClassObject> = None;
+    class_obj
+        .GetMethod(
+            w!("WmiSetBrightness"),
+            0,
+            &mut in_params_def,
+            std::ptr::null_mut(),
+        )
+        .map_err(|e| e.to_string())?;
+
+    let in_params_def = in_params_def.ok_or_else(|| "Parametri WMI non trovati".to_string())?;
+    let in_instance = in_params_def.SpawnInstance(0).map_err(|e| e.to_string())?;
+
+    let timeout_var = VARIANT::from(0u32);
+    in_instance
+        .Put(w!("Timeout"), 0, &timeout_var, 0)
+        .map_err(|e| e.to_string())?;
+
+    let brightness_var = VARIANT::from(percent.min(100));
+    in_instance
+        .Put(w!("Brightness"), 0, &brightness_var, 0)
+        .map_err(|e| e.to_string())?;
+
+    let enumerator = services
+        .ExecQuery(
+            &BSTR::from("WQL"),
+            &BSTR::from("SELECT InstanceName FROM WmiMonitorBrightnessMethods"),
+            WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY,
+            None,
+        )
+        .map_err(|e| e.to_string())?;
+
+    let mut objs = [None; 1];
+    let mut returned = 0u32;
+    let mut applied = false;
+
+    while enumerator
+        .Next(WBEM_INFINITE, &mut objs, &mut returned)
+        .is_ok()
+        && returned > 0
+    {
+        if let Some(ref obj) = objs[0] {
+            let mut path_var = VARIANT::default();
+            if obj
+                .Get(w!("__RELPATH"), 0, &mut path_var, None, None)
+                .is_ok()
+            {
+                if let Ok(relpath) = BSTR::try_from(&path_var) {
+                    if services
+                        .ExecMethod(
+                            &relpath,
+                            &BSTR::from("WmiSetBrightness"),
+                            Default::default(),
+                            None,
+                            &in_instance,
+                            None,
+                            None,
+                        )
+                        .is_ok()
+                    {
+                        applied = true;
+                    }
+                }
+            }
+        }
+        objs[0] = None;
+    }
+
+    if applied {
+        Ok(())
+    } else {
+        Err("Monitor WMI non disponibile".to_string())
+    }
+}
+
+unsafe fn read_ddcci_brightness() -> Option<u8> {
+    let hmon = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
+    if hmon.is_invalid() {
+        return None;
+    }
+    let mut count = 0u32;
+    if GetNumberOfPhysicalMonitorsFromHMONITOR(hmon, &mut count).is_err() || count == 0 {
+        return None;
+    }
+    let mut monitors = vec![PHYSICAL_MONITOR::default(); count as usize];
+    if GetPhysicalMonitorsFromHMONITOR(hmon, &mut monitors).is_err() {
+        return None;
+    }
+
+    let mut result: Option<u8> = None;
+    for pm in &monitors {
+        let mut min_b = 0u32;
+        let mut cur_b = 0u32;
+        let mut max_b = 0u32;
+        if GetMonitorBrightness(pm.hPhysicalMonitor, &mut min_b, &mut cur_b, &mut max_b) != 0
+            && max_b > min_b
+        {
+            let pct = (((cur_b.saturating_sub(min_b)) as f64 / ((max_b - min_b) as f64)) * 100.0)
+                .round()
+                .clamp(0.0, 100.0) as u8;
+            result = Some(pct);
+            break;
+        }
+    }
+
+    let _ = DestroyPhysicalMonitors(&monitors);
+    result
+}
+
+unsafe fn set_ddcci_brightness(percent: u8) -> Result<(), String> {
+    let hmon = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
+    if hmon.is_invalid() {
+        return Err("Monitor primario non trovato".to_string());
+    }
+    let mut count = 0u32;
+    if GetNumberOfPhysicalMonitorsFromHMONITOR(hmon, &mut count).is_err() || count == 0 {
+        return Err("Nessun monitor fisico DDC/CI".to_string());
+    }
+    let mut monitors = vec![PHYSICAL_MONITOR::default(); count as usize];
+    GetPhysicalMonitorsFromHMONITOR(hmon, &mut monitors).map_err(|e| e.to_string())?;
+
+    let mut applied = false;
+    for pm in &monitors {
+        let mut min_b = 0u32;
+        let mut cur_b = 0u32;
+        let mut max_b = 0u32;
+        if GetMonitorBrightness(pm.hPhysicalMonitor, &mut min_b, &mut cur_b, &mut max_b) != 0
+            && max_b > min_b
+        {
+            let target = min_b
+                + (((percent.min(100) as f64 / 100.0) * ((max_b - min_b) as f64)).round() as u32);
+            if SetMonitorBrightness(pm.hPhysicalMonitor, target.clamp(min_b, max_b)) != 0 {
+                applied = true;
+            }
+        }
+    }
+
+    let _ = DestroyPhysicalMonitors(&monitors);
+    if applied {
+        Ok(())
+    } else {
+        Err("Controllo luminosità DDC/CI non supportato".to_string())
+    }
+}
+
+unsafe fn read_monitor_brightness() -> Option<u8> {
+    read_wmi_brightness().or_else(|| read_ddcci_brightness())
 }
 
 unsafe fn read_active_power_profile() -> (String, String) {
@@ -91,14 +330,18 @@ unsafe fn read_battery_payload() -> Option<BatteryPayload> {
         0
     };
 
-    let remaining_minutes =
-        if has_battery && !is_plugged_in && status.BatteryLifeTime != u32::MAX && status.BatteryLifeTime > 0 {
-            Some(status.BatteryLifeTime / 60)
-        } else {
-            None
-        };
+    let remaining_minutes = if has_battery
+        && !is_plugged_in
+        && status.BatteryLifeTime != u32::MAX
+        && status.BatteryLifeTime > 0
+    {
+        Some(status.BatteryLifeTime / 60)
+    } else {
+        None
+    };
 
     let (power_profile, power_profile_label) = read_active_power_profile();
+    let brightness_percent = read_monitor_brightness();
 
     Some(BatteryPayload {
         has_battery,
@@ -109,24 +352,40 @@ unsafe fn read_battery_payload() -> Option<BatteryPayload> {
         remaining_minutes,
         power_profile,
         power_profile_label,
+        brightness_percent,
     })
 }
 
 pub fn init_battery(app: AppHandle) -> BatteryState {
-    let initial = unsafe { read_battery_payload() };
-    let current: Arc<Mutex<Option<BatteryPayload>>> = Arc::new(Mutex::new(initial));
+    let current: Arc<Mutex<Option<BatteryPayload>>> = Arc::new(Mutex::new(None));
     let current_clone = current.clone();
 
-    std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(3));
+    std::thread::spawn(move || unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
 
-        if let Some(next_payload) = unsafe { read_battery_payload() } {
-            let mut guard = current_clone.lock().unwrap();
-            if *guard != Some(next_payload.clone()) {
-                *guard = Some(next_payload.clone());
-                let _ = app.emit("battery:update", &next_payload);
+        loop {
+            if crate::is_widgets_paused() {
+                let mut guard = current_clone.lock().unwrap();
+                if guard.is_some() {
+                    *guard = None;
+                }
+                std::thread::sleep(Duration::from_millis(600));
+                continue;
             }
+
+            if let Some(next_payload) = read_battery_payload() {
+                let mut guard = current_clone.lock().unwrap();
+                if *guard != Some(next_payload.clone()) {
+                    *guard = Some(next_payload.clone());
+                    let _ = app.emit("battery:update", &next_payload);
+                }
+            }
+
+            std::thread::sleep(Duration::from_secs(2));
         }
+
+        #[allow(unreachable_code)]
+        CoUninitialize();
     });
 
     BatteryState { current }
@@ -134,6 +393,9 @@ pub fn init_battery(app: AppHandle) -> BatteryState {
 
 #[tauri::command]
 pub fn get_battery_state(state: State<'_, BatteryState>) -> Option<BatteryPayload> {
+    if crate::is_widgets_paused() {
+        return None;
+    }
     state.current.lock().ok().and_then(|g| g.clone())
 }
 
@@ -158,7 +420,49 @@ pub fn set_power_profile(
         ));
     }
 
-    let updated = unsafe { read_battery_payload() };
+    let updated = unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let p = read_battery_payload();
+        CoUninitialize();
+        p
+    };
+    if let Some(ref payload) = updated {
+        *state.current.lock().unwrap() = Some(payload.clone());
+        let _ = app.emit("battery:update", payload);
+    }
+
+    Ok(updated)
+}
+
+#[tauri::command]
+pub fn set_monitor_brightness(
+    percent: u8,
+    app: AppHandle,
+    state: State<'_, BatteryState>,
+) -> Result<Option<BatteryPayload>, String> {
+    let clamped = percent.min(100);
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let wmi_res = set_wmi_brightness(clamped);
+        let apply_res = if wmi_res.is_ok() {
+            Ok(())
+        } else {
+            set_ddcci_brightness(clamped)
+        };
+        CoUninitialize();
+        apply_res?;
+    }
+
+    let updated = unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let mut p = read_battery_payload();
+        CoUninitialize();
+        if let Some(ref mut payload) = p {
+            payload.brightness_percent = Some(clamped);
+        }
+        p
+    };
+
     if let Some(ref payload) = updated {
         *state.current.lock().unwrap() = Some(payload.clone());
         let _ = app.emit("battery:update", payload);

@@ -1,12 +1,15 @@
 mod autostart;
 mod hit_test;
+mod hotkeys;
 mod plugins;
 
 use autostart::{is_autostart_enabled, set_autostart_enabled};
 use hit_test::{
-    spawn_cursor_hit_tester, LogicalRect, SharedHitBox, SharedWindowTransform, WindowTransform,
+    set_hide_in_fullscreen, spawn_cursor_hit_tester, LogicalRect, SharedHitBox,
+    SharedWindowTransform, WindowTransform,
 };
-use plugins::battery::{get_battery_state, init_battery, set_power_profile};
+use hotkeys::{is_hotkeys_enabled, set_hotkeys_enabled, spawn_global_hotkeys};
+use plugins::battery::{get_battery_state, init_battery, set_monitor_brightness, set_power_profile};
 use plugins::clipboard::{
     clear_clipboard_history, delete_clipboard_item, get_clipboard_state, init_clipboard,
     paste_clipboard_item, set_clipboard_max_items, set_clipboard_tracking,
@@ -38,7 +41,9 @@ use plugins::smtc::{
     set_media_app_enabled,
 };
 use plugins::sysmon::{get_sysmon_state, init_sysmon};
-use plugins::volume::{get_volume_spectrum, get_volume_state, init_volume, set_volume_level, toggle_volume_mute};
+use plugins::volume::{
+    get_volume_spectrum, get_volume_state, init_volume, set_volume_level, toggle_volume_mute,
+};
 use plugins::weather::{get_weather_state, init_weather, refresh_weather, set_weather_city};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde::{Deserialize, Serialize};
@@ -67,6 +72,11 @@ static LOCK_ACTIVE: AtomicBool = AtomicBool::new(false);
 static LOCKED_X: AtomicI32 = AtomicI32::new(0);
 static LOCKED_Y: AtomicI32 = AtomicI32::new(0);
 static PREV_WNDPROC: AtomicIsize = AtomicIsize::new(0);
+static WIDGETS_PAUSED: AtomicBool = AtomicBool::new(false);
+
+pub fn is_widgets_paused() -> bool {
+    WIDGETS_PAUSED.load(Ordering::SeqCst)
+}
 
 unsafe extern "system" fn top_dock_wndproc(
     hwnd: HWND,
@@ -132,9 +142,31 @@ fn install_top_dock_hook(hwnd_raw: isize) {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct PersistedSettings {
     preferred_monitor_id: Option<String>,
+    #[serde(default)]
+    start_in_ultra_compact: bool,
+    #[serde(default = "default_true")]
+    hide_in_fullscreen: bool,
+    #[serde(default = "default_true")]
+    global_hotkeys_enabled: bool,
+}
+
+impl Default for PersistedSettings {
+    fn default() -> Self {
+        Self {
+            preferred_monitor_id: None,
+            start_in_ultra_compact: false,
+            hide_in_fullscreen: true,
+            global_hotkeys_enabled: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -151,6 +183,10 @@ pub struct MonitorItem {
 #[serde(rename_all = "camelCase")]
 pub struct SystemSettingsPayload {
     pub autostart: bool,
+    pub start_in_ultra_compact: bool,
+    pub ultra_compact_active: bool,
+    pub hide_in_fullscreen: bool,
+    pub global_hotkeys_enabled: bool,
     pub active_monitor_id: String,
     pub monitors: Vec<MonitorItem>,
 }
@@ -160,6 +196,12 @@ struct AppState {
     transform: SharedWindowTransform,
     settings: Mutex<PersistedSettings>,
     settings_path: PathBuf,
+}
+
+fn persist_settings_to_disk(state: &AppState, settings: &PersistedSettings) {
+    if let Ok(json) = serde_json::to_string_pretty(settings) {
+        let _ = fs::write(&state.settings_path, json);
+    }
 }
 
 fn monitor_identifier(m: &Monitor, index: usize) -> String {
@@ -189,6 +231,41 @@ fn list_monitors(window: &WebviewWindow) -> Vec<(String, Monitor, bool)> {
             (id, mon, is_primary)
         })
         .collect()
+}
+
+fn build_system_payload(
+    monitors_list: &[(String, Monitor, bool)],
+    active_id: String,
+    persisted: &PersistedSettings,
+) -> SystemSettingsPayload {
+    let items: Vec<MonitorItem> = monitors_list
+        .iter()
+        .enumerate()
+        .map(|(idx, (id, mon, is_prim))| {
+            let sz = mon.size();
+            MonitorItem {
+                id: id.clone(),
+                label: if *is_prim {
+                    format!("Schermo {} ({}×{}) · Principale", idx + 1, sz.width, sz.height)
+                } else {
+                    format!("Schermo {} ({}×{})", idx + 1, sz.width, sz.height)
+                },
+                is_primary: *is_prim,
+                width: sz.width,
+                height: sz.height,
+            }
+        })
+        .collect();
+
+    SystemSettingsPayload {
+        autostart: is_autostart_enabled(),
+        start_in_ultra_compact: persisted.start_in_ultra_compact,
+        ultra_compact_active: is_widgets_paused(),
+        hide_in_fullscreen: persisted.hide_in_fullscreen,
+        global_hotkeys_enabled: is_hotkeys_enabled(),
+        active_monitor_id: active_id,
+        monitors: items,
+    }
 }
 
 fn apply_monitor_layout(
@@ -258,30 +335,12 @@ fn apply_monitor_layout(
         };
     }
 
-    let items: Vec<MonitorItem> = monitors_list
-        .iter()
-        .enumerate()
-        .map(|(idx, (id, mon, is_prim))| {
-            let sz = mon.size();
-            MonitorItem {
-                id: id.clone(),
-                label: if *is_prim {
-                    format!("Schermo {} ({}×{}) · Principale", idx + 1, sz.width, sz.height)
-                } else {
-                    format!("Schermo {} ({}×{})", idx + 1, sz.width, sz.height)
-                },
-                is_primary: *is_prim,
-                width: sz.width,
-                height: sz.height,
-            }
-        })
-        .collect();
-
-    Ok(SystemSettingsPayload {
-        autostart: is_autostart_enabled(),
-        active_monitor_id: active_id.clone(),
-        monitors: items,
-    })
+    let persisted = state.settings.lock().unwrap().clone();
+    Ok(build_system_payload(
+        &monitors_list,
+        active_id.clone(),
+        &persisted,
+    ))
 }
 
 #[tauri::command]
@@ -292,13 +351,15 @@ fn get_system_settings(
     let main_win = app
         .get_webview_window("main")
         .ok_or_else(|| "Finestra principale non trovata".to_string())?;
-    let preferred = state.settings.lock().unwrap().preferred_monitor_id.clone();
+    let persisted = state.settings.lock().unwrap().clone();
     let monitors_list = list_monitors(&main_win);
-    let active_id = preferred
+    let active_id = persisted
+        .preferred_monitor_id
+        .as_ref()
         .and_then(|target| {
             monitors_list
                 .iter()
-                .find(|(id, _, _)| id == &target)
+                .find(|(id, _, _)| id == target)
                 .map(|(id, _, _)| id.clone())
         })
         .or_else(|| {
@@ -309,30 +370,11 @@ fn get_system_settings(
         })
         .unwrap_or_default();
 
-    let items = monitors_list
-        .iter()
-        .enumerate()
-        .map(|(idx, (id, mon, is_prim))| {
-            let sz = mon.size();
-            MonitorItem {
-                id: id.clone(),
-                label: if *is_prim {
-                    format!("Schermo {} ({}×{}) · Principale", idx + 1, sz.width, sz.height)
-                } else {
-                    format!("Schermo {} ({}×{})", idx + 1, sz.width, sz.height)
-                },
-                is_primary: *is_prim,
-                width: sz.width,
-                height: sz.height,
-            }
-        })
-        .collect();
-
-    Ok(SystemSettingsPayload {
-        autostart: is_autostart_enabled(),
-        active_monitor_id: active_id,
-        monitors: items,
-    })
+    Ok(build_system_payload(
+        &monitors_list,
+        active_id,
+        &persisted,
+    ))
 }
 
 #[tauri::command]
@@ -342,6 +384,69 @@ fn toggle_autostart(
     state: State<'_, AppState>,
 ) -> Result<SystemSettingsPayload, String> {
     set_autostart_enabled(enabled)?;
+    let payload = get_system_settings(app.clone(), state)?;
+    let _ = app.emit("system:settings", &payload);
+    Ok(payload)
+}
+
+#[tauri::command]
+fn set_start_in_ultra_compact(
+    enabled: bool,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<SystemSettingsPayload, String> {
+    {
+        let mut settings = state.settings.lock().unwrap();
+        settings.start_in_ultra_compact = enabled;
+        persist_settings_to_disk(&state, &settings);
+    }
+    let payload = get_system_settings(app.clone(), state)?;
+    let _ = app.emit("system:settings", &payload);
+    Ok(payload)
+}
+
+#[tauri::command]
+fn set_ultra_compact_mode(
+    enabled: bool,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<SystemSettingsPayload, String> {
+    WIDGETS_PAUSED.store(enabled, Ordering::SeqCst);
+    let _ = app.emit("system:ultra-compact", enabled);
+    let payload = get_system_settings(app.clone(), state)?;
+    let _ = app.emit("system:settings", &payload);
+    Ok(payload)
+}
+
+#[tauri::command]
+fn set_hide_in_fullscreen_mode(
+    enabled: bool,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<SystemSettingsPayload, String> {
+    set_hide_in_fullscreen(enabled);
+    {
+        let mut settings = state.settings.lock().unwrap();
+        settings.hide_in_fullscreen = enabled;
+        persist_settings_to_disk(&state, &settings);
+    }
+    let payload = get_system_settings(app.clone(), state)?;
+    let _ = app.emit("system:settings", &payload);
+    Ok(payload)
+}
+
+#[tauri::command]
+fn set_global_hotkeys_mode(
+    enabled: bool,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<SystemSettingsPayload, String> {
+    set_hotkeys_enabled(enabled);
+    {
+        let mut settings = state.settings.lock().unwrap();
+        settings.global_hotkeys_enabled = enabled;
+        persist_settings_to_disk(&state, &settings);
+    }
     let payload = get_system_settings(app.clone(), state)?;
     let _ = app.emit("system:settings", &payload);
     Ok(payload)
@@ -359,9 +464,7 @@ fn set_target_monitor(
     {
         let mut settings = state.settings.lock().unwrap();
         settings.preferred_monitor_id = Some(monitor_id.clone());
-        if let Ok(json) = serde_json::to_string_pretty(&*settings) {
-            let _ = fs::write(&state.settings_path, json);
-        }
+        persist_settings_to_disk(&state, &settings);
     }
 
     let payload = apply_monitor_layout(&main_win, &state, Some(&monitor_id))?;
@@ -434,6 +537,10 @@ pub fn run() {
             quit_app,
             get_system_settings,
             toggle_autostart,
+            set_start_in_ultra_compact,
+            set_ultra_compact_mode,
+            set_hide_in_fullscreen_mode,
+            set_global_hotkeys_mode,
             set_target_monitor,
             get_media_state,
             get_media_lyrics,
@@ -450,6 +557,7 @@ pub fn run() {
             reset_network_session,
             get_battery_state,
             set_power_profile,
+            set_monitor_brightness,
             get_notes_state,
             add_note_item,
             toggle_note_done,
@@ -504,6 +612,11 @@ pub fn run() {
 
             let preferred_id = saved_settings.preferred_monitor_id.clone();
 
+            // Applica subito lo stato iniziale prima di avviare i thread dei widget
+            WIDGETS_PAUSED.store(saved_settings.start_in_ultra_compact, Ordering::SeqCst);
+            set_hide_in_fullscreen(saved_settings.hide_in_fullscreen);
+            set_hotkeys_enabled(saved_settings.global_hotkeys_enabled);
+
             app.manage(AppState {
                 hit_box: initial_hit_box.clone(),
                 transform: initial_transform.clone(),
@@ -556,6 +669,7 @@ pub fn run() {
                 initial_hit_box.clone(),
                 initial_transform.clone(),
             );
+            spawn_global_hotkeys(app.handle().clone());
 
             window.show()?;
             let _ = apply_monitor_layout(&window, &state, preferred_id.as_deref());

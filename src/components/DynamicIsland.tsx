@@ -1,48 +1,54 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   AppearancePreferences,
+  BatteryPreferences,
   CalendarPreferences,
   ClipboardPreferences,
   DrivePreferences,
-  RecentFilesPreferences,
+  LiveActivityPreferences,
   MediaPreferences,
   NetworkPreferences,
   NotesPreferences,
   PluginConfig,
   PluginId,
   PomodoroPreferences,
+  RecentFilesPreferences,
   ScreenshotPreferences,
   VolumePreferences,
   WeatherPreferences,
 } from "../types/plugins";
 import {
   APPEARANCE_PREFS_KEY,
+  BATTERY_PREFS_KEY,
   CALENDAR_PREFS_KEY,
   CLIPBOARD_PREFS_KEY,
   DEFAULT_APPEARANCE_PREFS,
+  DEFAULT_BATTERY_PREFS,
   DEFAULT_CALENDAR_PREFS,
   DEFAULT_CLIPBOARD_PREFS,
   DEFAULT_DRIVE_PREFS,
-  DEFAULT_RECENT_FILES_PREFS,
+  DEFAULT_LIVE_ACTIVITY_PREFS,
   DEFAULT_MEDIA_PREFS,
   DEFAULT_NETWORK_PREFS,
   DEFAULT_NOTES_PREFS,
   DEFAULT_POMODORO_PREFS,
+  DEFAULT_RECENT_FILES_PREFS,
   DEFAULT_SCREENSHOT_PREFS,
   DEFAULT_VOLUME_PREFS,
   DEFAULT_WEATHER_PREFS,
   DRIVE_PREFS_KEY,
-  RECENT_FILES_PREFS_KEY,
-  MEDIA_PREFS_KEY,
-  savePrefJson,
+  LIVE_ACTIVITY_PREFS_KEY,
   loadSavedJson,
   loadSavedPlugins,
+  MEDIA_PREFS_KEY,
   NETWORK_PREFS_KEY,
   NOTES_PREFS_KEY,
   POMODORO_PREFS_KEY,
+  RECENT_FILES_PREFS_KEY,
+  savePrefJson,
   SCREENSHOT_PREFS_KEY,
   VOLUME_PREFS_KEY,
   WEATHER_PREFS_KEY,
@@ -64,6 +70,7 @@ import { useClipboard } from "../hooks/useClipboard";
 import { useNetwork } from "../hooks/useNetwork";
 import { useBattery } from "../hooks/useBattery";
 import { useNotes } from "../hooks/useNotes";
+import { SystemSettingsPayload } from "../hooks/useSystemSettings";
 import { MediaExpandedCard } from "./plugins/MediaWidget";
 import { SysMonExpandedCard } from "./plugins/SysMonWidget";
 import { VolumeExpandedCard } from "./plugins/VolumeWidget";
@@ -78,16 +85,30 @@ import { BatteryExpandedCard } from "./plugins/BatteryWidget";
 import { NotesExpandedCard } from "./plugins/NotesWidget";
 
 const COLLAPSED_HEIGHT = 36;
-const EAR_RADIUS = 16; // Raccordi concavi superiori da 16px che si fondono nella cornice del monitor
-const BOTTOM_RADIUS = 20; // Angoli inferiori arrotondati da 20px (16 + 20 = 36: profilo continuo a S)
+const ULTRA_COMPACT_HEIGHT = 24;
+const EAR_RADIUS = 16;
+const ULTRA_EAR_RADIUS = 12;
+const BOTTOM_RADIUS = 20;
+const ULTRA_BOTTOM_RADIUS = 12;
 
-export const DynamicIsland: React.FC = () => {
+interface ActiveWorkspaceProps {
+  appearancePrefs: AppearancePreferences;
+  initialOpenPlugin: PluginId | null;
+  onConsumedInitialPlugin: () => void;
+  onEnterUltraCompact: () => void;
+}
+
+const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
+  appearancePrefs,
+  initialOpenPlugin,
+  onConsumedInitialPlugin,
+  onEnterUltraCompact,
+}) => {
   const [plugins, setPlugins] = useState<PluginConfig[]>(loadSavedPlugins);
   const [hoveredPlugin, setHoveredPlugin] = useState<PluginId | null>(null);
   const [pinnedPlugin, setPinnedPlugin] = useState<PluginId | null>(null);
-
-  const [appearancePrefs, setAppearancePrefs] = useState<AppearancePreferences>(
-    () => loadSavedJson(APPEARANCE_PREFS_KEY, DEFAULT_APPEARANCE_PREFS)
+  const [liveActivityPlugin, setLiveActivityPlugin] = useState<PluginId | null>(
+    null
   );
 
   const [iconsRowWidth, setIconsRowWidth] = useState<number>(380);
@@ -97,6 +118,10 @@ export const DynamicIsland: React.FC = () => {
     height: COLLAPSED_HEIGHT,
   });
 
+  const [liveActivityPrefs, setLiveActivityPrefs] =
+    useState<LiveActivityPreferences>(() =>
+      loadSavedJson(LIVE_ACTIVITY_PREFS_KEY, DEFAULT_LIVE_ACTIVITY_PREFS)
+    );
   const [weatherPrefs, setWeatherPrefs] = useState<WeatherPreferences>(() =>
     loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS)
   );
@@ -106,9 +131,10 @@ export const DynamicIsland: React.FC = () => {
   const [mediaPrefs, setMediaPrefs] = useState<MediaPreferences>(() =>
     loadSavedJson(MEDIA_PREFS_KEY, DEFAULT_MEDIA_PREFS)
   );
-  const [recentFilesPrefs, setRecentFilesPrefs] = useState<RecentFilesPreferences>(() =>
-    loadSavedJson(RECENT_FILES_PREFS_KEY, DEFAULT_RECENT_FILES_PREFS)
-  );
+  const [recentFilesPrefs, setRecentFilesPrefs] =
+    useState<RecentFilesPreferences>(() =>
+      loadSavedJson(RECENT_FILES_PREFS_KEY, DEFAULT_RECENT_FILES_PREFS)
+    );
   const [drivePrefs, setDrivePrefs] = useState<DrivePreferences>(() =>
     loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS)
   );
@@ -120,6 +146,9 @@ export const DynamicIsland: React.FC = () => {
   );
   const [networkPrefs, setNetworkPrefs] = useState<NetworkPreferences>(() =>
     loadSavedJson(NETWORK_PREFS_KEY, DEFAULT_NETWORK_PREFS)
+  );
+  const [batteryPrefs, setBatteryPrefs] = useState<BatteryPreferences>(() =>
+    loadSavedJson(BATTERY_PREFS_KEY, DEFAULT_BATTERY_PREFS)
   );
   const [notesPrefs, setNotesPrefs] = useState<NotesPreferences>(() =>
     loadSavedJson(NOTES_PREFS_KEY, DEFAULT_NOTES_PREFS)
@@ -140,11 +169,16 @@ export const DynamicIsland: React.FC = () => {
     prevTrack,
     seekToMs,
   } = useSmtcMedia();
-  const { sysmon } = useSysMon();
-  const { network, resetSession: resetNetworkSession } = useNetwork(
-    networkPrefs.pingHost
-  );
-  const { battery, profileError, selectPowerProfile } = useBattery();
+  const { sysmon, cpuHistory, ramHistory } = useSysMon();
+  const { network, dlHistory, ulHistory, resetSession: resetNetworkSession } =
+    useNetwork(networkPrefs.pingHost);
+  const {
+    battery,
+    profileError,
+    brightnessError,
+    selectPowerProfile,
+    setBrightnessPercent,
+  } = useBattery();
   const {
     notes,
     addItem: addNoteItem,
@@ -190,6 +224,73 @@ export const DynamicIsland: React.FC = () => {
     clearHistory: clearClipboardHistory,
   } = useClipboard();
 
+  const notchRef = useRef<HTMLDivElement>(null);
+  const iconsRowRef = useRef<HTMLDivElement>(null);
+  const expandedInnerRef = useRef<HTMLDivElement>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const liveActivityTimerRef = useRef<number | null>(null);
+  const isPointerInsideRef = useRef<boolean>(false);
+
+  const activePlugin: PluginId | null =
+    hoveredPlugin ?? pinnedPlugin ?? liveActivityPlugin;
+
+  const clearLiveActivityTimer = useCallback(() => {
+    if (liveActivityTimerRef.current !== null) {
+      window.clearTimeout(liveActivityTimerRef.current);
+      liveActivityTimerRef.current = null;
+    }
+  }, []);
+
+  const triggerLiveActivity = useCallback(
+    (pluginId: PluginId) => {
+      if (!liveActivityPrefs.enabled) return;
+      if (!plugins.some((p) => p.id === pluginId && p.enabled)) return;
+
+      clearLiveActivityTimer();
+      setLiveActivityPlugin(pluginId);
+
+      const durationMs = Math.max(3, liveActivityPrefs.autoCloseSeconds) * 1000;
+      liveActivityTimerRef.current = window.setTimeout(() => {
+        if (!isPointerInsideRef.current) {
+          setLiveActivityPlugin(null);
+        }
+      }, durationMs);
+    },
+    [
+      liveActivityPrefs.enabled,
+      liveActivityPrefs.autoCloseSeconds,
+      plugins,
+      clearLiveActivityTimer,
+    ]
+  );
+
+  // Apertura automatica se invocata da scorciatoia globale mentre si usciva da Ultra-compatta
+  useEffect(() => {
+    if (initialOpenPlugin) {
+      setPinnedPlugin(initialOpenPlugin);
+      onConsumedInitialPlugin();
+    }
+  }, [initialOpenPlugin, onConsumedInitialPlugin]);
+
+  // Ascolta scorciatoie da tastiera globali Win32 (Alt+V Appunti, Alt+N Note)
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    listen<string>("hotkey:open-plugin", (event) => {
+      const target = event.payload as PluginId;
+      if (target) {
+        clearLiveActivityTimer();
+        setLiveActivityPlugin(null);
+        setPinnedPlugin((prev) => (prev === target ? null : target));
+      }
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [clearLiveActivityTimer]);
+
+  // Ricarica preferenze quando cambiano nella finestra Impostazioni
   useEffect(() => {
     const reloadAllPrefs = () => {
       const nextPlugins = loadSavedPlugins();
@@ -200,13 +301,15 @@ export const DynamicIsland: React.FC = () => {
       setPinnedPlugin((cur) =>
         cur && !nextPlugins.some((p) => p.id === cur && p.enabled) ? null : cur
       );
-      setAppearancePrefs(
-        loadSavedJson(APPEARANCE_PREFS_KEY, DEFAULT_APPEARANCE_PREFS)
+      setLiveActivityPrefs(
+        loadSavedJson(LIVE_ACTIVITY_PREFS_KEY, DEFAULT_LIVE_ACTIVITY_PREFS)
       );
       setWeatherPrefs(loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS));
       setCalendarPrefs(loadSavedJson(CALENDAR_PREFS_KEY, DEFAULT_CALENDAR_PREFS));
       setMediaPrefs(loadSavedJson(MEDIA_PREFS_KEY, DEFAULT_MEDIA_PREFS));
-      setRecentFilesPrefs(loadSavedJson(RECENT_FILES_PREFS_KEY, DEFAULT_RECENT_FILES_PREFS));
+      setRecentFilesPrefs(
+        loadSavedJson(RECENT_FILES_PREFS_KEY, DEFAULT_RECENT_FILES_PREFS)
+      );
       setDrivePrefs(loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS));
       setScreenshotPrefs(
         loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS)
@@ -215,6 +318,7 @@ export const DynamicIsland: React.FC = () => {
         loadSavedJson(CLIPBOARD_PREFS_KEY, DEFAULT_CLIPBOARD_PREFS)
       );
       setNetworkPrefs(loadSavedJson(NETWORK_PREFS_KEY, DEFAULT_NETWORK_PREFS));
+      setBatteryPrefs(loadSavedJson(BATTERY_PREFS_KEY, DEFAULT_BATTERY_PREFS));
       setNotesPrefs(loadSavedJson(NOTES_PREFS_KEY, DEFAULT_NOTES_PREFS));
       setVolumePrefs(loadSavedJson(VOLUME_PREFS_KEY, DEFAULT_VOLUME_PREFS));
       setPomodoroPrefs(loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS));
@@ -232,12 +336,101 @@ export const DynamicIsland: React.FC = () => {
     };
   }, []);
 
-  const notchRef = useRef<HTMLDivElement>(null);
-  const iconsRowRef = useRef<HTMLDivElement>(null);
-  const expandedInnerRef = useRef<HTMLDivElement>(null);
-  const closeTimerRef = useRef<number | null>(null);
+  // --- LIVE ACTIVITIES TRIGGERS ---
+  // 1. Cambio brano su Media Control
+  const lastTrackRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!media || !media.isPlaying || !media.title) return;
+    const key = `${media.appId}::${media.title}::${media.artist}`;
+    if (lastTrackRef.current === null) {
+      lastTrackRef.current = key;
+      return;
+    }
+    if (lastTrackRef.current !== key) {
+      lastTrackRef.current = key;
+      if (liveActivityPrefs.mediaTrackChange) {
+        triggerLiveActivity("media");
+      }
+    }
+  }, [
+    media,
+    liveActivityPrefs.mediaTrackChange,
+    triggerLiveActivity,
+  ]);
 
-  const activePlugin: PluginId | null = hoveredPlugin ?? pinnedPlugin;
+  // 2. Completamento ciclo Timer Pomodoro
+  const prevPomodoroSessionsRef = useRef<number>(pomodoro.completedSessions);
+  const prevPomodoroRunningRef = useRef<boolean>(pomodoro.isRunning);
+  useEffect(() => {
+    const justFinished =
+      prevPomodoroRunningRef.current &&
+      !pomodoro.isRunning &&
+      pomodoro.secondsLeft === pomodoro.totalSeconds;
+    const sessionsIncreased =
+      pomodoro.completedSessions > prevPomodoroSessionsRef.current;
+
+    prevPomodoroRunningRef.current = pomodoro.isRunning;
+    prevPomodoroSessionsRef.current = pomodoro.completedSessions;
+
+    if ((justFinished || sessionsIncreased) && liveActivityPrefs.pomodoroComplete) {
+      triggerLiveActivity("pomodoro");
+    }
+  }, [
+    pomodoro.isRunning,
+    pomodoro.secondsLeft,
+    pomodoro.totalSeconds,
+    pomodoro.completedSessions,
+    liveActivityPrefs.pomodoroComplete,
+    triggerLiveActivity,
+  ]);
+
+  // 3. Riunione/Evento Google Calendar imminente (entro 2 minuti)
+  const alertedEventsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!google.authenticated || !liveActivityPrefs.calendarAlert) return;
+    for (const ev of google.events) {
+      if (
+        !ev.isPast &&
+        !ev.isAllDay &&
+        ev.startsInMinutes !== null &&
+        ev.startsInMinutes >= 0 &&
+        ev.startsInMinutes <= 2 &&
+        !alertedEventsRef.current.has(ev.id)
+      ) {
+        alertedEventsRef.current.add(ev.id);
+        triggerLiveActivity("calendar");
+        break;
+      }
+    }
+  }, [
+    google.authenticated,
+    google.events,
+    liveActivityPrefs.calendarAlert,
+    triggerLiveActivity,
+  ]);
+
+  // 4. Batteria scarica sotto la soglia configurata
+  const lowBatteryAlertedRef = useRef<boolean>(false);
+  useEffect(() => {
+    if (!battery || !battery.hasBattery) return;
+    if (battery.isCharging || battery.isPluggedIn) {
+      lowBatteryAlertedRef.current = false;
+      return;
+    }
+    if (
+      battery.percent <= batteryPrefs.lowBatteryThreshold &&
+      !lowBatteryAlertedRef.current &&
+      liveActivityPrefs.batteryLow
+    ) {
+      lowBatteryAlertedRef.current = true;
+      triggerLiveActivity("battery");
+    }
+  }, [
+    battery,
+    batteryPrefs.lowBatteryThreshold,
+    liveActivityPrefs.batteryLow,
+    triggerLiveActivity,
+  ]);
 
   const clearCloseTimer = () => {
     if (closeTimerRef.current !== null) {
@@ -250,18 +443,23 @@ export const DynamicIsland: React.FC = () => {
     clearCloseTimer();
     closeTimerRef.current = window.setTimeout(() => {
       setHoveredPlugin(null);
+      setLiveActivityPlugin(null);
     }, 180);
   };
 
   const handleIconEnter = (id: PluginId) => {
     clearCloseTimer();
+    clearLiveActivityTimer();
+    setLiveActivityPlugin(null);
     setHoveredPlugin(id);
   };
 
   const openSettings = (section = "general") => {
     clearCloseTimer();
+    clearLiveActivityTimer();
     setHoveredPlugin(null);
     setPinnedPlugin(null);
+    setLiveActivityPlugin(null);
     invoke("open_settings_window", { section }).catch(console.error);
   };
 
@@ -269,6 +467,7 @@ export const DynamicIsland: React.FC = () => {
     clearCloseTimer();
     setHoveredPlugin(null);
     setPinnedPlugin(null);
+    setLiveActivityPlugin(null);
     window.setTimeout(() => {
       captureNow();
     }, 140);
@@ -280,10 +479,10 @@ export const DynamicIsland: React.FC = () => {
       clearCloseTimer();
       setHoveredPlugin(null);
       setPinnedPlugin(null);
+      setLiveActivityPlugin(null);
     }
   };
 
-  // Misura larghezza della barra principale e altezza del contenuto espanso
   useEffect(() => {
     const measureInner = () => {
       if (iconsRowRef.current) {
@@ -308,7 +507,6 @@ export const DynamicIsland: React.FC = () => {
     return () => ro.disconnect();
   }, [activePlugin, plugins]);
 
-  // Aggiornamento rapido immediato all'apertura delle linguette Calendario o File Recenti & Drive
   useEffect(() => {
     if (activePlugin === "calendar" && google.authenticated) {
       refreshGoogle();
@@ -321,7 +519,6 @@ export const DynamicIsland: React.FC = () => {
     }
   }, [activePlugin, google.authenticated, refreshGoogle, refreshRecentFiles]);
 
-  // La larghezza resta pari alla barra principale; si adatta alle schede doppie Media (Karaoke), Calendar, Weather e File Recenti & Drive
   const barWidth = Math.max(
     96,
     iconsRowWidth,
@@ -335,8 +532,6 @@ export const DynamicIsland: React.FC = () => {
       ? COLLAPSED_HEIGHT + contentHeight
       : COLLAPSED_HEIGHT;
 
-  // Sincronizzazione continua ad alta frequenza tra geometria animata,
-  // silhouette vettoriale SVG e hit-box Win32 esteso ai raccordi laterali da 16px
   useEffect(() => {
     let rafId = 0;
 
@@ -402,10 +597,6 @@ export const DynamicIsland: React.FC = () => {
     appearancePrefs.motionPreset
   );
 
-  // Calcolo silhouette vettoriale dinamica:
-  // - Raccordi concavi superiori da 16px (EAR_RADIUS) a y = 0..16
-  // - Discesa lineare verticale da y = 16 a y = svgH - BOTTOM_RADIUS (0px a riposo = profilo continuo a S)
-  // - Angoli inferiori arrotondati da 20px (BOTTOM_RADIUS)
   const safeW = Math.max(80, liveBox.width);
   const safeH = Math.max(COLLAPSED_HEIGHT, liveBox.height);
   const svgW = safeW + EAR_RADIUS * 2;
@@ -434,7 +625,6 @@ export const DynamicIsland: React.FC = () => {
     `Z`,
   ].join(" ");
 
-  // Contorno esterno aperto sul lato alto (nessun bordo a y = 0)
   const notchStrokePath = [
     `M ${svgW} 0`,
     `A ${EAR_RADIUS} ${EAR_RADIUS} 0 0 0 ${rightInnerX} ${EAR_RADIUS}`,
@@ -451,9 +641,9 @@ export const DynamicIsland: React.FC = () => {
       className="relative flex h-screen w-screen items-start justify-center pt-0 m-0"
       onClick={() => {
         if (pinnedPlugin) setPinnedPlugin(null);
+        if (liveActivityPlugin) setLiveActivityPlugin(null);
       }}
     >
-      {/* LINGUETTA FLUIDA ANCORATA AL BORDO SUPERIORE CON PROFILO CONTINUO A S */}
       <motion.div
         ref={notchRef}
         initial={false}
@@ -462,8 +652,14 @@ export const DynamicIsland: React.FC = () => {
           height: targetHeight,
         }}
         transition={containerTransition}
-        onMouseEnter={clearCloseTimer}
-        onMouseLeave={scheduleCloseExpanded}
+        onMouseEnter={() => {
+          isPointerInsideRef.current = true;
+          clearCloseTimer();
+        }}
+        onMouseLeave={() => {
+          isPointerInsideRef.current = false;
+          scheduleCloseExpanded();
+        }}
         onWheel={(e) => {
           if (activePlugin === "volume" && volume) {
             e.stopPropagation();
@@ -479,7 +675,6 @@ export const DynamicIsland: React.FC = () => {
         onClick={(e) => e.stopPropagation()}
         className="relative z-30 flex flex-col items-center overflow-visible text-zinc-900 dark:text-zinc-50"
       >
-        {/* Silhouette SVG dinamica senza bordo sul lato alto */}
         <svg
           width={svgW}
           height={svgH}
@@ -489,14 +684,20 @@ export const DynamicIsland: React.FC = () => {
         >
           <path
             d={notchFillPath}
-            fillOpacity={Math.min(1, Math.max(0.25, appearancePrefs.barOpacity / 100))}
+            fillOpacity={Math.min(
+              1,
+              Math.max(0.25, appearancePrefs.barOpacity / 100)
+            )}
             className="fill-white transition-colors duration-200 dark:fill-zinc-950"
           />
           <path
             d={notchStrokePath}
             fill="none"
             strokeWidth="1.25"
-            strokeOpacity={Math.min(1, Math.max(0.35, appearancePrefs.barOpacity / 100))}
+            strokeOpacity={Math.min(
+              1,
+              Math.max(0.35, appearancePrefs.barOpacity / 100)
+            )}
             className="stroke-zinc-300/90 transition-colors duration-200 dark:stroke-white/15"
           />
         </svg>
@@ -547,6 +748,8 @@ export const DynamicIsland: React.FC = () => {
                   }}
                   onClick={(e) => {
                     e.stopPropagation();
+                    clearLiveActivityTimer();
+                    setLiveActivityPlugin(null);
                     setPinnedPlugin((prev) =>
                       prev === plugin.id ? null : plugin.id
                     );
@@ -586,7 +789,42 @@ export const DynamicIsland: React.FC = () => {
           {/* Separatore verticale */}
           <div className="mx-0.5 h-4 w-px bg-black/15 dark:bg-white/15" />
 
-          {/* Icona ingranaggio monocromatica che si colora al passaggio del mouse */}
+          {/* Icona Modalità riposo Ultra-compatta (spegne i widget per risparmiare memoria) */}
+          <button
+            type="button"
+            title="Modalità riposo Ultra-compatta (spegne i widget)"
+            aria-label="Modalità Ultra-compatta"
+            onMouseEnter={() => {
+              clearCloseTimer();
+              setHoveredPlugin(null);
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              clearCloseTimer();
+              clearLiveActivityTimer();
+              setHoveredPlugin(null);
+              setPinnedPlugin(null);
+              setLiveActivityPlugin(null);
+              onEnterUltraCompact();
+            }}
+            className="group flex h-7 w-7 items-center justify-center rounded-full text-zinc-900 transition-all cursor-pointer hover:bg-black/10 dark:text-white dark:hover:bg-white/15"
+          >
+            <svg
+              className="h-4 w-4 transition-colors duration-200 group-hover:text-indigo-500 dark:group-hover:text-indigo-400"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"
+              />
+            </svg>
+          </button>
+
+          {/* Icona ingranaggio Impostazioni */}
           <button
             type="button"
             title="Impostazioni"
@@ -636,145 +874,363 @@ export const DynamicIsland: React.FC = () => {
                 transition={contentMotion.transition}
                 className="w-full px-3.5 pb-3.5 pt-0.5"
               >
-              <div className="mb-2 h-px w-full bg-black/10 dark:bg-white/10" />
+                <div className="mb-2 h-px w-full bg-black/10 dark:bg-white/10" />
 
-              {activePlugin === "media" && (
-                <MediaExpandedCard
-                  media={media}
-                  lyrics={lyrics}
-                  livePositionMs={livePositionMs}
-                  showLyrics={mediaPrefs.showLyrics}
-                  onToggleLyrics={() => {
-                    const next = { showLyrics: !mediaPrefs.showLyrics };
-                    setMediaPrefs(next);
-                    savePrefJson(MEDIA_PREFS_KEY, next);
-                  }}
-                  onTogglePlayPause={togglePlayPause}
-                  onNext={nextTrack}
-                  onPrev={prevTrack}
-                  onSeekMs={seekToMs}
-                />
-              )}
+                {activePlugin === "media" && (
+                  <MediaExpandedCard
+                    media={media}
+                    lyrics={lyrics}
+                    livePositionMs={livePositionMs}
+                    showLyrics={mediaPrefs.showLyrics}
+                    onToggleLyrics={() => {
+                      const next = { showLyrics: !mediaPrefs.showLyrics };
+                      setMediaPrefs(next);
+                      savePrefJson(MEDIA_PREFS_KEY, next);
+                    }}
+                    onTogglePlayPause={togglePlayPause}
+                    onNext={nextTrack}
+                    onPrev={prevTrack}
+                    onSeekMs={seekToMs}
+                  />
+                )}
 
-              {activePlugin === "volume" && (
-                <VolumeExpandedCard
-                  volume={volume}
-                  spectrum={spectrum}
-                  wheelStep={volumePrefs.wheelStep}
-                  onSetVolumePercent={setVolumePercent}
-                  onToggleMute={toggleMute}
-                />
-              )}
+                {activePlugin === "volume" && (
+                  <VolumeExpandedCard
+                    volume={volume}
+                    spectrum={spectrum}
+                    wheelStep={volumePrefs.wheelStep}
+                    onSetVolumePercent={setVolumePercent}
+                    onToggleMute={toggleMute}
+                  />
+                )}
 
-              {activePlugin === "calendar" && (
-                <CalendarExpandedCard
-                  google={google}
-                  prefs={calendarPrefs}
-                  isSyncing={isGoogleSyncing}
-                  onConnect={connectGoogle}
-                  onRefresh={refreshGoogle}
-                  onSaveCredentialsAndConnect={saveCredentialsAndConnect}
-                  onOpenUrl={openUrl}
-                />
-              )}
+                {activePlugin === "calendar" && (
+                  <CalendarExpandedCard
+                    google={google}
+                    prefs={calendarPrefs}
+                    isSyncing={isGoogleSyncing}
+                    onConnect={connectGoogle}
+                    onRefresh={refreshGoogle}
+                    onSaveCredentialsAndConnect={saveCredentialsAndConnect}
+                    onOpenUrl={openUrl}
+                  />
+                )}
 
-              {activePlugin === "drive" && (
-                <DriveExpandedCard
-                  recentFiles={recentFiles}
-                  recentPrefs={recentFilesPrefs}
-                  isRefreshingRecent={isRefreshingRecentFiles}
-                  onRefreshRecent={refreshRecentFiles}
-                  onOpenRecentFile={openRecentLocalFile}
-                  onOpenRecentLocation={openRecentLocalFileLocation}
-                  google={google}
-                  drivePrefs={drivePrefs}
-                  isSyncingGoogle={isGoogleSyncing}
-                  onConnectGoogle={connectGoogle}
-                  onRefreshGoogle={refreshGoogle}
-                  onOpenUrl={openUrl}
-                  onOpenDriveSettings={() => openSettings("drive:google")}
-                />
-              )}
+                {activePlugin === "drive" && (
+                  <DriveExpandedCard
+                    recentFiles={recentFiles}
+                    recentPrefs={recentFilesPrefs}
+                    isRefreshingRecent={isRefreshingRecentFiles}
+                    onRefreshRecent={refreshRecentFiles}
+                    onOpenRecentFile={openRecentLocalFile}
+                    onOpenRecentLocation={openRecentLocalFileLocation}
+                    google={google}
+                    drivePrefs={drivePrefs}
+                    isSyncingGoogle={isGoogleSyncing}
+                    onConnectGoogle={connectGoogle}
+                    onRefreshGoogle={refreshGoogle}
+                    onOpenUrl={openUrl}
+                    onOpenDriveSettings={() => openSettings("drive:google")}
+                  />
+                )}
 
-              {activePlugin === "screenshot" && (
-                <ScreenshotExpandedCard
-                  screenshots={screenshots}
-                  prefs={screenshotPrefs}
-                  copiedId={copiedId}
-                  onCaptureNow={handleTriggerCapture}
-                  onRefresh={refreshScreenshots}
-                  onOpenFolder={openScreenshotsFolder}
-                  onOpenFile={openScreenshotFile}
-                  onCopyToClipboard={copyScreenshotToClipboard}
-                />
-              )}
+                {activePlugin === "screenshot" && (
+                  <ScreenshotExpandedCard
+                    screenshots={screenshots}
+                    prefs={screenshotPrefs}
+                    copiedId={copiedId}
+                    onCaptureNow={handleTriggerCapture}
+                    onRefresh={refreshScreenshots}
+                    onOpenFolder={openScreenshotsFolder}
+                    onOpenFile={openScreenshotFile}
+                    onCopyToClipboard={copyScreenshotToClipboard}
+                  />
+                )}
 
-              {activePlugin === "clipboard" && (
-                <ClipboardExpandedCard
-                  clipboard={clipboard}
-                  prefs={clipboardPrefs}
-                  feedbackId={clipboardFeedbackId}
-                  onTriggerItem={handleTriggerClipboard}
-                  onTogglePin={togglePinClipboardItem}
-                  onDeleteItem={deleteClipboardItem}
-                  onClearHistory={() => clearClipboardHistory(false)}
-                />
-              )}
+                {activePlugin === "clipboard" && (
+                  <ClipboardExpandedCard
+                    clipboard={clipboard}
+                    prefs={clipboardPrefs}
+                    feedbackId={clipboardFeedbackId}
+                    onTriggerItem={handleTriggerClipboard}
+                    onTogglePin={togglePinClipboardItem}
+                    onDeleteItem={deleteClipboardItem}
+                    onClearHistory={() => clearClipboardHistory(false)}
+                  />
+                )}
 
-              {activePlugin === "notes" && (
-                <NotesExpandedCard
-                  notes={notes}
-                  prefs={notesPrefs}
-                  onAddItem={addNoteItem}
-                  onToggleDone={toggleNoteDone}
-                  onTogglePin={toggleNotePin}
-                  onDeleteItem={deleteNoteItem}
-                  onClearCompleted={clearCompletedNotes}
-                />
-              )}
+                {activePlugin === "notes" && (
+                  <NotesExpandedCard
+                    notes={notes}
+                    prefs={notesPrefs}
+                    onAddItem={addNoteItem}
+                    onToggleDone={toggleNoteDone}
+                    onTogglePin={toggleNotePin}
+                    onDeleteItem={deleteNoteItem}
+                    onClearCompleted={clearCompletedNotes}
+                  />
+                )}
 
-              {activePlugin === "weather" && (
-                <WeatherExpandedCard
-                  weather={weather}
-                  prefs={weatherPrefs}
-                  onRefresh={refresh}
-                />
-              )}
+                {activePlugin === "weather" && (
+                  <WeatherExpandedCard
+                    weather={weather}
+                    prefs={weatherPrefs}
+                    onRefresh={refresh}
+                  />
+                )}
 
-              {activePlugin === "pomodoro" && (
-                <PomodoroExpandedCard
-                  pomodoro={pomodoro}
-                  prefs={pomodoroPrefs}
-                  onToggleRunning={toggleRunning}
-                  onReset={resetTimer}
-                  onSwitchPhase={switchPhase}
-                />
-              )}
+                {activePlugin === "pomodoro" && (
+                  <PomodoroExpandedCard
+                    pomodoro={pomodoro}
+                    prefs={pomodoroPrefs}
+                    onToggleRunning={toggleRunning}
+                    onReset={resetTimer}
+                    onSwitchPhase={switchPhase}
+                  />
+                )}
 
-              {activePlugin === "network" && (
-                <NetworkExpandedCard
-                  network={network}
-                  prefs={networkPrefs}
-                  onResetSession={resetNetworkSession}
-                />
-              )}
+                {activePlugin === "network" && (
+                  <NetworkExpandedCard
+                    network={network}
+                    dlHistory={dlHistory}
+                    ulHistory={ulHistory}
+                    prefs={networkPrefs}
+                    onResetSession={resetNetworkSession}
+                  />
+                )}
 
-              {activePlugin === "battery" && (
-                <BatteryExpandedCard
-                  battery={battery}
-                  profileError={profileError}
-                  onSelectProfile={selectPowerProfile}
-                />
-              )}
+                {activePlugin === "battery" && (
+                  <BatteryExpandedCard
+                    battery={battery}
+                    profileError={profileError}
+                    brightnessError={brightnessError}
+                    onSelectProfile={selectPowerProfile}
+                    onSetBrightness={setBrightnessPercent}
+                  />
+                )}
 
-              {activePlugin === "sysmon" && (
-                <SysMonExpandedCard sysmon={sysmon} />
-              )}
+                {activePlugin === "sysmon" && (
+                  <SysMonExpandedCard
+                    sysmon={sysmon}
+                    cpuHistory={cpuHistory}
+                    ramHistory={ramHistory}
+                  />
+                )}
               </motion.div>
             )}
           </AnimatePresence>
         </div>
       </motion.div>
     </div>
+  );
+};
+
+// Pillola minimale quando la Modalità riposo "Ultra-compatta" è attiva (tutti i widget spenti)
+const UltraCompactPill: React.FC<{
+  appearancePrefs: AppearancePreferences;
+  onExitUltraCompact: () => void;
+}> = ({ appearancePrefs, onExitUltraCompact }) => {
+  const pillRef = useRef<HTMLDivElement>(null);
+  const pillW = 74;
+  const pillH = ULTRA_COMPACT_HEIGHT;
+  const ear = ULTRA_EAR_RADIUS;
+  const bot = ULTRA_BOTTOM_RADIUS;
+  const svgW = pillW + ear * 2;
+  const rightIn = pillW + ear;
+  const vEnd = Math.max(ear, pillH - bot);
+  const rBot = rightIn - bot;
+  const lBot = ear + bot;
+
+  const fillD = `M 0 0 L ${svgW} 0 A ${ear} ${ear} 0 0 0 ${rightIn} ${ear} L ${rightIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pillH} L ${lBot} ${pillH} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0 Z`;
+  const strokeD = `M ${svgW} 0 A ${ear} ${ear} 0 0 0 ${rightIn} ${ear} L ${rightIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pillH - 0.5} L ${lBot} ${pillH - 0.5} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0`;
+
+  useEffect(() => {
+    const syncBounds = () => {
+      if (!pillRef.current) return;
+      const rect = pillRef.current.getBoundingClientRect();
+      if (rect.width > 0) {
+        invoke("update_interactive_bounds", {
+          rect: {
+            x: rect.left - ear,
+            y: 0,
+            width: rect.width + ear * 2,
+            height: rect.height,
+          },
+        }).catch(() => {});
+      }
+    };
+    syncBounds();
+    const timer = window.setInterval(syncBounds, 250);
+    return () => window.clearInterval(timer);
+  }, [ear]);
+
+  return (
+    <div className="relative flex h-screen w-screen items-start justify-center pt-0 m-0">
+      <div
+        ref={pillRef}
+        onClick={onExitUltraCompact}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          invoke("open_settings_window", { section: "general" }).catch(
+            console.error
+          );
+        }}
+        title="Modalità Ultra-compatta attiva (widget spenti) · Clicca per riattivare la barra"
+        style={{ width: pillW, height: pillH }}
+        className="group relative z-30 flex items-center justify-center gap-2 text-zinc-900 cursor-pointer dark:text-zinc-50"
+      >
+        <svg
+          width={svgW}
+          height={pillH}
+          viewBox={`0 0 ${svgW} ${pillH}`}
+          style={{ left: -ear, top: 0 }}
+          className="pointer-events-none absolute -z-10 overflow-visible drop-shadow-[0_8px_18px_rgba(0,0,0,0.3)]"
+        >
+          <path
+            d={fillD}
+            fillOpacity={Math.min(
+              1,
+              Math.max(0.25, appearancePrefs.barOpacity / 100)
+            )}
+            className="fill-white transition-colors duration-200 dark:fill-zinc-950"
+          />
+          <path
+            d={strokeD}
+            fill="none"
+            strokeWidth="1.25"
+            strokeOpacity={Math.min(
+              1,
+              Math.max(0.35, appearancePrefs.barOpacity / 100)
+            )}
+            className="stroke-zinc-300/90 transition-colors duration-200 dark:stroke-white/15"
+          />
+        </svg>
+
+        <span className="h-1.5 w-1.5 rounded-full bg-zinc-400 transition-colors group-hover:bg-sky-500 dark:bg-zinc-500 dark:group-hover:bg-sky-400" />
+        <svg
+          className="h-3.5 w-3.5 text-zinc-700 transition-transform duration-200 group-hover:scale-110 group-hover:text-sky-500 dark:text-zinc-300 dark:group-hover:text-sky-400"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          viewBox="0 0 24 24"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"
+          />
+        </svg>
+      </div>
+    </div>
+  );
+};
+
+export const DynamicIsland: React.FC = () => {
+  const [ultraCompact, setUltraCompact] = useState<boolean>(false);
+  const [pendingPluginAfterWake, setPendingPluginAfterWake] =
+    useState<PluginId | null>(null);
+  const [appearancePrefs, setAppearancePrefs] = useState<AppearancePreferences>(
+    () => loadSavedJson(APPEARANCE_PREFS_KEY, DEFAULT_APPEARANCE_PREFS)
+  );
+
+  // Sincronizza stato Ultra-compatta con backend Rust (avvio in Ultra-compatta e toggle dal menu)
+  useEffect(() => {
+    let unlistenUltra: (() => void) | undefined;
+    let unlistenHotkeyToggle: (() => void) | undefined;
+    let unlistenHotkeyPlugin: (() => void) | undefined;
+
+    invoke<SystemSettingsPayload>("get_system_settings")
+      .then((sys) => {
+        setUltraCompact(sys.ultraCompactActive);
+      })
+      .catch(console.error);
+
+    listen<boolean>("system:ultra-compact", (event) => {
+      setUltraCompact(Boolean(event.payload));
+    }).then((fn) => {
+      unlistenUltra = fn;
+    });
+
+    listen("hotkey:toggle-ultra-compact", () => {
+      setUltraCompact((prev) => {
+        const next = !prev;
+        invoke("set_ultra_compact_mode", { enabled: next }).catch(console.error);
+        return next;
+      });
+    }).then((fn) => {
+      unlistenHotkeyToggle = fn;
+    });
+
+    listen<string>("hotkey:open-plugin", (event) => {
+      const target = event.payload as PluginId;
+      if (!target) return;
+      setUltraCompact((wasUltra) => {
+        if (wasUltra) {
+          setPendingPluginAfterWake(target);
+          invoke("set_ultra_compact_mode", { enabled: false }).catch(
+            console.error
+          );
+          return false;
+        }
+        return false;
+      });
+    }).then((fn) => {
+      unlistenHotkeyPlugin = fn;
+    });
+
+    return () => {
+      if (unlistenUltra) unlistenUltra();
+      if (unlistenHotkeyToggle) unlistenHotkeyToggle();
+      if (unlistenHotkeyPlugin) unlistenHotkeyPlugin();
+    };
+  }, []);
+
+  useEffect(() => {
+    const reloadAppearance = () => {
+      setAppearancePrefs(
+        loadSavedJson(APPEARANCE_PREFS_KEY, DEFAULT_APPEARANCE_PREFS)
+      );
+    };
+    let unlisten: (() => void) | undefined;
+    listen("settings:prefs-updated", reloadAppearance).then((fn) => {
+      unlisten = fn;
+    });
+    window.addEventListener("storage", reloadAppearance);
+    return () => {
+      if (unlisten) unlisten();
+      window.removeEventListener("storage", reloadAppearance);
+    };
+  }, []);
+
+  const handleEnterUltraCompact = useCallback(() => {
+    setUltraCompact(true);
+    invoke("set_ultra_compact_mode", { enabled: true }).catch(console.error);
+  }, []);
+
+  const handleExitUltraCompact = useCallback(() => {
+    setUltraCompact(false);
+    invoke("set_ultra_compact_mode", { enabled: false }).catch(console.error);
+  }, []);
+
+  const handleConsumedInitialPlugin = useCallback(() => {
+    setPendingPluginAfterWake(null);
+  }, []);
+
+  if (ultraCompact) {
+    return (
+      <UltraCompactPill
+        appearancePrefs={appearancePrefs}
+        onExitUltraCompact={handleExitUltraCompact}
+      />
+    );
+  }
+
+  return (
+    <DynamicIslandActiveWorkspace
+      appearancePrefs={appearancePrefs}
+      initialOpenPlugin={pendingPluginAfterWake}
+      onConsumedInitialPlugin={handleConsumedInitialPlugin}
+      onEnterUltraCompact={handleEnterUltraCompact}
+    />
   );
 };

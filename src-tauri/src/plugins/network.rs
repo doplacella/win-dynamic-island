@@ -17,12 +17,25 @@ pub struct NetworkPayload {
     pub is_connected: bool,
     pub adapter_name: String,
     pub connection_type: String,
+    pub local_ip: Option<String>,
     pub download_bytes_per_sec: u64,
     pub upload_bytes_per_sec: u64,
     pub session_download_bytes: u64,
     pub session_upload_bytes: u64,
     pub ping_ms: Option<u32>,
     pub ping_target: String,
+}
+
+fn detect_local_ipv4() -> Option<String> {
+    let sock = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    sock.connect("1.1.1.1:80").ok()?;
+    let addr = sock.local_addr().ok()?;
+    let ip = addr.ip().to_string();
+    if ip == "0.0.0.0" || ip.starts_with("127.") {
+        None
+    } else {
+        Some(ip)
+    }
 }
 
 pub struct NetworkState {
@@ -198,6 +211,15 @@ pub fn init_network(app: AppHandle) -> NetworkState {
 
         loop {
             std::thread::sleep(Duration::from_millis(1000));
+            if crate::is_widgets_paused() {
+                let mut guard = current_clone.lock().unwrap();
+                if guard.is_some() {
+                    *guard = None;
+                }
+                prev_rx = 0;
+                prev_tx = 0;
+                continue;
+            }
             tick = tick.wrapping_add(1);
 
             let snap = unsafe { read_interfaces_snapshot() };
@@ -237,10 +259,17 @@ pub fn init_network(app: AppHandle) -> NetworkState {
 
             let (sess_dl, sess_ul) = *session_clone.lock().unwrap();
 
+            let local_ip = if snap.is_connected {
+                detect_local_ipv4()
+            } else {
+                None
+            };
+
             let payload = NetworkPayload {
                 is_connected: snap.is_connected,
                 adapter_name: snap.adapter_name,
                 connection_type: snap.connection_type,
+                local_ip,
                 download_bytes_per_sec: dl_bps,
                 upload_bytes_per_sec: ul_bps,
                 session_download_bytes: sess_dl,

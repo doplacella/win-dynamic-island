@@ -106,6 +106,10 @@ pub fn init_weather(app: AppHandle) -> WeatherState {
             .expect("Errore creazione client HTTP reqwest");
 
         loop {
+            if crate::is_widgets_paused() {
+                tokio::time::sleep(Duration::from_millis(600)).await;
+                continue;
+            }
             let preferred_city = city_clone.lock().ok().and_then(|g| g.clone());
 
             match fetch_weather(&client, preferred_city.as_deref()).await {

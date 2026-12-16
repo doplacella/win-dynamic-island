@@ -71,6 +71,14 @@ pub fn init_sysmon(app: AppHandle) -> SysMonState {
 
         loop {
             std::thread::sleep(Duration::from_millis(1500));
+            if crate::is_widgets_paused() {
+                let mut guard = current_clone.lock().unwrap();
+                if guard.is_some() {
+                    *guard = None;
+                }
+                prev_times = None;
+                continue;
+            }
 
             let next_times = read_cpu_times();
             let cpu_percent = match (prev_times, next_times) {

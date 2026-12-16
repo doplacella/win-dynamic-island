@@ -322,6 +322,24 @@ pub fn init_volume(app: AppHandle) -> VolumeState {
         let mut phase_acc = 0.0f32;
 
         loop {
+            if crate::is_widgets_paused() {
+                if loopback.is_some() {
+                    loopback = None;
+                }
+                {
+                    let mut guard = current_clone.lock().unwrap();
+                    if guard.is_some() {
+                        *guard = None;
+                    }
+                    let mut spec_guard = spectrum_clone.lock().unwrap();
+                    if spec_guard.is_active {
+                        *spec_guard = VolumeSpectrumPayload::default();
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(500));
+                continue;
+            }
+
             if let Ok(cmd) = cmd_rx.recv_timeout(Duration::from_millis(42)) {
                 if let Ok(endpoint) = get_default_endpoint_volume() {
                     match cmd {
