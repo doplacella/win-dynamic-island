@@ -13,7 +13,7 @@ Barra superiore stile **Dynamic Island / Notch** integrata nella cornice alta de
 ## Widget inclusi (18 moduli)
 
 1. **Ricerca Spotlight (`Alt + Space`):** ricerca unificata tra appunti, note, mensola file, file locali, Google Drive, Calendar, WhatsApp e azioni rapide.
-2. **Media Control (SMTC):** tendina a 3 sezioni simmetriche (controlli riproduzione, palco Karaoke sincronizzato, elenco Web Radio italiane con icone `maginetweb-arch/TVITALIA` e selezione stazioni nelle Impostazioni).
+2. **Media Control (SMTC):** tendina a 3 sezioni simmetriche (player unificato a sinistra per SMTC e Web Radio con Play/Pausa, Stop, Precedente/Successivo e volume; palco Karaoke sincronizzato al centro attivo anche per i brani trasmessi in diretta dalle Web Radio tramite metadati ICY e ricerca LRCLIB; elenco Web Radio italiane con icone `maginetweb-arch/TVITALIA` a destra e selezione stazioni nelle Impostazioni).
 3. **Controlli Volume:** volume master, spettro audio WASAPI loopback on-demand, cambio dispositivo di uscita e mixer per singola app.
 4. **Riunioni & Privacy:** indicatori hardware live di microfono e fotocamera, mute universale del microfono e avvio rapido di Zoom, Google Meet e Microsoft Teams.
 5. **Google Calendar:** vista Mese/Settimana, eventi OAuth2, creazione rapida appuntamenti con link Google Meet.

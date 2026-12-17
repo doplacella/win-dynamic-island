@@ -134,11 +134,7 @@ fn normalize_match_token(raw: &str) -> String {
 fn build_http_client(timeout_secs: u64) -> reqwest::Client {
     reqwest::Client::builder()
         .timeout(Duration::from_secs(timeout_secs))
-<<<<<<< HEAD
         .user_agent("WinDynamicIsland/0.47.1 (https://github.com/doplacella/win-dynamic-island)")
-=======
-        .user_agent("WinDynamicIsland/0.47.0 (https://github.com/doplacella/win-dynamic-island)")
->>>>>>> e67eb95594d59bc8805c5418bd1a988175a05440
         .build()
         .unwrap_or_else(|_| reqwest::Client::new())
 }

@@ -581,11 +581,7 @@ pub fn show_settings_window(section: Option<String>, app: &AppHandle) -> Result<
         .min_inner_size(660.0, 460.0)
         .resizable(true)
         .decorations(true)
-<<<<<<< HEAD
         .disable_drag_drop_handler()
-=======
-        .drag_drop_enabled(false)
->>>>>>> e67eb95594d59bc8805c5418bd1a988175a05440
         .center()
         .visible(true)
         .build()
