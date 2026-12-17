@@ -1,200 +1,893 @@
-import React from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ContactsPreferences,
+  GoogleContactItem,
+  GoogleContactsPayload,
   WhatsAppPreferences,
   WhatsAppStatePayload,
 } from "../../types/plugins";
+
+const AVATAR_PALETTE = [
+  "#0284c7",
+  "#4f46e5",
+  "#7c3aed",
+  "#0d9488",
+  "#059669",
+  "#d97706",
+  "#e11d48",
+  "#2563eb",
+];
 
 function getInitials(name: string): string {
   const parts = name
     .trim()
     .split(/\s+/)
     .filter(Boolean);
-  if (parts.length === 0) return "WA";
+  if (parts.length === 0) return "C";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
-interface WhatsAppExpandedCardProps {
+function getAvatarColor(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  }
+  return AVATAR_PALETTE[hash % AVATAR_PALETTE.length];
+}
+
+function normalizeSearch(raw: string): string {
+  return raw
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+}
+
+function shortFirstName(name: string): string {
+  const first = name.trim().split(/\s+/)[0];
+  return first || name;
+}
+
+const ContactAvatar: React.FC<{
+  name: string;
+  photoUrl: string | null;
+  showPhoto: boolean;
+  sizeClass?: string;
+  textClass?: string;
+}> = ({
+  name,
+  photoUrl,
+  showPhoto,
+  sizeClass = "h-8 w-8",
+  textClass = "text-[10px]",
+}) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [photoUrl]);
+
+  if (showPhoto && photoUrl && !imgFailed) {
+    return (
+      <img
+        src={photoUrl}
+        alt={name}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() => setImgFailed(true)}
+        className={`${sizeClass} shrink-0 rounded-full object-cover ring-1 ring-black/10 dark:ring-white/15`}
+      />
+    );
+  }
+
+  return (
+    <div
+      style={{ backgroundColor: getAvatarColor(name) }}
+      className={`${sizeClass} flex shrink-0 items-center justify-center rounded-full font-bold text-white shadow-2xs ${textClass}`}
+    >
+      {getInitials(name)}
+    </div>
+  );
+};
+
+interface ContactsExpandedCardProps {
+  contacts: GoogleContactsPayload;
+  contactsPrefs: ContactsPreferences;
+  googleAuthenticated: boolean;
+  hasGoogleCredentials: boolean;
+  isRefreshingContacts?: boolean;
+  onRefreshContacts: () => void;
+  onConnectGoogle: () => void;
+  onOpenGoogleSettings: () => void;
+  onUpdateContactsPrefs: (patch: Partial<ContactsPreferences>) => void;
+  onContactAction: (scheme: "whatsapp" | "mailto" | "tel", value: string) => void;
+  // WhatsApp notifications (right column)
   whatsapp: WhatsAppStatePayload;
-  prefs: WhatsAppPreferences;
-  isRefreshing?: boolean;
-  onRefresh: () => void;
+  whatsappPrefs: WhatsAppPreferences;
+  isRefreshingWhatsApp?: boolean;
+  onRefreshWhatsApp: () => void;
   onOpenWhatsApp: (messageId: string | null) => void;
   onMarkAsRead: (id: string) => void;
   onMarkAllAsRead: () => void;
   onClearAll: () => void;
 }
 
-export const WhatsAppExpandedCard: React.FC<WhatsAppExpandedCardProps> = ({
+export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
+  contacts,
+  contactsPrefs,
+  googleAuthenticated,
+  hasGoogleCredentials,
+  isRefreshingContacts = false,
+  onRefreshContacts,
+  onConnectGoogle,
+  onOpenGoogleSettings,
+  onUpdateContactsPrefs,
+  onContactAction,
   whatsapp,
-  prefs,
-  isRefreshing = false,
-  onRefresh,
+  whatsappPrefs,
+  isRefreshingWhatsApp = false,
+  onRefreshWhatsApp,
   onOpenWhatsApp,
   onMarkAsRead,
   onMarkAllAsRead,
   onClearAll,
 }) => {
-  const visibleItems = whatsapp.items.slice(0, prefs.maxItems);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedContactId, setSelectedContactId] = useState<string | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+
+  const tileRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const dragSessionRef = useRef<{
+    id: string;
+    startX: number;
+    startY: number;
+    activated: boolean;
+    didReorder: boolean;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
+
+  const visibleMessages = whatsapp.items.slice(0, whatsappPrefs.maxItems);
+
+  const isFavoriteContact = (c: GoogleContactItem): boolean => {
+    if (contactsPrefs.addedFavoriteIds.includes(c.resourceName)) return true;
+    return c.isStarred && !contactsPrefs.removedStarredIds.includes(c.resourceName);
+  };
+
+  const favorites = useMemo(() => {
+    const favs = contacts.items.filter(isFavoriteContact);
+    const orderMap = new Map<string, number>();
+    contactsPrefs.orderedFavoriteIds.forEach((id, idx) => orderMap.set(id, idx));
+
+    return favs.sort((a, b) => {
+      const ia = orderMap.get(a.resourceName);
+      const ib = orderMap.get(b.resourceName);
+      if (ia !== undefined && ib !== undefined) return ia - ib;
+      if (ia !== undefined) return -1;
+      if (ib !== undefined) return 1;
+      return a.displayName.toLowerCase().localeCompare(b.displayName.toLowerCase(), "it");
+    });
+  }, [contacts.items, contactsPrefs.addedFavoriteIds, contactsPrefs.removedStarredIds, contactsPrefs.orderedFavoriteIds]);
+
+  const favoritesRef = useRef<GoogleContactItem[]>(favorites);
+  favoritesRef.current = favorites;
+  const prefsRef = useRef<ContactsPreferences>(contactsPrefs);
+  prefsRef.current = contactsPrefs;
+  const updatePrefsRef = useRef(onUpdateContactsPrefs);
+  updatePrefsRef.current = onUpdateContactsPrefs;
+
+  const [localOrder, setLocalOrder] = useState<string[] | null>(null);
+  const localOrderRef = useRef<string[] | null>(null);
+  localOrderRef.current = localOrder;
+
+  const displayedFavorites = useMemo(() => {
+    if (!localOrder) return favorites;
+    const byId = new Map(favorites.map((c) => [c.resourceName, c]));
+    const ordered: GoogleContactItem[] = [];
+    for (const id of localOrder) {
+      const item = byId.get(id);
+      if (item) {
+        ordered.push(item);
+        byId.delete(id);
+      }
+    }
+    for (const rest of byId.values()) {
+      ordered.push(rest);
+    }
+    return ordered;
+  }, [favorites, localOrder]);
+
+  const searchResults = useMemo(() => {
+    const q = normalizeSearch(searchQuery);
+    if (!q) return [];
+    return contacts.items
+      .filter((c) => {
+        const n = normalizeSearch(c.displayName);
+        const e = normalizeSearch(c.email ?? "");
+        const p = normalizeSearch(c.phone ?? "");
+        return n.includes(q) || e.includes(q) || p.includes(q);
+      })
+      .slice(0, 40);
+  }, [contacts.items, searchQuery]);
+
+  const selectedContact = useMemo(
+    () => contacts.items.find((c) => c.resourceName === selectedContactId) ?? null,
+    [contacts.items, selectedContactId]
+  );
+
+  // Ordinamento contatti preferiti tramite trascinamento Pointer Events (compatibile con WebView2 dragDropEnabled)
+  useEffect(() => {
+    const handleMove = (e: PointerEvent) => {
+      const sess = dragSessionRef.current;
+      if (!sess) return;
+
+      if (e.buttons === 0) {
+        if (sess.didReorder && localOrderRef.current) {
+          updatePrefsRef.current({ orderedFavoriteIds: localOrderRef.current });
+        }
+        dragSessionRef.current = null;
+        setDraggingId(null);
+        setLocalOrder(null);
+        return;
+      }
+
+      const dx = e.clientX - sess.startX;
+      const dy = e.clientY - sess.startY;
+      if (!sess.activated) {
+        if (Math.hypot(dx, dy) < 6) return;
+        sess.activated = true;
+        setDraggingId(sess.id);
+        setSelectedContactId(null);
+        const seedIds = favoritesRef.current.map((c) => c.resourceName);
+        localOrderRef.current = seedIds;
+        setLocalOrder(seedIds);
+      }
+
+      const currentIds =
+        localOrderRef.current ?? favoritesRef.current.map((c) => c.resourceName);
+      const fromIdx = currentIds.indexOf(sess.id);
+      if (fromIdx === -1) return;
+
+      let targetIdx = -1;
+      for (let i = 0; i < currentIds.length; i++) {
+        const cid = currentIds[i];
+        if (cid === sess.id) continue;
+        const el = tileRefs.current[cid];
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (
+          e.clientX >= rect.left &&
+          e.clientX <= rect.right &&
+          e.clientY >= rect.top &&
+          e.clientY <= rect.bottom
+        ) {
+          targetIdx = i;
+          break;
+        }
+      }
+
+      if (targetIdx !== -1 && targetIdx !== fromIdx) {
+        const nextOrder = [...currentIds];
+        const [moved] = nextOrder.splice(fromIdx, 1);
+        nextOrder.splice(targetIdx, 0, moved);
+        sess.didReorder = true;
+        localOrderRef.current = nextOrder;
+        setLocalOrder(nextOrder);
+      }
+    };
+
+    const handleUp = () => {
+      const sess = dragSessionRef.current;
+      if (!sess) return;
+
+      if (sess.activated) {
+        suppressClickRef.current = true;
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 80);
+        if (sess.didReorder && localOrderRef.current) {
+          updatePrefsRef.current({ orderedFavoriteIds: localOrderRef.current });
+        }
+      }
+
+      dragSessionRef.current = null;
+      setDraggingId(null);
+      setLocalOrder(null);
+    };
+
+    window.addEventListener("pointermove", handleMove);
+    window.addEventListener("pointerup", handleUp);
+    window.addEventListener("pointercancel", handleUp);
+    window.addEventListener("blur", handleUp);
+    return () => {
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", handleUp);
+      window.removeEventListener("pointercancel", handleUp);
+      window.removeEventListener("blur", handleUp);
+    };
+  }, []);
+
+  const toggleFavorite = (c: GoogleContactItem) => {
+    const id = c.resourceName;
+    const currentlyFav = isFavoriteContact(c);
+    let nextAdded = [...contactsPrefs.addedFavoriteIds];
+    let nextRemoved = [...contactsPrefs.removedStarredIds];
+    let nextOrder = [...contactsPrefs.orderedFavoriteIds];
+
+    if (currentlyFav) {
+      nextAdded = nextAdded.filter((x) => x !== id);
+      if (c.isStarred && !nextRemoved.includes(id)) {
+        nextRemoved.push(id);
+      }
+      nextOrder = nextOrder.filter((x) => x !== id);
+      if (selectedContactId === id) setSelectedContactId(null);
+    } else {
+      nextRemoved = nextRemoved.filter((x) => x !== id);
+      if (!c.isStarred && !nextAdded.includes(id)) {
+        nextAdded.push(id);
+      }
+      if (!nextOrder.includes(id)) {
+        nextOrder.push(id);
+      }
+    }
+
+    onUpdateContactsPrefs({
+      addedFavoriteIds: nextAdded,
+      removedStarredIds: nextRemoved,
+      orderedFavoriteIds: nextOrder,
+    });
+  };
+
+  const handleTileClick = (c: GoogleContactItem) => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    if (contactsPrefs.defaultClickAction === "whatsapp" && c.phone) {
+      onContactAction("whatsapp", c.phone);
+      return;
+    }
+    if (contactsPrefs.defaultClickAction === "email" && c.email) {
+      onContactAction("mailto", c.email);
+      return;
+    }
+    setSelectedContactId((prev) =>
+      prev === c.resourceName ? null : c.resourceName
+    );
+  };
+
+  const isSearching = searchQuery.trim().length > 0;
+  const gridColsClass =
+    contactsPrefs.gridColumns === 4 ? "grid-cols-4" : "grid-cols-3";
 
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl bg-emerald-500/[0.06] p-2.5 dark:bg-emerald-400/[0.08]"
+      className="grid grid-cols-2 items-stretch gap-2.5"
     >
-      {/* Intestazione */}
-      <div className="flex items-center justify-between gap-1.5">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <span className="text-[9px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-            WhatsApp
-          </span>
-          {whatsapp.unreadCount > 0 && (
-            <span className="rounded bg-emerald-500 px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums text-white shadow-2xs">
-              {whatsapp.unreadCount} nuovi
-            </span>
-          )}
-        </div>
+      {/* SEZIONE DI SINISTRA: Contatti preferiti (Google Contacts) + Ricerca + Riordino drag-and-drop */}
+      <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-sky-500/15 bg-sky-500/[0.06] p-2.5 dark:border-sky-400/15 dark:bg-sky-400/[0.08]">
+        <div className="flex min-h-0 flex-1 flex-col">
+          {/* Intestazione */}
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="truncate text-[9px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">
+                Contatti
+              </span>
+              {googleAuthenticated && favorites.length > 0 && (
+                <span className="shrink-0 rounded bg-sky-500/15 px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums text-sky-700 dark:text-sky-300">
+                  {favorites.length}
+                </span>
+              )}
+            </div>
 
-        <div className="flex items-center gap-1 shrink-0">
-          {whatsapp.unreadCount > 0 && (
-            <button
-              type="button"
-              onClick={onMarkAllAsRead}
-              title="Segna tutti i messaggi come letti"
-              className="rounded-lg px-1.5 py-0.5 text-[9px] font-semibold text-emerald-700 transition hover:bg-emerald-500/15 dark:text-emerald-300 cursor-pointer"
-            >
-              Letti
-            </button>
-          )}
-
-          {whatsapp.items.length > 0 && (
-            <button
-              type="button"
-              onClick={onClearAll}
-              title="Svuota notifiche dalla linguetta"
-              className="rounded-lg px-1.5 py-0.5 text-[9px] font-semibold text-rose-600 opacity-80 transition hover:bg-rose-500/15 hover:opacity-100 dark:text-rose-400 cursor-pointer"
-            >
-              Pulisci
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={onRefresh}
-            title="Aggiorna notifiche WhatsApp"
-            className="rounded-full p-1 opacity-75 transition hover:bg-emerald-500/15 hover:opacity-100 cursor-pointer"
-          >
-            <svg
-              className={`h-3 w-3 ${
-                isRefreshing ? "animate-spin text-emerald-500" : ""
-              }`}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0 0 19.95 13M18.36 5.64A9 9 0 0 0 4.05 11"
-              />
-            </svg>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenWhatsApp(null)}
-            title="Apri WhatsApp"
-            className="rounded-lg bg-emerald-500 px-2 py-0.5 text-[9.5px] font-bold text-white shadow-xs transition hover:bg-emerald-400 cursor-pointer"
-          >
-            Apri
-          </button>
-        </div>
-      </div>
-
-      {/* Elenco notifiche WhatsApp */}
-      {visibleItems.length === 0 ? (
-        <div className="my-2 flex flex-col items-center justify-center rounded-xl border border-dashed border-emerald-500/30 bg-emerald-500/[0.04] px-3 py-3.5 text-center">
-          <div className="text-[11px] font-semibold opacity-80">
-            Nessun messaggio WhatsApp
-          </div>
-          <div className="mt-0.5 text-[9.5px] opacity-60">
-            I nuovi messaggi ricevuti da WhatsApp Desktop o Web appariranno qui in tempo reale.
-          </div>
-        </div>
-      ) : (
-        <div className="mt-1.5 max-h-[185px] space-y-1 overflow-y-auto pr-0.5">
-          {visibleItems.map((item) => (
-            <div
-              key={item.id}
-              onClick={() => onOpenWhatsApp(item.id)}
-              title="Clicca per aprire WhatsApp e segnare come letto"
-              className={`group flex items-start justify-between gap-2 rounded-xl border px-2 py-1.5 transition cursor-pointer ${
-                item.unread
-                  ? "border-emerald-500/40 bg-emerald-500/[0.11] hover:bg-emerald-500/[0.18]"
-                  : "border-black/5 bg-white/65 hover:bg-emerald-500/12 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-emerald-500/15"
-              }`}
-            >
-              <div className="flex items-start gap-2 min-w-0 flex-1">
-                {/* Avatar iniziali */}
-                <div
-                  className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${
-                    item.unread
-                      ? "bg-emerald-500 text-white"
-                      : "bg-black/10 text-zinc-700 dark:bg-white/15 dark:text-zinc-200"
-                  }`}
+            <div className="flex items-center gap-0.5 shrink-0">
+              {googleAuthenticated && (
+                <button
+                  type="button"
+                  onClick={onRefreshContacts}
+                  title="Sincronizza Google Contacts"
+                  className="rounded-full p-1 opacity-75 transition hover:bg-sky-500/15 hover:opacity-100 cursor-pointer"
                 >
-                  {getInitials(item.sender)}
-                </div>
+                  <svg
+                    className={`h-3 w-3 ${
+                      isRefreshingContacts ? "animate-spin text-sky-500" : ""
+                    }`}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0 0 19.95 13M18.36 5.64A9 9 0 0 0 4.05 11"
+                    />
+                  </svg>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onOpenGoogleSettings}
+                title="Impostazioni Contatti & Google"
+                className="rounded-full p-1 opacity-70 transition hover:bg-sky-500/15 hover:opacity-100 cursor-pointer"
+              >
+                <svg
+                  className="h-3 w-3"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  viewBox="0 0 24 24"
+                >
+                  <circle cx="12" cy="12" r="3" />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+                  />
+                </svg>
+              </button>
+            </div>
+          </div>
 
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="truncate text-[10.5px] font-bold leading-tight">
-                      {item.sender}
-                    </span>
-                    {item.groupName && (
-                      <span className="truncate max-w-[95px] rounded bg-emerald-500/15 px-1 py-0.2 text-[8px] font-semibold text-emerald-700 dark:text-emerald-300">
-                        {item.groupName}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="mt-0.5 line-clamp-2 break-words text-[10px] leading-snug opacity-80">
-                    {prefs.showPreview
-                      ? item.message
-                      : "Nuovo messaggio (anteprima nascosta)"}
-                  </div>
-                </div>
+          {/* Contenuto: non autenticato / scope mancante / griglia preferiti + ricerca */}
+          {!googleAuthenticated ? (
+            <div className="my-auto flex flex-col items-center justify-center rounded-xl border border-dashed border-sky-500/30 bg-sky-500/[0.04] px-3 py-4 text-center">
+              <div className="text-[10.5px] font-bold">Google Contacts</div>
+              <div className="mt-0.5 text-[9px] opacity-65">
+                Collega l'account Google per vedere i tuoi preferiti e cercare nella rubrica.
               </div>
-
-              <div className="flex flex-col items-end justify-between gap-1 shrink-0">
-                <div className="flex items-center gap-1">
-                  <span className="text-[8.5px] tabular-nums opacity-60">
-                    {item.timeLabel}
-                  </span>
-                  {item.unread && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  )}
-                </div>
-
-                {item.unread && (
+              <button
+                type="button"
+                onClick={hasGoogleCredentials ? onConnectGoogle : onOpenGoogleSettings}
+                style={{ backgroundColor: "var(--wdi-accent)" }}
+                className="mt-2 rounded-lg px-2.5 py-1 text-[9.5px] font-bold text-white shadow-2xs transition hover:opacity-90 cursor-pointer"
+              >
+                {hasGoogleCredentials ? "Collega Google" : "Configura Google"}
+              </button>
+            </div>
+          ) : !contacts.hasContactsAccess ? (
+            <div className="my-auto flex flex-col items-center justify-center rounded-xl border border-dashed border-amber-500/40 bg-amber-500/[0.08] px-3 py-3.5 text-center">
+              <div className="text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                Permesso Contatti richiesto
+              </div>
+              <div className="mt-0.5 text-[9px] opacity-75">
+                Ricollega Google per autorizzare l'accesso in sola lettura ai tuoi contatti.
+              </div>
+              <button
+                type="button"
+                onClick={onConnectGoogle}
+                className="mt-2 rounded-lg bg-amber-500 px-2.5 py-1 text-[9.5px] font-bold text-zinc-950 shadow-2xs transition hover:bg-amber-400 cursor-pointer"
+              >
+                Ricollega Google
+              </button>
+            </div>
+          ) : (
+            <>
+              {/* Barra ricerca altri contatti */}
+              <div className="relative mt-1.5">
+                <svg
+                  className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 opacity-45"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  viewBox="0 0 24 24"
+                >
+                  <circle cx="11" cy="11" r="7" />
+                  <path strokeLinecap="round" d="M20 20l-3.5-3.5" />
+                </svg>
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cerca altri contatti..."
+                  className="w-full rounded-lg border border-black/10 bg-white/75 py-1 pl-6 pr-6 text-[9.5px] font-medium outline-none transition focus:border-sky-500/60 dark:border-white/10 dark:bg-white/[0.06]"
+                />
+                {searchQuery && (
                   <button
                     type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onMarkAsRead(item.id);
-                    }}
-                    title="Segna come letto"
-                    className="rounded px-1 py-0.2 text-[8.5px] font-bold text-emerald-700 opacity-0 transition hover:bg-emerald-500/20 group-hover:opacity-100 dark:text-emerald-300 cursor-pointer"
+                    onClick={() => setSearchQuery("")}
+                    title="Pulisci ricerca"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded px-1 text-[10px] font-bold opacity-60 hover:opacity-100 cursor-pointer"
                   >
-                    ✓
+                    ×
                   </button>
                 )}
               </div>
-            </div>
-          ))}
+
+              {contacts.contactsError && (
+                <div
+                  title={contacts.contactsError}
+                  className="mt-1 truncate rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[8.5px] font-semibold text-amber-800 dark:text-amber-300"
+                >
+                  {contacts.contactsError}
+                </div>
+              )}
+
+              {/* Corpo: Risultati ricerca oppure Griglia icona Preferiti */}
+              {isSearching ? (
+                <div className="mt-1.5 max-h-[146px] flex-1 space-y-1 overflow-y-auto pr-0.5">
+                  {searchResults.length === 0 ? (
+                    <div className="py-5 text-center text-[9.5px] opacity-60">
+                      Nessun contatto trovato
+                    </div>
+                  ) : (
+                    searchResults.map((c) => {
+                      const fav = isFavoriteContact(c);
+                      return (
+                        <div
+                          key={c.resourceName}
+                          onClick={() => setSelectedContactId(c.resourceName)}
+                          className="group flex items-center justify-between gap-1.5 rounded-xl border border-black/5 bg-white/70 px-1.5 py-1 transition hover:bg-sky-500/12 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-sky-500/15 cursor-pointer"
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                            <ContactAvatar
+                              name={c.displayName}
+                              photoUrl={c.photoUrl}
+                              showPhoto={contactsPrefs.showPhotos}
+                              sizeClass="h-6 w-6"
+                              textClass="text-[8.5px]"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-[10px] font-bold leading-tight">
+                                {c.displayName}
+                              </div>
+                              <div className="truncate text-[8.5px] opacity-60">
+                                {c.phone || c.email || "Nessun recapito"}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            {c.phone && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onContactAction("whatsapp", c.phone!);
+                                }}
+                                title="Apri chat WhatsApp"
+                                className="rounded px-1 py-0.5 text-[8.5px] font-bold text-emerald-600 hover:bg-emerald-500/15 dark:text-emerald-300 cursor-pointer"
+                              >
+                                WA
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleFavorite(c);
+                              }}
+                              title={
+                                fav
+                                  ? "Rimuovi dai Preferiti"
+                                  : "Aggiungi alla griglia Preferiti"
+                              }
+                              className={`rounded px-1 py-0.5 text-[11px] leading-none transition cursor-pointer ${
+                                fav
+                                  ? "text-amber-500 hover:bg-amber-500/15"
+                                  : "opacity-40 hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
+                              }`}
+                            >
+                              {fav ? "★" : "☆"}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              ) : displayedFavorites.length === 0 ? (
+                <div className="my-1.5 flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-sky-500/25 bg-sky-500/[0.03] px-2 py-4 text-center">
+                  <div className="text-[10px] font-semibold opacity-80">
+                    {contacts.items.length === 0
+                      ? isRefreshingContacts
+                        ? "Sincronizzazione contatti..."
+                        : "Nessun contatto caricato"
+                      : "Nessun contatto preferito"}
+                  </div>
+                  <div className="mt-0.5 text-[8.5px] opacity-60">
+                    {contacts.items.length === 0
+                      ? "Premi ↻ per caricare i contatti da Google."
+                      : "Cerca un contatto sopra e premi ☆ per aggiungerlo qui."}
+                  </div>
+                </div>
+              ) : (
+                <div
+                  className={`mt-1.5 grid ${gridColsClass} max-h-[146px] gap-1.5 overflow-y-auto pr-0.5 content-start`}
+                >
+                  {displayedFavorites.map((c) => {
+                    const isDragging = draggingId === c.resourceName;
+                    const isSelected = selectedContactId === c.resourceName;
+                    return (
+                      <div
+                        key={c.resourceName}
+                        ref={(el) => {
+                          tileRefs.current[c.resourceName] = el;
+                        }}
+                        onPointerDown={(e) => {
+                          if (e.button !== 0) return;
+                          if ((e.target as HTMLElement).closest("button")) return;
+                          e.stopPropagation();
+                          dragSessionRef.current = {
+                            id: c.resourceName,
+                            startX: e.clientX,
+                            startY: e.clientY,
+                            activated: false,
+                            didReorder: false,
+                          };
+                        }}
+                        onClick={() => handleTileClick(c)}
+                        style={
+                          isDragging
+                            ? {
+                                boxShadow: "0 0 0 1.5px var(--wdi-accent)",
+                              }
+                            : isSelected
+                            ? {
+                                boxShadow: "0 0 0 1.5px var(--wdi-accent)",
+                              }
+                            : undefined
+                        }
+                        title={`${c.displayName}${
+                          c.phone ? `\nTel: ${c.phone}` : ""
+                        }${c.email ? `\nEmail: ${c.email}` : ""}\nTrascina per riordinare`}
+                        className={`group relative flex min-w-0 select-none flex-col items-center justify-center rounded-xl border px-1 py-1.5 text-center transition ${
+                          isDragging
+                            ? "z-20 scale-105 border-transparent bg-sky-500/20 opacity-85 cursor-grabbing"
+                            : isSelected
+                            ? "border-transparent bg-sky-500/15 cursor-pointer"
+                            : "border-black/5 bg-white/65 hover:bg-white/95 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.1] cursor-grab"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleFavorite(c);
+                          }}
+                          title="Rimuovi dai Preferiti"
+                          className="absolute right-0.5 top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/15 text-[8.5px] font-bold leading-none opacity-0 transition hover:bg-rose-500 hover:text-white group-hover:opacity-100 dark:bg-white/15 cursor-pointer"
+                        >
+                          ×
+                        </button>
+                        <ContactAvatar
+                          name={c.displayName}
+                          photoUrl={c.photoUrl}
+                          showPhoto={contactsPrefs.showPhotos}
+                          sizeClass={
+                            contactsPrefs.gridColumns === 4
+                              ? "h-7 w-7"
+                              : "h-8 w-8"
+                          }
+                          textClass={
+                            contactsPrefs.gridColumns === 4
+                              ? "text-[9px]"
+                              : "text-[10px]"
+                          }
+                        />
+                        <span className="mt-1 w-full truncate text-[8.5px] font-semibold leading-tight">
+                          {shortFirstName(c.displayName)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          )}
         </div>
-      )}
+
+        {/* Barra azioni rapide per il contatto selezionato */}
+        {selectedContact && (
+          <div className="mt-1.5 rounded-xl border border-sky-500/25 bg-white/85 px-2 py-1.5 dark:border-sky-400/25 dark:bg-zinc-900/80">
+            <div className="flex items-center justify-between gap-1">
+              <span className="truncate text-[9.5px] font-bold">
+                {selectedContact.displayName}
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedContactId(null)}
+                className="rounded px-1 text-[10px] font-bold opacity-60 hover:opacity-100 cursor-pointer"
+              >
+                ×
+              </button>
+            </div>
+            <div className="mt-1 flex items-center gap-1">
+              {selectedContact.phone && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onContactAction("whatsapp", selectedContact.phone!)
+                  }
+                  className="flex-1 rounded-lg bg-emerald-500 px-1.5 py-0.5 text-[8.5px] font-bold text-white transition hover:bg-emerald-400 cursor-pointer"
+                >
+                  WhatsApp
+                </button>
+              )}
+              {selectedContact.email && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onContactAction("mailto", selectedContact.email!)
+                  }
+                  style={{ backgroundColor: "var(--wdi-accent)" }}
+                  className="flex-1 rounded-lg px-1.5 py-0.5 text-[8.5px] font-bold text-white transition hover:opacity-90 cursor-pointer"
+                >
+                  Email
+                </button>
+              )}
+              {selectedContact.phone && (
+                <button
+                  type="button"
+                  onClick={() => onContactAction("tel", selectedContact.phone!)}
+                  className="rounded-lg border border-black/10 bg-black/[0.04] px-1.5 py-0.5 text-[8.5px] font-bold transition hover:bg-black/10 dark:border-white/15 dark:bg-white/[0.06] cursor-pointer"
+                >
+                  Tel
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* SEZIONE DI DESTRA: Notifiche WhatsApp */}
+      <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-emerald-500/15 bg-emerald-500/[0.06] p-2.5 dark:border-emerald-400/15 dark:bg-emerald-400/[0.08]">
+        <div className="flex min-h-0 flex-1 flex-col">
+          {/* Intestazione */}
+          <div className="flex items-center justify-between gap-1">
+            <div className="flex items-center gap-1 min-w-0">
+              <span className="truncate text-[9px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                WhatsApp
+              </span>
+              {whatsapp.unreadCount > 0 && (
+                <span className="shrink-0 rounded bg-emerald-500 px-1.5 py-0.2 text-[8px] font-bold tabular-nums text-white shadow-2xs">
+                  {whatsapp.unreadCount}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-0.5 shrink-0">
+              {whatsapp.unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onMarkAllAsRead}
+                  title="Segna tutti i messaggi come letti"
+                  className="rounded-lg px-1 py-0.5 text-[8.5px] font-semibold text-emerald-700 transition hover:bg-emerald-500/15 dark:text-emerald-300 cursor-pointer"
+                >
+                  Letti
+                </button>
+              )}
+
+              {whatsapp.items.length > 0 && (
+                <button
+                  type="button"
+                  onClick={onClearAll}
+                  title="Svuota notifiche dalla linguetta"
+                  className="rounded-lg px-1 py-0.5 text-[8.5px] font-semibold text-rose-600 opacity-80 transition hover:bg-rose-500/15 hover:opacity-100 dark:text-rose-400 cursor-pointer"
+                >
+                  Pulisci
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={onRefreshWhatsApp}
+                title="Aggiorna notifiche WhatsApp"
+                className="rounded-full p-1 opacity-75 transition hover:bg-emerald-500/15 hover:opacity-100 cursor-pointer"
+              >
+                <svg
+                  className={`h-3 w-3 ${
+                    isRefreshingWhatsApp ? "animate-spin text-emerald-500" : ""
+                  }`}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0 0 19.95 13M18.36 5.64A9 9 0 0 0 4.05 11"
+                  />
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onOpenWhatsApp(null)}
+                title="Apri WhatsApp"
+                className="rounded-lg bg-emerald-500 px-1.5 py-0.5 text-[8.5px] font-bold text-white shadow-xs transition hover:bg-emerald-400 cursor-pointer"
+              >
+                Apri
+              </button>
+            </div>
+          </div>
+
+          {/* Elenco notifiche WhatsApp */}
+          {visibleMessages.length === 0 ? (
+            <div className="my-auto flex flex-col items-center justify-center rounded-xl border border-dashed border-emerald-500/30 bg-emerald-500/[0.04] px-3 py-4 text-center">
+              <div className="text-[10.5px] font-semibold opacity-80">
+                Nessun messaggio WhatsApp
+              </div>
+              <div className="mt-0.5 text-[9px] opacity-60">
+                I nuovi messaggi ricevuti da WhatsApp Desktop o Web appariranno qui in tempo reale.
+              </div>
+            </div>
+          ) : (
+            <div className="mt-1.5 max-h-[178px] flex-1 space-y-1 overflow-y-auto pr-0.5">
+              {visibleMessages.map((item) => (
+                <div
+                  key={item.id}
+                  onClick={() => onOpenWhatsApp(item.id)}
+                  title="Clicca per aprire WhatsApp e segnare come letto"
+                  className={`group flex items-start justify-between gap-1.5 rounded-xl border px-2 py-1.5 transition cursor-pointer ${
+                    item.unread
+                      ? "border-emerald-500/40 bg-emerald-500/[0.11] hover:bg-emerald-500/[0.18]"
+                      : "border-black/5 bg-white/65 hover:bg-emerald-500/12 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-emerald-500/15"
+                  }`}
+                >
+                  <div className="flex items-start gap-1.5 min-w-0 flex-1">
+                    <div
+                      className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[8.5px] font-bold ${
+                        item.unread
+                          ? "bg-emerald-500 text-white"
+                          : "bg-black/10 text-zinc-700 dark:bg-white/15 dark:text-zinc-200"
+                      }`}
+                    >
+                      {getInitials(item.sender)}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1 min-w-0">
+                        <span className="truncate text-[10px] font-bold leading-tight">
+                          {item.sender}
+                        </span>
+                        {item.groupName && (
+                          <span className="truncate max-w-[70px] rounded bg-emerald-500/15 px-1 py-0.2 text-[7.5px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            {item.groupName}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="mt-0.5 line-clamp-2 break-words text-[9.5px] leading-snug opacity-80">
+                        {whatsappPrefs.showPreview
+                          ? item.message
+                          : "Nuovo messaggio (anteprima nascosta)"}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col items-end justify-between gap-1 shrink-0">
+                    <div className="flex items-center gap-1">
+                      <span className="text-[8px] tabular-nums opacity-60">
+                        {item.timeLabel}
+                      </span>
+                      {item.unread && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                      )}
+                    </div>
+
+                    {item.unread && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onMarkAsRead(item.id);
+                        }}
+                        title="Segna come letto"
+                        className="rounded px-1 py-0.2 text-[8.5px] font-bold text-emerald-700 opacity-0 transition hover:bg-emerald-500/20 group-hover:opacity-100 dark:text-emerald-300 cursor-pointer"
+                      >
+                        ✓
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 };

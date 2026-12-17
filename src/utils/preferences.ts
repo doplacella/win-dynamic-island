@@ -5,6 +5,7 @@ import {
   CalendarPreferences,
   ClipboardPreferences,
   CompactIndicatorsPreferences,
+  ContactsPreferences,
   DrivePreferences,
   DropShelfPreferences,
   FileToolsPreferences,
@@ -32,7 +33,7 @@ export const DEFAULT_PLUGINS: PluginConfig[] = [
   { id: "drive", label: "File Recenti & Drive", enabled: true },
   { id: "dropshelf", label: "Area di Appoggio File", enabled: true },
   { id: "filetools", label: "Strumenti File", enabled: true },
-  { id: "whatsapp", label: "Notifiche WhatsApp", enabled: true },
+  { id: "whatsapp", label: "Contatti", enabled: true },
   { id: "screenshot", label: "Screenshot", enabled: true },
   { id: "clipboard", label: "Cronologia Appunti", enabled: true },
   { id: "notes", label: "Note Rapide / To-Do", enabled: true },
@@ -64,6 +65,7 @@ export const SYSMON_PREFS_KEY = "wdi_sysmon_prefs";
 export const VOLUME_PREFS_KEY = "wdi_volume_prefs";
 export const POMODORO_PREFS_KEY = "wdi_pomodoro_prefs";
 export const WHATSAPP_PREFS_KEY = "wdi_whatsapp_prefs";
+export const CONTACTS_PREFS_KEY = "wdi_contacts_prefs_v1";
 
 export const DEFAULT_COMPACT_INDICATORS_PREFS: CompactIndicatorsPreferences = {
   enabled: true,
@@ -174,6 +176,15 @@ export const DEFAULT_VOLUME_PREFS: VolumePreferences = {
 export const DEFAULT_WHATSAPP_PREFS: WhatsAppPreferences = {
   maxItems: 5,
   showPreview: true,
+};
+
+export const DEFAULT_CONTACTS_PREFS: ContactsPreferences = {
+  orderedFavoriteIds: [],
+  addedFavoriteIds: [],
+  removedStarredIds: [],
+  gridColumns: 3,
+  defaultClickAction: "menu",
+  showPhotos: true,
 };
 
 export const DEFAULT_POMODORO_PREFS: PomodoroPreferences = {

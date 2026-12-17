@@ -702,3 +702,65 @@ pub fn open_whatsapp_app(
         ShellExecuteW(None, w!("open"), &wide_uri, None, None, SW_SHOWNORMAL);
     }
 }
+
+#[tauri::command]
+pub fn open_contact_action(scheme: String, value: String) {
+    let trimmed = value.trim();
+    match scheme.as_str() {
+        "whatsapp" => {
+            let mut digits: String = trimmed.chars().filter(|c| c.is_ascii_digit()).collect();
+            if let Some(rest) = digits.strip_prefix("00") {
+                digits = rest.to_string();
+            }
+            // Se è un cellulare italiano salvato senza prefisso internazionale (10 cifre che iniziano con 3)
+            if digits.len() == 10 && digits.starts_with('3') && !trimmed.starts_with('+') {
+                digits = format!("39{digits}");
+            }
+
+            if digits.is_empty() {
+                let wide = HSTRING::from("whatsapp:");
+                unsafe {
+                    ShellExecuteW(None, w!("open"), &wide, None, None, SW_SHOWNORMAL);
+                }
+                return;
+            }
+
+            let uri = HSTRING::from(format!("whatsapp://send?phone={digits}"));
+            let res = unsafe { ShellExecuteW(None, w!("open"), &uri, None, None, SW_SHOWNORMAL) };
+            if (res.0 as isize) <= 32 {
+                let fallback = HSTRING::from(format!("https://wa.me/{digits}"));
+                unsafe {
+                    ShellExecuteW(None, w!("open"), &fallback, None, None, SW_SHOWNORMAL);
+                }
+            }
+        }
+        "mailto" => {
+            if !trimmed.contains('@')
+                || trimmed.chars().any(|c| c.is_whitespace() || c == '\r' || c == '\n')
+            {
+                return;
+            }
+            let uri = HSTRING::from(format!("mailto:{trimmed}"));
+            unsafe {
+                ShellExecuteW(None, w!("open"), &uri, None, None, SW_SHOWNORMAL);
+            }
+        }
+        "tel" => {
+            let has_plus = trimmed.starts_with('+');
+            let digits: String = trimmed.chars().filter(|c| c.is_ascii_digit()).collect();
+            if digits.is_empty() {
+                return;
+            }
+            let tel_target = if has_plus {
+                format!("tel:+{digits}")
+            } else {
+                format!("tel:{digits}")
+            };
+            let uri = HSTRING::from(tel_target);
+            unsafe {
+                ShellExecuteW(None, w!("open"), &uri, None, None, SW_SHOWNORMAL);
+            }
+        }
+        _ => {}
+    }
+}

@@ -38,8 +38,9 @@ use plugins::meetings::{
     toggle_microphone_mute,
 };
 use plugins::google::{
-    create_google_calendar_event, get_google_state, google_logout, init_google, open_browser_url,
-    refresh_google, save_google_credentials, set_google_shared_drive_filter, start_google_oauth,
+    create_google_calendar_event, get_google_contacts_state, get_google_state, google_logout,
+    init_google, open_browser_url, refresh_google, refresh_google_contacts,
+    save_google_credentials, set_google_shared_drive_filter, start_google_oauth,
 };
 use plugins::network::{
     get_network_state, init_network, reset_network_session, set_network_detailed_active,
@@ -80,8 +81,8 @@ use plugins::webradio::{
     get_tvitalia_icons_cache, lookup_italian_radio_streams, sync_tvitalia_icons,
 };
 use plugins::whatsapp::{
-    get_whatsapp_state, init_whatsapp, open_whatsapp_app, refresh_whatsapp, whatsapp_clear_all,
-    whatsapp_mark_all_read, whatsapp_mark_read,
+    get_whatsapp_state, init_whatsapp, open_contact_action, open_whatsapp_app, refresh_whatsapp,
+    whatsapp_clear_all, whatsapp_mark_all_read, whatsapp_mark_read,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde::{Deserialize, Serialize};
@@ -706,7 +707,10 @@ pub fn run() {
             whatsapp_mark_all_read,
             whatsapp_clear_all,
             open_whatsapp_app,
+            open_contact_action,
             get_google_state,
+            get_google_contacts_state,
+            refresh_google_contacts,
             save_google_credentials,
             start_google_oauth,
             google_logout,

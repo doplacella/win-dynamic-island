@@ -8,6 +8,7 @@ import {
   CalendarPreferences,
   ClipboardPreferences,
   CompactIndicatorsPreferences,
+  ContactsPreferences,
   DrivePreferences,
   DropShelfPreferences,
   FileToolsPreferences,
@@ -36,7 +37,9 @@ import {
   DEFAULT_BATTERY_PREFS,
   DEFAULT_CALENDAR_PREFS,
   DEFAULT_CLIPBOARD_PREFS,
+  CONTACTS_PREFS_KEY,
   DEFAULT_COMPACT_INDICATORS_PREFS,
+  DEFAULT_CONTACTS_PREFS,
   DEFAULT_DRIVE_PREFS,
   DEFAULT_DROPSHELF_PREFS,
   DEFAULT_FILETOOLS_PREFS,
@@ -86,6 +89,7 @@ import { useWeather } from "../hooks/useWeather";
 import { useMeetings } from "../hooks/useMeetings";
 import { useWhatsApp } from "../hooks/useWhatsApp";
 import { useGoogleWorkspace } from "../hooks/useGoogleWorkspace";
+import { useGoogleContacts } from "../hooks/useGoogleContacts";
 import { useRecentFiles } from "../hooks/useRecentFiles";
 import { useDropShelf } from "../hooks/useDropShelf";
 import { useFileTools } from "../hooks/useFileTools";
@@ -102,7 +106,7 @@ import { VolumeExpandedCard } from "./plugins/VolumeWidget";
 import { PomodoroExpandedCard } from "./plugins/PomodoroWidget";
 import { WeatherExpandedCard } from "./plugins/WeatherWidget";
 import { MeetingsExpandedCard } from "./plugins/MeetingsWidget";
-import { WhatsAppExpandedCard } from "./plugins/WhatsAppWidget";
+import { ContactsExpandedCard } from "./plugins/WhatsAppWidget";
 import { CalendarExpandedCard } from "./plugins/CalendarWidget";
 import { DriveExpandedCard } from "./plugins/DriveWidget";
 import { DropShelfExpandedCard } from "./plugins/DropShelfWidget";
@@ -214,6 +218,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const [whatsappPrefs, setWhatsappPrefs] = useState<WhatsAppPreferences>(() =>
     loadSavedJson(WHATSAPP_PREFS_KEY, DEFAULT_WHATSAPP_PREFS)
   );
+  const [contactsPrefs, setContactsPrefs] = useState<ContactsPreferences>(() =>
+    loadSavedJson(CONTACTS_PREFS_KEY, DEFAULT_CONTACTS_PREFS)
+  );
 
   const activePlugin: PluginId | null =
     hoveredPlugin ?? pinnedPlugin ?? liveActivityPlugin;
@@ -285,6 +292,12 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     clearAll: clearAllWhatsApp,
     openWhatsApp,
   } = useWhatsApp();
+  const {
+    contacts: googleContacts,
+    isRefreshingContacts,
+    refreshContacts,
+    openContactAction,
+  } = useGoogleContacts();
   const {
     google,
     isSyncing: isGoogleSyncing,
@@ -485,6 +498,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       setVolumePrefs(loadSavedJson(VOLUME_PREFS_KEY, DEFAULT_VOLUME_PREFS));
       setSysMonPrefs(loadSavedJson(SYSMON_PREFS_KEY, DEFAULT_SYSMON_PREFS));
       setWhatsappPrefs(loadSavedJson(WHATSAPP_PREFS_KEY, DEFAULT_WHATSAPP_PREFS));
+      setContactsPrefs(loadSavedJson(CONTACTS_PREFS_KEY, DEFAULT_CONTACTS_PREFS));
     };
 
     let unlisten: (() => void) | undefined;
@@ -815,6 +829,14 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     }
     if (activePlugin === "whatsapp") {
       refreshWhatsApp();
+      if (
+        google.authenticated &&
+        googleContacts.hasContactsAccess &&
+        googleContacts.lastSyncUnix === 0 &&
+        !googleContacts.contactsError
+      ) {
+        refreshContacts();
+      }
     }
     if (activePlugin === "quickactions") {
       refreshQuickActions();
@@ -830,6 +852,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     refreshQuickActions,
     refreshRecentFiles,
     refreshWhatsApp,
+    refreshContacts,
+    googleContacts.hasContactsAccess,
+    googleContacts.lastSyncUnix,
+    googleContacts.contactsError,
   ]);
 
   const enabledPlugins = plugins.filter((p) => p.enabled);
@@ -858,7 +884,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         return Math.max(maxW, 340);
       }
       case "whatsapp":
-        return Math.max(maxW, 436);
+        return Math.max(maxW, 520);
       case "spotlight":
         return Math.max(maxW, 476);
       default:
@@ -1714,11 +1740,29 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 )}
 
                 {activePlugin === "whatsapp" && (
-                  <WhatsAppExpandedCard
+                  <ContactsExpandedCard
+                    contacts={googleContacts}
+                    contactsPrefs={contactsPrefs}
+                    googleAuthenticated={google.authenticated}
+                    hasGoogleCredentials={google.hasClientCredentials}
+                    isRefreshingContacts={isRefreshingContacts}
+                    onRefreshContacts={refreshContacts}
+                    onConnectGoogle={connectGoogle}
+                    onOpenGoogleSettings={() => openSettings("whatsapp")}
+                    onUpdateContactsPrefs={(patch) => {
+                      setContactsPrefs((prev) => {
+                        const next = { ...prev, ...patch };
+                        savePrefJson(CONTACTS_PREFS_KEY, next);
+                        return next;
+                      });
+                    }}
+                    onContactAction={(scheme, value) => {
+                      openContactAction(scheme, value);
+                    }}
                     whatsapp={whatsapp}
-                    prefs={whatsappPrefs}
-                    isRefreshing={isRefreshingWhatsApp}
-                    onRefresh={refreshWhatsApp}
+                    whatsappPrefs={whatsappPrefs}
+                    isRefreshingWhatsApp={isRefreshingWhatsApp}
+                    onRefreshWhatsApp={refreshWhatsApp}
                     onOpenWhatsApp={(msgId) => {
                       clearCloseTimer();
                       setHoveredPlugin(null);

@@ -20,7 +20,7 @@ Barra superiore stile **Dynamic Island / Notch** integrata nella cornice alta de
 6. **File Recenti & Drive:** cronologia file recenti Windows + Google Drive e Drive condivisi selezionabili con autore dell'ultima modifica.
 7. **Area di Appoggio File (Drop Shelf):** mensola temporanea per raccogliere file trascinati da Esplora Risorse, copiarli in blocco (`Ctrl + V`), comprimerli in `.zip` o inviarli agli *Strumenti File*.
 8. **Strumenti File:** ridimensionamento/compressione immagini, conversione formato (`JPG`/`PNG`/`WebP`/`BMP`), *Immagini → PDF*, rinomina rapida in blocco con anteprima e *PDF Rapido* (unione ed estrazione pagine).
-9. **Notifiche WhatsApp:** lettura notifiche Windows di WhatsApp Desktop/Web con apertura rapida della chat.
+9. **Contatti (Google Contacts + WhatsApp):** pannello a 2 sezioni simmetriche con griglia a icone dei preferiti Google Contacts (ricerca, aggiunta/rimozione, riordino tramite trascinamento e azioni rapide WhatsApp/Email/Tel) a sinistra e notifiche Windows di WhatsApp Desktop/Web a destra.
 10. **Screenshot (`Alt + Shift + S`):** cattura rapida, galleria anteprime, copia immagine negli appunti e apertura cartella.
 11. **Cronologia Appunti (`Ctrl + Shift + V`):** cronologia testi copiati, elementi fissati e incolla automatico al clic.
 12. **Note Rapide / To-Do (`Alt + N`):** attività spuntabili e promemoria persistenti in locale.

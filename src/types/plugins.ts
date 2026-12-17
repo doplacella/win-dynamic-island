@@ -524,6 +524,34 @@ export interface WhatsAppPreferences {
   showPreview: boolean;
 }
 
+export interface GoogleContactItem {
+  resourceName: string;
+  displayName: string;
+  email: string | null;
+  phone: string | null;
+  photoUrl: string | null;
+  isStarred: boolean;
+}
+
+export interface GoogleContactsPayload {
+  authenticated: boolean;
+  hasContactsAccess: boolean;
+  contactsError: string | null;
+  lastSyncUnix: number;
+  items: GoogleContactItem[];
+}
+
+export type ContactDefaultClickAction = "menu" | "whatsapp" | "email";
+
+export interface ContactsPreferences {
+  orderedFavoriteIds: string[];
+  addedFavoriteIds: string[];
+  removedStarredIds: string[];
+  gridColumns: 3 | 4;
+  defaultClickAction: ContactDefaultClickAction;
+  showPhotos: boolean;
+}
+
 export interface DropShelfItem {
   id: string;
   name: string;

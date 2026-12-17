@@ -6,6 +6,7 @@ import {
   CalendarPreferences,
   ClipboardPreferences,
   CompactIndicatorsPreferences,
+  ContactsPreferences,
   HotkeyBindings,
   DrivePreferences,
   DropShelfPreferences,
@@ -33,7 +34,9 @@ import {
   COMPACT_INDICATORS_PREFS_KEY,
   DEFAULT_CALENDAR_PREFS,
   DEFAULT_CLIPBOARD_PREFS,
+  CONTACTS_PREFS_KEY,
   DEFAULT_COMPACT_INDICATORS_PREFS,
+  DEFAULT_CONTACTS_PREFS,
   DEFAULT_DRIVE_PREFS,
   DEFAULT_DROPSHELF_PREFS,
   DEFAULT_FILETOOLS_PREFS,
@@ -85,6 +88,7 @@ import { usePomodoro } from "../hooks/usePomodoro";
 import { useWeather } from "../hooks/useWeather";
 import { useWhatsApp } from "../hooks/useWhatsApp";
 import { useGoogleWorkspace } from "../hooks/useGoogleWorkspace";
+import { useGoogleContacts } from "../hooks/useGoogleContacts";
 import { useRecentFiles } from "../hooks/useRecentFiles";
 import { useDropShelf } from "../hooks/useDropShelf";
 import { DEFAULT_HOTKEY_BINDINGS, useSystemSettings } from "../hooks/useSystemSettings";
@@ -280,12 +284,13 @@ const SidebarStaticPluginIcon: React.FC<{ id: PluginId }> = ({ id }) => {
           <path
             strokeLinecap="round"
             strokeLinejoin="round"
-            d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"
+            d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"
           />
+          <circle cx="9" cy="7" r="4" />
           <path
             strokeLinecap="round"
             strokeLinejoin="round"
-            d="M9.5 9.5c.3 1.7 2.3 3.7 4 4l1.2-1.2 1.8.8v1.4a1 1 0 0 1-1 1A6.5 6.5 0 0 1 9 9a1 1 0 0 1 1-1h1.4l.8 1.8-1.2 1.2"
+            d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"
           />
         </svg>
       );
@@ -403,6 +408,9 @@ export const SettingsWindow: React.FC = () => {
   const [whatsappPrefs, setWhatsappPrefs] = useState<WhatsAppPreferences>(() =>
     loadSavedJson(WHATSAPP_PREFS_KEY, DEFAULT_WHATSAPP_PREFS)
   );
+  const [contactsPrefs, setContactsPrefs] = useState<ContactsPreferences>(() =>
+    loadSavedJson(CONTACTS_PREFS_KEY, DEFAULT_CONTACTS_PREFS)
+  );
   const [compactPrefs, setCompactPrefs] = useState<CompactIndicatorsPreferences>(() =>
     loadSavedJson(COMPACT_INDICATORS_PREFS_KEY, DEFAULT_COMPACT_INDICATORS_PREFS)
   );
@@ -454,6 +462,11 @@ export const SettingsWindow: React.FC = () => {
     syncSharedDriveFilter,
     openUrl,
   } = useGoogleWorkspace();
+  const {
+    contacts: googleContacts,
+    isRefreshingContacts,
+    refreshContacts,
+  } = useGoogleContacts();
   const { shelf: dropShelf, clearShelf: clearDropShelf } = useDropShelf();
   const {
     meetings,
@@ -549,6 +562,7 @@ export const SettingsWindow: React.FC = () => {
           DEFAULT_COMPACT_INDICATORS_PREFS
         )
       );
+      setContactsPrefs(loadSavedJson(CONTACTS_PREFS_KEY, DEFAULT_CONTACTS_PREFS));
     }).then((fn) => {
       unlistenPrefs = fn;
     });
@@ -804,6 +818,7 @@ export const SettingsWindow: React.FC = () => {
       setVolumePrefs(loadSavedJson(VOLUME_PREFS_KEY, DEFAULT_VOLUME_PREFS));
       setPomodoroPrefs(loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS));
       setWhatsappPrefs(loadSavedJson(WHATSAPP_PREFS_KEY, DEFAULT_WHATSAPP_PREFS));
+      setContactsPrefs(loadSavedJson(CONTACTS_PREFS_KEY, DEFAULT_CONTACTS_PREFS));
 
       if (parsed.system && typeof parsed.system === "object") {
         if (typeof parsed.system.startInUltraCompact === "boolean") {
@@ -887,6 +902,14 @@ export const SettingsWindow: React.FC = () => {
     setWhatsappPrefs((prev) => {
       const next = { ...prev, ...patch };
       savePrefJson(WHATSAPP_PREFS_KEY, next);
+      return next;
+    });
+  };
+
+  const updateContactsPrefs = (patch: Partial<ContactsPreferences>) => {
+    setContactsPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePrefJson(CONTACTS_PREFS_KEY, next);
       return next;
     });
   };
@@ -1096,7 +1119,7 @@ export const SettingsWindow: React.FC = () => {
                   const isSelected = activeSection === plugin.id;
                   const isGoogleConnectedWidget =
                     google.authenticated &&
-                    (plugin.id === "calendar" || plugin.id === "drive");
+                    (plugin.id === "calendar" || plugin.id === "drive" || plugin.id === "whatsapp");
 
                   return (
                     <button
@@ -2102,7 +2125,7 @@ export const SettingsWindow: React.FC = () => {
                   },
                   {
                     key: "whatsappAlert" as const,
-                    label: "Nuovi messaggi WhatsApp in arrivo",
+                    label: "Nuovi messaggi WhatsApp (widget Contatti)",
                   },
                   {
                     key: "pomodoroComplete" as const,
@@ -4684,14 +4707,14 @@ export const SettingsWindow: React.FC = () => {
           </div>
         )}
 
-        {/* 13B. WIDGET: NOTIFICHE WHATSAPP */}
+        {/* 13B. WIDGET: CONTATTI (GOOGLE CONTACTS + NOTIFICHE WHATSAPP) */}
         {activeSection === "whatsapp" && selectedPluginObj && (
           <div className="mx-auto max-w-xl space-y-5">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h1 className="text-lg font-bold">Notifiche WhatsApp</h1>
+                <h1 className="text-lg font-bold">Contatti</h1>
                 <p className="text-xs opacity-65">
-                  Intercetta le notifiche di WhatsApp Desktop e Web da Windows e personalizza la visualizzazione nella barra.
+                  Griglia preferiti da Google Contacts con ricerca e riordino tramite trascinamento a sinistra, e notifiche WhatsApp a destra.
                 </p>
               </div>
               <button
@@ -4704,7 +4727,176 @@ export const SettingsWindow: React.FC = () => {
               </button>
             </div>
 
+            {/* Card Google Contacts (sezione sinistra) */}
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                    Google Contacts (Sezione Sinistra)
+                  </h2>
+                  <p className="text-[11px] opacity-60">
+                    {!google.authenticated
+                      ? "Collega l'account Google per importare i contatti preferiti e cercare nella rubrica."
+                      : !googleContacts.hasContactsAccess
+                      ? "Permesso Contatti mancante nel token attuale: ricollega l'account Google."
+                      : `${googleContacts.items.length} contatti sincronizzati (${googleContacts.items.filter((c) => c.isStarred).length} preferiti su Google).`}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {google.authenticated && googleContacts.hasContactsAccess && (
+                    <button
+                      type="button"
+                      onClick={refreshContacts}
+                      disabled={isRefreshingContacts}
+                      className="rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs font-semibold transition hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 cursor-pointer"
+                    >
+                      {isRefreshingContacts ? "Sincronizzo..." : "Sincronizza"}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={
+                      google.hasClientCredentials
+                        ? connectGoogle
+                        : () => handleSelectSection("calendar")
+                    }
+                    style={{ backgroundColor: "var(--wdi-accent)" }}
+                    className="rounded-xl px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:opacity-90 cursor-pointer"
+                  >
+                    {!google.hasClientCredentials
+                      ? "Configura Google"
+                      : !google.authenticated
+                      ? "Collega Google"
+                      : "Ricollega Google"}
+                  </button>
+                </div>
+              </div>
+
+              {googleContacts.contactsError && (
+                <div className="rounded-xl bg-amber-500/15 px-3 py-2 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                  {googleContacts.contactsError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-3 border-t border-zinc-200 pt-3 sm:grid-cols-2 dark:border-zinc-800">
+                <div>
+                  <div className="mb-1.5 text-xs font-semibold">
+                    Colonne griglia preferiti
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {([3, 4] as const).map((cols) => {
+                      const active = contactsPrefs.gridColumns === cols;
+                      return (
+                        <button
+                          key={cols}
+                          type="button"
+                          onClick={() => updateContactsPrefs({ gridColumns: cols })}
+                          style={
+                            active
+                              ? { backgroundColor: "var(--wdi-accent)" }
+                              : undefined
+                          }
+                          className={`rounded-xl py-1.5 text-xs font-semibold transition cursor-pointer ${
+                            active
+                              ? "text-white shadow-xs"
+                              : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                          }`}
+                        >
+                          {cols} colonne
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 text-xs font-semibold">
+                    Azione al clic sul contatto
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[
+                      { id: "menu" as const, label: "Azioni" },
+                      { id: "whatsapp" as const, label: "WhatsApp" },
+                      { id: "email" as const, label: "Email" },
+                    ].map((opt) => {
+                      const active = contactsPrefs.defaultClickAction === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            updateContactsPrefs({ defaultClickAction: opt.id })
+                          }
+                          style={
+                            active
+                              ? { backgroundColor: "var(--wdi-accent)" }
+                              : undefined
+                          }
+                          className={`rounded-xl py-1.5 text-[11px] font-semibold transition cursor-pointer ${
+                            active
+                              ? "text-white shadow-xs"
+                              : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Mostra foto profilo Google
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Disattiva per usare sempre avatar monogramma ad alto contrasto.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateContactsPrefs({ showPhotos: !contactsPrefs.showPhotos })
+                  }
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={contactsPrefs.showPhotos} />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div className="text-[11px] opacity-65">
+                  Nota: nel progetto Google Cloud deve essere abilitata la{" "}
+                  <span className="font-semibold">People API</span>.
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateContactsPrefs({
+                      orderedFavoriteIds: [],
+                      addedFavoriteIds: [],
+                      removedStarredIds: [],
+                    })
+                  }
+                  className="shrink-0 rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] font-semibold transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 cursor-pointer"
+                >
+                  Ripristina ordine e preferiti
+                </button>
+              </div>
+            </section>
+
+            {/* Card Notifiche WhatsApp (sezione destra) */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <div>
+                <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                  Notifiche WhatsApp (Sezione Destra)
+                </h2>
+                <p className="text-[11px] opacity-60">
+                  Intercetta le notifiche di WhatsApp Desktop e Web da Windows nella colonna destra del widget Contatti.
+                </p>
+              </div>
               <div>
                 <div className="mb-2 text-xs font-semibold">
                   Numero di messaggi mostrati nella linguetta

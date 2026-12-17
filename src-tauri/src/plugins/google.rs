@@ -6,8 +6,9 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -23,6 +24,7 @@ const GOOGLE_USERINFO_URL: &str = "https://www.googleapis.com/oauth2/v2/userinfo
 const CALENDAR_EVENTS_URL: &str = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 const DRIVE_FILES_URL: &str = "https://www.googleapis.com/drive/v3/files";
 const DRIVE_SHARED_DRIVES_URL: &str = "https://www.googleapis.com/drive/v3/drives";
+const PEOPLE_CONNECTIONS_URL: &str = "https://people.googleapis.com/v1/people/me/connections";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct StoredClientCredentials {
@@ -115,13 +117,37 @@ struct StoredDriveFilter {
     enabled_shared_drive_ids: Option<Vec<String>>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GoogleContactItem {
+    pub resource_name: String,
+    pub display_name: String,
+    pub email: Option<String>,
+    pub phone: Option<String>,
+    pub photo_url: Option<String>,
+    pub is_starred: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GoogleContactsPayload {
+    pub authenticated: bool,
+    pub has_contacts_access: bool,
+    pub contacts_error: Option<String>,
+    pub last_sync_unix: i64,
+    pub items: Vec<GoogleContactItem>,
+}
+
 pub struct GoogleState {
     pub payload: Arc<Mutex<GoogleWorkspacePayload>>,
+    pub contacts: Arc<Mutex<GoogleContactsPayload>>,
     tokens: Arc<Mutex<Option<StoredTokens>>>,
     drive_filter: Arc<Mutex<StoredDriveFilter>>,
     filter_path: PathBuf,
     token_path: PathBuf,
     creds_path: PathBuf,
+    contacts_path: PathBuf,
+    contacts_dirty: Arc<AtomicBool>,
     refresh_notify: Arc<Notify>,
 }
 
@@ -196,6 +222,61 @@ struct DriveUser {
     display_name: Option<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PeopleConnectionsResponse {
+    connections: Option<Vec<RawPerson>>,
+    next_page_token: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawPerson {
+    resource_name: Option<String>,
+    names: Option<Vec<RawPersonName>>,
+    email_addresses: Option<Vec<RawPersonEmail>>,
+    phone_numbers: Option<Vec<RawPersonPhone>>,
+    photos: Option<Vec<RawPersonPhoto>>,
+    memberships: Option<Vec<RawPersonMembership>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawPersonName {
+    display_name: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawPersonEmail {
+    value: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawPersonPhone {
+    canonical_form: Option<String>,
+    value: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawPersonPhoto {
+    url: Option<String>,
+    default: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawPersonMembership {
+    contact_group_membership: Option<RawContactGroupMembership>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawContactGroupMembership {
+    contact_group_id: Option<String>,
+    contact_group_resource_name: Option<String>,
+}
+
 fn clean_credential(raw: &str) -> String {
     raw.trim().trim_matches('"').trim_matches('\'').trim().to_string()
 }
@@ -255,6 +336,7 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
     let token_path = data_dir.join("google_oauth.json");
     let creds_path = data_dir.join("google_client_config.json");
     let filter_path = data_dir.join("google_drive_filter.json");
+    let contacts_path = data_dir.join("google_contacts_cache.json");
 
     let initial_tokens: Option<StoredTokens> = fs::read_to_string(&token_path)
         .ok()
@@ -264,6 +346,21 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
         .ok()
         .and_then(|raw| serde_json::from_str(&raw).ok())
         .unwrap_or_default();
+
+    let mut initial_contacts: GoogleContactsPayload = fs::read_to_string(&contacts_path)
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default();
+    initial_contacts.authenticated = initial_tokens.is_some();
+    if initial_tokens.is_some() && initial_contacts.last_sync_unix == 0 && initial_contacts.contacts_error.is_none() {
+        initial_contacts.has_contacts_access = true;
+    }
+    if initial_tokens.is_none() {
+        initial_contacts.has_contacts_access = true;
+        initial_contacts.contacts_error = None;
+        initial_contacts.items.clear();
+        initial_contacts.last_sync_unix = 0;
+    }
 
     let creds_preview = resolve_oauth_credentials(&creds_path)
         .ok()
@@ -278,17 +375,23 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
         ..Default::default()
     };
 
+    let initial_contacts_stale = Utc::now().timestamp() - initial_contacts.last_sync_unix >= 600;
     let payload = Arc::new(Mutex::new(initial_payload));
+    let contacts = Arc::new(Mutex::new(initial_contacts));
     let tokens = Arc::new(Mutex::new(initial_tokens));
     let drive_filter = Arc::new(Mutex::new(initial_filter));
+    let contacts_dirty = Arc::new(AtomicBool::new(initial_contacts_stale));
     let refresh_notify = Arc::new(Notify::new());
 
     let app_handle = app.clone();
     let payload_clone = payload.clone();
+    let contacts_clone = contacts.clone();
     let tokens_clone = tokens.clone();
     let filter_clone = drive_filter.clone();
     let token_path_clone = token_path.clone();
     let creds_path_clone = creds_path.clone();
+    let contacts_path_clone = contacts_path.clone();
+    let contacts_dirty_clone = contacts_dirty.clone();
     let notify_clone = refresh_notify.clone();
 
     tauri::async_runtime::spawn(async move {
@@ -296,6 +399,8 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
             .timeout(Duration::from_secs(12))
             .build()
             .expect("Errore creazione client HTTP Google");
+
+        let mut last_contacts_attempt: Option<Instant> = None;
 
         loop {
             if crate::is_widgets_paused() {
@@ -344,6 +449,45 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                         if *guard != prev_snapshot {
                             let _ = app_handle.emit("google:update", &*guard);
                         }
+                        drop(guard);
+
+                        // Sincronizza Google Contacts solo se richiesto o ogni 10 minuti (mai se manca lo scope)
+                        let dirty_now = contacts_dirty_clone.swap(false, Ordering::SeqCst);
+                        let (has_access, has_err) = {
+                            let cg = contacts_clone.lock().unwrap();
+                            (cg.has_contacts_access, cg.contacts_error.is_some())
+                        };
+                        let stale_by_time = has_access
+                            && !has_err
+                            && last_contacts_attempt
+                                .map(|t| t.elapsed() >= Duration::from_secs(600))
+                                .unwrap_or(false);
+
+                        if dirty_now || stale_by_time {
+                            last_contacts_attempt = Some(Instant::now());
+                            let fetched = fetch_google_contacts(&client, &access_token).await;
+                            let mut cg = contacts_clone.lock().unwrap();
+                            let prev_c = cg.clone();
+                            cg.authenticated = true;
+                            match fetched {
+                                Ok(items) => {
+                                    cg.has_contacts_access = true;
+                                    cg.contacts_error = None;
+                                    cg.last_sync_unix = Utc::now().timestamp();
+                                    cg.items = items;
+                                    if let Ok(json) = serde_json::to_string(&*cg) {
+                                        let _ = fs::write(&contacts_path_clone, json);
+                                    }
+                                }
+                                Err((needs_reauth, msg)) => {
+                                    cg.has_contacts_access = !needs_reauth;
+                                    cg.contacts_error = Some(msg);
+                                }
+                            }
+                            if *cg != prev_c {
+                                let _ = app_handle.emit("google:contacts-update", &*cg);
+                            }
+                        }
                     }
                     Err(err) => {
                         let mut guard = payload_clone.lock().unwrap();
@@ -365,11 +509,14 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
 
     GoogleState {
         payload,
+        contacts,
         tokens,
         drive_filter,
         filter_path,
         token_path,
         creds_path,
+        contacts_path,
+        contacts_dirty,
         refresh_notify,
     }
 }
@@ -1091,6 +1238,194 @@ pub fn refresh_google(state: State<'_, GoogleState>) {
 }
 
 #[tauri::command]
+pub fn get_google_contacts_state(state: State<'_, GoogleState>) -> GoogleContactsPayload {
+    state.contacts.lock().unwrap().clone()
+}
+
+#[tauri::command]
+pub fn refresh_google_contacts(state: State<'_, GoogleState>) {
+    state.contacts_dirty.store(true, Ordering::SeqCst);
+    state.refresh_notify.notify_one();
+}
+
+/// Ritorna Ok(items) oppure Err((scope_missing, messaggio_italiano))
+async fn fetch_google_contacts(
+    client: &reqwest::Client,
+    access_token: &str,
+) -> Result<Vec<GoogleContactItem>, (bool, String)> {
+    let mut collected: Vec<GoogleContactItem> = Vec::new();
+    let mut page_token: Option<String> = None;
+
+    for _page in 0..2 {
+        let mut req = client
+            .get(PEOPLE_CONNECTIONS_URL)
+            .bearer_auth(access_token)
+            .query(&[
+                ("personFields", "names,emailAddresses,phoneNumbers,photos,memberships"),
+                ("pageSize", "1000"),
+                ("sortOrder", "FIRST_NAME_ASCENDING"),
+            ]);
+        if let Some(ref pt) = page_token {
+            req = req.query(&[("pageToken", pt.as_str())]);
+        }
+
+        let resp = req
+            .send()
+            .await
+            .map_err(|e| (false, format!("Errore connessione Google Contacts: {e}")))?;
+
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            let low = body.to_lowercase();
+            if status.as_u16() == 401 {
+                return Err((true, "Sessione scaduta: ricollega l'account Google.".to_string()));
+            }
+            if status.as_u16() == 403 {
+                if low.contains("insufficient") || low.contains("scope") {
+                    return Err((
+                        true,
+                        "Permesso Contatti mancante: ricollega l'account Google per abilitarlo."
+                            .to_string(),
+                    ));
+                }
+                if low.contains("not been used")
+                    || low.contains("disabled")
+                    || low.contains("service_disabled")
+                    || low.contains("accessnotconfigured")
+                {
+                    return Err((
+                        false,
+                        "Abilita 'Google People API' nella Google Cloud Console del tuo progetto."
+                            .to_string(),
+                    ));
+                }
+            }
+            return Err((
+                false,
+                format!("Impossibile scaricare Google Contacts (HTTP {status})."),
+            ));
+        }
+
+        let parsed: PeopleConnectionsResponse = resp
+            .json()
+            .await
+            .map_err(|e| (false, format!("Errore lettura contatti Google: {e}")))?;
+
+        if let Some(connections) = parsed.connections {
+            for person in connections {
+                let resource_name = person.resource_name.unwrap_or_default();
+                if resource_name.is_empty() {
+                    continue;
+                }
+
+                let email = person
+                    .email_addresses
+                    .as_ref()
+                    .and_then(|list| list.iter().find_map(|e| e.value.as_deref()))
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string);
+
+                let phone = person
+                    .phone_numbers
+                    .as_ref()
+                    .and_then(|list| {
+                        list.iter().find_map(|p| {
+                            p.canonical_form
+                                .as_deref()
+                                .filter(|s| !s.trim().is_empty())
+                                .or(p.value.as_deref().filter(|s| !s.trim().is_empty()))
+                        })
+                    })
+                    .map(|s| s.trim().to_string());
+
+                let display_name = person
+                    .names
+                    .as_ref()
+                    .and_then(|list| list.iter().find_map(|n| n.display_name.as_deref()))
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string)
+                    .or_else(|| email.clone())
+                    .or_else(|| phone.clone());
+
+                let Some(name) = display_name else {
+                    continue;
+                };
+
+                let photo_url = person
+                    .photos
+                    .as_ref()
+                    .and_then(|list| {
+                        list.iter().find_map(|p| {
+                            if p.default.unwrap_or(false) {
+                                return None;
+                            }
+                            p.url
+                                .as_deref()
+                                .map(str::trim)
+                                .filter(|u| u.starts_with("https://"))
+                                .map(ToString::to_string)
+                        })
+                    });
+
+                let is_starred = person
+                    .memberships
+                    .as_ref()
+                    .map(|list| {
+                        list.iter().any(|m| {
+                            m.contact_group_membership
+                                .as_ref()
+                                .map(|g| {
+                                    g.contact_group_id
+                                        .as_deref()
+                                        .map(|id| id.eq_ignore_ascii_case("starred"))
+                                        .unwrap_or(false)
+                                        || g.contact_group_resource_name
+                                            .as_deref()
+                                            .map(|rn| rn.eq_ignore_ascii_case("contactGroups/starred"))
+                                            .unwrap_or(false)
+                                })
+                                .unwrap_or(false)
+                        })
+                    })
+                    .unwrap_or(false);
+
+                collected.push(GoogleContactItem {
+                    resource_name,
+                    display_name: name,
+                    email,
+                    phone,
+                    photo_url,
+                    is_starred,
+                });
+
+                if collected.len() >= 2000 {
+                    break;
+                }
+            }
+        }
+
+        if collected.len() >= 2000 {
+            break;
+        }
+        page_token = parsed.next_page_token.filter(|s| !s.trim().is_empty());
+        if page_token.is_none() {
+            break;
+        }
+    }
+
+    collected.sort_by(|a, b| {
+        b.is_starred
+            .cmp(&a.is_starred)
+            .then_with(|| a.display_name.to_lowercase().cmp(&b.display_name.to_lowercase()))
+    });
+
+    Ok(collected)
+}
+
+#[tauri::command]
 pub fn set_google_shared_drive_filter(
     include_shared_drives: bool,
     enabled_shared_drive_ids: Option<Vec<String>>,
@@ -1118,6 +1453,8 @@ pub fn open_browser_url(url: String) {
 pub fn google_logout(app: AppHandle, state: State<'_, GoogleState>) {
     *state.tokens.lock().unwrap() = None;
     let _ = fs::remove_file(&state.token_path);
+    let _ = fs::remove_file(&state.contacts_path);
+    state.contacts_dirty.store(false, Ordering::SeqCst);
 
     let creds_preview = resolve_oauth_credentials(&state.creds_path)
         .ok()
@@ -1130,6 +1467,16 @@ pub fn google_logout(app: AppHandle, state: State<'_, GoogleState>) {
         ..Default::default()
     };
     let _ = app.emit("google:update", &*guard);
+
+    let mut cg = state.contacts.lock().unwrap();
+    *cg = GoogleContactsPayload {
+        authenticated: false,
+        has_contacts_access: true,
+        contacts_error: None,
+        last_sync_unix: 0,
+        items: Vec::new(),
+    };
+    let _ = app.emit("google:contacts-update", &*cg);
 }
 
 #[tauri::command]
@@ -1164,6 +1511,7 @@ pub async fn start_google_oauth(
     let scopes = [
         "https://www.googleapis.com/auth/calendar.events",
         "https://www.googleapis.com/auth/drive.metadata.readonly",
+        "https://www.googleapis.com/auth/contacts.readonly",
         "https://www.googleapis.com/auth/userinfo.email",
     ]
     .join(" ");
@@ -1193,6 +1541,8 @@ pub async fn start_google_oauth(
     let tokens_arc = state.tokens.clone();
     let payload_arc = state.payload.clone();
     let token_path = state.token_path.clone();
+    let contacts_arc = state.contacts.clone();
+    let contacts_dirty_arc = state.contacts_dirty.clone();
     let refresh_notify = state.refresh_notify.clone();
 
     tauri::async_runtime::spawn(async move {
@@ -1222,6 +1572,14 @@ pub async fn start_google_oauth(
                     guard.last_error = None;
                     let _ = app.emit("google:update", &*guard);
                 }
+                {
+                    let mut cg = contacts_arc.lock().unwrap();
+                    cg.authenticated = true;
+                    cg.has_contacts_access = true;
+                    cg.contacts_error = None;
+                    let _ = app.emit("google:contacts-update", &*cg);
+                }
+                contacts_dirty_arc.store(true, Ordering::SeqCst);
                 refresh_notify.notify_one();
             }
             Err(err) => {

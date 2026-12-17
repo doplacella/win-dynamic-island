@@ -598,10 +598,11 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
 
     case "whatsapp": {
       const hasUnread = whatsappUnreadCount > 0;
-      const colorClass =
-        hasUnread || isHighlighted
-          ? "text-emerald-500 dark:text-emerald-400"
-          : `${MONO_BASE} group-hover:text-emerald-500 dark:group-hover:text-emerald-400`;
+      const colorClass = hasUnread
+        ? "text-emerald-500 dark:text-emerald-400"
+        : isHighlighted
+        ? "text-sky-500 dark:text-sky-400"
+        : `${MONO_BASE} group-hover:text-sky-500 dark:group-hover:text-sky-400`;
 
       return (
         <div className="relative flex items-center justify-center">
@@ -615,12 +616,13 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             <path
               strokeLinecap="round"
               strokeLinejoin="round"
-              d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"
+              d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"
             />
+            <circle cx="9" cy="7" r="4" />
             <path
               strokeLinecap="round"
               strokeLinejoin="round"
-              d="M9.5 9.5c.3 1.7 2.3 3.7 4 4l1.2-1.2 1.8.8v1.4a1 1 0 0 1-1 1A6.5 6.5 0 0 1 9 9a1 1 0 0 1 1-1h1.4l.8 1.8-1.2 1.2"
+              d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"
             />
           </svg>
           {hasUnread && (

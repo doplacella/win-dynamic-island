@@ -119,6 +119,20 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     targetLabel: "Configura Google Workspace",
   },
   {
+    id: "contacts-whatsapp",
+    category: "Workspace & Cloud",
+    title: "Widget Contatti (Google Contacts + WhatsApp)",
+    summary:
+      "Griglia a icone dei contatti preferiti Google con ricerca e ordinamento drag-and-drop a sinistra, notifiche WhatsApp a destra.",
+    steps: [
+      "Collega (o ricollega) l'account Google abilitando il permesso Contatti e verifica che la 'Google People API' sia attiva nel progetto Google Cloud.",
+      "Nella sezione sinistra trovi i contatti preferiti di Google in griglia: trascinali per cambiare ordine, cercane altri dalla barra superiore e premi ☆ per fissarli nella griglia.",
+      "Fai clic su un contatto per aprire azioni rapide (WhatsApp, Email o Tel); la sezione destra mostra in tempo reale le notifiche WhatsApp ricevute su Windows.",
+    ],
+    targetSection: "whatsapp",
+    targetLabel: "Configura Contatti",
+  },
+  {
     id: "dropshelf-capture",
     category: "Workspace & Cloud",
     title: "Area di Appoggio File (Drop Shelf), Screenshot e Appunti",
@@ -173,7 +187,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onNavigateSection,
   onOpenExternalUrl,
 }) => {
-  const [appVersion, setAppVersion] = useState<string>("0.43.0");
+  const [appVersion, setAppVersion] = useState<string>("0.44.0");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
   const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");
