@@ -222,21 +222,48 @@ pub fn init_screenshot(app: &AppHandle) -> ScreenshotState {
     let custom_clone = custom_folder.clone();
     let cache_clone = cache.clone();
 
-    std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_millis(1400));
+    std::thread::spawn(move || {
+        let mut last_dir_mtime: u128 = 0;
+        let mut last_folder_str = String::new();
+        let mut last_forced = std::time::Instant::now();
 
-        let custom = custom_clone.lock().unwrap().clone();
-        let folder = resolve_screenshots_folder(custom.as_deref());
+        loop {
+            std::thread::sleep(Duration::from_millis(2000));
+            if crate::is_widgets_paused() {
+                continue;
+            }
 
-        let next_state = {
-            let mut cache_guard = cache_clone.lock().unwrap();
-            scan_screenshots_dir(&folder, &mut cache_guard, 12)
-        };
+            let custom = custom_clone.lock().unwrap().clone();
+            let folder = resolve_screenshots_folder(custom.as_deref());
+            let folder_str = folder.to_string_lossy().to_string();
+            let dir_mtime = fs::metadata(&folder)
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
 
-        let mut guard = payload_clone.lock().unwrap();
-        if *guard != next_state {
-            *guard = next_state.clone();
-            let _ = app_handle.emit("screenshot:update", &next_state);
+            if folder_str == last_folder_str
+                && dir_mtime != 0
+                && dir_mtime == last_dir_mtime
+                && last_forced.elapsed() < Duration::from_secs(15)
+            {
+                continue;
+            }
+            last_folder_str = folder_str;
+            last_dir_mtime = dir_mtime;
+            last_forced = std::time::Instant::now();
+
+            let next_state = {
+                let mut cache_guard = cache_clone.lock().unwrap();
+                scan_screenshots_dir(&folder, &mut cache_guard, 12)
+            };
+
+            let mut guard = payload_clone.lock().unwrap();
+            if *guard != next_state {
+                *guard = next_state.clone();
+                let _ = app_handle.emit("screenshot:update", &next_state);
+            }
         }
     });
 

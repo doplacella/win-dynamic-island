@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { GoogleWorkspacePayload } from "../types/plugins";
+import { CalendarEventItem, CreateCalendarEventInput, GoogleWorkspacePayload } from "../types/plugins";
 
 const EMPTY_GOOGLE_STATE: GoogleWorkspacePayload = {
   authenticated: false,
+  canWriteCalendar: true,
   hasClientCredentials: false,
   configuredClientIdPreview: null,
   email: null,
@@ -112,6 +113,24 @@ export function useGoogleWorkspace() {
     invoke("open_browser_url", { url }).catch(console.error);
   }, []);
 
+  const createCalendarEvent = useCallback(
+    async (input: CreateCalendarEventInput): Promise<CalendarEventItem> => {
+      const created = await invoke<CalendarEventItem>(
+        "create_google_calendar_event",
+        {
+          title: input.title,
+          dateIso: input.dateIso,
+          startTime: input.startTime,
+          durationMinutes: input.durationMinutes,
+          isAllDay: input.isAllDay,
+          addGoogleMeet: input.addGoogleMeet,
+        }
+      );
+      return created;
+    },
+    []
+  );
+
   return {
     google,
     isSyncing,
@@ -120,6 +139,7 @@ export function useGoogleWorkspace() {
     disconnectGoogle,
     refreshGoogle,
     syncSharedDriveFilter,
+    createCalendarEvent,
     openUrl,
   };
 }

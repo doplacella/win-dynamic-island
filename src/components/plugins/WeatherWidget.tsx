@@ -2,9 +2,11 @@ import React, { useMemo } from "react";
 import { motion } from "motion/react";
 import {
   WeatherCondition,
+  WeatherIconStyle,
   WeatherPayload,
   WeatherPreferences,
 } from "../../types/plugins";
+import { WeatherConditionGraphic } from "../WeatherConditionGraphic";
 
 function formatTemp(tempC: number, unit: "C" | "F"): number {
   if (unit === "F") {
@@ -333,12 +335,14 @@ function resolveTimeOfDayStyle(
 interface WeatherExpandedCardProps {
   weather: WeatherPayload | null;
   prefs: WeatherPreferences;
+  iconStyle?: WeatherIconStyle;
   onRefresh: () => void;
 }
 
 export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
   weather,
   prefs,
+  iconStyle = "classic",
   onRefresh,
 }) => {
   const hasFooterItems =
@@ -464,10 +468,13 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
           </div>
 
           {weather && (
-            <WeatherIcon
+            <WeatherConditionGraphic
               condition={weather.condition}
               isDay={weather.isDay}
-              className="h-9 w-9 shrink-0 drop-shadow-sm"
+              style={iconStyle}
+              className={`${
+                iconStyle === "meteocons" ? "h-10 w-10" : "h-9 w-9"
+              } shrink-0 drop-shadow-sm`}
             />
           )}
         </div>

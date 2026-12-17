@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   CalendarEventItem,
   CalendarPreferences,
+  CreateCalendarEventInput,
   GoogleWorkspacePayload,
 } from "../../types/plugins";
 
@@ -35,6 +36,19 @@ function toLocalIsoDate(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+function getNextRoundedHalfHour(base: Date): string {
+  const copy = new Date(base.getTime());
+  const mins = copy.getMinutes();
+  if (mins < 30) {
+    copy.setMinutes(30, 0, 0);
+  } else {
+    copy.setHours(copy.getHours() + 1, 0, 0, 0);
+  }
+  return `${String(copy.getHours()).padStart(2, "0")}:${String(
+    copy.getMinutes()
+  ).padStart(2, "0")}`;
+}
+
 function capitalize(str: string): string {
   if (!str) return str;
   return str.charAt(0).toUpperCase() + str.slice(1);
@@ -47,7 +61,6 @@ function formatExtendedItalianDate(d: Date): string {
     month: "long",
     year: "numeric",
   }).format(d);
-  // Capitalizza giorno della settimana e mese (es. "Mercoledì 16 Dicembre 2026")
   return raw
     .split(" ")
     .map((part, idx) =>
@@ -71,7 +84,7 @@ function formatShortItalianDate(iso: string): string {
 
 function getMondayOfWeek(base: Date): Date {
   const copy = new Date(base.getFullYear(), base.getMonth(), base.getDate());
-  const day = copy.getDay(); // 0 = Dom, 1 = Lun, ...
+  const day = copy.getDay();
   const diff = day === 0 ? -6 : 1 - day;
   copy.setDate(copy.getDate() + diff);
   return copy;
@@ -123,6 +136,7 @@ interface CalendarExpandedCardProps {
   onConnect: () => void;
   onRefresh: () => void;
   onSaveCredentialsAndConnect: (clientId: string, clientSecret: string) => void;
+  onCreateEvent?: (input: CreateCalendarEventInput) => Promise<CalendarEventItem>;
   onOpenUrl: (url: string | null) => void;
 }
 
@@ -133,6 +147,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
   onConnect,
   onRefresh,
   onSaveCredentialsAndConnect,
+  onCreateEvent,
   onOpenUrl,
 }) => {
   const [now, setNow] = useState<Date>(() => new Date());
@@ -146,10 +161,26 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
 
+  // Stato creazione rapida evento
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [newDateIso, setNewDateIso] = useState<string>(() =>
+    toLocalIsoDate(new Date())
+  );
+  const [newStartTime, setNewStartTime] = useState<string>(() =>
+    getNextRoundedHalfHour(new Date())
+  );
+  const [newDuration, setNewDuration] = useState<number>(60);
+  const [newAllDay, setNewAllDay] = useState<boolean>(false);
+  const [newAddMeet, setNewAddMeet] = useState<boolean>(false);
+  const [creatingEvent, setCreatingEvent] = useState<boolean>(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [createSuccess, setCreateSuccess] = useState<string | null>(null);
+
   useEffect(() => {
     const timer = window.setInterval(() => {
       setNow(new Date());
-    }, 1000);
+    }, 10000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -158,7 +189,6 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
 
   const needsSetup = !google.hasClientCredentials || showConfig;
 
-  // Mappa dei giorni che hanno eventi per mostrare i puntini sul mini-calendario
   const eventsCountByDate = useMemo(() => {
     const map = new Map<string, number>();
     for (const ev of google.events) {
@@ -169,7 +199,6 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
     return map;
   }, [google.events]);
 
-  // Elenco appuntamenti del giorno selezionato (incluso oggi)
   const displayedEvents = useMemo(() => {
     const dayEvents = google.events.filter((e) =>
       isEventOnDate(e, selectedIso)
@@ -187,12 +216,11 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
     prefs.maxItems,
   ]);
 
-  // Griglia giorni per la vista Mese
   const monthDays = useMemo(() => {
     const year = cursorDate.getFullYear();
     const month = cursorDate.getMonth();
     const firstOfMonth = new Date(year, month, 1);
-    const startWeekday = (firstOfMonth.getDay() + 6) % 7; // 0 = Lun .. 6 = Dom
+    const startWeekday = (firstOfMonth.getDay() + 6) % 7;
     const daysInMonth = new Date(year, month + 1, 0).getDate();
 
     const cells: { date: Date; iso: string; inMonth: boolean }[] = [];
@@ -214,7 +242,6 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
     return cells;
   }, [cursorDate]);
 
-  // Giorni per la vista Settimana
   const weekDays = useMemo(() => {
     const monday = getMondayOfWeek(cursorDate);
     return Array.from({ length: 7 }, (_, idx) => {
@@ -257,15 +284,66 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
     } else {
       setCursorDate(
         (prev) =>
-          new Date(prev.getFullYear(), prev.getMonth(), prev.getDate() + delta * 7)
+          new Date(
+            prev.getFullYear(),
+            prev.getMonth(),
+            prev.getDate() + delta * 7
+          )
       );
     }
   };
 
   const resetToToday = () => {
     const fresh = new Date();
+    const iso = toLocalIsoDate(fresh);
     setCursorDate(fresh);
-    setSelectedIso(toLocalIsoDate(fresh));
+    setSelectedIso(iso);
+    setNewDateIso(iso);
+  };
+
+  const handleSelectDate = (iso: string) => {
+    setSelectedIso(iso);
+    setNewDateIso(iso);
+  };
+
+  const handleToggleCreateForm = () => {
+    setCreateError(null);
+    setCreateSuccess(null);
+    setShowCreateForm((prev) => {
+      const next = !prev;
+      if (next) {
+        setNewDateIso(selectedIso);
+        setNewStartTime(getNextRoundedHalfHour(new Date()));
+      }
+      return next;
+    });
+  };
+
+  const handleCreateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onCreateEvent || !newTitle.trim() || creatingEvent) return;
+    try {
+      setCreatingEvent(true);
+      setCreateError(null);
+      await onCreateEvent({
+        title: newTitle.trim(),
+        dateIso: newDateIso || selectedIso,
+        startTime: newAllDay ? null : newStartTime,
+        durationMinutes: newDuration,
+        isAllDay: newAllDay,
+        addGoogleMeet: newAddMeet,
+      });
+      setSelectedIso(newDateIso || selectedIso);
+      setNewTitle("");
+      setNewAddMeet(false);
+      setShowCreateForm(false);
+      setCreateSuccess("Evento aggiunto a Google Calendar!");
+      window.setTimeout(() => setCreateSuccess(null), 2400);
+    } catch (err) {
+      setCreateError(String(err));
+    } finally {
+      setCreatingEvent(false);
+    }
   };
 
   const handleSave = (e: React.FormEvent) => {
@@ -292,9 +370,8 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
 
       {/* DUE SEZIONI AFFIANCATE */}
       <div className="flex items-stretch gap-2.5">
-        {/* SEZIONE DI SINISTRA: Calendario + 2 pulsanti Mese / Settimana */}
+        {/* SEZIONE DI SINISTRA: Calendario + Mese / Settimana */}
         <div className="flex w-[212px] shrink-0 flex-col justify-between rounded-xl border border-indigo-500/15 bg-white/70 p-2 dark:border-white/10 dark:bg-zinc-900/65">
-          {/* Barra navigazione mese/settimana + switch Mese / Settimana */}
           <div className="mb-1.5 flex items-center justify-between gap-1">
             <div className="flex items-center gap-0.5 min-w-0">
               <button
@@ -331,7 +408,6 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
               </button>
             </div>
 
-            {/* Due pulsanti per cambiare visualizzazione da Mese a Settimana */}
             <div className="flex shrink-0 items-center rounded-lg bg-black/5 p-0.5 text-[8.5px] font-bold dark:bg-white/10">
               <button
                 type="button"
@@ -358,7 +434,6 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
             </div>
           </div>
 
-          {/* VISTA MESE */}
           {calendarView === "month" ? (
             <div>
               <div className="grid grid-cols-7 text-center text-[8.5px] font-bold opacity-50">
@@ -376,7 +451,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                     <button
                       key={cell.iso}
                       type="button"
-                      onClick={() => setSelectedIso(cell.iso)}
+                      onClick={() => handleSelectDate(cell.iso)}
                       className={`relative mx-auto flex h-5 w-5 flex-col items-center justify-center rounded-full text-[9.5px] tabular-nums transition cursor-pointer ${
                         isToday
                           ? "bg-indigo-500 font-bold text-white shadow-xs"
@@ -397,7 +472,6 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
               </div>
             </div>
           ) : (
-            /* VISTA SETTIMANA */
             <div className="my-auto flex flex-col gap-1.5">
               <div className="grid grid-cols-7 gap-1 text-center">
                 {weekDays.map((day) => {
@@ -409,7 +483,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                     <button
                       key={day.iso}
                       type="button"
-                      onClick={() => setSelectedIso(day.iso)}
+                      onClick={() => handleSelectDate(day.iso)}
                       className={`flex flex-col items-center rounded-xl py-1.5 transition cursor-pointer ${
                         isToday
                           ? "bg-indigo-500 text-white shadow-xs"
@@ -452,11 +526,11 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
           )}
         </div>
 
-        {/* SEZIONE DI DESTRA: Elenco appuntamenti già esistente */}
+        {/* SEZIONE DI DESTRA: Appuntamenti + Creazione rapida evento */}
         <div className="flex min-w-0 flex-1 flex-col justify-between">
           <div>
             <div className="mb-1 flex items-center justify-between gap-1">
-              <div className="flex items-center gap-1.5 min-w-0">
+              <div className="flex items-center gap-1 min-w-0">
                 <span className="truncate text-[9px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
                   {isTodaySelected
                     ? "Appuntamenti"
@@ -466,7 +540,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                   <button
                     type="button"
                     onClick={resetToToday}
-                    className="shrink-0 rounded bg-indigo-500/15 px-1.5 py-0.2 text-[8.5px] font-bold text-indigo-700 hover:bg-indigo-500/25 dark:text-indigo-300 cursor-pointer"
+                    className="shrink-0 rounded bg-indigo-500/15 px-1 py-0.2 text-[8px] font-bold text-indigo-700 hover:bg-indigo-500/25 dark:text-indigo-300 cursor-pointer"
                   >
                     Oggi
                   </button>
@@ -475,9 +549,20 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
 
               {google.authenticated ? (
                 <div className="flex items-center gap-1 shrink-0">
-                  <span className="text-[9px] font-semibold text-indigo-500 dark:text-indigo-300">
-                    {displayedEvents.length}
-                  </span>
+                  {onCreateEvent && (
+                    <button
+                      type="button"
+                      onClick={handleToggleCreateForm}
+                      title="Crea nuovo evento su Google Calendar"
+                      className={`rounded-md px-1.5 py-0.5 text-[8.5px] font-bold transition cursor-pointer ${
+                        showCreateForm
+                          ? "bg-zinc-500/20 text-zinc-700 dark:text-zinc-200"
+                          : "bg-indigo-500 text-white shadow-2xs hover:bg-indigo-400"
+                      }`}
+                    >
+                      {showCreateForm ? "Annulla" : "+ Nuovo"}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={onRefresh}
@@ -510,6 +595,128 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                 </button>
               )}
             </div>
+
+            {createSuccess && (
+              <div className="mb-1 rounded-lg bg-emerald-500/15 px-2 py-1 text-[9.5px] font-semibold text-emerald-700 dark:text-emerald-300">
+                {createSuccess}
+              </div>
+            )}
+
+            {/* FORM CREAZIONE RAPIDA EVENTO */}
+            {google.authenticated && showCreateForm && (
+              <form
+                onSubmit={handleCreateSubmit}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.stopPropagation();
+                    setShowCreateForm(false);
+                  }
+                }}
+                className="mb-1.5 space-y-1.5 rounded-xl border border-indigo-500/30 bg-white/85 p-2 shadow-2xs dark:border-indigo-400/25 dark:bg-zinc-900/90"
+              >
+                <input
+                  type="text"
+                  autoFocus
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  placeholder="Titolo appuntamento..."
+                  className="w-full rounded-lg border border-indigo-500/25 bg-white px-2 py-1 text-[10.5px] font-medium outline-none focus:border-indigo-500 dark:bg-zinc-950"
+                />
+
+                <div className="flex items-center gap-1">
+                  <input
+                    type="date"
+                    value={newDateIso}
+                    onChange={(e) => {
+                      setNewDateIso(e.target.value);
+                      if (e.target.value) setSelectedIso(e.target.value);
+                    }}
+                    className="min-w-0 flex-1 rounded-lg border border-black/10 bg-black/[0.03] px-1.5 py-0.5 text-[9.5px] font-medium outline-none dark:border-white/15 dark:bg-white/[0.05]"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => setNewAllDay((v) => !v)}
+                    className={`shrink-0 rounded-lg px-1.5 py-0.5 text-[9px] font-semibold transition cursor-pointer ${
+                      newAllDay
+                        ? "bg-indigo-500 text-white"
+                        : "bg-black/5 opacity-75 hover:opacity-100 dark:bg-white/10"
+                    }`}
+                  >
+                    Tutto il giorno
+                  </button>
+                </div>
+
+                {!newAllDay && (
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="time"
+                      value={newStartTime}
+                      onChange={(e) => setNewStartTime(e.target.value)}
+                      className="w-[74px] shrink-0 rounded-lg border border-black/10 bg-black/[0.03] px-1.5 py-0.5 text-[9.5px] font-semibold tabular-nums outline-none dark:border-white/15 dark:bg-white/[0.05]"
+                    />
+                    <div className="flex flex-1 items-center gap-0.5">
+                      {[
+                        { mins: 30, label: "30m" },
+                        { mins: 60, label: "1h" },
+                        { mins: 90, label: "1.5h" },
+                        { mins: 120, label: "2h" },
+                      ].map((d) => (
+                        <button
+                          key={d.mins}
+                          type="button"
+                          onClick={() => setNewDuration(d.mins)}
+                          className={`flex-1 rounded py-0.5 text-[8.5px] font-bold transition cursor-pointer ${
+                            newDuration === d.mins
+                              ? "bg-indigo-500/20 text-indigo-700 ring-1 ring-indigo-500/40 dark:text-indigo-200"
+                              : "bg-black/5 opacity-70 hover:opacity-100 dark:bg-white/10"
+                          }`}
+                        >
+                          {d.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-1.5 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setNewAddMeet((v) => !v)}
+                    className={`rounded-lg px-2 py-0.5 text-[9px] font-bold transition cursor-pointer ${
+                      newAddMeet
+                        ? "bg-emerald-500/20 text-emerald-700 ring-1 ring-emerald-500/40 dark:text-emerald-300"
+                        : "bg-black/5 opacity-70 hover:opacity-100 dark:bg-white/10"
+                    }`}
+                  >
+                    + Google Meet
+                  </button>
+
+                  <button
+                    type="submit"
+                    disabled={!newTitle.trim() || creatingEvent}
+                    className="rounded-lg bg-indigo-500 px-2.5 py-0.5 text-[9.5px] font-bold text-white shadow-xs transition hover:bg-indigo-400 disabled:opacity-40 cursor-pointer"
+                  >
+                    {creatingEvent ? "Salvataggio..." : "Crea evento"}
+                  </button>
+                </div>
+
+                {createError && (
+                  <div className="space-y-1 rounded-lg bg-rose-500/10 p-1.5 text-[9px] text-rose-600 dark:text-rose-300">
+                    <div className="line-clamp-2">{createError}</div>
+                    {!google.canWriteCalendar && (
+                      <button
+                        type="button"
+                        onClick={onConnect}
+                        className="rounded bg-indigo-500 px-2 py-0.5 text-[8.5px] font-bold text-white hover:bg-indigo-400 cursor-pointer"
+                      >
+                        Riautorizza Google
+                      </button>
+                    )}
+                  </div>
+                )}
+              </form>
+            )}
 
             {!google.authenticated ? (
               needsSetup ? (
@@ -573,22 +780,32 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                 </div>
               )
             ) : displayedEvents.length === 0 ? (
-              <div className="my-2 flex flex-col gap-0.5 rounded-xl border border-dashed border-indigo-500/25 px-2.5 py-3 text-center">
-                <div className="text-[10.5px] opacity-70">
-                  {!isTodaySelected
-                    ? "Nessun evento in questa data."
-                    : prefs.showPastEvents
-                    ? "Nessun evento oggi."
-                    : "Nessun evento in arrivo."}
+              !showCreateForm && (
+                <div className="my-2 flex flex-col items-center gap-1 rounded-xl border border-dashed border-indigo-500/25 px-2.5 py-3 text-center">
+                  <div className="text-[10.5px] opacity-70">
+                    {!isTodaySelected
+                      ? "Nessun evento in questa data."
+                      : prefs.showPastEvents
+                      ? "Nessun evento oggi."
+                      : "Nessun evento in arrivo."}
+                  </div>
+                  {onCreateEvent && (
+                    <button
+                      type="button"
+                      onClick={handleToggleCreateForm}
+                      className="mt-0.5 rounded-lg bg-indigo-500/15 px-2 py-0.5 text-[9.5px] font-semibold text-indigo-700 hover:bg-indigo-500/25 dark:text-indigo-300 cursor-pointer"
+                    >
+                      + Aggiungi appuntamento
+                    </button>
+                  )}
                 </div>
-                {google.lastError && (
-                  <span className="text-[9px] text-rose-500 line-clamp-1">
-                    {google.lastError}
-                  </span>
-                )}
-              </div>
+              )
             ) : (
-              <div className="max-h-[142px] space-y-1 overflow-y-auto pr-0.5">
+              <div
+                className={`${
+                  showCreateForm ? "max-h-[82px]" : "max-h-[142px]"
+                } space-y-1 overflow-y-auto pr-0.5`}
+              >
                 {displayedEvents.map((ev) => (
                   <div
                     key={ev.id}

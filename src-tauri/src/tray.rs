@@ -26,6 +26,13 @@ pub fn setup_system_tray(app: &AppHandle) -> tauri::Result<()> {
         true,
         None::<&str>,
     )?;
+    let open_about = MenuItem::with_id(
+        app,
+        "tray_about",
+        "Guida & Info (About)...",
+        true,
+        None::<&str>,
+    )?;
     let sep = PredefinedMenuItem::separator(app)?;
     let quit_item = MenuItem::with_id(
         app,
@@ -41,6 +48,7 @@ pub fn setup_system_tray(app: &AppHandle) -> tauri::Result<()> {
             &open_spotlight,
             &toggle_compact,
             &open_settings,
+            &open_about,
             &sep,
             &quit_item,
         ],
@@ -63,6 +71,9 @@ pub fn setup_system_tray(app: &AppHandle) -> tauri::Result<()> {
             }
             "tray_settings" => {
                 let _ = crate::show_settings_window(Some("bar".to_string()), app);
+            }
+            "tray_about" => {
+                let _ = crate::show_settings_window(Some("about".to_string()), app);
             }
             "tray_quit" => {
                 crate::exit_application(app);

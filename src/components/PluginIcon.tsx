@@ -7,8 +7,10 @@ import {
   PomodoroState,
   SysMonPayload,
   VolumePayload,
+  WeatherIconStyle,
   WeatherPayload,
 } from "../types/plugins";
+import { WeatherConditionGraphic } from "./WeatherConditionGraphic";
 
 interface PluginIconProps {
   id: PluginId;
@@ -25,6 +27,12 @@ interface PluginIconProps {
   clipboardCount?: number;
   pendingNotesCount?: number;
   whatsappUnreadCount?: number;
+  dropshelfCount?: number;
+  isDropTargetOver?: boolean;
+  micInUse?: boolean;
+  cameraInUse?: boolean;
+  micMuted?: boolean;
+  weatherIconStyle?: WeatherIconStyle;
 }
 
 const MONO_BASE = "text-zinc-900 dark:text-white";
@@ -44,6 +52,12 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
   clipboardCount = 0,
   pendingNotesCount = 0,
   whatsappUnreadCount = 0,
+  dropshelfCount = 0,
+  isDropTargetOver = false,
+  micInUse = false,
+  cameraInUse = false,
+  micMuted = false,
+  weatherIconStyle = "classic",
 }) => {
   const uid = React.useId();
 
@@ -180,6 +194,56 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       );
     }
 
+    case "meetings": {
+      const anyActive = micInUse || cameraInUse;
+      const colorClass = cameraInUse
+        ? "text-emerald-500 dark:text-emerald-400"
+        : micInUse
+        ? "text-amber-500 dark:text-amber-400"
+        : isHighlighted
+        ? "text-violet-500 dark:text-violet-400"
+        : `${MONO_BASE} group-hover:text-violet-500 dark:group-hover:text-violet-400`;
+
+      return (
+        <div className="relative flex items-center justify-center">
+          <svg
+            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M15 10l4.553-2.276A1 1 0 0 1 21 8.618v6.764a1 1 0 0 1-1.447.894L15 14v-4z"
+            />
+            <rect x="3" y="6" width="12" height="12" rx="2.5" />
+          </svg>
+          {cameraInUse && (
+            <span
+              title="Fotocamera attiva"
+              className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-emerald-500"
+            />
+          )}
+          {micInUse && (
+            <span
+              title={micMuted ? "Microfono muto" : "Microfono attivo"}
+              className={`absolute -bottom-0.5 -right-0.5 h-1.5 w-1.5 rounded-full ${
+                micMuted ? "bg-rose-500" : "bg-amber-500"
+              }`}
+            />
+          )}
+          {!anyActive && micMuted && (
+            <span
+              title="Microfono silenziato"
+              className="absolute -bottom-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-rose-500"
+            />
+          )}
+        </div>
+      );
+    }
+
     case "calendar": {
       const colorClass =
         calendarHasUpcoming || isHighlighted
@@ -200,6 +264,35 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
           </svg>
           {calendarHasUpcoming && (
             <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-indigo-400" />
+          )}
+        </div>
+      );
+    }
+
+    case "dropshelf": {
+      const hasFiles = dropshelfCount > 0 || isDropTargetOver;
+      const colorClass =
+        hasFiles || isHighlighted
+          ? "text-cyan-500 dark:text-cyan-400"
+          : `${MONO_BASE} group-hover:text-cyan-500 dark:group-hover:text-cyan-400`;
+
+      return (
+        <div className="relative flex items-center justify-center">
+          <svg
+            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"
+            />
+          </svg>
+          {dropshelfCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-cyan-400" />
           )}
         </div>
       );
@@ -418,83 +511,39 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
     case "weather": {
       const cond = weather?.condition ?? "partly-cloudy";
       const isDay = weather?.isDay ?? true;
-      if (cond === "clear") {
-        if (isDay) {
-          const colorClass = isHighlighted
-            ? "text-amber-500 dark:text-amber-400"
-            : `${MONO_BASE} group-hover:text-amber-500 dark:group-hover:text-amber-400`;
-          return (
-            <svg
-              className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-            >
-              <circle cx="12" cy="12" r="4" />
-              <path
-                strokeLinecap="round"
-                d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"
-              />
-            </svg>
-          );
-        }
-        const nightColorClass = isHighlighted
-          ? "text-indigo-500 dark:text-indigo-300"
-          : `${MONO_BASE} group-hover:text-indigo-500 dark:group-hover:text-indigo-300`;
+
+      if (weatherIconStyle === "meteocons") {
         return (
-          <svg
-            className={`h-4 w-4 transition-colors duration-200 ${nightColorClass}`}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"
-            />
-          </svg>
-        );
-      }
-      if (cond === "rain" || cond === "storm") {
-        const rainColorClass = isHighlighted
-          ? "text-sky-500 dark:text-sky-400"
-          : `${MONO_BASE} group-hover:text-sky-500 dark:group-hover:text-sky-400`;
-        return (
-          <svg
-            className={`h-4 w-4 transition-colors duration-200 ${rainColorClass}`}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M17.5 15H9a4.5 4.5 0 1 1 .9-8.9A5.5 5.5 0 0 1 20.5 9a4 4 0 0 1-3 6zM9 18l-1 3m4-3-1 3m4-3-1 3"
-            />
-          </svg>
-        );
-      }
-      const cloudColorClass = isHighlighted
-        ? "text-amber-500 dark:text-amber-400"
-        : `${MONO_BASE} group-hover:text-amber-500 dark:group-hover:text-amber-400`;
-      return (
-        <svg
-          className={`h-4 w-4 transition-colors duration-200 ${cloudColorClass}`}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M17.5 19H9a5 5 0 1 1 .9-9.9A6 6 0 0 1 21 12a4.5 4.5 0 0 1-3.5 7z"
+          <WeatherConditionGraphic
+            condition={cond}
+            isDay={isDay}
+            style="meteocons"
+            className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105"
           />
-        </svg>
+        );
+      }
+
+      const classicColorClass =
+        cond === "clear" && !isDay
+          ? isHighlighted
+            ? "text-indigo-500 dark:text-indigo-300"
+            : `${MONO_BASE} group-hover:text-indigo-500 dark:group-hover:text-indigo-300`
+          : cond === "rain" || cond === "storm"
+          ? isHighlighted
+            ? "text-sky-500 dark:text-sky-400"
+            : `${MONO_BASE} group-hover:text-sky-500 dark:group-hover:text-sky-400`
+          : isHighlighted
+          ? "text-amber-500 dark:text-amber-400"
+          : `${MONO_BASE} group-hover:text-amber-500 dark:group-hover:text-amber-400`;
+
+      return (
+        <WeatherConditionGraphic
+          condition={cond}
+          isDay={isDay}
+          style="classic"
+          monoInherit
+          className={`h-4 w-4 transition-colors duration-200 ${classicColorClass}`}
+        />
       );
     }
 

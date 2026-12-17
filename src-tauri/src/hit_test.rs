@@ -3,12 +3,13 @@ use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tauri::WebviewWindow;
+use tauri::{Manager, WebviewWindow};
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
     ClientToScreen, GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, MONITORINFO,
     MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL,
 };
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId,
     IsIconic, IsWindowVisible,
@@ -118,9 +119,10 @@ pub fn spawn_cursor_hit_tester(
         let mut currently_ignoring = false;
         let mut hidden_for_fullscreen = false;
         let mut last_fs_check = Instant::now();
+        let mut sleep_ms = 16u64;
 
         loop {
-            std::thread::sleep(Duration::from_millis(16));
+            std::thread::sleep(Duration::from_millis(sleep_ms));
 
             let tf = *transform.lock().unwrap();
 
@@ -151,6 +153,19 @@ pub fn spawn_cursor_hit_tester(
                 continue;
             }
 
+            let is_lbutton_down =
+                unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 };
+
+            if !is_lbutton_down {
+                if let Some((dock_plugin_id, dock_rel_x)) = crate::take_pending_dock_hover() {
+                    crate::complete_dock_from_drag(
+                        window.app_handle(),
+                        &dock_plugin_id,
+                        Some(dock_rel_x),
+                    );
+                }
+            }
+
             let mut cursor = POINT::default();
             if unsafe { GetCursorPos(&mut cursor).is_err() } {
                 continue;
@@ -174,11 +189,17 @@ pub fn spawn_cursor_hit_tester(
             let rel_y = (cursor.y - origin_y) as f64 / tf.scale_factor;
 
             let rect = *hit_box.lock().unwrap();
-            let pad = 6.0;
+            let is_left_button_down = unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 };
+            let pad = if is_left_button_down { 24.0 } else { 6.0 };
+            let effective_h = if is_left_button_down {
+                rect.height.max(54.0)
+            } else {
+                rect.height
+            };
             let inside = rel_x >= (rect.x - pad)
                 && rel_x <= (rect.x + rect.width + pad)
                 && rel_y >= -2.0
-                && rel_y <= (rect.y + rect.height + pad);
+                && rel_y <= (rect.y + effective_h + pad);
 
             let should_ignore = !inside;
             if should_ignore != currently_ignoring
@@ -186,6 +207,14 @@ pub fn spawn_cursor_hit_tester(
             {
                 currently_ignoring = should_ignore;
             }
+
+            // Cadenza adattiva: 16ms vicino alla barra superiore o durante trascinamenti, 48ms altrove
+            let near_top_zone = rel_y <= (rect.y + rect.height + 90.0);
+            sleep_ms = if !should_ignore || near_top_zone || is_lbutton_down {
+                16
+            } else {
+                48
+            };
         }
     });
 }

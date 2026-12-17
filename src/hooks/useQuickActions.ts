@@ -74,10 +74,17 @@ export function useQuickActions() {
     }
   }, []);
 
+  const refreshQuickActions = useCallback(() => {
+    invoke<QuickActionsPayload>("refresh_quickactions")
+      .then(setQuickActions)
+      .catch(() => {});
+  }, []);
+
   return {
     quickActions,
     actionError,
     busyAction,
+    refreshQuickActions,
     toggleBluetooth,
     emptyRecycleBin,
     runSystemAction,

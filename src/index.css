@@ -2,6 +2,104 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+:root {
+  --wdi-accent: #0ea5e9;
+  --wdi-accent-soft: rgba(14, 165, 233, 0.16);
+  --wdi-accent-strong: #0284c7;
+}
+
+html.compact-typo body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  letter-spacing: -0.01em;
+}
+
+@keyframes wdi-eq-bar {
+  0%, 100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes wdi-mc-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes wdi-mc-float {
+  0%, 100% {
+    transform: translateX(0px);
+  }
+  50% {
+    transform: translateX(1.3px);
+  }
+}
+
+@keyframes wdi-mc-drop {
+  0% {
+    opacity: 0.25;
+    transform: translateY(-0.8px);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(1.1px);
+  }
+  100% {
+    opacity: 0.25;
+    transform: translateY(-0.8px);
+  }
+}
+
+@keyframes wdi-mc-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.58;
+    transform: scale(0.94);
+  }
+}
+
+.wdi-eq-active {
+  transform-origin: bottom center;
+  animation: wdi-eq-bar 0.85s ease-in-out infinite;
+}
+
+.wdi-mc-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wdi-mc-spin 16s linear infinite;
+}
+
+.wdi-mc-float {
+  animation: wdi-mc-float 3.8s ease-in-out infinite;
+}
+
+.wdi-mc-drop {
+  animation: wdi-mc-drop 1.4s ease-in-out infinite;
+}
+
+.wdi-mc-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wdi-mc-pulse 1.8s ease-in-out infinite;
+}
+
+html.no-animations .wdi-eq-active,
+html.no-animations .wdi-mc-spin,
+html.no-animations .wdi-mc-float,
+html.no-animations .wdi-mc-drop,
+html.no-animations .wdi-mc-pulse {
+  animation: none !important;
+}
+
 html.window-main,
 html.window-main body,
 html.window-main #root {
@@ -16,6 +114,19 @@ html.window-main #root {
 html.window-settings,
 html.window-settings body,
 html.window-settings #root {
+  margin: 0 !important;
+  padding: 0 !important;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+html.window-widget,
+html.window-widget body,
+html.window-widget #root {
+  background: transparent !important;
   margin: 0 !important;
   padding: 0 !important;
   height: 100%;

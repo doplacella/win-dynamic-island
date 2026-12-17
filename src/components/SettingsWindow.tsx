@@ -8,6 +8,7 @@ import {
   CompactIndicatorsPreferences,
   HotkeyBindings,
   DrivePreferences,
+  DropShelfPreferences,
   LiveActivityPreferences,
   RecentFilesPreferences,
   MediaPreferences,
@@ -33,6 +34,7 @@ import {
   DEFAULT_CLIPBOARD_PREFS,
   DEFAULT_COMPACT_INDICATORS_PREFS,
   DEFAULT_DRIVE_PREFS,
+  DEFAULT_DROPSHELF_PREFS,
   DEFAULT_LIVE_ACTIVITY_PREFS,
   DEFAULT_RECENT_FILES_PREFS,
   DEFAULT_MEDIA_PREFS,
@@ -45,6 +47,7 @@ import {
   DEFAULT_VOLUME_PREFS,
   DEFAULT_WEATHER_PREFS,
   DRIVE_PREFS_KEY,
+  DROPSHELF_PREFS_KEY,
   LIVE_ACTIVITY_PREFS_KEY,
   RECENT_FILES_PREFS_KEY,
   MEDIA_PREFS_KEY,
@@ -63,6 +66,14 @@ import {
   DEFAULT_WHATSAPP_PREFS,
 } from "../utils/preferences";
 import { MOTION_PRESETS, getContainerTransition } from "../utils/motionPresets";
+import { WeatherConditionGraphic } from "./WeatherConditionGraphic";
+import { WeatherIconStyle } from "../types/plugins";
+import {
+  ACCENT_COLOR_PRESETS,
+  BAR_SURFACE_THEMES,
+  getAccentMeta,
+  resolveSurfaceVisuals,
+} from "../utils/themeSkins";
 import { useWindowsTheme } from "../hooks/useWindowsTheme";
 import { useSmtcMedia } from "../hooks/useSmtcMedia";
 import { useSysMon } from "../hooks/useSysMon";
@@ -72,16 +83,19 @@ import { useWeather } from "../hooks/useWeather";
 import { useWhatsApp } from "../hooks/useWhatsApp";
 import { useGoogleWorkspace } from "../hooks/useGoogleWorkspace";
 import { useRecentFiles } from "../hooks/useRecentFiles";
+import { useDropShelf } from "../hooks/useDropShelf";
 import { DEFAULT_HOTKEY_BINDINGS, useSystemSettings } from "../hooks/useSystemSettings";
 import { useQuickActions } from "../hooks/useQuickActions";
+import { useMeetings } from "../hooks/useMeetings";
 import { useScreenshots } from "../hooks/useScreenshots";
 import { useClipboard } from "../hooks/useClipboard";
 import { useNetwork } from "../hooks/useNetwork";
 import { useBattery } from "../hooks/useBattery";
 import { useNotes } from "../hooks/useNotes";
 import { formatBytesTotal, formatSpeed } from "./plugins/NetworkWidget";
+import { AboutSection } from "./AboutSection";
 
-type SystemSectionId = "bar" | "appearance" | "automation" | "system";
+type SystemSectionId = "bar" | "appearance" | "automation" | "system" | "about";
 type SettingsSection = SystemSectionId | PluginId;
 
 const WIDGET_GROUPS: { title: string; ids: PluginId[] }[] = [
@@ -91,7 +105,7 @@ const WIDGET_GROUPS: { title: string; ids: PluginId[] }[] = [
   },
   {
     title: "Produttività & Cloud",
-    ids: ["calendar", "drive", "whatsapp", "notes", "pomodoro"],
+    ids: ["meetings", "calendar", "drive", "dropshelf", "whatsapp", "notes", "pomodoro"],
   },
   {
     title: "Utilità & Cattura",
@@ -105,6 +119,7 @@ const WIDGET_GROUPS: { title: string; ids: PluginId[] }[] = [
 
 const ToggleSwitch: React.FC<{ checked: boolean }> = ({ checked }) => (
   <span
+    style={checked ? { backgroundColor: "var(--wdi-accent)" } : undefined}
     className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
       checked ? "bg-sky-500" : "bg-zinc-300 dark:bg-zinc-700"
     }`}
@@ -140,11 +155,32 @@ const SidebarStaticPluginIcon: React.FC<{ id: PluginId }> = ({ id }) => {
           />
         </svg>
       );
+    case "meetings":
+      return (
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M15 10l4.553-2.276A1 1 0 0 1 21 8.618v6.764a1 1 0 0 1-1.447.894L15 14v-4z"
+          />
+          <rect x="3" y="6" width="12" height="12" rx="2.5" />
+        </svg>
+      );
     case "calendar":
       return (
         <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
           <rect x="3" y="4" width="18" height="18" rx="3" />
           <path strokeLinecap="round" d="M16 2v4M8 2v4M3 10h18" />
+        </svg>
+      );
+    case "dropshelf":
+      return (
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"
+          />
         </svg>
       );
     case "drive":
@@ -271,12 +307,29 @@ const SidebarStaticPluginIcon: React.FC<{ id: PluginId }> = ({ id }) => {
   }
 };
 
+function resolveInitialSettingsSection(): SettingsSection {
+  try {
+    const sec = new URLSearchParams(window.location.search).get("section");
+    if (sec === "general") return "bar";
+    if (sec === "drive:google") return "drive";
+    if (sec) return sec as SettingsSection;
+  } catch {
+    // Fallback
+  }
+  return "bar";
+}
+
 export const SettingsWindow: React.FC = () => {
-  const [activeSection, setActiveSection] = useState<SettingsSection>("bar");
+  const [activeSection, setActiveSection] = useState<SettingsSection>(
+    resolveInitialSettingsSection
+  );
   const [backupStatus, setBackupStatus] = useState<string | null>(null);
   const [filesSubmenu, setFilesSubmenu] = useState<"local" | "drive">("local");
   const [previewExpanded, setPreviewExpanded] = useState<boolean>(false);
   const [plugins, setPlugins] = useState<PluginConfig[]>(loadSavedPlugins);
+  const [draggedRowId, setDraggedRowId] = useState<PluginId | null>(null);
+  const [dragOverRowId, setDragOverRowId] = useState<PluginId | null>(null);
+  const [detachedIds, setDetachedIds] = useState<PluginId[]>([]);
 
   const { effectiveTheme, osTheme, appearance, updateAppearance } =
     useWindowsTheme();
@@ -302,6 +355,9 @@ export const SettingsWindow: React.FC = () => {
     );
   const [drivePrefs, setDrivePrefs] = useState<DrivePreferences>(() =>
     loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS)
+  );
+  const [dropShelfPrefs, setDropShelfPrefs] = useState<DropShelfPreferences>(() =>
+    loadSavedJson(DROPSHELF_PREFS_KEY, DEFAULT_DROPSHELF_PREFS)
   );
   const [screenshotPrefs, setScreenshotPrefs] = useState<ScreenshotPreferences>(
     () => loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS)
@@ -383,6 +439,12 @@ export const SettingsWindow: React.FC = () => {
     syncSharedDriveFilter,
     openUrl,
   } = useGoogleWorkspace();
+  const { shelf: dropShelf, clearShelf: clearDropShelf } = useDropShelf();
+  const {
+    meetings,
+    toggleMicMute,
+    launchPlatform: launchMeetingPlatform,
+  } = useMeetings();
   const {
     recentFiles,
     isRefreshing: isRefreshingRecentFiles,
@@ -462,8 +524,44 @@ export const SettingsWindow: React.FC = () => {
       unlisten = fn;
     });
 
+    invoke<PluginId[]>("get_detached_widgets")
+      .then((ids) => setDetachedIds(ids ?? []))
+      .catch(() => {});
+
+    let unlistenDet: (() => void) | undefined;
+    listen<string>("widget:detached", (e) => {
+      const pid = e.payload as PluginId;
+      if (pid) setDetachedIds((prev) => (prev.includes(pid) ? prev : [...prev, pid]));
+    }).then((fn) => {
+      unlistenDet = fn;
+    });
+
+    let unlistenDock: (() => void) | undefined;
+    listen<{ pluginId: string }>("widget:docked", (e) => {
+      const pid = e.payload.pluginId as PluginId;
+      if (pid) setDetachedIds((prev) => prev.filter((id) => id !== pid));
+    }).then((fn) => {
+      unlistenDock = fn;
+    });
+
+    let unlistenPrefs: (() => void) | undefined;
+    listen("settings:prefs-updated", () => {
+      setPlugins(loadSavedPlugins());
+      setCompactPrefs(
+        loadSavedJson(
+          COMPACT_INDICATORS_PREFS_KEY,
+          DEFAULT_COMPACT_INDICATORS_PREFS
+        )
+      );
+    }).then((fn) => {
+      unlistenPrefs = fn;
+    });
+
     return () => {
       if (unlisten) unlisten();
+      if (unlistenDet) unlistenDet();
+      if (unlistenDock) unlistenDock();
+      if (unlistenPrefs) unlistenPrefs();
     };
   }, [refreshDetectedApps, refreshRecentFiles, refreshScreenshots, refreshSettings]);
 
@@ -499,6 +597,18 @@ export const SettingsWindow: React.FC = () => {
     const copy = [...plugins];
     const [removed] = copy.splice(idx, 1);
     copy.splice(targetIdx, 0, removed);
+    setPlugins(copy);
+    savePluginsList(copy);
+  };
+
+  const reorderPluginToTarget = (sourceId: PluginId, targetId: PluginId) => {
+    if (sourceId === targetId) return;
+    const fromIdx = plugins.findIndex((p) => p.id === sourceId);
+    const toIdx = plugins.findIndex((p) => p.id === targetId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const copy = [...plugins];
+    const [moved] = copy.splice(fromIdx, 1);
+    copy.splice(toIdx, 0, moved);
     setPlugins(copy);
     savePluginsList(copy);
   };
@@ -549,6 +659,14 @@ export const SettingsWindow: React.FC = () => {
     setLiveActivityPrefs((prev) => {
       const next = { ...prev, ...patch };
       savePrefJson(LIVE_ACTIVITY_PREFS_KEY, next);
+      return next;
+    });
+  };
+
+  const updateDropShelfPrefs = (patch: Partial<DropShelfPreferences>) => {
+    setDropShelfPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePrefJson(DROPSHELF_PREFS_KEY, next);
       return next;
     });
   };
@@ -810,7 +928,8 @@ export const SettingsWindow: React.FC = () => {
     sec === "bar" ||
     sec === "appearance" ||
     sec === "automation" ||
-    sec === "system";
+    sec === "system" ||
+    sec === "about";
 
   const selectedPluginObj = !isSystemSection(activeSection)
     ? plugins.find((p) => p.id === activeSection) ?? null
@@ -836,7 +955,10 @@ export const SettingsWindow: React.FC = () => {
         }`}
       >
         {selected && (
-          <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-sky-500" />
+          <span
+            style={{ backgroundColor: "var(--wdi-accent)" }}
+            className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full"
+          />
         )}
         {icon}
         <span className="truncate">{label}</span>
@@ -942,6 +1064,21 @@ export const SettingsWindow: React.FC = () => {
                 />
               </svg>
             )}
+
+            {renderSidebarSystemItem(
+              "about",
+              "About & Guida",
+              <svg
+                className="h-4 w-4 shrink-0 text-current"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path strokeLinecap="round" d="M12 16v-4M12 8h.01" />
+              </svg>
+            )}
           </div>
 
           {/* GRUPPO 2: WIDGET SUDDIVISI PER CATEGORIA */}
@@ -955,6 +1092,11 @@ export const SettingsWindow: React.FC = () => {
                   const plugin = plugins.find((p) => p.id === wid);
                   if (!plugin) return null;
                   const isSelected = activeSection === plugin.id;
+                  const isDetached = detachedIds.includes(plugin.id);
+                  const isGoogleConnectedWidget =
+                    google.authenticated &&
+                    (plugin.id === "calendar" || plugin.id === "drive");
+
                   return (
                     <button
                       key={plugin.id}
@@ -963,14 +1105,55 @@ export const SettingsWindow: React.FC = () => {
                       className={`relative flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer ${
                         isSelected
                           ? "bg-white font-semibold text-zinc-950 shadow-sm ring-1 ring-black/10 dark:bg-zinc-800 dark:text-white dark:ring-white/15"
-                          : "text-zinc-600 hover:bg-black/5 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-zinc-100"
+                          : plugin.enabled
+                          ? "text-zinc-600 hover:bg-black/5 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-zinc-100"
+                          : "text-zinc-500/65 hover:bg-black/5 hover:text-zinc-800 dark:text-zinc-500 dark:hover:bg-white/5 dark:hover:text-zinc-200"
                       }`}
                     >
                       {isSelected && (
-                        <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-sky-500" />
+                        <span
+                          style={{ backgroundColor: "var(--wdi-accent)" }}
+                          className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full"
+                        />
                       )}
                       <SidebarStaticPluginIcon id={plugin.id} />
-                      <span className="truncate">{plugin.label}</span>
+                      <span className="min-w-0 flex-1 truncate">
+                        {plugin.label}
+                      </span>
+
+                      <span className="flex shrink-0 items-center gap-1">
+                        {isGoogleConnectedWidget && (
+                          <span
+                            title={`Account Google collegato (${google.email ?? ""})`}
+                            className="rounded bg-emerald-500/15 px-1 py-0.2 text-[8.5px] font-bold text-emerald-700 dark:text-emerald-300"
+                          >
+                            G
+                          </span>
+                        )}
+                        {isDetached ? (
+                          <span
+                            title="Staccato sul desktop"
+                            style={{
+                              backgroundColor: "var(--wdi-accent-soft)",
+                              color: "var(--wdi-accent)",
+                            }}
+                            className="rounded px-1 py-0.2 text-[8.5px] font-bold"
+                          >
+                            Desk
+                          </span>
+                        ) : plugin.enabled ? (
+                          <span
+                            title="Attivo nella barra"
+                            style={{ backgroundColor: "var(--wdi-accent)" }}
+                            className="h-1.5 w-1.5 rounded-full opacity-80"
+                          />
+                        ) : (
+                          <span
+                            title="Nascosto nella barra"
+                            className="h-1.5 w-1.5 rounded-full border border-zinc-400/60"
+                          />
+                        )}
+                      </span>
                     </button>
                   );
                 })}
@@ -1016,7 +1199,7 @@ export const SettingsWindow: React.FC = () => {
                     Ordine e Visibilità Icone
                   </h2>
                   <p className="text-[11px] opacity-60">
-                    La larghezza della barra rimane costante in base al modulo più ampio attivo.
+                    Trascina gli elementi qui o direttamente sulla barra principale per riordinarli.
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -1043,9 +1226,46 @@ export const SettingsWindow: React.FC = () => {
                 {plugins.map((plugin, idx) => (
                   <div
                     key={plugin.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-950/50"
+                    draggable
+                    onDragStart={() => setDraggedRowId(plugin.id)}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      if (draggedRowId && draggedRowId !== plugin.id) {
+                        setDragOverRowId(plugin.id);
+                      }
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverRowId === plugin.id) {
+                        setDragOverRowId(null);
+                      }
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (draggedRowId && draggedRowId !== plugin.id) {
+                        reorderPluginToTarget(draggedRowId, plugin.id);
+                      }
+                      setDraggedRowId(null);
+                      setDragOverRowId(null);
+                    }}
+                    onDragEnd={() => {
+                      setDraggedRowId(null);
+                      setDragOverRowId(null);
+                    }}
+                    className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 transition cursor-grab active:cursor-grabbing ${
+                      dragOverRowId === plugin.id
+                        ? "border-sky-500 bg-sky-500/10"
+                        : draggedRowId === plugin.id
+                        ? "opacity-45 border-zinc-200/80 bg-zinc-50/70 dark:border-zinc-800 dark:bg-zinc-950/50"
+                        : "border-zinc-200/80 bg-zinc-50/70 dark:border-zinc-800 dark:bg-zinc-950/50"
+                    }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        title="Trascina per riordinare"
+                        className="text-xs opacity-35 select-none"
+                      >
+                        ⋮⋮
+                      </span>
                       <span className="w-4 text-center text-[11px] font-bold opacity-40">
                         {idx + 1}
                       </span>
@@ -1056,6 +1276,33 @@ export const SettingsWindow: React.FC = () => {
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
+                      {detachedIds.includes(plugin.id) ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            invoke("dock_widget_to_bar", {
+                              pluginId: plugin.id,
+                            }).catch(console.error)
+                          }
+                          title="Riaggancia questo widget alla barra"
+                          className="rounded-lg bg-sky-500/15 px-2 py-1 text-[10.5px] font-bold text-sky-700 transition hover:bg-sky-500/25 dark:text-sky-300 cursor-pointer"
+                        >
+                          Riaggancia
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            invoke("detach_widget_to_desktop", {
+                              pluginId: plugin.id,
+                            }).catch(console.error)
+                          }
+                          title="Stacca questo widget sul desktop"
+                          className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[10.5px] font-semibold opacity-75 transition hover:opacity-100 dark:border-zinc-700 dark:bg-zinc-800 cursor-pointer"
+                        >
+                          Stacca
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={idx === 0}
@@ -1186,6 +1433,10 @@ export const SettingsWindow: React.FC = () => {
               >
                 {[
                   {
+                    key: "showPrivacyLeds" as const,
+                    label: "Indicatori privacy Microfono / Fotocamera attivi (clic per mute)",
+                  },
+                  {
                     key: "showMedia" as const,
                     label: "Copertina e titolo del brano in riproduzione",
                   },
@@ -1298,68 +1549,331 @@ export const SettingsWindow: React.FC = () => {
               </div>
             </section>
 
-            {/* Card Trasparenza Barra */}
-            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
-              <div className="flex items-center justify-between gap-3">
+            {/* Card Stile Superficie Barra (Temi Visivi) */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3.5 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between">
                 <div>
                   <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
-                    Trasparenza Barra
+                    Stile Superficie Barra
                   </h2>
                   <p className="text-[11px] opacity-60">
-                    Regola l'opacità dello sfondo della Dynamic Island sul desktop.
+                    Scegli la finitura visiva della linguetta superiore e dei widget staccati sul desktop.
                   </p>
                 </div>
-                <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-sky-700 dark:text-sky-300">
-                  Opacità {appearance.barOpacity}%
+                <span
+                  style={{
+                    backgroundColor: "var(--wdi-accent-soft)",
+                    color: "var(--wdi-accent)",
+                  }}
+                  className="rounded-full px-2.5 py-0.5 text-[10.5px] font-bold"
+                >
+                  {BAR_SURFACE_THEMES.find(
+                    (s) => s.id === (appearance.surfaceTheme ?? "adaptive")
+                  )?.label ?? "Adattivo"}
                 </span>
               </div>
 
-              <div className="flex items-center gap-3">
-                <span className="text-[10.5px] font-semibold opacity-60">
-                  Trasparente
-                </span>
-                <input
-                  type="range"
-                  min={35}
-                  max={100}
-                  step={1}
-                  value={appearance.barOpacity}
-                  onChange={(e) =>
-                    updateAppearance({ barOpacity: Number(e.target.value) })
-                  }
-                  aria-label="Opacità della barra"
-                  className="h-2 w-full cursor-pointer accent-sky-500"
-                />
-                <span className="text-[10.5px] font-semibold opacity-60">
-                  Opaca
-                </span>
-              </div>
-
-              <div className="grid grid-cols-4 gap-2">
-                {[
-                  { label: "Opaca (100%)", value: 100 },
-                  { label: "Leggera (92%)", value: 92 },
-                  { label: "Vetro (75%)", value: 75 },
-                  { label: "Leggerissima (55%)", value: 55 },
-                ].map((preset) => {
-                  const active = appearance.barOpacity === preset.value;
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                {BAR_SURFACE_THEMES.map((skin) => {
+                  const selected =
+                    (appearance.surfaceTheme ?? "adaptive") === skin.id;
                   return (
                     <button
-                      key={preset.value}
+                      key={skin.id}
                       type="button"
-                      onClick={() =>
-                        updateAppearance({ barOpacity: preset.value })
+                      onClick={() => updateAppearance({ surfaceTheme: skin.id })}
+                      style={
+                        selected
+                          ? {
+                              borderColor: "var(--wdi-accent)",
+                              backgroundColor: "var(--wdi-accent-soft)",
+                            }
+                          : undefined
                       }
-                      className={`rounded-xl py-1.5 text-[11px] font-semibold transition cursor-pointer ${
-                        active
-                          ? "bg-sky-500 text-white shadow-sm"
-                          : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                      className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition cursor-pointer ${
+                        selected
+                          ? "ring-1 ring-current/30"
+                          : "border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/60"
                       }`}
                     >
-                      {preset.label}
+                      <div
+                        style={{
+                          backgroundImage:
+                            "repeating-linear-gradient(45deg, rgba(120,120,128,0.12) 0px, rgba(120,120,128,0.12) 6px, transparent 6px, transparent 12px)",
+                        }}
+                        className="mb-2 flex h-10 w-full items-start justify-center rounded-lg border border-zinc-300/60 bg-zinc-200/60 pt-0 dark:border-zinc-700/70 dark:bg-zinc-900"
+                      >
+                        <div
+                          style={{
+                            background: skin.swatchBackground,
+                            borderColor: skin.swatchBorder,
+                            color: skin.swatchText,
+                          }}
+                          className="flex h-3.5 w-16 items-center justify-center gap-1 rounded-b-lg border-x border-b shadow-2xs"
+                        >
+                          <span className="h-1 w-1 rounded-full bg-current opacity-80" />
+                          <span className="h-1 w-1 rounded-full bg-current opacity-60" />
+                          <span className="h-1 w-1 rounded-full bg-current opacity-80" />
+                        </div>
+                      </div>
+                      <div className="text-xs font-bold">{skin.label}</div>
+                      <div className="text-[10px] opacity-60">
+                        {skin.description}
+                      </div>
                     </button>
                   );
                 })}
+              </div>
+            </section>
+
+            {/* Card Colore d'Accento, Trasparenza & Tipografia */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                      Colore d'Accento
+                    </h2>
+                    <p className="text-[11px] opacity-60">
+                      Personalizza il colore principale di interruttori, cursori e indicatori attivi.
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-semibold opacity-75">
+                    {getAccentMeta(appearance.accentColor).label}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                  {ACCENT_COLOR_PRESETS.map((acc) => {
+                    const active = (appearance.accentColor ?? "sky") === acc.id;
+                    return (
+                      <button
+                        key={acc.id}
+                        type="button"
+                        onClick={() => updateAppearance({ accentColor: acc.id })}
+                        style={
+                          active
+                            ? {
+                                borderColor: acc.hex,
+                                backgroundColor: acc.softHex,
+                              }
+                            : undefined
+                        }
+                        className={`flex flex-col items-center gap-1.5 rounded-xl border py-2 px-1.5 text-[10.5px] font-semibold transition cursor-pointer ${
+                          active
+                            ? "font-bold shadow-2xs"
+                            : "border-zinc-200 bg-zinc-50/70 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950/60"
+                        }`}
+                      >
+                        <span
+                          style={{ backgroundColor: acc.hex }}
+                          className={`h-4 w-4 rounded-full shadow-xs ${
+                            active
+                              ? "ring-2 ring-offset-2 ring-offset-white dark:ring-offset-zinc-900"
+                              : ""
+                          }`}
+                        />
+                        <span className="truncate">{acc.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-3 border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                      Trasparenza Barra
+                    </h2>
+                    <p className="text-[11px] opacity-60">
+                      Regola l'opacità dello sfondo della Dynamic Island sul desktop.
+                    </p>
+                  </div>
+                  <span
+                    style={{
+                      backgroundColor: "var(--wdi-accent-soft)",
+                      color: "var(--wdi-accent)",
+                    }}
+                    className="rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums"
+                  >
+                    Opacità {appearance.barOpacity}%
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <span className="text-[10.5px] font-semibold opacity-60">
+                    Trasparente
+                  </span>
+                  <input
+                    type="range"
+                    min={35}
+                    max={100}
+                    step={1}
+                    value={appearance.barOpacity}
+                    onChange={(e) =>
+                      updateAppearance({ barOpacity: Number(e.target.value) })
+                    }
+                    style={{ accentColor: "var(--wdi-accent)" }}
+                    aria-label="Opacità della barra"
+                    className="h-2 w-full cursor-pointer"
+                  />
+                  <span className="text-[10.5px] font-semibold opacity-60">
+                    Opaca
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-4 gap-2">
+                  {[
+                    { label: "Opaca (100%)", value: 100 },
+                    { label: "Leggera (92%)", value: 92 },
+                    { label: "Vetro (75%)", value: 75 },
+                    { label: "Leggerissima (55%)", value: 55 },
+                  ].map((preset) => {
+                    const active = appearance.barOpacity === preset.value;
+                    return (
+                      <button
+                        key={preset.value}
+                        type="button"
+                        onClick={() =>
+                          updateAppearance({ barOpacity: preset.value })
+                        }
+                        style={
+                          active
+                            ? { backgroundColor: "var(--wdi-accent)" }
+                            : undefined
+                        }
+                        className={`rounded-xl py-1.5 text-[11px] font-semibold transition cursor-pointer ${
+                          active
+                            ? "text-white shadow-sm"
+                            : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Selezione stile icone meteo: Attuali vs Meteocons */}
+              <div className="space-y-2.5 border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-xs font-semibold">
+                      Set Icone Condizioni Meteo
+                    </div>
+                    <div className="text-[11px] opacity-60">
+                      Scegli tra le icone lineari attuali e le icone meteo colorate con sfumature Meteocons.
+                    </div>
+                  </div>
+                  <span className="text-[11px] font-semibold opacity-75">
+                    {(appearance.weatherIconStyle ?? "classic") === "meteocons"
+                      ? "Meteocons"
+                      : "Lineari Attuali"}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {(
+                    [
+                      {
+                        id: "classic" as WeatherIconStyle,
+                        label: "Icone Lineari Attuali",
+                        desc: "Tracciato minimale coerente con la barra",
+                      },
+                      {
+                        id: "meteocons" as WeatherIconStyle,
+                        label: "Meteocons",
+                        desc: "Icone meteo colorate con sfumature giorno/notte",
+                      },
+                    ] as const
+                  ).map((opt) => {
+                    const selected =
+                      (appearance.weatherIconStyle ?? "classic") === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          updateAppearance({ weatherIconStyle: opt.id })
+                        }
+                        style={
+                          selected
+                            ? {
+                                borderColor: "var(--wdi-accent)",
+                                backgroundColor: "var(--wdi-accent-soft)",
+                              }
+                            : undefined
+                        }
+                        className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition cursor-pointer ${
+                          selected
+                            ? "ring-1 ring-current/30"
+                            : "border-zinc-200 bg-zinc-50/70 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950/60"
+                        }`}
+                      >
+                        <div className="mb-2 flex w-full items-center justify-around rounded-lg border border-zinc-200/80 bg-white/80 py-2 px-2 dark:border-zinc-800 dark:bg-zinc-900">
+                          <WeatherConditionGraphic
+                            condition="clear"
+                            isDay
+                            style={opt.id}
+                            className="h-5 w-5"
+                          />
+                          <WeatherConditionGraphic
+                            condition="partly-cloudy"
+                            isDay
+                            style={opt.id}
+                            className="h-5 w-5"
+                          />
+                          <WeatherConditionGraphic
+                            condition="rain"
+                            isDay
+                            style={opt.id}
+                            className="h-5 w-5"
+                          />
+                          <WeatherConditionGraphic
+                            condition="storm"
+                            isDay
+                            style={opt.id}
+                            className="h-5 w-5"
+                          />
+                          <WeatherConditionGraphic
+                            condition="clear"
+                            isDay={false}
+                            style={opt.id}
+                            className="h-5 w-5"
+                          />
+                        </div>
+                        <div className="text-xs font-bold">{opt.label}</div>
+                        <div className="text-[10.5px] opacity-60">
+                          {opt.desc}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Tipografia compatta ad alta leggibilità
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Ottimizza spaziatura dei caratteri e numeri tabellari su barra, tendine e widget.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateAppearance({
+                      compactTypography: !appearance.compactTypography,
+                    })
+                  }
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={appearance.compactTypography ?? true} />
+                </button>
               </div>
             </section>
 
@@ -1464,80 +1978,113 @@ export const SettingsWindow: React.FC = () => {
                   }}
                   className="flex h-28 items-start justify-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-200/70 pt-0 dark:border-zinc-800 dark:bg-zinc-900/90"
                 >
-                  <motion.div
-                    initial={false}
-                    style={{ width: 224 }}
-                    animate={{
-                      height: previewExpanded ? 88 : 34,
-                    }}
-                    transition={getContainerTransition(
-                      appearance.animationsEnabled,
-                      appearance.motionPreset
-                    )}
-                    onClick={() => setPreviewExpanded((v) => !v)}
-                    className="relative z-10 flex flex-col items-center overflow-visible text-zinc-900 cursor-pointer dark:text-zinc-50"
-                  >
-                    {(() => {
-                      const pW = 224;
-                      const pH = previewExpanded ? 88 : 34;
-                      const ear = 14;
-                      const bot = 20;
-                      const sW = pW + ear * 2;
-                      const rIn = pW + ear;
-                      const vEnd = Math.max(ear, pH - bot);
-                      const rBot = rIn - bot;
-                      const lBot = ear + bot;
-                      const fillD = `M 0 0 L ${sW} 0 A ${ear} ${ear} 0 0 0 ${rIn} ${ear} L ${rIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pH} L ${lBot} ${pH} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0 Z`;
-                      const strokeD = `M ${sW} 0 A ${ear} ${ear} 0 0 0 ${rIn} ${ear} L ${rIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pH - 0.5} L ${lBot} ${pH - 0.5} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0`;
-                      return (
-                        <svg
-                          width={sW}
-                          height={pH}
-                          viewBox={`0 0 ${sW} ${pH}`}
-                          style={{ left: -ear, top: 0 }}
-                          className="pointer-events-none absolute -z-10 overflow-visible drop-shadow-md"
-                        >
-                          <path
-                            d={fillD}
-                            fillOpacity={Math.min(
-                              1,
-                              Math.max(0.25, appearance.barOpacity / 100)
-                            )}
-                            className="fill-white transition-colors duration-200 dark:fill-zinc-950"
-                          />
-                          <path
-                            d={strokeD}
-                            fill="none"
-                            strokeWidth="1.25"
-                            strokeOpacity={Math.min(
-                              1,
-                              Math.max(0.35, appearance.barOpacity / 100)
-                            )}
-                            className="stroke-zinc-300/90 transition-colors duration-200 dark:stroke-white/15"
-                          />
-                        </svg>
-                      );
-                    })()}
+                  {(() => {
+                    const prevVis = resolveSurfaceVisuals(
+                      appearance.surfaceTheme,
+                      effectiveTheme,
+                      appearance.barOpacity
+                    );
+                    const prevAcc = getAccentMeta(appearance.accentColor);
+                    const skinMeta =
+                      BAR_SURFACE_THEMES.find(
+                        (s) => s.id === (appearance.surfaceTheme ?? "adaptive")
+                      ) ?? BAR_SURFACE_THEMES[0];
 
-                    <div className="flex h-[34px] w-full shrink-0 items-center justify-center gap-2 px-4">
-                      <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                      <span className="text-[11px] font-semibold">
-                        {effectiveTheme === "dark" ? "Scuro" : "Chiaro"} ·{" "}
-                        {appearance.animationsEnabled
-                          ? MOTION_PRESETS.find(
-                              (m) => m.id === appearance.motionPreset
-                            )?.label ?? "Elastica"
-                          : "Senza motion"}
-                      </span>
-                    </div>
-                    {previewExpanded && (
-                      <div className="w-full px-3 pb-2.5">
-                        <div className="rounded-xl bg-sky-500/10 px-2.5 py-2 text-center text-[10.5px] font-medium opacity-80">
-                          Larghezza costante · Espansione verticale
+                    return (
+                      <motion.div
+                        initial={false}
+                        style={{ width: 236 }}
+                        animate={{
+                          height: previewExpanded ? 88 : 34,
+                        }}
+                        transition={getContainerTransition(
+                          appearance.animationsEnabled,
+                          appearance.motionPreset
+                        )}
+                        onClick={() => setPreviewExpanded((v) => !v)}
+                        className={`relative z-10 flex flex-col items-center overflow-visible cursor-pointer ${
+                          prevVis.isDarkSurface
+                            ? "dark text-zinc-50"
+                            : "text-zinc-900"
+                        }`}
+                      >
+                        {(() => {
+                          const pW = 236;
+                          const pH = previewExpanded ? 88 : 34;
+                          const ear = 14;
+                          const bot = 20;
+                          const sW = pW + ear * 2;
+                          const rIn = pW + ear;
+                          const vEnd = Math.max(ear, pH - bot);
+                          const rBot = rIn - bot;
+                          const lBot = ear + bot;
+                          const fillD = `M 0 0 L ${sW} 0 A ${ear} ${ear} 0 0 0 ${rIn} ${ear} L ${rIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pH} L ${lBot} ${pH} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0 Z`;
+                          const strokeD = `M ${sW} 0 A ${ear} ${ear} 0 0 0 ${rIn} ${ear} L ${rIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pH - 0.5} L ${lBot} ${pH - 0.5} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0`;
+                          return (
+                            <svg
+                              width={sW}
+                              height={pH}
+                              viewBox={`0 0 ${sW} ${pH}`}
+                              style={{ left: -ear, top: 0 }}
+                              className="pointer-events-none absolute -z-10 overflow-visible drop-shadow-md"
+                            >
+                              <path
+                                d={fillD}
+                                fill={prevVis.fillColor}
+                                fillOpacity={prevVis.fillOpacity}
+                                className="transition-colors duration-200"
+                              />
+                              {prevVis.specularColor && (
+                                <line
+                                  x1={ear + 4}
+                                  y1="0.75"
+                                  x2={rIn - 4}
+                                  y2="0.75"
+                                  stroke={prevVis.specularColor}
+                                  strokeWidth="1"
+                                />
+                              )}
+                              <path
+                                d={strokeD}
+                                fill="none"
+                                strokeWidth="1.25"
+                                stroke={prevVis.strokeColor}
+                                strokeOpacity={prevVis.strokeOpacity}
+                                className="transition-colors duration-200"
+                              />
+                            </svg>
+                          );
+                        })()}
+
+                        <div className="flex h-[34px] w-full shrink-0 items-center justify-center gap-2 px-4">
+                          <WeatherConditionGraphic
+                            condition="partly-cloudy"
+                            isDay
+                            style={appearance.weatherIconStyle ?? "classic"}
+                            className="h-4 w-4 shrink-0"
+                          />
+                          <span className="truncate text-[11px] font-semibold">
+                            {skinMeta.label} ·{" "}
+                            {appearance.animationsEnabled
+                              ? MOTION_PRESETS.find(
+                                  (m) => m.id === appearance.motionPreset
+                                )?.label ?? "Elastica"
+                              : "Senza motion"}
+                          </span>
                         </div>
-                      </div>
-                    )}
-                  </motion.div>
+                        {previewExpanded && (
+                          <div className="w-full px-3 pb-2.5">
+                            <div
+                              style={{ backgroundColor: prevAcc.softHex }}
+                              className="rounded-xl px-2.5 py-2 text-center text-[10.5px] font-medium opacity-90"
+                            >
+                              Larghezza costante · Espansione verticale
+                            </div>
+                          </div>
+                        )}
+                      </motion.div>
+                    );
+                  })()}
                 </div>
               </div>
             </section>
@@ -1994,20 +2541,20 @@ export const SettingsWindow: React.FC = () => {
               </button>
             </div>
 
-            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <div className="text-xs font-semibold">
-                    Mostra testo sincronizzato (Karaoke) nella linguetta
+                    Mostra palco Karaoke nella linguetta
                   </div>
                   <div className="text-[11px] opacity-60">
-                    Affianca ai controlli del brano il testo sincronizzato in tempo reale con dissolvenza superiore e inferiore.
+                    Affianca ai controlli del brano il palco testi sincronizzati a 5 righe con scorrimento fluido.
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
-                    const next = { showLyrics: !mediaPrefs.showLyrics };
+                    const next = { ...mediaPrefs, showLyrics: !mediaPrefs.showLyrics };
                     setMediaPrefs(next);
                     savePrefJson(MEDIA_PREFS_KEY, next);
                   }}
@@ -2015,6 +2562,173 @@ export const SettingsWindow: React.FC = () => {
                 >
                   <ToggleSwitch checked={mediaPrefs.showLyrics} />
                 </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Mostra verso Karaoke nella barra a riposo
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Visualizza in tempo reale la riga cantata nella pillola media della barra superiore.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = {
+                      ...mediaPrefs,
+                      showCompactLyricLine: !mediaPrefs.showCompactLyricLine,
+                    };
+                    setMediaPrefs(next);
+                    savePrefJson(MEDIA_PREFS_KEY, next);
+                  }}
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={mediaPrefs.showCompactLyricLine ?? true} />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 border-t border-zinc-200 pt-3.5 sm:grid-cols-2 dark:border-zinc-800">
+                <div>
+                  <div className="mb-1.5 text-xs font-semibold">
+                    Stile evidenziazione Karaoke
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {[
+                      { id: "fill" as const, label: "Fill Karaoke" },
+                      { id: "glow" as const, label: "Focus Glow" },
+                    ].map((opt) => {
+                      const active =
+                        (mediaPrefs.karaokeHighlightMode ?? "fill") === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            const next = {
+                              ...mediaPrefs,
+                              karaokeHighlightMode: opt.id,
+                            };
+                            setMediaPrefs(next);
+                            savePrefJson(MEDIA_PREFS_KEY, next);
+                          }}
+                          style={
+                            active
+                              ? { backgroundColor: "var(--wdi-accent)" }
+                              : undefined
+                          }
+                          className={`rounded-xl py-1.5 text-[11px] font-semibold transition cursor-pointer ${
+                            active
+                              ? "text-white shadow-xs"
+                              : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 text-xs font-semibold">
+                    Dimensione testo Karaoke
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[
+                      { id: "sm" as const, label: "Compatto" },
+                      { id: "md" as const, label: "Normale" },
+                      { id: "lg" as const, label: "Grande" },
+                    ].map((sz) => {
+                      const active =
+                        (mediaPrefs.karaokeFontSize ?? "md") === sz.id;
+                      return (
+                        <button
+                          key={sz.id}
+                          type="button"
+                          onClick={() => {
+                            const next = {
+                              ...mediaPrefs,
+                              karaokeFontSize: sz.id,
+                            };
+                            setMediaPrefs(next);
+                            savePrefJson(MEDIA_PREFS_KEY, next);
+                          }}
+                          style={
+                            active
+                              ? { backgroundColor: "var(--wdi-accent)" }
+                              : undefined
+                          }
+                          className={`rounded-xl py-1.5 text-[11px] font-semibold transition cursor-pointer ${
+                            active
+                              ? "text-white shadow-xs"
+                              : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                          }`}
+                        >
+                          {sz.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-xs font-semibold">
+                      Anticipo / Ritardo sincronia testo
+                    </div>
+                    <div className="text-[11px] opacity-60">
+                      Compensa eventuali intro video o ritardi tra audio e testo sincronizzato.
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      style={{
+                        backgroundColor: "var(--wdi-accent-soft)",
+                        color: "var(--wdi-accent)",
+                      }}
+                      className="rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums"
+                    >
+                      {(mediaPrefs.lyricsOffsetMs ?? 0) > 0
+                        ? `+${((mediaPrefs.lyricsOffsetMs ?? 0) / 1000).toFixed(2)}s`
+                        : `${((mediaPrefs.lyricsOffsetMs ?? 0) / 1000).toFixed(2)}s`}
+                    </span>
+                    {(mediaPrefs.lyricsOffsetMs ?? 0) !== 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = { ...mediaPrefs, lyricsOffsetMs: 0 };
+                          setMediaPrefs(next);
+                          savePrefJson(MEDIA_PREFS_KEY, next);
+                        }}
+                        className="rounded-lg border border-zinc-200 px-2 py-0.5 text-[10.5px] font-semibold opacity-75 hover:opacity-100 dark:border-zinc-700 cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <input
+                  type="range"
+                  min={-3000}
+                  max={3000}
+                  step={250}
+                  value={mediaPrefs.lyricsOffsetMs ?? 0}
+                  onChange={(e) => {
+                    const next = {
+                      ...mediaPrefs,
+                      lyricsOffsetMs: Number(e.target.value),
+                    };
+                    setMediaPrefs(next);
+                    savePrefJson(MEDIA_PREFS_KEY, next);
+                  }}
+                  style={{ accentColor: "var(--wdi-accent)" }}
+                  className="h-2 w-full cursor-pointer"
+                />
               </div>
             </section>
 
@@ -2141,6 +2855,110 @@ export const SettingsWindow: React.FC = () => {
                       ±{step}% per scatto
                     </button>
                   ))}
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* 4B. WIDGET: RIUNIONI & PRIVACY */}
+        {activeSection === "meetings" && selectedPluginObj && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h1 className="text-lg font-bold">Riunioni & Privacy</h1>
+                <p className="text-xs opacity-65">
+                  Monitora l'uso hardware di microfono e fotocamera, silenzia il microfono al volo e avvia Zoom, Google Meet o Microsoft Teams.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => togglePlugin("meetings")}
+                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
+              >
+                <span>Mostra icona</span>
+                <ToggleSwitch checked={selectedPluginObj.enabled} />
+              </button>
+            </div>
+
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3.5 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-semibold">
+                    LED privacy nella barra a riposo
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Accende un indicatore arancione (microfono) o verde (fotocamera) nella barra chiusa durante le call.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateCompactPrefs({
+                      showPrivacyLeds: !compactPrefs.showPrivacyLeds,
+                    })
+                  }
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={compactPrefs.showPrivacyLeds} />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Microfono predefinito di sistema
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    {!meetings.micAvailable
+                      ? "Nessun microfono rilevato"
+                      : meetings.micMuted
+                      ? "Microfono attualmente silenziato (Muto)"
+                      : meetings.micInUse
+                      ? `In uso da: ${meetings.micApps.join(", ")}`
+                      : "Attivo e pronto"}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={!meetings.micAvailable}
+                  onClick={toggleMicMute}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition disabled:opacity-40 cursor-pointer ${
+                    meetings.micMuted
+                      ? "bg-rose-500 text-white hover:bg-rose-600"
+                      : "bg-violet-500/15 text-violet-700 hover:bg-violet-500/25 dark:text-violet-300"
+                  }`}
+                >
+                  {meetings.micMuted ? "Riattiva Microfono" : "Silenzia Microfono"}
+                </button>
+              </div>
+
+              <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div className="mb-2 text-xs font-semibold">
+                  Test avvio rapido piattaforme
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => launchMeetingPlatform("zoom")}
+                    className="rounded-xl border border-blue-500/25 bg-blue-500/10 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-500/20 dark:text-blue-300 cursor-pointer"
+                  >
+                    Apri Zoom
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => launchMeetingPlatform("meet")}
+                    className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300 cursor-pointer"
+                  >
+                    Nuovo Google Meet
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => launchMeetingPlatform("teams")}
+                    className="rounded-xl border border-indigo-500/25 bg-indigo-500/10 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300 cursor-pointer"
+                  >
+                    Apri Teams
+                  </button>
                 </div>
               </div>
             </section>
@@ -2613,6 +3431,74 @@ export const SettingsWindow: React.FC = () => {
                 </div>
               </section>
             )}
+          </div>
+        )}
+
+        {/* 6B. WIDGET: AREA DI APPOGGIO FILE (DROP SHELF) */}
+        {activeSection === "dropshelf" && selectedPluginObj && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h1 className="text-lg font-bold">Area di Appoggio File</h1>
+                <p className="text-xs opacity-65">
+                  Mensola temporanea stile Dropover per raccogliere file da cartelle diverse, copiarli insieme o comprimerli in .zip.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => togglePlugin("dropshelf")}
+                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
+              >
+                <span>Mostra icona</span>
+                <ToggleSwitch checked={selectedPluginObj.enabled} />
+              </button>
+            </div>
+
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Apri automaticamente trascinando file sulla barra
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Espande istantaneamente la mensola quando trascini file da Esplora Risorse verso il bordo superiore.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateDropShelfPrefs({
+                      autoOpenOnDrag: !dropShelfPrefs.autoOpenOnDrag,
+                    })
+                  }
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={dropShelfPrefs.autoOpenOnDrag} />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    File attualmente parcheggiati
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    {dropShelf.items.length === 0
+                      ? "La mensola è attualmente vuota"
+                      : `${dropShelf.items.length} elementi (${dropShelf.totalSizeLabel})`}
+                  </div>
+                </div>
+                {dropShelf.items.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearDropShelf}
+                    className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-500/20 dark:text-rose-400 cursor-pointer"
+                  >
+                    Svuota mensola
+                  </button>
+                )}
+              </div>
+            </section>
           </div>
         )}
 
@@ -3926,6 +4812,15 @@ export const SettingsWindow: React.FC = () => {
               )}
             </section>
           </div>
+        )}
+
+        {/* 3C. SEZIONE: ABOUT & GUIDA ALL'UTILIZZO */}
+        {activeSection === "about" && (
+          <AboutSection
+            hotkeyBindings={settings.hotkeyBindings}
+            onNavigateSection={(sec) => handleSelectSection(sec as SettingsSection)}
+            onOpenExternalUrl={openUrl}
+          />
         )}
 
         {/* 14. WIDGET: MONITORAGGIO CPU/RAM */}

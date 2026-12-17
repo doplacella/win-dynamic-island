@@ -1,0 +1,638 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { getVersion } from "@tauri-apps/api/app";
+import { HotkeyBindings, PluginId } from "../types/plugins";
+
+const AUTHOR_STORAGE_KEY = "wdi_about_author_meta_v1";
+
+interface AuthorInfo {
+  name: string;
+  role: string;
+  contact: string;
+  repository: string;
+  license: string;
+}
+
+const DEFAULT_AUTHOR_INFO: AuthorInfo = {
+  name: "Domenico Placella",
+  role: "Autore & Sviluppatore · Win Dynamic Island",
+  contact: "github.com/doplacella",
+  repository: "https://github.com/doplacella/win-dynamic-island",
+  license: "MIT / Uso personale e produttività",
+};
+
+interface GuideChapter {
+  id: string;
+  category: "Basi" | "Widget" | "Workspace & Cloud" | "Sistema";
+  title: string;
+  summary: string;
+  steps: string[];
+  targetSection?: string;
+  targetLabel?: string;
+}
+
+const GUIDE_CHAPTERS: GuideChapter[] = [
+  {
+    id: "bar-gestures",
+    category: "Basi",
+    title: "Interazione con la barra superiore",
+    summary:
+      "Come aprire, bloccare, riordinare e staccare i widget direttamente dalla Dynamic Island.",
+    steps: [
+      "Passa il cursore su un'icona per espandere temporaneamente la tendina del widget.",
+      "Fai clic sinistro su un'icona per bloccare aperta la scheda; fai di nuovo clic (oppure clicca fuori dalla barra) per chiuderla.",
+      "Fai clic destro su qualsiasi icona (o sulla tendina) per aprire direttamente la relativa scheda nelle Impostazioni.",
+      "Trascina un'icona in orizzontale lungo la barra per cambiarne l'ordine; l'allineamento viene salvato automaticamente.",
+      "Sulla icona Volume, usa la rotellina del mouse per alzare o abbassare subito il volume master di Windows.",
+    ],
+    targetSection: "bar",
+    targetLabel: "Vai a Barra & Monitor",
+  },
+  {
+    id: "desktop-widgets",
+    category: "Basi",
+    title: "Widget flottanti staccabili sul desktop",
+    summary:
+      "Fissa uno o più moduli in qualsiasi punto dello schermo o su un monitor secondario.",
+    steps: [
+      "Trascina un'icona dalla barra verso il basso (oltre 38 px) fino a vedere l'indicatore 'Rilascia sul desktop', oppure premi 'Stacca sul desktop' nell'intestazione della tendina.",
+      "Trascina la barra del titolo del widget staccato per posizionarlo ovunque; fai doppio clic sull'intestazione (o premi la freccia) per comprimerlo alla sola barra del titolo.",
+      "Usa l'icona puntina per scegliere se mantenerlo Sempre in primo piano oppure ancorato al livello desktop.",
+      "Per riagganciarlo alla barra, trascina il widget sopra la Dynamic Island (vedrai il cursore luminoso di inserimento) oppure premi '↑ Barra'.",
+    ],
+    targetSection: "bar",
+    targetLabel: "Gestisci widget staccati",
+  },
+  {
+    id: "ultra-compact",
+    category: "Basi",
+    title: "Modalità Ultra-compatta e risparmio risorse",
+    summary:
+      "Riduci la barra a una pillola minimale mettendo in pausa il rilevamento in background.",
+    steps: [
+      "Premi l'icona di riduzione nella parte destra della barra (oppure usa la scorciatoia globale o il menu della System Tray).",
+      "In modalità Ultra-compatta tutti i thread di polling e cattura vengono sospesi per azzerare l'impatto su CPU e RAM.",
+      "Fai clic sulla pillola superiore per riattivare istantaneamente la barra completa.",
+    ],
+    targetSection: "system",
+    targetLabel: "Configura Avvio & Risparmio",
+  },
+  {
+    id: "spotlight-guide",
+    category: "Widget",
+    title: "Ricerca unificata Spotlight",
+    summary:
+      "Cerca file, appunti, note, eventi, messaggi e comandi rapidi da un'unica barra.",
+    steps: [
+      "Apri Spotlight con la scorciatoia globale (predefinita Alt + Space) oppure cliccando sulla lente nella barra.",
+      "Digita per filtrare simultaneamente Appunti, Note, File nella mensola Drop Shelf, File recenti del PC, file Google Drive (e Drive condivisi), eventi Calendar, messaggi WhatsApp e azioni di sistema.",
+      "Usa le frecce Su/Giù e premi Invio per eseguire subito il risultato selezionato.",
+    ],
+    targetSection: "spotlight",
+    targetLabel: "Apri scheda Spotlight",
+  },
+  {
+    id: "media-volume",
+    category: "Widget",
+    title: "Media Control, Testi e Mixer Volume per App",
+    summary:
+      "Controlla la riproduzione multimediale, visualizza i testi sincronizzati e regola l'audio per singola applicazione.",
+    steps: [
+      "Media Control (SMTC) rileva automaticamente Spotify, browser, VLC e player Windows mostrando copertina, barra di avanzamento cliccabile e testi sincronizzati.",
+      "In Impostazioni → Media Control puoi attivare o disattivare il rilevamento per singole applicazioni.",
+      "Controlli Volume offre lo spettro audio in tempo reale, il cambio rapido del dispositivo di uscita e lo slider indipendente per ogni applicazione con audio attivo.",
+    ],
+    targetSection: "volume",
+    targetLabel: "Configura Audio & Volume",
+  },
+  {
+    id: "meetings-privacy",
+    category: "Widget",
+    title: "Riunioni & Privacy (Microfono / Fotocamera)",
+    summary:
+      "Monitora l'uso hardware di microfono e webcam, silenzia il microfono al volo e avvia le call.",
+    steps: [
+      "Quando un'app attiva microfono o fotocamera, si accendono i LED di stato (arancione per microfono, verde per fotocamera) sia sull'icona sia nella barra a riposo.",
+      "Fai clic sull'indicatore LED nella barra chiusa oppure usa il pulsante 'Silenzia Mic' nella tendina per disattivare il microfono hardware su Zoom, Teams e Meet.",
+      "Avvia con un clic Zoom, Microsoft Teams o una nuova riunione Google Meet, oppure entra direttamente nella prossima call in agenda.",
+    ],
+    targetSection: "meetings",
+    targetLabel: "Apri Riunioni & Privacy",
+  },
+  {
+    id: "google-workspace",
+    category: "Workspace & Cloud",
+    title: "Google Calendar & Drive Condivisi",
+    summary:
+      "Sincronizza appuntamenti, crea nuovi eventi con link Meet e consulta i file modificati su Drive.",
+    steps: [
+      "Inserisci Client ID e Client Secret OAuth2 (app Desktop Google Cloud) nella sezione Google Calendar o Avvio, Risparmio & Backup, quindi premi Connetti Google.",
+      "In Google Calendar puoi alternare vista Mese e Settimana e creare nuovi eventi cliccando '+ Nuovo' (con opzione Tutto il giorno e '+ Google Meet').",
+      "In File Recenti & Drive visualizzi sia i file locali di Windows sia i file recenti su Il mio Drive e nei Drive condivisi, con il nome dell'ultimo autore.",
+      "In Impostazioni → File Recenti & Drive → Google Drive puoi scegliere puntualmente quali singoli Drive condivisi monitorare.",
+    ],
+    targetSection: "calendar",
+    targetLabel: "Configura Google Workspace",
+  },
+  {
+    id: "dropshelf-capture",
+    category: "Workspace & Cloud",
+    title: "Area di Appoggio File (Drop Shelf), Screenshot e Appunti",
+    summary:
+      "Raccogli file da cartelle diverse, gestisci gli screenshot e incolla testi al volo.",
+    steps: [
+      "Trascina uno o più file o cartelle da Esplora Risorse verso il bordo superiore dello schermo: la mensola Drop Shelf si apre automaticamente per parcheggiarli.",
+      "Dalla mensola puoi copiare tutti i file negli appunti di Windows ('Copia tutti · Ctrl+V') per incollarli in email o chat, oppure creare un archivio .zip sul Desktop.",
+      "Screenshot mostra le ultime catture con anteprima visiva e copia diretta come immagine negli appunti; Cronologia Appunti salva i testi copiati con possibilità di fissarli in alto.",
+    ],
+    targetSection: "dropshelf",
+    targetLabel: "Apri Area di Appoggio File",
+  },
+  {
+    id: "themes-backup",
+    category: "Sistema",
+    title: "Temi Visivi, Set Icone Meteo e Backup",
+    summary:
+      "Personalizza estetica, colore d'accento, fisica delle animazioni ed esporta le tue impostazioni.",
+    steps: [
+      "In Aspetto & Motion scegli tra 6 stili di superficie (Adattivo, Notch OLED, Vetro Satinato, Titanio Grafite, Blu Notte, Argento Perla), 6 colori d'accento e regolazione continua della trasparenza.",
+      "Puoi scegliere tra le Icone Lineari Attuali e il set colorato Meteocons per le condizioni meteorologiche.",
+      "In Avvio, Risparmio & Backup puoi attivare l'avvio automatico con Windows, nascondere la barra nelle app a schermo intero ed esportare/importare l'intera configurazione in JSON.",
+    ],
+    targetSection: "appearance",
+    targetLabel: "Personalizza Aspetto",
+  },
+];
+
+interface AboutSectionProps {
+  hotkeyBindings: HotkeyBindings;
+  onNavigateSection: (section: string) => void;
+  onOpenExternalUrl: (url: string) => void;
+}
+
+export const AboutSection: React.FC<AboutSectionProps> = ({
+  hotkeyBindings,
+  onNavigateSection,
+  onOpenExternalUrl,
+}) => {
+  const [appVersion, setAppVersion] = useState<string>("0.37.1");
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
+  const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");
+
+  const [authorInfo, setAuthorInfo] = useState<AuthorInfo>(() => {
+    try {
+      const raw = localStorage.getItem(AUTHOR_STORAGE_KEY);
+      if (raw) {
+        return { ...DEFAULT_AUTHOR_INFO, ...JSON.parse(raw) };
+      }
+    } catch {
+      // Fallback
+    }
+    return DEFAULT_AUTHOR_INFO;
+  });
+  const [editingAuthor, setEditingAuthor] = useState<boolean>(false);
+  const [authorDraft, setAuthorDraft] = useState<AuthorInfo>(authorInfo);
+
+  useEffect(() => {
+    getVersion()
+      .then((v) => {
+        if (v && v.trim()) setAppVersion(v.trim());
+      })
+      .catch(() => {});
+  }, []);
+
+  const filteredChapters = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return GUIDE_CHAPTERS.filter((ch) => {
+      if (selectedCategory !== "Tutte" && ch.category !== selectedCategory) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        ch.title.toLowerCase().includes(q) ||
+        ch.summary.toLowerCase().includes(q) ||
+        ch.steps.some((s) => s.toLowerCase().includes(q))
+      );
+    });
+  }, [searchQuery, selectedCategory]);
+
+  const handleSaveAuthor = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned: AuthorInfo = {
+      name: authorDraft.name.trim() || DEFAULT_AUTHOR_INFO.name,
+      role: authorDraft.role.trim() || DEFAULT_AUTHOR_INFO.role,
+      contact: authorDraft.contact.trim() || DEFAULT_AUTHOR_INFO.contact,
+      repository: authorDraft.repository.trim() || DEFAULT_AUTHOR_INFO.repository,
+      license: authorDraft.license.trim() || DEFAULT_AUTHOR_INFO.license,
+    };
+    setAuthorInfo(cleaned);
+    setAuthorDraft(cleaned);
+    try {
+      localStorage.setItem(AUTHOR_STORAGE_KEY, JSON.stringify(cleaned));
+    } catch {
+      // Ignore storage errors
+    }
+    setEditingAuthor(false);
+  };
+
+  return (
+    <div className="mx-auto max-w-xl space-y-5 pb-4">
+      {/* Intestazione sezione */}
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-lg font-bold">About & Guida all'utilizzo</h1>
+          <p className="text-xs opacity-65">
+            Informazioni sulla versione, crediti dell'autore e manuale rapido di tutte le funzionalità.
+          </p>
+        </div>
+        <span
+          style={{
+            backgroundColor: "var(--wdi-accent-soft)",
+            color: "var(--wdi-accent)",
+          }}
+          className="shrink-0 rounded-full px-3 py-1 text-xs font-extrabold tabular-nums"
+        >
+          v{appVersion}
+        </span>
+      </div>
+
+      {/* Card Identità Applicazione, Versione & Autore */}
+      <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div
+              style={{
+                backgroundColor: "var(--wdi-accent-soft)",
+                color: "var(--wdi-accent)",
+              }}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-current/20 shadow-xs"
+            >
+              <svg
+                className="h-6 w-6"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+              >
+                <rect x="3" y="4" width="18" height="6" rx="3" />
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M7 15h10M9 19h6"
+                />
+              </svg>
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-extrabold tracking-tight">
+                  Win Dynamic Island
+                </h2>
+                <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                  Release {appVersion}
+                </span>
+              </div>
+              <p className="mt-0.5 text-[11px] opacity-70">
+                Barra di produttività fluttuante per Windows 10/11 con 17 moduli integrati, widget staccabili sul desktop e controllo hardware nativo.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Specifiche tecniche */}
+        <div className="grid grid-cols-3 gap-2 border-t border-zinc-200 pt-3 text-center dark:border-zinc-800">
+          <div className="rounded-xl bg-zinc-50 px-2.5 py-2 dark:bg-zinc-950/70">
+            <div className="text-[10px] font-bold uppercase tracking-wider opacity-55">
+              Core & Runtime
+            </div>
+            <div className="mt-0.5 text-xs font-bold">Tauri v2 · Rust</div>
+          </div>
+          <div className="rounded-xl bg-zinc-50 px-2.5 py-2 dark:bg-zinc-950/70">
+            <div className="text-[10px] font-bold uppercase tracking-wider opacity-55">
+              Interfaccia
+            </div>
+            <div className="mt-0.5 text-xs font-bold">React 19 · Tailwind</div>
+          </div>
+          <div className="rounded-xl bg-zinc-50 px-2.5 py-2 dark:bg-zinc-950/70">
+            <div className="text-[10px] font-bold uppercase tracking-wider opacity-55">
+              Piattaforma
+            </div>
+            <div className="mt-0.5 text-xs font-bold">Windows 10 / 11</div>
+          </div>
+        </div>
+
+        {/* Informazioni Autore */}
+        <div className="border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="text-xs font-bold uppercase tracking-wider opacity-75">
+              Informazioni Autore
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthorDraft(authorInfo);
+                setEditingAuthor((v) => !v);
+              }}
+              className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] font-semibold opacity-80 transition hover:bg-zinc-100 hover:opacity-100 dark:border-zinc-700 dark:bg-zinc-800 cursor-pointer"
+            >
+              {editingAuthor ? "Annulla" : "Personalizza dati autore"}
+            </button>
+          </div>
+
+          {editingAuthor ? (
+            <form
+              onSubmit={handleSaveAuthor}
+              className="space-y-2.5 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-950"
+            >
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[10.5px] font-semibold opacity-70">
+                    Nome Autore / Team
+                  </label>
+                  <input
+                    type="text"
+                    value={authorDraft.name}
+                    onChange={(e) =>
+                      setAuthorDraft((d) => ({ ...d, name: e.target.value }))
+                    }
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs outline-none dark:border-zinc-700 dark:bg-zinc-900"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[10.5px] font-semibold opacity-70">
+                    Ruolo / Qualifica
+                  </label>
+                  <input
+                    type="text"
+                    value={authorDraft.role}
+                    onChange={(e) =>
+                      setAuthorDraft((d) => ({ ...d, role: e.target.value }))
+                    }
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs outline-none dark:border-zinc-700 dark:bg-zinc-900"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[10.5px] font-semibold opacity-70">
+                    Contatto / Handle
+                  </label>
+                  <input
+                    type="text"
+                    value={authorDraft.contact}
+                    onChange={(e) =>
+                      setAuthorDraft((d) => ({ ...d, contact: e.target.value }))
+                    }
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs outline-none dark:border-zinc-700 dark:bg-zinc-900"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[10.5px] font-semibold opacity-70">
+                    URL Repository / Sito
+                  </label>
+                  <input
+                    type="text"
+                    value={authorDraft.repository}
+                    onChange={(e) =>
+                      setAuthorDraft((d) => ({
+                        ...d,
+                        repository: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs outline-none dark:border-zinc-700 dark:bg-zinc-900"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="submit"
+                  style={{ backgroundColor: "var(--wdi-accent)" }}
+                  className="rounded-lg px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:opacity-90 cursor-pointer"
+                >
+                  Salva informazioni
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-950/60">
+              <div className="space-y-0.5">
+                <div className="text-xs font-bold">{authorInfo.name}</div>
+                <div className="text-[11px] opacity-65">{authorInfo.role}</div>
+                <div className="text-[10.5px] opacity-55">
+                  {authorInfo.contact} · {authorInfo.license}
+                </div>
+              </div>
+
+              {authorInfo.repository.startsWith("http") && (
+                <button
+                  type="button"
+                  onClick={() => onOpenExternalUrl(authorInfo.repository)}
+                  style={{
+                    backgroundColor: "var(--wdi-accent-soft)",
+                    color: "var(--wdi-accent)",
+                  }}
+                  className="rounded-xl px-3 py-1.5 text-xs font-semibold transition hover:opacity-85 cursor-pointer"
+                >
+                  Apri Repository
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Card Riepilogo Scorciatoie Globali */}
+      <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-2.5 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+              Scorciatoie Globali Attive
+            </h2>
+            <p className="text-[11px] opacity-60">
+              Utilizzabili da qualsiasi applicazione su Windows.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateSection("automation")}
+            style={{ color: "var(--wdi-accent)" }}
+            className="text-[11px] font-semibold hover:underline cursor-pointer"
+          >
+            Modifica tasti
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+          {[
+            { label: "Ricerca rapida Spotlight", combo: hotkeyBindings.spotlight },
+            { label: "Cronologia Appunti", combo: hotkeyBindings.clipboard },
+            { label: "Note Rapide / To-Do", combo: hotkeyBindings.notes },
+            { label: "Cattura Screenshot", combo: hotkeyBindings.screenshot },
+            {
+              label: "Modalità Ultra-compatta",
+              combo: hotkeyBindings.ultraCompact,
+            },
+          ].map((hk) => (
+            <div
+              key={hk.label}
+              className="flex items-center justify-between rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3 py-1.5 text-xs dark:border-zinc-800 dark:bg-zinc-950/60"
+            >
+              <span className="truncate font-medium opacity-80">{hk.label}</span>
+              <kbd className="shrink-0 rounded-md border border-zinc-300 bg-white px-2 py-0.5 font-mono text-[10.5px] font-bold shadow-2xs dark:border-zinc-700 dark:bg-zinc-900">
+                {hk.combo}
+              </kbd>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Card Guida Interattiva all'utilizzo */}
+      <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+              Guida all'utilizzo dell'App
+            </h2>
+            <p className="text-[11px] opacity-60">
+              Consulta le istruzioni dettagliate per gesti, widget e integrazioni.
+            </p>
+          </div>
+          <span className="rounded-full bg-black/5 px-2.5 py-0.5 text-[10.5px] font-semibold dark:bg-white/10">
+            {filteredChapters.length} argomenti
+          </span>
+        </div>
+
+        {/* Barra di ricerca e filtro categorie */}
+        <div className="space-y-2">
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cerca nella guida (es. Google Meet, trascinamento, Drive, ZIP, volume)..."
+            className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs outline-none transition focus:border-sky-500 focus:bg-white dark:border-zinc-700 dark:bg-zinc-950 dark:focus:bg-zinc-900"
+          />
+
+          <div className="flex flex-wrap gap-1.5">
+            {["Tutte", "Basi", "Widget", "Workspace & Cloud", "Sistema"].map(
+              (cat) => {
+                const active = selectedCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat)}
+                    style={
+                      active
+                        ? { backgroundColor: "var(--wdi-accent)" }
+                        : undefined
+                    }
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                      active
+                        ? "text-white shadow-2xs"
+                        : "border border-zinc-200 bg-zinc-50 opacity-80 hover:opacity-100 dark:border-zinc-800 dark:bg-zinc-950"
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                );
+              }
+            )}
+          </div>
+        </div>
+
+        {/* Elenco capitoli guida */}
+        {filteredChapters.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-zinc-300 p-4 text-center text-xs opacity-65 dark:border-zinc-700">
+            Nessun argomento trovato per "{searchQuery}".
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {filteredChapters.map((chapter) => {
+              const isOpen =
+                expandedGuideId === chapter.id || searchQuery.trim().length > 0;
+              return (
+                <div
+                  key={chapter.id}
+                  className="overflow-hidden rounded-xl border border-zinc-200/90 bg-zinc-50/60 dark:border-zinc-800 dark:bg-zinc-950/50"
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedGuideId((prev) =>
+                        prev === chapter.id ? "" : chapter.id
+                      )
+                    }
+                    className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition hover:bg-black/[0.03] dark:hover:bg-white/[0.03] cursor-pointer"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span
+                          style={{
+                            backgroundColor: "var(--wdi-accent-soft)",
+                            color: "var(--wdi-accent)",
+                          }}
+                          className="shrink-0 rounded px-1.5 py-0.2 text-[9px] font-bold uppercase"
+                        >
+                          {chapter.category}
+                        </span>
+                        <span className="truncate text-xs font-bold">
+                          {chapter.title}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 truncate text-[11px] opacity-65">
+                        {chapter.summary}
+                      </div>
+                    </div>
+
+                    <svg
+                      className={`h-4 w-4 shrink-0 opacity-60 transition-transform ${
+                        isOpen ? "rotate-180" : ""
+                      }`}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M6 9l6 6 6-6"
+                      />
+                    </svg>
+                  </button>
+
+                  {isOpen && (
+                    <div className="space-y-2.5 border-t border-zinc-200/80 bg-white/70 px-3.5 py-3 dark:border-zinc-800 dark:bg-zinc-900/60">
+                      <ol className="list-decimal space-y-1.5 pl-4 text-[11.5px] leading-relaxed opacity-85">
+                        {chapter.steps.map((step, idx) => (
+                          <li key={idx}>{step}</li>
+                        ))}
+                      </ol>
+
+                      {chapter.targetSection && (
+                        <div className="pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onNavigateSection(
+                                chapter.targetSection as PluginId | string
+                              )
+                            }
+                            style={{
+                              backgroundColor: "var(--wdi-accent-soft)",
+                              color: "var(--wdi-accent)",
+                            }}
+                            className="rounded-lg px-2.5 py-1 text-[11px] font-bold transition hover:opacity-85 cursor-pointer"
+                          >
+                            {chapter.targetLabel ?? "Apri sezione"} →
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+};

@@ -7,6 +7,8 @@ const EMPTY_LYRICS: LyricsPayload = {
   trackKey: "",
   status: "idle",
   instrumental: false,
+  sourceTitle: null,
+  sourceArtist: null,
   lines: [],
 };
 
@@ -106,7 +108,7 @@ export function useSmtcMedia() {
     };
   }, [syncAnchor]);
 
-  // Avanzamento fluido continuo per la timeline e il karaoke in tempo reale
+  // Avanzamento fluido continuo (20 FPS solo durante la riproduzione attiva) per scorrimento Karaoke
   useEffect(() => {
     if (!media?.isPlaying) return;
 
@@ -116,7 +118,7 @@ export function useSmtcMedia() {
       const elapsed = performance.now() - anchorTime;
       const next = baseMs + elapsed;
       setLivePositionMs(durationMs > 0 ? Math.min(durationMs, next) : next);
-    }, 100);
+    }, 50);
 
     return () => window.clearInterval(timer);
   }, [media?.isPlaying, media?.title, media?.artist]);
@@ -147,6 +149,16 @@ export function useSmtcMedia() {
     invoke("media_seek_ms", { positionMs: clamped }).catch(console.error);
   }, []);
 
+  const retryLyrics = useCallback(
+    (customTitle?: string, customArtist?: string) => {
+      invoke("retry_media_lyrics", {
+        customTitle: customTitle?.trim() || null,
+        customArtist: customArtist?.trim() || null,
+      }).catch(console.error);
+    },
+    []
+  );
+
   return {
     media,
     lyrics,
@@ -158,5 +170,6 @@ export function useSmtcMedia() {
     nextTrack,
     prevTrack,
     seekToMs,
+    retryLyrics,
   };
 }

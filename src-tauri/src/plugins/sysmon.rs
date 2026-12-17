@@ -3,8 +3,11 @@ use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::mem::size_of;
 use std::os::windows::ffi::OsStrExt;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+static SYSMON_DETAILED_CONSUMERS: AtomicU32 = AtomicU32::new(0);
 use tauri::{AppHandle, Emitter, State};
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{CloseHandle, FILETIME};
@@ -18,7 +21,7 @@ use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY
 use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows::Win32::System::Threading::{
     GetProcessTimes, GetSystemTimes, OpenProcess, TerminateProcess,
-    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, PROCESS_VM_READ,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
 };
 
 const DRIVE_REMOVABLE_TYPE: u32 = 2;
@@ -240,7 +243,7 @@ fn read_top_processes(
 
                     if !exe_name.is_empty() {
                         if let Ok(hproc) = OpenProcess(
-                            PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ,
+                            PROCESS_QUERY_LIMITED_INFORMATION,
                             false,
                             pid,
                         ) {
@@ -346,7 +349,8 @@ pub fn init_sysmon(app: AppHandle) -> SysMonState {
         let mut prev_proc_times: HashMap<u32, u64> = HashMap::new();
 
         loop {
-            std::thread::sleep(Duration::from_millis(1500));
+            let detailed = SYSMON_DETAILED_CONSUMERS.load(Ordering::SeqCst) > 0;
+            std::thread::sleep(Duration::from_millis(if detailed { 1500 } else { 2500 }));
             if crate::is_widgets_paused() {
                 let mut guard = current_clone.lock().unwrap();
                 if guard.is_some() {
@@ -377,9 +381,15 @@ pub fn init_sysmon(app: AppHandle) -> SysMonState {
             prev_times = next_times;
 
             if let Some((ram_percent, ram_used_gb, ram_total_gb)) = read_memory_status() {
-                let disks = read_all_connected_disks();
-                let (top_cpu_processes, top_ram_processes) =
-                    read_top_processes(&mut prev_proc_times, total_sys_delta, own_pid);
+                let (disks, top_cpu_processes, top_ram_processes) = if detailed {
+                    let d = read_all_connected_disks();
+                    let (cpu_p, ram_p) =
+                        read_top_processes(&mut prev_proc_times, total_sys_delta, own_pid);
+                    (d, cpu_p, ram_p)
+                } else {
+                    prev_proc_times.clear();
+                    (Vec::new(), Vec::new(), Vec::new())
+                };
 
                 let payload = SysMonPayload {
                     cpu_percent,
@@ -401,6 +411,17 @@ pub fn init_sysmon(app: AppHandle) -> SysMonState {
     });
 
     SysMonState { current }
+}
+
+#[tauri::command]
+pub fn set_sysmon_detailed_active(active: bool) {
+    if active {
+        SYSMON_DETAILED_CONSUMERS.fetch_add(1, Ordering::SeqCst);
+    } else {
+        let _ = SYSMON_DETAILED_CONSUMERS.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |v| {
+            Some(v.saturating_sub(1))
+        });
+    }
 }
 
 #[tauri::command]

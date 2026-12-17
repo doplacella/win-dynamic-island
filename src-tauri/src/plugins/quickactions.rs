@@ -6,6 +6,7 @@ use tauri::{AppHandle, Emitter, State};
 use windows::core::w;
 use windows::Devices::Radios::{Radio, RadioKind, RadioState};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
+use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
 use windows::Win32::System::Power::SetSuspendState;
 use windows::Win32::System::Shutdown::LockWorkStation;
 use windows::Win32::UI::Shell::{
@@ -45,22 +46,27 @@ fn query_recycle_bin_info() -> (u64, f64) {
 }
 
 fn query_bluetooth_radio() -> (bool, bool) {
-    let Ok(op) = Radio::GetRadiosAsync() else {
-        return (false, false);
-    };
-    let Ok(radios) = op.get() else {
-        return (false, false);
-    };
-    let count = radios.Size().unwrap_or(0);
-    for i in 0..count {
-        if let Ok(radio) = radios.GetAt(i) {
-            if radio.Kind() == Ok(RadioKind::Bluetooth) {
-                let is_on = radio.State() == Ok(RadioState::On);
-                return (true, is_on);
+    unsafe {
+        let com_ok = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
+        let res = (|| {
+            let op = Radio::GetRadiosAsync().ok()?;
+            let radios = op.get().ok()?;
+            let count = radios.Size().unwrap_or(0);
+            for i in 0..count {
+                if let Ok(radio) = radios.GetAt(i) {
+                    if radio.Kind() == Ok(RadioKind::Bluetooth) {
+                        let is_on = radio.State() == Ok(RadioState::On);
+                        return Some((true, is_on));
+                    }
+                }
             }
+            Some((false, false))
+        })();
+        if com_ok {
+            CoUninitialize();
         }
+        res.unwrap_or((false, false))
     }
-    (false, false)
 }
 
 fn read_quick_actions_payload() -> QuickActionsPayload {
@@ -75,20 +81,16 @@ fn read_quick_actions_payload() -> QuickActionsPayload {
 }
 
 pub fn init_quickactions(app: AppHandle) -> QuickActionsState {
-    let initial = read_quick_actions_payload();
-    let current = Arc::new(Mutex::new(initial));
+    let current = Arc::new(Mutex::new(QuickActionsPayload::default()));
     let current_clone = current.clone();
 
-    std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(3));
-        if crate::is_widgets_paused() {
-            continue;
-        }
-        let next = read_quick_actions_payload();
-        let mut guard = current_clone.lock().unwrap();
-        if *guard != next {
-            *guard = next.clone();
-            let _ = app.emit("quickactions:update", &next);
+    std::thread::spawn(move || {
+        // Esegue una sola scansione iniziale in background dopo l'avvio
+        std::thread::sleep(Duration::from_millis(800));
+        if !crate::is_widgets_paused() {
+            let initial = read_quick_actions_payload();
+            *current_clone.lock().unwrap() = initial.clone();
+            let _ = app.emit("quickactions:update", &initial);
         }
     });
 
@@ -101,36 +103,57 @@ pub fn get_quickactions_state(state: State<'_, QuickActionsState>) -> QuickActio
 }
 
 #[tauri::command]
+pub fn refresh_quickactions(
+    app: AppHandle,
+    state: State<'_, QuickActionsState>,
+) -> QuickActionsPayload {
+    let next = read_quick_actions_payload();
+    *state.current.lock().unwrap() = next.clone();
+    let _ = app.emit("quickactions:update", &next);
+    next
+}
+
+#[tauri::command]
 pub fn toggle_bluetooth_radio(
     app: AppHandle,
     state: State<'_, QuickActionsState>,
 ) -> Result<QuickActionsPayload, String> {
-    let op = Radio::GetRadiosAsync()
-        .map_err(|e| format!("Impossibile accedere alle radio di sistema: {e}"))?;
-    let radios = op
-        .get()
-        .map_err(|e| format!("Errore lettura adattatori radio: {e}"))?;
-    let count = radios.Size().unwrap_or(0);
-    let mut toggled = false;
+    let toggle_res: Result<bool, String> = unsafe {
+        let com_ok = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
+        let inner = (|| -> Result<bool, String> {
+            let op = Radio::GetRadiosAsync()
+                .map_err(|e| format!("Impossibile accedere alle radio di sistema: {e}"))?;
+            let radios = op
+                .get()
+                .map_err(|e| format!("Errore lettura adattatori radio: {e}"))?;
+            let count = radios.Size().unwrap_or(0);
+            let mut toggled = false;
 
-    for i in 0..count {
-        if let Ok(radio) = radios.GetAt(i) {
-            if radio.Kind() == Ok(RadioKind::Bluetooth) {
-                let currently_on = radio.State() == Ok(RadioState::On);
-                let target = if currently_on {
-                    RadioState::Off
-                } else {
-                    RadioState::On
-                };
-                if let Ok(set_op) = radio.SetStateAsync(target) {
-                    let _ = set_op.get();
-                    toggled = true;
+            for i in 0..count {
+                if let Ok(radio) = radios.GetAt(i) {
+                    if radio.Kind() == Ok(RadioKind::Bluetooth) {
+                        let currently_on = radio.State() == Ok(RadioState::On);
+                        let target = if currently_on {
+                            RadioState::Off
+                        } else {
+                            RadioState::On
+                        };
+                        if let Ok(set_op) = radio.SetStateAsync(target) {
+                            let _ = set_op.get();
+                            toggled = true;
+                        }
+                    }
                 }
             }
+            Ok(toggled)
+        })();
+        if com_ok {
+            CoUninitialize();
         }
-    }
+        inner
+    };
 
-    if !toggled {
+    if !toggle_res? {
         return Err("Nessun adattatore Bluetooth rilevato sul PC".to_string());
     }
 

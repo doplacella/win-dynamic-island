@@ -404,17 +404,37 @@ pub fn init_recent_files(app: AppHandle) -> RecentFilesState {
     let payload = Arc::new(Mutex::new(initial));
     let payload_clone = payload.clone();
 
-    std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(4));
-        if crate::is_widgets_paused() {
-            continue;
-        }
-        let dir = resolve_windows_recent_dir();
-        let next = scan_recent_files(&dir, 24);
-        let mut guard = payload_clone.lock().unwrap();
-        if *guard != next {
-            *guard = next.clone();
-            let _ = app.emit("recent-files:update", &next);
+    std::thread::spawn(move || {
+        let mut last_dir_mtime: u128 = 0;
+        let mut last_forced = std::time::Instant::now();
+        loop {
+            std::thread::sleep(Duration::from_secs(4));
+            if crate::is_widgets_paused() {
+                continue;
+            }
+            let dir = resolve_windows_recent_dir();
+            let dir_mtime = fs::metadata(&dir)
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+
+            if dir_mtime != 0
+                && dir_mtime == last_dir_mtime
+                && last_forced.elapsed() < Duration::from_secs(25)
+            {
+                continue;
+            }
+            last_dir_mtime = dir_mtime;
+            last_forced = std::time::Instant::now();
+
+            let next = scan_recent_files(&dir, 24);
+            let mut guard = payload_clone.lock().unwrap();
+            if *guard != next {
+                *guard = next.clone();
+                let _ = app.emit("recent-files:update", &next);
+            }
         }
     });
 

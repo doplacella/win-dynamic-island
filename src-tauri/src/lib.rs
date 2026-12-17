@@ -22,9 +22,19 @@ use plugins::clipboard::{
     paste_clipboard_item, set_clipboard_max_items, set_clipboard_tracking,
     toggle_pin_clipboard_item,
 };
+use plugins::dropshelf::{
+    add_files_to_drop_shelf, append_paths_internal, clear_drop_shelf,
+    copy_drop_shelf_to_clipboard, get_drop_shelf_state, init_dropshelf, open_drop_shelf_item,
+    pick_files_for_drop_shelf, remove_drop_shelf_item, reveal_drop_shelf_item,
+    zip_drop_shelf_items,
+};
+use plugins::meetings::{
+    get_meetings_state, init_meetings, launch_meeting_platform, refresh_meetings_state,
+    set_microphone_volume, toggle_microphone_mute,
+};
 use plugins::google::{
-    get_google_state, google_logout, init_google, open_browser_url, refresh_google,
-    save_google_credentials, set_google_shared_drive_filter, start_google_oauth,
+    create_google_calendar_event, get_google_state, google_logout, init_google, open_browser_url,
+    refresh_google, save_google_credentials, set_google_shared_drive_filter, start_google_oauth,
 };
 use plugins::network::{
     get_network_state, init_network, reset_network_session, set_network_ping_target,
@@ -34,8 +44,8 @@ use plugins::notes::{
     toggle_note_done, toggle_note_pin,
 };
 use plugins::quickactions::{
-    empty_system_recycle_bin, get_quickactions_state, init_quickactions, toggle_bluetooth_radio,
-    trigger_quick_system_action,
+    empty_system_recycle_bin, get_quickactions_state, init_quickactions, refresh_quickactions,
+    toggle_bluetooth_radio, trigger_quick_system_action,
 };
 use plugins::recent_files::{
     get_recent_files_state, init_recent_files, open_recent_file, open_recent_file_location,
@@ -48,13 +58,16 @@ use plugins::screenshot::{
 };
 use plugins::smtc::{
     get_detected_media_apps, get_media_lyrics, get_media_state, init_smtc, media_next_track,
-    media_prev_track, media_seek_ms, media_toggle_play_pause, scan_media_apps,
-    set_media_app_enabled,
+    media_prev_track, media_seek_ms, media_toggle_play_pause, retry_media_lyrics,
+    scan_media_apps, set_media_app_enabled,
 };
-use plugins::sysmon::{get_sysmon_state, init_sysmon, kill_process};
+use plugins::sysmon::{
+    get_sysmon_state, init_sysmon, kill_process, set_sysmon_detailed_active,
+};
 use plugins::volume::{
     get_volume_spectrum, get_volume_state, init_volume, set_app_audio_volume,
-    set_audio_output_device, set_volume_level, toggle_app_audio_mute, toggle_volume_mute,
+    set_audio_output_device, set_volume_level, set_volume_spectrum_active, toggle_app_audio_mute,
+    toggle_volume_mute,
 };
 use plugins::weather::{get_weather_state, init_weather, refresh_weather, set_weather_city};
 use plugins::whatsapp::{
@@ -69,17 +82,23 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{
-    AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, RunEvent, State,
-    WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    AppHandle, DragDropEvent, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition,
+    PhysicalSize, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 use tray::setup_system_tray;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use std::sync::OnceLock;
+use std::time::Instant;
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallWindowProcW, DefWindowProcW, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos,
-    GWLP_WNDPROC, GWL_STYLE, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS, WM_NCCALCSIZE, WM_WINDOWPOSCHANGING, WNDPROC,
-    WS_BORDER, WS_CAPTION, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_DLGFRAME, WS_MAXIMIZEBOX,
-    WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME, WS_VISIBLE,
+    CallWindowProcW, DefWindowProcW, GetCursorPos, GetWindowLongPtrW, SetWindowLongPtrW,
+    SetWindowPos, GWLP_WNDPROC, GWL_STYLE, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS, WM_NCCALCSIZE, WM_WINDOWPOSCHANGING,
+    WNDPROC, WS_BORDER, WS_CAPTION, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_DLGFRAME,
+    WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME, WS_VISIBLE,
 };
 
 const CANVAS_WIDTH_LOGICAL: f64 = 960.0;
@@ -90,6 +109,21 @@ static LOCKED_X: AtomicI32 = AtomicI32::new(0);
 static LOCKED_Y: AtomicI32 = AtomicI32::new(0);
 static PREV_WNDPROC: AtomicIsize = AtomicIsize::new(0);
 static WIDGETS_PAUSED: AtomicBool = AtomicBool::new(false);
+
+static PENDING_DOCK_HOVER: OnceLock<Mutex<Option<(String, f64)>>> = OnceLock::new();
+static LAST_DOCK_EMIT: OnceLock<Mutex<Instant>> = OnceLock::new();
+
+fn pending_dock_mutex() -> &'static Mutex<Option<(String, f64)>> {
+    PENDING_DOCK_HOVER.get_or_init(|| Mutex::new(None))
+}
+
+fn last_dock_emit_mutex() -> &'static Mutex<Instant> {
+    LAST_DOCK_EMIT.get_or_init(|| Mutex::new(Instant::now()))
+}
+
+pub fn take_pending_dock_hover() -> Option<(String, f64)> {
+    pending_dock_mutex().lock().unwrap().take()
+}
 
 pub fn is_widgets_paused() -> bool {
     WIDGETS_PAUSED.load(Ordering::SeqCst)
@@ -175,6 +209,18 @@ fn default_true() -> bool {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct DetachedWidgetConfig {
+    pub plugin_id: String,
+    pub x_px: i32,
+    pub y_px: i32,
+    #[serde(default = "default_true")]
+    pub always_on_top: bool,
+    #[serde(default)]
+    pub collapsed: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct PersistedSettings {
     preferred_monitor_id: Option<String>,
     #[serde(default)]
@@ -185,6 +231,8 @@ struct PersistedSettings {
     global_hotkeys_enabled: bool,
     #[serde(default)]
     hotkey_bindings: HotkeyBindings,
+    #[serde(default)]
+    detached_widgets: Vec<DetachedWidgetConfig>,
 }
 
 impl Default for PersistedSettings {
@@ -195,6 +243,7 @@ impl Default for PersistedSettings {
             hide_in_fullscreen: true,
             global_hotkeys_enabled: true,
             hotkey_bindings: HotkeyBindings::default(),
+            detached_widgets: Vec::new(),
         }
     }
 }
@@ -532,7 +581,7 @@ pub fn show_settings_window(section: Option<String>, app: &AppHandle) -> Result<
         return Ok(());
     }
 
-    let url = WebviewUrl::App("index.html?window=settings".into());
+    let url = WebviewUrl::App(format!("index.html?window=settings&section={target_section}").into());
     let win = WebviewWindowBuilder::new(app, "settings", url)
         .title("Impostazioni · Dynamic Island")
         .inner_size(790.0, 570.0)
@@ -552,6 +601,342 @@ pub fn show_settings_window(section: Option<String>, app: &AppHandle) -> Result<
 #[tauri::command]
 fn open_settings_window(section: Option<String>, app: AppHandle) -> Result<(), String> {
     show_settings_window(section, &app)
+}
+
+fn detached_widget_logical_size(plugin_id: &str) -> (f64, f64) {
+    match plugin_id {
+        "spotlight" => (460.0, 336.0),
+        "media" => (476.0, 234.0),
+        "volume" => (360.0, 348.0),
+        "meetings" => (420.0, 292.0),
+        "calendar" => (470.0, 332.0),
+        "drive" => (480.0, 286.0),
+        "dropshelf" => (420.0, 304.0),
+        "whatsapp" => (420.0, 304.0),
+        "screenshot" => (380.0, 286.0),
+        "clipboard" => (380.0, 306.0),
+        "notes" => (370.0, 306.0),
+        "weather" => (460.0, 292.0),
+        "pomodoro" => (350.0, 246.0),
+        "network" => (360.0, 266.0),
+        "battery" => (360.0, 302.0),
+        "quickactions" => (380.0, 256.0),
+        "sysmon" => (370.0, 336.0),
+        _ => (380.0, 280.0),
+    }
+}
+
+fn detached_widget_title(plugin_id: &str) -> &'static str {
+    match plugin_id {
+        "spotlight" => "Ricerca Spotlight",
+        "media" => "Media Control",
+        "volume" => "Controlli Volume",
+        "meetings" => "Riunioni & Privacy",
+        "calendar" => "Google Calendar",
+        "drive" => "File Recenti & Drive",
+        "dropshelf" => "Area di Appoggio File",
+        "whatsapp" => "Notifiche WhatsApp",
+        "screenshot" => "Screenshot",
+        "clipboard" => "Cronologia Appunti",
+        "notes" => "Note Rapide / To-Do",
+        "weather" => "Meteo Locale",
+        "pomodoro" => "Timer Pomodoro",
+        "network" => "Rete & Velocità Live",
+        "battery" => "Batteria & Energia",
+        "quickactions" => "Azioni Rapide",
+        "sysmon" => "Monitoraggio CPU/RAM",
+        _ => "Widget Dynamic Island",
+    }
+}
+
+fn clamp_widget_position_to_work_area(
+    desired_x_px: i32,
+    desired_y_px: i32,
+    win_w_px: i32,
+    win_h_px: i32,
+) -> (i32, i32) {
+    unsafe {
+        let mon = MonitorFromPoint(
+            POINT {
+                x: desired_x_px + win_w_px / 2,
+                y: desired_y_px + 20,
+            },
+            MONITOR_DEFAULTTONEAREST,
+        );
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if GetMonitorInfoW(mon, &mut info).as_bool() {
+            let wa = info.rcWork;
+            let min_x = wa.left + 8;
+            let max_x = (wa.right - win_w_px - 8).max(min_x);
+            let min_y = wa.top + 46;
+            let max_y = (wa.bottom - win_h_px - 8).max(min_y);
+            return (
+                desired_x_px.clamp(min_x, max_x),
+                desired_y_px.clamp(min_y, max_y),
+            );
+        }
+    }
+    (desired_x_px.max(12), desired_y_px.max(52))
+}
+
+fn spawn_or_focus_detached_widget(
+    app: &AppHandle,
+    plugin_id: &str,
+    pos_px: Option<(i32, i32)>,
+    always_on_top: bool,
+    collapsed: bool,
+) -> Result<(i32, i32), String> {
+    let label = format!("widget-{plugin_id}");
+    let (log_w, full_log_h) = detached_widget_logical_size(plugin_id);
+    let log_h = if collapsed { 32.0 } else { full_log_h };
+
+    if let Some(existing) = app.get_webview_window(&label) {
+        let _ = existing.unminimize();
+        let _ = existing.set_always_on_top(always_on_top);
+        if let Some((x, y)) = pos_px {
+            let scale = existing.scale_factor().unwrap_or(1.0);
+            let (cx, cy) = clamp_widget_position_to_work_area(
+                x,
+                y,
+                (log_w * scale).round() as i32,
+                (log_h * scale).round() as i32,
+            );
+            let _ = existing.set_position(PhysicalPosition::new(cx, cy));
+        }
+        let _ = existing.show();
+        let _ = existing.set_focus();
+        let cur_pos = existing
+            .outer_position()
+            .map(|p| (p.x, p.y))
+            .unwrap_or((160, 120));
+        return Ok(cur_pos);
+    }
+
+    let scale_factor = app
+        .get_webview_window("main")
+        .and_then(|w| w.scale_factor().ok())
+        .unwrap_or(1.0);
+
+    let win_w_px = (log_w * scale_factor).round() as i32;
+    let win_h_px = (log_h * scale_factor).round() as i32;
+
+    let raw_pos = pos_px.unwrap_or_else(|| {
+        let mut cursor = POINT::default();
+        if unsafe { GetCursorPos(&mut cursor).is_ok() } {
+            (cursor.x - win_w_px / 2, cursor.y - 14)
+        } else {
+            (220, 110)
+        }
+    });
+
+    let (clamped_x, clamped_y) =
+        clamp_widget_position_to_work_area(raw_pos.0, raw_pos.1, win_w_px, win_h_px);
+
+    let url = WebviewUrl::App(format!("index.html?window=widget&id={plugin_id}").into());
+    let win = WebviewWindowBuilder::new(app, &label, url)
+        .title(detached_widget_title(plugin_id))
+        .inner_size(log_w, log_h)
+        .resizable(false)
+        .decorations(false)
+        .transparent(true)
+        .always_on_top(always_on_top)
+        .skip_taskbar(true)
+        .shadow(false)
+        .visible(false)
+        .build()
+        .map_err(|e| format!("Impossibile creare widget desktop: {e}"))?;
+
+    let _ = win.set_position(PhysicalPosition::new(clamped_x, clamped_y));
+    let _ = win.show();
+    let _ = win.set_focus();
+
+    Ok((clamped_x, clamped_y))
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DockHoverPayload {
+    plugin_id: String,
+    rel_x: f64,
+    active: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WidgetDockedPayload {
+    plugin_id: String,
+    rel_x: Option<f64>,
+}
+
+pub fn complete_dock_from_drag(app: &AppHandle, plugin_id: &str, rel_x: Option<f64>) {
+    let _ = app.emit(
+        "widget:dock-hover",
+        DockHoverPayload {
+            plugin_id: plugin_id.to_string(),
+            rel_x: 0.0,
+            active: false,
+        },
+    );
+
+    if is_widgets_paused() {
+        set_widgets_paused_state(app, false);
+    }
+
+    if let Some(state) = app.try_state::<AppState>() {
+        let mut settings = state.settings.lock().unwrap();
+        settings
+            .detached_widgets
+            .retain(|w| w.plugin_id != plugin_id);
+        persist_settings_to_disk(&state, &settings);
+    }
+
+    let label = format!("widget-{plugin_id}");
+    if let Some(win) = app.get_webview_window(&label) {
+        let _ = win.close();
+    }
+
+    let _ = app.emit(
+        "widget:docked",
+        WidgetDockedPayload {
+            plugin_id: plugin_id.to_string(),
+            rel_x,
+        },
+    );
+}
+
+#[tauri::command]
+fn get_detached_widgets(state: State<'_, AppState>) -> Vec<String> {
+    state
+        .settings
+        .lock()
+        .unwrap()
+        .detached_widgets
+        .iter()
+        .map(|w| w.plugin_id.clone())
+        .collect()
+}
+
+#[tauri::command]
+fn detach_widget_to_desktop(
+    plugin_id: String,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, String> {
+    let existing_cfg = state
+        .settings
+        .lock()
+        .unwrap()
+        .detached_widgets
+        .iter()
+        .find(|w| w.plugin_id == plugin_id)
+        .cloned();
+
+    let always_on_top = existing_cfg.as_ref().map(|c| c.always_on_top).unwrap_or(true);
+    let collapsed = existing_cfg.as_ref().map(|c| c.collapsed).unwrap_or(false);
+    let (fx, fy) =
+        spawn_or_focus_detached_widget(&app, &plugin_id, None, always_on_top, collapsed)?;
+
+    let list: Vec<String> = {
+        let mut settings = state.settings.lock().unwrap();
+        if let Some(entry) = settings
+            .detached_widgets
+            .iter_mut()
+            .find(|w| w.plugin_id == plugin_id)
+        {
+            entry.x_px = fx;
+            entry.y_px = fy;
+        } else {
+            settings.detached_widgets.push(DetachedWidgetConfig {
+                plugin_id: plugin_id.clone(),
+                x_px: fx,
+                y_px: fy,
+                always_on_top,
+                collapsed,
+            });
+        }
+        persist_settings_to_disk(&state, &settings);
+        settings
+            .detached_widgets
+            .iter()
+            .map(|w| w.plugin_id.clone())
+            .collect()
+    };
+
+    let _ = app.emit("widget:detached", &plugin_id);
+    Ok(list)
+}
+
+#[tauri::command]
+fn dock_widget_to_bar(plugin_id: String, app: AppHandle) {
+    complete_dock_from_drag(&app, &plugin_id, None);
+}
+
+#[tauri::command]
+fn set_detached_widget_topmost(
+    plugin_id: String,
+    always_on_top: bool,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let label = format!("widget-{plugin_id}");
+    if let Some(win) = app.get_webview_window(&label) {
+        win.set_always_on_top(always_on_top)
+            .map_err(|e| e.to_string())?;
+    }
+    let mut settings = state.settings.lock().unwrap();
+    if let Some(entry) = settings
+        .detached_widgets
+        .iter_mut()
+        .find(|w| w.plugin_id == plugin_id)
+    {
+        entry.always_on_top = always_on_top;
+        persist_settings_to_disk(&state, &settings);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn set_detached_widget_collapsed(
+    plugin_id: String,
+    collapsed: bool,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let (log_w, full_log_h) = detached_widget_logical_size(&plugin_id);
+    let target_h = if collapsed { 32.0 } else { full_log_h };
+    let label = format!("widget-{plugin_id}");
+    if let Some(win) = app.get_webview_window(&label) {
+        win.set_size(LogicalSize::new(log_w, target_h))
+            .map_err(|e| e.to_string())?;
+    }
+    let mut settings = state.settings.lock().unwrap();
+    if let Some(entry) = settings
+        .detached_widgets
+        .iter_mut()
+        .find(|w| w.plugin_id == plugin_id)
+    {
+        entry.collapsed = collapsed;
+        persist_settings_to_disk(&state, &settings);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn get_detached_widget_config(
+    plugin_id: String,
+    state: State<'_, AppState>,
+) -> Option<DetachedWidgetConfig> {
+    state
+        .settings
+        .lock()
+        .unwrap()
+        .detached_widgets
+        .iter()
+        .find(|w| w.plugin_id == plugin_id)
+        .cloned()
 }
 
 #[tauri::command]
@@ -593,6 +978,12 @@ pub fn run() {
             open_settings_window,
             update_interactive_bounds,
             quit_app,
+            get_detached_widgets,
+            detach_widget_to_desktop,
+            dock_widget_to_bar,
+            set_detached_widget_topmost,
+            set_detached_widget_collapsed,
+            get_detached_widget_config,
             get_system_settings,
             toggle_autostart,
             set_start_in_ultra_compact,
@@ -603,6 +994,7 @@ pub fn run() {
             set_target_monitor,
             get_media_state,
             get_media_lyrics,
+            retry_media_lyrics,
             get_detected_media_apps,
             scan_media_apps,
             set_media_app_enabled,
@@ -611,6 +1003,7 @@ pub fn run() {
             media_prev_track,
             media_seek_ms,
             get_sysmon_state,
+            set_sysmon_detailed_active,
             kill_process,
             get_network_state,
             set_network_ping_target,
@@ -619,6 +1012,7 @@ pub fn run() {
             set_power_profile,
             set_monitor_brightness,
             get_quickactions_state,
+            refresh_quickactions,
             toggle_bluetooth_radio,
             empty_system_recycle_bin,
             trigger_quick_system_action,
@@ -635,6 +1029,7 @@ pub fn run() {
             open_windows_recent_folder,
             get_volume_state,
             get_volume_spectrum,
+            set_volume_spectrum_active,
             set_volume_level,
             toggle_volume_mute,
             set_audio_output_device,
@@ -643,6 +1038,11 @@ pub fn run() {
             get_weather_state,
             set_weather_city,
             refresh_weather,
+            get_meetings_state,
+            refresh_meetings_state,
+            toggle_microphone_mute,
+            set_microphone_volume,
+            launch_meeting_platform,
             get_whatsapp_state,
             refresh_whatsapp,
             whatsapp_mark_read,
@@ -655,7 +1055,17 @@ pub fn run() {
             google_logout,
             refresh_google,
             set_google_shared_drive_filter,
+            create_google_calendar_event,
             open_browser_url,
+            get_drop_shelf_state,
+            add_files_to_drop_shelf,
+            pick_files_for_drop_shelf,
+            remove_drop_shelf_item,
+            clear_drop_shelf,
+            open_drop_shelf_item,
+            reveal_drop_shelf_item,
+            copy_drop_shelf_to_clipboard,
+            zip_drop_shelf_items,
             get_screenshot_state,
             refresh_screenshots,
             set_screenshot_folder,
@@ -685,6 +1095,11 @@ pub fn run() {
                 .unwrap_or_default();
 
             let preferred_id = saved_settings.preferred_monitor_id.clone();
+            let initial_detached = if saved_settings.start_in_ultra_compact {
+                Vec::new()
+            } else {
+                saved_settings.detached_widgets.clone()
+            };
 
             WIDGETS_PAUSED.store(saved_settings.start_in_ultra_compact, Ordering::SeqCst);
             set_hide_in_fullscreen(saved_settings.hide_in_fullscreen);
@@ -725,11 +1140,17 @@ pub fn run() {
             let weather_state = init_weather(app.handle().clone());
             app.manage(weather_state);
 
+            let meetings_state = init_meetings(app.handle().clone());
+            app.manage(meetings_state);
+
             let whatsapp_state = init_whatsapp(app.handle().clone());
             app.manage(whatsapp_state);
 
             let google_state = init_google(app.handle());
             app.manage(google_state);
+
+            let dropshelf_state = init_dropshelf(app.handle());
+            app.manage(dropshelf_state);
 
             let screenshot_state = init_screenshot(app.handle());
             app.manage(screenshot_state);
@@ -756,6 +1177,16 @@ pub fn run() {
             window.show()?;
             let _ = apply_monitor_layout(&window, &state, preferred_id.as_deref());
 
+            for cfg in initial_detached {
+                let _ = spawn_or_focus_detached_widget(
+                    app.handle(),
+                    &cfg.plugin_id,
+                    Some((cfg.x_px, cfg.y_px)),
+                    cfg.always_on_top,
+                    cfg.collapsed,
+                );
+            }
+
             Ok(())
         })
         .on_window_event(|window, event| match event {
@@ -764,6 +1195,107 @@ pub fn run() {
                     let state = window.app_handle().state::<AppState>();
                     let preferred = state.settings.lock().unwrap().preferred_monitor_id.clone();
                     let _ = apply_monitor_layout(&webview, &state, preferred.as_deref());
+                }
+            }
+            WindowEvent::Moved(pos) if window.label().starts_with("widget-") => {
+                let plugin_id = window
+                    .label()
+                    .strip_prefix("widget-")
+                    .unwrap_or("")
+                    .to_string();
+                if !plugin_id.is_empty() {
+                    let app = window.app_handle();
+                    if let Some(state) = app.try_state::<AppState>() {
+                        if let Ok(mut settings) = state.settings.lock() {
+                            if let Some(entry) = settings
+                                .detached_widgets
+                                .iter_mut()
+                                .find(|w| w.plugin_id == plugin_id)
+                            {
+                                entry.x_px = pos.x;
+                                entry.y_px = pos.y;
+                                persist_settings_to_disk(&state, &settings);
+                            }
+                        }
+
+                        let is_lbutton_down = unsafe {
+                            (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0
+                        };
+                        if is_lbutton_down {
+                            let mut cursor = POINT::default();
+                            if unsafe { GetCursorPos(&mut cursor).is_ok() } {
+                                let tf = *state.transform.lock().unwrap();
+                                let rect = *state.hit_box.lock().unwrap();
+                                let rel_x =
+                                    (cursor.x - tf.origin_x_px) as f64 / tf.scale_factor;
+                                let rel_y =
+                                    (cursor.y - tf.origin_y_px) as f64 / tf.scale_factor;
+
+                                let over_bar = rel_x >= (rect.x - 28.0)
+                                    && rel_x <= (rect.x + rect.width + 28.0)
+                                    && rel_y >= -12.0
+                                    && rel_y <= (rect.y + rect.height + 38.0);
+
+                                if over_bar {
+                                    *pending_dock_mutex().lock().unwrap() =
+                                        Some((plugin_id.clone(), rel_x));
+                                    let mut last_t = last_dock_emit_mutex().lock().unwrap();
+                                    if last_t.elapsed().as_millis() >= 28 {
+                                        *last_t = Instant::now();
+                                        let _ = app.emit(
+                                            "widget:dock-hover",
+                                            DockHoverPayload {
+                                                plugin_id,
+                                                rel_x,
+                                                active: true,
+                                            },
+                                        );
+                                    }
+                                } else {
+                                    let had_hover =
+                                        pending_dock_mutex().lock().unwrap().take().is_some();
+                                    if had_hover {
+                                        let _ = app.emit(
+                                            "widget:dock-hover",
+                                            DockHoverPayload {
+                                                plugin_id,
+                                                rel_x: 0.0,
+                                                active: false,
+                                            },
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            WindowEvent::DragDrop(drag_event)
+                if window.label() == "main" || window.label() == "widget-dropshelf" =>
+            {
+                let app = window.app_handle();
+                let is_main = window.label() == "main";
+                match drag_event {
+                    DragDropEvent::Enter { .. } => {
+                        if is_main && is_widgets_paused() {
+                            set_widgets_paused_state(app, false);
+                        }
+                        let _ = app.emit("dropshelf:drag-over", true);
+                    }
+                    DragDropEvent::Over { .. } => {}
+                    DragDropEvent::Drop { paths, .. } => {
+                        let _ = app.emit("dropshelf:drag-over", false);
+                        if !paths.is_empty() {
+                            let _ = append_paths_internal(app, paths);
+                            if is_main {
+                                let _ = app.emit("dropshelf:open", ());
+                            }
+                        }
+                    }
+                    DragDropEvent::Leave => {
+                        let _ = app.emit("dropshelf:drag-over", false);
+                    }
+                    _ => {}
                 }
             }
             WindowEvent::CloseRequested { api, .. } if window.label() == "settings" => {

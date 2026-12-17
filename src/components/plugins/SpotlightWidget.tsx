@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ClipboardStatePayload,
   DrivePreferences,
+  DropShelfStatePayload,
   GoogleWorkspacePayload,
   NotesStatePayload,
   RecentFilesStatePayload,
@@ -11,7 +12,7 @@ import {
 
 interface SpotlightResultItem {
   id: string;
-  category: "Appunti" | "Note" | "File PC" | "Drive" | "Calendar" | "WhatsApp" | "Sistema";
+  category: "Appunti" | "Note" | "Mensola" | "File PC" | "Drive" | "Calendar" | "WhatsApp" | "Sistema";
   badgeColor: string;
   title: string;
   subtitle: string;
@@ -22,6 +23,7 @@ interface SpotlightExpandedCardProps {
   clipboard: ClipboardStatePayload;
   notes: NotesStatePayload;
   recentFiles: RecentFilesStatePayload;
+  dropShelf?: DropShelfStatePayload;
   google: GoogleWorkspacePayload;
   drivePrefs?: DrivePreferences;
   whatsapp: WhatsAppStatePayload;
@@ -31,6 +33,11 @@ interface SpotlightExpandedCardProps {
   onOpenUrl: (url: string | null) => void;
   onOpenWhatsApp: (messageId: string | null) => void;
   onRunSystemAction: (action: string) => void;
+  onToggleMicMute?: () => void;
+  onLaunchMeetingPlatform?: (
+    platform: "zoom" | "meet" | "teams",
+    customUrl?: string | null
+  ) => void;
   onCaptureScreenshot: () => void;
   onOpenSettings: (section?: string) => void;
   onCloseSpotlight: () => void;
@@ -40,6 +47,7 @@ export const SpotlightExpandedCard: React.FC<SpotlightExpandedCardProps> = ({
   clipboard,
   notes,
   recentFiles,
+  dropShelf,
   google,
   drivePrefs,
   whatsapp,
@@ -49,6 +57,8 @@ export const SpotlightExpandedCard: React.FC<SpotlightExpandedCardProps> = ({
   onOpenUrl,
   onOpenWhatsApp,
   onRunSystemAction,
+  onToggleMicMute,
+  onLaunchMeetingPlatform,
   onCaptureScreenshot,
   onOpenSettings,
   onCloseSpotlight,
@@ -98,11 +108,58 @@ export const SpotlightExpandedCard: React.FC<SpotlightExpandedCardProps> = ({
         exec: () => onRunSystemAction("display_off"),
       },
       {
+        id: "sys-mic-mute",
+        keywords: "microfono muto silenzia mic audio call",
+        title: "Silenzia / Riattiva Microfono",
+        subtitle: "Attiva o disattiva il microfono di sistema",
+        exec: () => {
+          onToggleMicMute?.();
+          onCloseSpotlight();
+        },
+      },
+      {
+        id: "sys-meet",
+        keywords: "google meet chiamata call video riunione",
+        title: "Avvia riunione Google Meet",
+        subtitle: "Apre una nuova stanza su meet.google.com",
+        exec: () => {
+          onLaunchMeetingPlatform?.("meet", null);
+          onCloseSpotlight();
+        },
+      },
+      {
+        id: "sys-zoom",
+        keywords: "zoom meeting call video riunione",
+        title: "Apri Zoom",
+        subtitle: "Avvia o porta in primo piano Zoom",
+        exec: () => {
+          onLaunchMeetingPlatform?.("zoom", null);
+          onCloseSpotlight();
+        },
+      },
+      {
+        id: "sys-teams",
+        keywords: "microsoft teams call video riunione",
+        title: "Apri Microsoft Teams",
+        subtitle: "Avvia o porta in primo piano Teams",
+        exec: () => {
+          onLaunchMeetingPlatform?.("teams", null);
+          onCloseSpotlight();
+        },
+      },
+      {
         id: "sys-settings",
         keywords: "impostazioni configurazione opzioni settings",
         title: "Apri Impostazioni Dynamic Island",
         subtitle: "Configura barra, widget e scorciatoie",
         exec: () => onOpenSettings("bar"),
+      },
+      {
+        id: "sys-about",
+        keywords: "guida manuale aiuto about info versione autore",
+        title: "Guida all'utilizzo e Info (About)",
+        subtitle: "Manuale funzioni, scorciatoie, versione e autore",
+        exec: () => onOpenSettings("about"),
       },
     ];
 
@@ -159,6 +216,29 @@ export const SpotlightExpandedCard: React.FC<SpotlightExpandedCardProps> = ({
             onCloseSpotlight();
           },
         });
+      }
+    }
+
+    // 3B. Area di appoggio file (Drop Shelf)
+    if (dropShelf) {
+      for (const item of dropShelf.items) {
+        if (
+          !q ||
+          item.name.toLowerCase().includes(q) ||
+          item.folderName.toLowerCase().includes(q)
+        ) {
+          list.push({
+            id: `ds-${item.id}`,
+            category: "Mensola",
+            badgeColor: "bg-cyan-500/20 text-cyan-700 dark:text-cyan-300",
+            title: item.name,
+            subtitle: `Area di appoggio · ${item.sizeLabel}`,
+            onExecute: () => {
+              onOpenRecentFile(item.filePath);
+              onCloseSpotlight();
+            },
+          });
+        }
       }
     }
 
@@ -257,6 +337,7 @@ export const SpotlightExpandedCard: React.FC<SpotlightExpandedCardProps> = ({
     clipboard.items,
     notes.items,
     recentFiles.items,
+    dropShelf,
     google.recentFiles,
     drivePrefs,
     google.events,
@@ -267,6 +348,8 @@ export const SpotlightExpandedCard: React.FC<SpotlightExpandedCardProps> = ({
     onOpenUrl,
     onOpenWhatsApp,
     onRunSystemAction,
+    onToggleMicMute,
+    onLaunchMeetingPlatform,
     onCaptureScreenshot,
     onOpenSettings,
     onCloseSpotlight,

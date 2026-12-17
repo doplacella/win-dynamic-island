@@ -5,8 +5,10 @@ export type PluginId =
   | "volume"
   | "pomodoro"
   | "weather"
+  | "meetings"
   | "calendar"
   | "drive"
+  | "dropshelf"
   | "screenshot"
   | "clipboard"
   | "network"
@@ -16,6 +18,22 @@ export type PluginId =
   | "whatsapp";
 
 export type ThemeMode = "light" | "dark" | "system";
+
+export type BarSurfaceTheme =
+  | "adaptive"
+  | "notch-oled"
+  | "frosted-glass"
+  | "space-titanium"
+  | "midnight"
+  | "silver-aqua";
+
+export type AccentColorId =
+  | "sky"
+  | "indigo"
+  | "graphite"
+  | "emerald"
+  | "amber"
+  | "rose";
 
 export type MotionPreset =
   | "elastic"
@@ -34,6 +52,7 @@ export interface HotkeyBindings {
 
 export interface CompactIndicatorsPreferences {
   enabled: boolean;
+  showPrivacyLeds: boolean;
   showMedia: boolean;
   showPomodoro: boolean;
   showWeather: boolean;
@@ -49,8 +68,14 @@ export interface LiveActivityPreferences {
   autoCloseSeconds: number;
 }
 
+export type WeatherIconStyle = "classic" | "meteocons";
+
 export interface AppearancePreferences {
   themeMode: ThemeMode;
+  surfaceTheme: BarSurfaceTheme;
+  accentColor: AccentColorId;
+  weatherIconStyle: WeatherIconStyle;
+  compactTypography: boolean;
   animationsEnabled: boolean;
   motionPreset: MotionPreset;
   barOpacity: number;
@@ -84,20 +109,36 @@ export interface MediaPayload {
   thumbnail: string | null;
 }
 
-export interface LyricLine {
+export interface LyricWord {
   timeMs: number;
   text: string;
+}
+
+export interface LyricLine {
+  timeMs: number;
+  endTimeMs: number;
+  text: string;
+  words: LyricWord[];
 }
 
 export interface LyricsPayload {
   trackKey: string;
   status: "idle" | "loading" | "synced" | "plain" | "not_found";
   instrumental: boolean;
+  sourceTitle?: string | null;
+  sourceArtist?: string | null;
   lines: LyricLine[];
 }
 
+export type KaraokeHighlightMode = "fill" | "glow";
+export type KaraokeFontSize = "sm" | "md" | "lg";
+
 export interface MediaPreferences {
   showLyrics: boolean;
+  karaokeHighlightMode: KaraokeHighlightMode;
+  karaokeFontSize: KaraokeFontSize;
+  lyricsOffsetMs: number;
+  showCompactLyricLine: boolean;
 }
 
 export interface DiskVolumeInfo {
@@ -291,8 +332,18 @@ export interface RecentFilesPreferences {
   maxItems: number;
 }
 
+export interface CreateCalendarEventInput {
+  title: string;
+  dateIso: string;
+  startTime: string | null;
+  durationMinutes: number;
+  isAllDay: boolean;
+  addGoogleMeet: boolean;
+}
+
 export interface GoogleWorkspacePayload {
   authenticated: boolean;
+  canWriteCalendar: boolean;
   hasClientCredentials: boolean;
   configuredClientIdPreview: string | null;
   email: string | null;
@@ -430,4 +481,48 @@ export interface WhatsAppStatePayload {
 export interface WhatsAppPreferences {
   maxItems: number;
   showPreview: boolean;
+}
+
+export interface DropShelfItem {
+  id: string;
+  name: string;
+  filePath: string;
+  folderName: string;
+  extension: string;
+  fileType:
+    | "doc"
+    | "sheet"
+    | "slide"
+    | "pdf"
+    | "image"
+    | "video"
+    | "audio"
+    | "archive"
+    | "code"
+    | "folder"
+    | "file";
+  sizeBytes: number;
+  sizeLabel: string;
+  isDir: boolean;
+  addedAtUnix: number;
+}
+
+export interface DropShelfStatePayload {
+  items: DropShelfItem[];
+  totalSizeBytes: number;
+  totalSizeLabel: string;
+}
+
+export interface DropShelfPreferences {
+  autoOpenOnDrag: boolean;
+}
+
+export interface MeetingsStatePayload {
+  micInUse: boolean;
+  micApps: string[];
+  cameraInUse: boolean;
+  cameraApps: string[];
+  micAvailable: boolean;
+  micMuted: boolean;
+  micVolumePercent: number;
 }

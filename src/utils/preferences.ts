@@ -6,6 +6,7 @@ import {
   ClipboardPreferences,
   CompactIndicatorsPreferences,
   DrivePreferences,
+  DropShelfPreferences,
   LiveActivityPreferences,
   MediaPreferences,
   NetworkPreferences,
@@ -25,8 +26,10 @@ export const DEFAULT_PLUGINS: PluginConfig[] = [
   { id: "spotlight", label: "Ricerca Spotlight", enabled: true },
   { id: "media", label: "Media Control (SMTC)", enabled: true },
   { id: "volume", label: "Controlli Volume", enabled: true },
+  { id: "meetings", label: "Riunioni & Privacy", enabled: true },
   { id: "calendar", label: "Google Calendar", enabled: true },
   { id: "drive", label: "File Recenti & Drive", enabled: true },
+  { id: "dropshelf", label: "Area di Appoggio File", enabled: true },
   { id: "whatsapp", label: "Notifiche WhatsApp", enabled: true },
   { id: "screenshot", label: "Screenshot", enabled: true },
   { id: "clipboard", label: "Cronologia Appunti", enabled: true },
@@ -47,6 +50,7 @@ export const MEDIA_PREFS_KEY = "wdi_media_prefs";
 export const WEATHER_PREFS_KEY = "wdi_weather_prefs";
 export const CALENDAR_PREFS_KEY = "wdi_calendar_prefs";
 export const DRIVE_PREFS_KEY = "wdi_drive_prefs";
+export const DROPSHELF_PREFS_KEY = "wdi_dropshelf_prefs";
 export const RECENT_FILES_PREFS_KEY = "wdi_recent_files_prefs";
 export const SCREENSHOT_PREFS_KEY = "wdi_screenshot_prefs";
 export const CLIPBOARD_PREFS_KEY = "wdi_clipboard_prefs";
@@ -60,6 +64,7 @@ export const WHATSAPP_PREFS_KEY = "wdi_whatsapp_prefs";
 
 export const DEFAULT_COMPACT_INDICATORS_PREFS: CompactIndicatorsPreferences = {
   enabled: true,
+  showPrivacyLeds: true,
   showMedia: true,
   showPomodoro: true,
   showWeather: true,
@@ -77,6 +82,10 @@ export const DEFAULT_LIVE_ACTIVITY_PREFS: LiveActivityPreferences = {
 
 export const DEFAULT_APPEARANCE_PREFS: AppearancePreferences = {
   themeMode: "system",
+  surfaceTheme: "adaptive",
+  accentColor: "sky",
+  weatherIconStyle: "classic",
+  compactTypography: true,
   animationsEnabled: true,
   motionPreset: "elastic",
   barOpacity: 96,
@@ -84,6 +93,10 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePreferences = {
 
 export const DEFAULT_MEDIA_PREFS: MediaPreferences = {
   showLyrics: true,
+  karaokeHighlightMode: "fill",
+  karaokeFontSize: "md",
+  lyricsOffsetMs: 0,
+  showCompactLyricLine: true,
 };
 
 export const DEFAULT_WEATHER_PREFS: WeatherPreferences = {
@@ -101,6 +114,10 @@ export const DEFAULT_CALENDAR_PREFS: CalendarPreferences = {
 
 export const DEFAULT_RECENT_FILES_PREFS: RecentFilesPreferences = {
   maxItems: 4,
+};
+
+export const DEFAULT_DROPSHELF_PREFS: DropShelfPreferences = {
+  autoOpenOnDrag: true,
 };
 
 export const DEFAULT_DRIVE_PREFS: DrivePreferences = {

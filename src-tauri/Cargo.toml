@@ -1,6 +1,6 @@
 [package]
 name = "win-dynamic-island"
-version = "0.28.1"
+version = "0.38.0"
 edition = "2021"
 
 [lib]
@@ -59,3 +59,10 @@ windows = { version = "0.58", features = [
     "Win32_UI_Shell_PropertiesSystem",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

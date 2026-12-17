@@ -46,10 +46,59 @@ struct PersistedWhatsAppState {
     dismissed_ids: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct DbSignature {
+    db_len: u64,
+    db_mtime_nanos: u128,
+    wal_len: u64,
+    wal_mtime_nanos: u128,
+    persisted_rev: u64,
+}
+
 pub struct WhatsAppState {
     pub payload: Arc<Mutex<WhatsAppStatePayload>>,
     persisted: Arc<Mutex<PersistedWhatsAppState>>,
+    persisted_rev: Arc<std::sync::atomic::AtomicU64>,
     state_path: PathBuf,
+}
+
+fn current_wpn_signature(rev: u64) -> DbSignature {
+    let Ok(local_app_data) = std::env::var("LOCALAPPDATA") else {
+        return DbSignature {
+            persisted_rev: rev,
+            ..Default::default()
+        };
+    };
+    let notif_dir = Path::new(&local_app_data)
+        .join("Microsoft")
+        .join("Windows")
+        .join("Notifications");
+
+    let file_sig = |p: PathBuf| -> (u64, u128) {
+        fs::metadata(p)
+            .ok()
+            .map(|m| {
+                let nanos = m
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                    .map(|d| d.as_nanos())
+                    .unwrap_or(0);
+                (m.len(), nanos)
+            })
+            .unwrap_or((0, 0))
+    };
+
+    let (db_len, db_mtime_nanos) = file_sig(notif_dir.join("wpndatabase.db"));
+    let (wal_len, wal_mtime_nanos) = file_sig(notif_dir.join("wpndatabase.db-wal"));
+
+    DbSignature {
+        db_len,
+        db_mtime_nanos,
+        wal_len,
+        wal_mtime_nanos,
+        persisted_rev: rev,
+    }
 }
 
 fn save_persisted(path: &Path, data: &PersistedWhatsAppState) {
@@ -303,6 +352,13 @@ fn scan_wpndatabase_toasts(
     let mut by_id: HashMap<String, WhatsAppMessageItem> = HashMap::new();
 
     for path in &db_files {
+        let Ok(meta) = fs::metadata(path) else {
+            continue;
+        };
+        // Evita letture eccessive su database molto grandi
+        if meta.len() > 24 * 1024 * 1024 {
+            continue;
+        }
         let Ok(bytes) = fs::read(path) else {
             continue;
         };
@@ -467,31 +523,44 @@ pub fn init_whatsapp(app: AppHandle) -> WhatsAppState {
     let initial_payload = build_whatsapp_payload(&initial_persisted);
     let payload = Arc::new(Mutex::new(initial_payload));
     let persisted = Arc::new(Mutex::new(initial_persisted));
+    let persisted_rev = Arc::new(std::sync::atomic::AtomicU64::new(1));
 
     let payload_clone = payload.clone();
     let persisted_clone = persisted.clone();
+    let rev_clone = persisted_rev.clone();
 
-    std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_millis(2000));
-        if crate::is_widgets_paused() {
-            continue;
-        }
+    std::thread::spawn(move || {
+        let mut last_sig = current_wpn_signature(1);
+        loop {
+            std::thread::sleep(Duration::from_millis(2500));
+            if crate::is_widgets_paused() {
+                continue;
+            }
 
-        let next = {
-            let p_guard = persisted_clone.lock().unwrap();
-            build_whatsapp_payload(&p_guard)
-        };
+            let rev_now = rev_clone.load(std::sync::atomic::Ordering::SeqCst);
+            let sig_now = current_wpn_signature(rev_now);
+            if sig_now == last_sig {
+                continue;
+            }
+            last_sig = sig_now;
 
-        let mut guard = payload_clone.lock().unwrap();
-        if *guard != next {
-            *guard = next.clone();
-            let _ = app.emit("whatsapp:update", &next);
+            let next = {
+                let p_guard = persisted_clone.lock().unwrap();
+                build_whatsapp_payload(&p_guard)
+            };
+
+            let mut guard = payload_clone.lock().unwrap();
+            if *guard != next {
+                *guard = next.clone();
+                let _ = app.emit("whatsapp:update", &next);
+            }
         }
     });
 
     WhatsAppState {
         payload,
         persisted,
+        persisted_rev,
         state_path,
     }
 }
@@ -527,6 +596,7 @@ pub fn whatsapp_mark_read(
             p_guard.read_ids.push(id);
             trim_id_history(&mut p_guard.read_ids, 250);
             save_persisted(&state.state_path, &p_guard);
+            state.persisted_rev.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
         build_whatsapp_payload(&p_guard)
     };
@@ -558,6 +628,7 @@ pub fn whatsapp_mark_all_read(
         }
         trim_id_history(&mut p_guard.read_ids, 250);
         save_persisted(&state.state_path, &p_guard);
+            state.persisted_rev.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         build_whatsapp_payload(&p_guard)
     };
     *state.payload.lock().unwrap() = next.clone();
@@ -588,6 +659,7 @@ pub fn whatsapp_clear_all(
         }
         trim_id_history(&mut p_guard.dismissed_ids, 250);
         save_persisted(&state.state_path, &p_guard);
+            state.persisted_rev.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         build_whatsapp_payload(&p_guard)
     };
     *state.payload.lock().unwrap() = next.clone();

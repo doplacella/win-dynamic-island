@@ -692,6 +692,36 @@ pub fn get_media_lyrics(state: State<'_, SmtcState>) -> LyricsPayload {
 }
 
 #[tauri::command]
+pub fn retry_media_lyrics(
+    custom_title: Option<String>,
+    custom_artist: Option<String>,
+    state: State<'_, SmtcState>,
+) {
+    let snapshot = state.current.lock().ok().and_then(|g| g.clone());
+    if let Some(p) = snapshot {
+        let track_key = format!("{}::{}::{}", p.app_id, p.title, p.artist);
+        let title_q = custom_title
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&p.title);
+        let artist_q = custom_artist
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&p.artist);
+
+        state.lyrics.retry_track(
+            &track_key,
+            title_q,
+            artist_q,
+            &p.album,
+            p.duration_sec,
+        );
+    }
+}
+
+#[tauri::command]
 pub fn get_detected_media_apps(state: State<'_, SmtcState>) -> Vec<DetectedMediaApp> {
     state.detected_apps.lock().unwrap().clone()
 }
