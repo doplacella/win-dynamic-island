@@ -1,21 +1,85 @@
 export type PluginId =
+  | "spotlight"
   | "media"
   | "sysmon"
   | "volume"
   | "pomodoro"
   | "weather"
+  | "meetings"
   | "calendar"
   | "drive"
+  | "dropshelf"
+  | "filetools"
   | "screenshot"
   | "clipboard"
   | "network"
   | "battery"
-  | "notes";
+  | "quickactions"
+  | "notes"
+  | "whatsapp";
 
 export type ThemeMode = "light" | "dark" | "system";
 
+export type BarSurfaceTheme =
+  | "adaptive"
+  | "notch-oled"
+  | "frosted-glass"
+  | "space-titanium"
+  | "midnight"
+  | "silver-aqua";
+
+export type AccentColorId =
+  | "sky"
+  | "indigo"
+  | "graphite"
+  | "emerald"
+  | "amber"
+  | "rose";
+
+export type MotionPreset =
+  | "elastic"
+  | "bouncy"
+  | "smooth"
+  | "snappy"
+  | "gentle";
+
+export interface HotkeyBindings {
+  spotlight: string;
+  clipboard: string;
+  notes: string;
+  screenshot: string;
+  ultraCompact: string;
+}
+
+export interface CompactIndicatorsPreferences {
+  enabled: boolean;
+  showPrivacyLeds: boolean;
+  showMedia: boolean;
+  showPomodoro: boolean;
+  showWeather: boolean;
+}
+
+export interface LiveActivityPreferences {
+  enabled: boolean;
+  calendarAlert: boolean;
+  whatsappAlert: boolean;
+  pomodoroComplete: boolean;
+  mediaTrackChange: boolean;
+  batteryLow: boolean;
+  autoCloseSeconds: number;
+}
+
+export type WeatherIconStyle = "classic" | "meteocons";
+
 export interface AppearancePreferences {
   themeMode: ThemeMode;
+  surfaceTheme: BarSurfaceTheme;
+  accentColor: AccentColorId;
+  weatherIconStyle: WeatherIconStyle;
+  compactTypography: boolean;
+  animationsEnabled: boolean;
+  motionPreset: MotionPreset;
+  barOpacity: number;
 }
 
 export interface PluginConfig {
@@ -41,7 +105,107 @@ export interface MediaPayload {
   isPlaying: boolean;
   positionSec: number;
   durationSec: number;
+  positionMs: number;
+  durationMs: number;
   thumbnail: string | null;
+}
+
+export interface LyricWord {
+  timeMs: number;
+  text: string;
+}
+
+export interface LyricLine {
+  timeMs: number;
+  endTimeMs: number;
+  text: string;
+  words: LyricWord[];
+}
+
+export interface LyricsPayload {
+  trackKey: string;
+  status: "idle" | "loading" | "synced" | "plain" | "not_found";
+  instrumental: boolean;
+  sourceTitle?: string | null;
+  sourceArtist?: string | null;
+  lines: LyricLine[];
+}
+
+export type KaraokeHighlightMode = "fill" | "glow";
+export type KaraokeFontSize = "sm" | "md" | "lg";
+
+export interface MediaPreferences {
+  showLyrics: boolean;
+  showRadio: boolean;
+  karaokeHighlightMode: KaraokeHighlightMode;
+  karaokeFontSize: KaraokeFontSize;
+  lyricsOffsetMs: number;
+  showCompactLyricLine: boolean;
+}
+
+export interface WebRadioStation {
+  id: string;
+  name: string;
+  shortCode: string;
+  accentHex: string;
+  streamUrl: string;
+  iconUrl: string | null;
+  enabled: boolean;
+  aliases: string[];
+  isCustom?: boolean;
+}
+
+export interface WebRadioPreferences {
+  volumePercent: number;
+  stations: WebRadioStation[];
+}
+
+export interface TvItaliaIconEntry {
+  name: string;
+  path: string;
+  url: string;
+}
+
+export interface TvItaliaIconsCache {
+  repo: string;
+  branch: string;
+  updatedAtUnix: number;
+  icons: TvItaliaIconEntry[];
+  lastError: string | null;
+}
+
+export interface RadioStreamMatch {
+  stationId: string;
+  name: string;
+  urlResolved: string;
+  codec: string;
+  bitrate: number;
+}
+
+export interface RadioNowPlayingPayload {
+  streamUrl: string;
+  rawTitle: string | null;
+  title: string | null;
+  artist: string | null;
+  supportsIcy: boolean;
+  icyName: string | null;
+}
+
+export interface DiskVolumeInfo {
+  drive: string;
+  label: string;
+  isRemovable: boolean;
+  usedGb: number;
+  freeGb: number;
+  totalGb: number;
+  percent: number;
+}
+
+export interface ProcessUsageInfo {
+  pid: number;
+  name: string;
+  cpuPercent: number;
+  ramMb: number;
 }
 
 export interface SysMonPayload {
@@ -49,16 +213,45 @@ export interface SysMonPayload {
   ramPercent: number;
   ramUsedGb: number;
   ramTotalGb: number;
+  disks: DiskVolumeInfo[];
+  topCpuProcesses: ProcessUsageInfo[];
+  topRamProcesses: ProcessUsageInfo[];
 }
 
 export interface SysMonPreferences {
   showCpuCompact: boolean;
   showRamCompact: boolean;
+  showDiskSection: boolean;
+  showTopProcesses: boolean;
+}
+
+export interface AudioOutputDevice {
+  id: string;
+  name: string;
+  isDefault: boolean;
+}
+
+export interface AppAudioSessionItem {
+  pid: number;
+  name: string;
+  volumePercent: number;
+  isMuted: boolean;
+  isSystemSounds: boolean;
 }
 
 export interface VolumePayload {
   volumePercent: number;
   isMuted: boolean;
+  activeDeviceId: string;
+  activeDeviceName: string;
+  outputDevices: AudioOutputDevice[];
+  appSessions: AppAudioSessionItem[];
+}
+
+export interface VolumeSpectrumPayload {
+  bands: number[];
+  peakPercent: number;
+  isActive: boolean;
 }
 
 export interface VolumePreferences {
@@ -111,11 +304,18 @@ export interface WeatherPayload {
   conditionLabel: string;
   isDay: boolean;
   updatedAt: string;
+  sunrise: string;
+  sunset: string;
+  sunriseMinutes: number;
+  sunsetMinutes: number;
+  cityTimeMinutes: number;
 }
 
 export interface CalendarEventItem {
   id: string;
   title: string;
+  dateIso: string;
+  endDateIso: string;
   timeRange: string;
   startsInMinutes: number | null;
   isAllDay: boolean;
@@ -126,6 +326,12 @@ export interface CalendarEventItem {
 
 export interface CalendarPreferences {
   showPastEvents: boolean;
+  maxItems: number;
+}
+
+export interface SharedDriveItem {
+  id: string;
+  name: string;
 }
 
 export interface DriveFileItem {
@@ -135,14 +341,59 @@ export interface DriveFileItem {
   modifiedLabel: string;
   modifiedBy: string | null;
   webViewLink: string | null;
+  isSharedDrive: boolean;
+  sharedDriveId: string | null;
+  sharedDriveName: string | null;
 }
 
 export interface DrivePreferences {
   maxItems: number;
+  includeSharedDrives: boolean;
+  enabledSharedDriveIds: string[] | null;
+}
+
+export interface RecentLocalFileItem {
+  id: string;
+  name: string;
+  filePath: string;
+  folderName: string;
+  extension: string;
+  fileType:
+    | "doc"
+    | "sheet"
+    | "slide"
+    | "pdf"
+    | "image"
+    | "video"
+    | "audio"
+    | "archive"
+    | "code"
+    | "file";
+  modifiedLabel: string;
+  accessedAtUnix: number;
+}
+
+export interface RecentFilesStatePayload {
+  folderPath: string;
+  items: RecentLocalFileItem[];
+}
+
+export interface RecentFilesPreferences {
+  maxItems: number;
+}
+
+export interface CreateCalendarEventInput {
+  title: string;
+  dateIso: string;
+  startTime: string | null;
+  durationMinutes: number;
+  isAllDay: boolean;
+  addGoogleMeet: boolean;
 }
 
 export interface GoogleWorkspacePayload {
   authenticated: boolean;
+  canWriteCalendar: boolean;
   hasClientCredentials: boolean;
   configuredClientIdPreview: string | null;
   email: string | null;
@@ -150,6 +401,8 @@ export interface GoogleWorkspacePayload {
   lastError: string | null;
   events: CalendarEventItem[];
   recentFiles: DriveFileItem[];
+  sharedDrives: SharedDriveItem[];
+  sharedDrivesCount: number;
 }
 
 export interface ScreenshotItem {
@@ -198,6 +451,7 @@ export interface NetworkPayload {
   isConnected: boolean;
   adapterName: string;
   connectionType: string;
+  localIp: string | null;
   downloadBytesPerSec: number;
   uploadBytesPerSec: number;
   sessionDownloadBytes: number;
@@ -222,10 +476,18 @@ export interface BatteryPayload {
   remainingMinutes: number | null;
   powerProfile: PowerProfileId;
   powerProfileLabel: string;
+  brightnessPercent: number | null;
 }
 
 export interface BatteryPreferences {
   lowBatteryThreshold: number;
+}
+
+export interface QuickActionsPayload {
+  bluetoothAvailable: boolean;
+  bluetoothEnabled: boolean;
+  recycleBinItems: number;
+  recycleBinSizeMb: number;
 }
 
 export interface NoteItem {
@@ -245,4 +507,137 @@ export interface NotesStatePayload {
 export interface NotesPreferences {
   defaultIsTodo: boolean;
   showCompleted: boolean;
+}
+
+export interface WhatsAppMessageItem {
+  id: string;
+  sender: string;
+  groupName: string | null;
+  message: string;
+  timeLabel: string;
+  timestampUnix: number;
+  unread: boolean;
+  source: "desktop" | "web";
+}
+
+export interface WhatsAppStatePayload {
+  unreadCount: number;
+  totalCount: number;
+  whatsappInstalled: boolean;
+  isRunning: boolean;
+  items: WhatsAppMessageItem[];
+}
+
+export interface WhatsAppPreferences {
+  maxItems: number;
+  showPreview: boolean;
+}
+
+export interface GoogleContactItem {
+  resourceName: string;
+  displayName: string;
+  email: string | null;
+  phone: string | null;
+  photoUrl: string | null;
+  isStarred: boolean;
+}
+
+export interface GoogleContactsPayload {
+  authenticated: boolean;
+  hasContactsAccess: boolean;
+  contactsError: string | null;
+  lastSyncUnix: number;
+  items: GoogleContactItem[];
+}
+
+export type ContactDefaultClickAction = "menu" | "whatsapp" | "email";
+
+export interface ContactsPreferences {
+  orderedFavoriteIds: string[];
+  addedFavoriteIds: string[];
+  removedStarredIds: string[];
+  gridColumns: 3 | 4;
+  defaultClickAction: ContactDefaultClickAction;
+  showPhotos: boolean;
+}
+
+export interface DropShelfItem {
+  id: string;
+  name: string;
+  filePath: string;
+  folderName: string;
+  extension: string;
+  fileType:
+    | "doc"
+    | "sheet"
+    | "slide"
+    | "pdf"
+    | "image"
+    | "video"
+    | "audio"
+    | "archive"
+    | "code"
+    | "folder"
+    | "file";
+  sizeBytes: number;
+  sizeLabel: string;
+  isDir: boolean;
+  addedAtUnix: number;
+}
+
+export interface DropShelfStatePayload {
+  items: DropShelfItem[];
+  totalSizeBytes: number;
+  totalSizeLabel: string;
+}
+
+export interface DropShelfPreferences {
+  autoOpenOnDrag: boolean;
+}
+
+export interface MeetingsStatePayload {
+  micInUse: boolean;
+  micApps: string[];
+  cameraInUse: boolean;
+  cameraApps: string[];
+  micAvailable: boolean;
+  micMuted: boolean;
+  micVolumePercent: number;
+}
+
+export type FileToolId = "resize" | "convert" | "img2pdf" | "rename" | "pdf";
+
+export interface FileToolResult {
+  processedCount: number;
+  failedCount: number;
+  outputPaths: string[];
+  outputDir: string | null;
+  totalBeforeBytes: number;
+  totalAfterBytes: number;
+  savingsPercent: number;
+  message: string;
+  errors: string[];
+}
+
+export interface PdfInfoPayload {
+  filePath: string;
+  pageCount: number;
+}
+
+export interface BatchRenameOptions {
+  prefix: string;
+  suffix: string;
+  addDatePrefix: boolean;
+  findText: string;
+  replaceText: string;
+  useNumbering: boolean;
+  startNumber: number;
+  keepOriginalName: boolean;
+}
+
+export interface FileToolsPreferences {
+  defaultScalePercent: number;
+  defaultQualityPercent: number;
+  defaultConvertToJpeg: boolean;
+  defaultPdfPageMode: "a4" | "fit";
 }

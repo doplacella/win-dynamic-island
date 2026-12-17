@@ -1,12 +1,14 @@
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
-use chrono::{DateTime, Local, NaiveDate, TimeZone, Utc};
+use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use rand::{distributions::Alphanumeric, Rng};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -21,6 +23,8 @@ const GOOGLE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const GOOGLE_USERINFO_URL: &str = "https://www.googleapis.com/oauth2/v2/userinfo";
 const CALENDAR_EVENTS_URL: &str = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 const DRIVE_FILES_URL: &str = "https://www.googleapis.com/drive/v3/files";
+const DRIVE_SHARED_DRIVES_URL: &str = "https://www.googleapis.com/drive/v3/drives";
+const PEOPLE_CONNECTIONS_URL: &str = "https://people.googleapis.com/v1/people/me/connections";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct StoredClientCredentials {
@@ -41,12 +45,21 @@ struct StoredTokens {
 pub struct CalendarEventItem {
     pub id: String,
     pub title: String,
+    pub date_iso: String,
+    pub end_date_iso: String,
     pub time_range: String,
     pub starts_in_minutes: Option<i64>,
     pub is_all_day: bool,
     pub is_past: bool,
     pub meet_link: Option<String>,
     pub html_link: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedDriveItem {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -58,12 +71,16 @@ pub struct DriveFileItem {
     pub modified_label: String,
     pub modified_by: Option<String>,
     pub web_view_link: Option<String>,
+    pub is_shared_drive: bool,
+    pub shared_drive_id: Option<String>,
+    pub shared_drive_name: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Default)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GoogleWorkspacePayload {
     pub authenticated: bool,
+    pub can_write_calendar: bool,
     pub has_client_credentials: bool,
     pub configured_client_id_preview: Option<String>,
     pub email: Option<String>,
@@ -71,13 +88,66 @@ pub struct GoogleWorkspacePayload {
     pub last_error: Option<String>,
     pub events: Vec<CalendarEventItem>,
     pub recent_files: Vec<DriveFileItem>,
+    pub shared_drives: Vec<SharedDriveItem>,
+    pub shared_drives_count: usize,
+}
+
+impl Default for GoogleWorkspacePayload {
+    fn default() -> Self {
+        Self {
+            authenticated: false,
+            can_write_calendar: true,
+            has_client_credentials: false,
+            configured_client_id_preview: None,
+            email: None,
+            auth_in_progress: false,
+            last_error: None,
+            events: Vec::new(),
+            recent_files: Vec::new(),
+            shared_drives: Vec::new(),
+            shared_drives_count: 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct StoredDriveFilter {
+    include_shared_drives: Option<bool>,
+    enabled_shared_drive_ids: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GoogleContactItem {
+    pub resource_name: String,
+    pub display_name: String,
+    pub email: Option<String>,
+    pub phone: Option<String>,
+    pub photo_url: Option<String>,
+    pub is_starred: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GoogleContactsPayload {
+    pub authenticated: bool,
+    pub has_contacts_access: bool,
+    pub contacts_error: Option<String>,
+    pub last_sync_unix: i64,
+    pub items: Vec<GoogleContactItem>,
 }
 
 pub struct GoogleState {
     pub payload: Arc<Mutex<GoogleWorkspacePayload>>,
+    pub contacts: Arc<Mutex<GoogleContactsPayload>>,
     tokens: Arc<Mutex<Option<StoredTokens>>>,
+    drive_filter: Arc<Mutex<StoredDriveFilter>>,
+    filter_path: PathBuf,
     token_path: PathBuf,
     creds_path: PathBuf,
+    contacts_path: PathBuf,
+    contacts_dirty: Arc<AtomicBool>,
     refresh_notify: Arc<Notify>,
 }
 
@@ -118,6 +188,17 @@ struct EventDateTime {
 }
 
 #[derive(Deserialize)]
+struct SharedDrivesListResponse {
+    drives: Option<Vec<RawSharedDrive>>,
+}
+
+#[derive(Deserialize)]
+struct RawSharedDrive {
+    id: String,
+    name: String,
+}
+
+#[derive(Deserialize)]
 struct DriveListResponse {
     files: Option<Vec<RawDriveFile>>,
 }
@@ -130,6 +211,8 @@ struct RawDriveFile {
     mime_type: String,
     modified_time: Option<String>,
     web_view_link: Option<String>,
+    drive_id: Option<String>,
+    team_drive_id: Option<String>,
     last_modifying_user: Option<DriveUser>,
 }
 
@@ -137,6 +220,61 @@ struct RawDriveFile {
 #[serde(rename_all = "camelCase")]
 struct DriveUser {
     display_name: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PeopleConnectionsResponse {
+    connections: Option<Vec<RawPerson>>,
+    next_page_token: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawPerson {
+    resource_name: Option<String>,
+    names: Option<Vec<RawPersonName>>,
+    email_addresses: Option<Vec<RawPersonEmail>>,
+    phone_numbers: Option<Vec<RawPersonPhone>>,
+    photos: Option<Vec<RawPersonPhoto>>,
+    memberships: Option<Vec<RawPersonMembership>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawPersonName {
+    display_name: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawPersonEmail {
+    value: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawPersonPhone {
+    canonical_form: Option<String>,
+    value: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawPersonPhoto {
+    url: Option<String>,
+    default: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawPersonMembership {
+    contact_group_membership: Option<RawContactGroupMembership>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawContactGroupMembership {
+    contact_group_id: Option<String>,
+    contact_group_resource_name: Option<String>,
 }
 
 fn clean_credential(raw: &str) -> String {
@@ -189,6 +327,97 @@ fn resolve_oauth_credentials(creds_path: &PathBuf) -> Result<(String, Option<Str
     Err("Inserisci Client ID e Client Secret di Google Cloud (App desktop).".to_string())
 }
 
+fn read_tokens_snapshot(tokens: &Arc<Mutex<Option<StoredTokens>>>) -> Option<StoredTokens> {
+    tokens.lock().unwrap().clone()
+}
+
+fn read_drive_filter_snapshot(drive_filter: &Arc<Mutex<StoredDriveFilter>>) -> StoredDriveFilter {
+    drive_filter.lock().unwrap().clone()
+}
+
+fn apply_workspace_update(
+    payload: &Arc<Mutex<GoogleWorkspacePayload>>,
+    email: Option<String>,
+    events_res: Result<Vec<CalendarEventItem>, String>,
+    files_res: Result<(Vec<DriveFileItem>, Vec<SharedDriveItem>), String>,
+) -> Option<GoogleWorkspacePayload> {
+    let mut guard = payload.lock().unwrap();
+    let prev_snapshot = guard.clone();
+    guard.authenticated = true;
+    guard.email = email;
+
+    match events_res {
+        Ok(ev) => {
+            guard.events = ev;
+            guard.last_error = None;
+        }
+        Err(e) => {
+            guard.last_error = Some(e);
+        }
+    }
+
+    if let Ok((fl, shared_list)) = files_res {
+        guard.shared_drives_count = shared_list.len();
+        guard.shared_drives = shared_list;
+        guard.recent_files = fl;
+    }
+
+    if *guard != prev_snapshot {
+        Some(guard.clone())
+    } else {
+        None
+    }
+}
+
+fn apply_workspace_error(
+    payload: &Arc<Mutex<GoogleWorkspacePayload>>,
+    err: String,
+) -> Option<GoogleWorkspacePayload> {
+    let mut guard = payload.lock().unwrap();
+    let prev_snapshot = guard.clone();
+    guard.last_error = Some(err);
+    if *guard != prev_snapshot {
+        Some(guard.clone())
+    } else {
+        None
+    }
+}
+
+fn read_contacts_sync_flags(contacts: &Arc<Mutex<GoogleContactsPayload>>) -> (bool, bool) {
+    let cg = contacts.lock().unwrap();
+    (cg.has_contacts_access, cg.contacts_error.is_some())
+}
+
+fn apply_contacts_update(
+    contacts: &Arc<Mutex<GoogleContactsPayload>>,
+    contacts_path: &PathBuf,
+    fetched: Result<Vec<GoogleContactItem>, (bool, String)>,
+) -> Option<GoogleContactsPayload> {
+    let mut cg = contacts.lock().unwrap();
+    let prev_c = cg.clone();
+    cg.authenticated = true;
+    match fetched {
+        Ok(items) => {
+            cg.has_contacts_access = true;
+            cg.contacts_error = None;
+            cg.last_sync_unix = Utc::now().timestamp();
+            cg.items = items;
+            if let Ok(json) = serde_json::to_string(&*cg) {
+                let _ = fs::write(contacts_path, json);
+            }
+        }
+        Err((needs_reauth, msg)) => {
+            cg.has_contacts_access = !needs_reauth;
+            cg.contacts_error = Some(msg);
+        }
+    }
+    if *cg != prev_c {
+        Some(cg.clone())
+    } else {
+        None
+    }
+}
+
 pub fn init_google(app: &AppHandle) -> GoogleState {
     let data_dir = app
         .path()
@@ -197,10 +426,32 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
     let _ = fs::create_dir_all(&data_dir);
     let token_path = data_dir.join("google_oauth.json");
     let creds_path = data_dir.join("google_client_config.json");
+    let filter_path = data_dir.join("google_drive_filter.json");
+    let contacts_path = data_dir.join("google_contacts_cache.json");
 
     let initial_tokens: Option<StoredTokens> = fs::read_to_string(&token_path)
         .ok()
         .and_then(|raw| serde_json::from_str(&raw).ok());
+
+    let initial_filter: StoredDriveFilter = fs::read_to_string(&filter_path)
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default();
+
+    let mut initial_contacts: GoogleContactsPayload = fs::read_to_string(&contacts_path)
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default();
+    initial_contacts.authenticated = initial_tokens.is_some();
+    if initial_tokens.is_some() && initial_contacts.last_sync_unix == 0 && initial_contacts.contacts_error.is_none() {
+        initial_contacts.has_contacts_access = true;
+    }
+    if initial_tokens.is_none() {
+        initial_contacts.has_contacts_access = true;
+        initial_contacts.contacts_error = None;
+        initial_contacts.items.clear();
+        initial_contacts.last_sync_unix = 0;
+    }
 
     let creds_preview = resolve_oauth_credentials(&creds_path)
         .ok()
@@ -208,21 +459,30 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
 
     let initial_payload = GoogleWorkspacePayload {
         authenticated: initial_tokens.is_some(),
+        can_write_calendar: true,
         has_client_credentials: creds_preview.is_some(),
         configured_client_id_preview: creds_preview,
         email: initial_tokens.as_ref().and_then(|t| t.email.clone()),
         ..Default::default()
     };
 
+    let initial_contacts_stale = Utc::now().timestamp() - initial_contacts.last_sync_unix >= 600;
     let payload = Arc::new(Mutex::new(initial_payload));
+    let contacts = Arc::new(Mutex::new(initial_contacts));
     let tokens = Arc::new(Mutex::new(initial_tokens));
+    let drive_filter = Arc::new(Mutex::new(initial_filter));
+    let contacts_dirty = Arc::new(AtomicBool::new(initial_contacts_stale));
     let refresh_notify = Arc::new(Notify::new());
 
     let app_handle = app.clone();
     let payload_clone = payload.clone();
+    let contacts_clone = contacts.clone();
     let tokens_clone = tokens.clone();
+    let filter_clone = drive_filter.clone();
     let token_path_clone = token_path.clone();
     let creds_path_clone = creds_path.clone();
+    let contacts_path_clone = contacts_path.clone();
+    let contacts_dirty_clone = contacts_dirty.clone();
     let notify_clone = refresh_notify.clone();
 
     tauri::async_runtime::spawn(async move {
@@ -231,8 +491,14 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
             .build()
             .expect("Errore creazione client HTTP Google");
 
+        let mut last_contacts_attempt: Option<Instant> = None;
+
         loop {
-            let current_tokens = tokens_clone.lock().unwrap().clone();
+            if crate::is_widgets_paused() {
+                tokio::time::sleep(Duration::from_millis(600)).await;
+                continue;
+            }
+            let current_tokens = read_tokens_snapshot(&tokens_clone);
 
             if let Some(mut tok) = current_tokens {
                 match ensure_valid_token(
@@ -245,40 +511,53 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                 .await
                 {
                     Ok(access_token) => {
+                        let filter_snapshot = read_drive_filter_snapshot(&filter_clone);
                         let (events_res, files_res) = tokio::join!(
                             fetch_calendar_events(&client, &access_token),
-                            fetch_drive_files(&client, &access_token)
+                            fetch_drive_files(&client, &access_token, &filter_snapshot)
                         );
 
-                        let mut guard = payload_clone.lock().unwrap();
-                        guard.authenticated = true;
-                        guard.email = tok.email.clone();
-
-                        match events_res {
-                            Ok(ev) => {
-                                guard.events = ev;
-                                guard.last_error = None;
-                            }
-                            Err(e) => {
-                                guard.last_error = Some(e);
-                            }
+                        if let Some(updated_payload) = apply_workspace_update(
+                            &payload_clone,
+                            tok.email.clone(),
+                            events_res,
+                            files_res,
+                        ) {
+                            let _ = app_handle.emit("google:update", &updated_payload);
                         }
 
-                        if let Ok(fl) = files_res {
-                            guard.recent_files = fl;
+                        // Sincronizza Google Contacts solo se richiesto o ogni 10 minuti (mai se manca lo scope)
+                        let dirty_now = contacts_dirty_clone.swap(false, Ordering::SeqCst);
+                        let (has_access, has_err) = read_contacts_sync_flags(&contacts_clone);
+                        let stale_by_time = has_access
+                            && !has_err
+                            && last_contacts_attempt
+                                .map(|t| t.elapsed() >= Duration::from_secs(600))
+                                .unwrap_or(false);
+
+                        if dirty_now || stale_by_time {
+                            last_contacts_attempt = Some(Instant::now());
+                            let fetched = fetch_google_contacts(&client, &access_token).await;
+                            if let Some(updated_contacts) = apply_contacts_update(
+                                &contacts_clone,
+                                &contacts_path_clone,
+                                fetched,
+                            ) {
+                                let _ =
+                                    app_handle.emit("google:contacts-update", &updated_contacts);
+                            }
                         }
-                        let _ = app_handle.emit("google:update", &*guard);
                     }
                     Err(err) => {
-                        let mut guard = payload_clone.lock().unwrap();
-                        guard.last_error = Some(err);
-                        let _ = app_handle.emit("google:update", &*guard);
+                        if let Some(updated_payload) = apply_workspace_error(&payload_clone, err) {
+                            let _ = app_handle.emit("google:update", &updated_payload);
+                        }
                     }
                 }
             }
 
             tokio::select! {
-                _ = tokio::time::sleep(Duration::from_secs(120)) => {}
+                _ = tokio::time::sleep(Duration::from_secs(90)) => {}
                 _ = notify_clone.notified() => {}
             }
         }
@@ -286,9 +565,14 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
 
     GoogleState {
         payload,
+        contacts,
         tokens,
+        drive_filter,
+        filter_path,
         token_path,
         creds_path,
+        contacts_path,
+        contacts_dirty,
         refresh_notify,
     }
 }
@@ -352,20 +636,35 @@ async fn fetch_calendar_events(
     access_token: &str,
 ) -> Result<Vec<CalendarEventItem>, String> {
     let now_local = Local::now();
-    let start_of_day_naive = now_local.date_naive().and_hms_opt(0, 0, 0).unwrap();
-    let start_of_day_utc = Local
-        .from_local_datetime(&start_of_day_naive)
+    let today_naive = now_local.date_naive();
+    let today_iso = today_naive.format("%Y-%m-%d").to_string();
+
+    // Carica da inizio mese corrente fino a +60 giorni per popolare sia lista oggi sia vista mese/settimana
+    let month_start_naive = NaiveDate::from_ymd_opt(
+        chrono::Datelike::year(&today_naive),
+        chrono::Datelike::month(&today_naive),
+        1,
+    )
+    .unwrap_or(today_naive)
+    .and_hms_opt(0, 0, 0)
+    .unwrap();
+
+    let time_min_utc = Local
+        .from_local_datetime(&month_start_naive)
         .single()
         .map(|dt| dt.with_timezone(&Utc))
         .unwrap_or_else(Utc::now)
         .to_rfc3339();
 
+    let time_max_utc = (Utc::now() + chrono::Duration::days(60)).to_rfc3339();
+
     let resp = client
         .get(CALENDAR_EVENTS_URL)
         .bearer_auth(access_token)
         .query(&[
-            ("timeMin", start_of_day_utc.as_str()),
-            ("maxResults", "15"),
+            ("timeMin", time_min_utc.as_str()),
+            ("timeMax", time_max_utc.as_str()),
+            ("maxResults", "100"),
             ("singleEvents", "true"),
             ("orderBy", "startTime"),
         ])
@@ -392,59 +691,120 @@ async fn fetch_calendar_events(
                 .filter(|s| !s.trim().is_empty())
                 .unwrap_or_else(|| "(Senza titolo)".to_string());
 
-            let (time_range, starts_in_minutes, is_all_day, is_past) = match (&ev.start, &ev.end) {
-                (Some(s), Some(e)) if s.date_time.is_some() => {
-                    let start_dt = DateTime::parse_from_rfc3339(s.date_time.as_deref().unwrap())
-                        .map(|d| d.with_timezone(&Local));
-                    let end_dt = e
-                        .date_time
-                        .as_deref()
-                        .and_then(|raw| DateTime::parse_from_rfc3339(raw).ok())
-                        .map(|d| d.with_timezone(&Local));
+            let (date_iso, end_date_iso, time_range, starts_in_minutes, is_all_day, is_past) =
+                match (&ev.start, &ev.end) {
+                    (Some(s), e_opt) if s.date_time.is_some() => {
+                        let start_dt =
+                            DateTime::parse_from_rfc3339(s.date_time.as_deref().unwrap())
+                                .map(|d| d.with_timezone(&Local));
+                        let end_dt = e_opt
+                            .as_ref()
+                            .and_then(|e| e.date_time.as_deref())
+                            .and_then(|raw| DateTime::parse_from_rfc3339(raw).ok())
+                            .map(|d| d.with_timezone(&Local));
 
-                    match (start_dt, end_dt) {
-                        (Ok(st), Some(en)) => {
-                            let diff_min = (st - now_local).num_minutes();
-                            let past = en < now_local;
-                            let range = if st.date_naive() == now_local.date_naive() {
-                                format!("{} - {}", st.format("%H:%M"), en.format("%H:%M"))
-                            } else {
-                                format!("{} · {}", st.format("%d/%m"), st.format("%H:%M"))
-                            };
-                            (range, Some(diff_min), false, past)
-                        }
-                        (Ok(st), None) => {
-                            let diff_min = (st - now_local).num_minutes();
-                            let past = st < now_local;
-                            (st.format("%H:%M").to_string(), Some(diff_min), false, past)
-                        }
-                        _ => ("In programma".to_string(), None, false, false),
-                    }
-                }
-                (Some(s), _) if s.date.is_some() => {
-                    let today = now_local.date_naive();
-                    let (label, past) = s
-                        .date
-                        .as_deref()
-                        .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
-                        .map(|d| {
-                            if d == today {
-                                ("Oggi · Tutto il giorno".to_string(), false)
-                            } else if d < today {
-                                (d.format("%d/%m · Tutto il giorno").to_string(), true)
-                            } else {
-                                (d.format("%d/%m · Tutto il giorno").to_string(), false)
+                        match (start_dt, end_dt) {
+                            (Ok(st), Some(en)) => {
+                                let start_d = st.date_naive();
+                                let adj_en = if en > st {
+                                    en - chrono::Duration::seconds(1)
+                                } else {
+                                    en
+                                };
+                                let end_d = adj_en.date_naive().max(start_d);
+                                let d_iso = start_d.format("%Y-%m-%d").to_string();
+                                let end_d_iso = end_d.format("%Y-%m-%d").to_string();
+                                let diff_min = (st - now_local).num_minutes();
+                                let past = en < now_local;
+                                let range = if st == en {
+                                    st.format("%H:%M").to_string()
+                                } else {
+                                    format!("{} - {}", st.format("%H:%M"), en.format("%H:%M"))
+                                };
+                                (d_iso, end_d_iso, range, Some(diff_min), false, past)
                             }
-                        })
-                        .unwrap_or_else(|| ("Tutto il giorno".to_string(), false));
-                    (label, None, true, past)
-                }
-                _ => ("In programma".to_string(), None, false, false),
-            };
+                            (Ok(st), None) => {
+                                let d_iso = st.date_naive().format("%Y-%m-%d").to_string();
+                                let diff_min = (st - now_local).num_minutes();
+                                let past = st < now_local;
+                                (
+                                    d_iso.clone(),
+                                    d_iso,
+                                    st.format("%H:%M").to_string(),
+                                    Some(diff_min),
+                                    false,
+                                    past,
+                                )
+                            }
+                            _ => (
+                                today_iso.clone(),
+                                today_iso.clone(),
+                                "In programma".to_string(),
+                                None,
+                                false,
+                                false,
+                            ),
+                        }
+                    }
+                    (Some(s), e_opt) if s.date.is_some() => {
+                        let start_parsed = s
+                            .date
+                            .as_deref()
+                            .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok());
+
+                        match start_parsed {
+                            Some(sd) => {
+                                // Google Calendar usa end.date esclusivo per eventi giornata intera
+                                let ed_inclusive = e_opt
+                                    .as_ref()
+                                    .and_then(|e| e.date.as_deref())
+                                    .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
+                                    .and_then(|ed| {
+                                        if ed > sd {
+                                            ed.pred_opt()
+                                        } else {
+                                            Some(sd)
+                                        }
+                                    })
+                                    .unwrap_or(sd);
+
+                                let d_iso = sd.format("%Y-%m-%d").to_string();
+                                let end_d_iso = ed_inclusive.format("%Y-%m-%d").to_string();
+                                let past = ed_inclusive < today_naive;
+                                (
+                                    d_iso,
+                                    end_d_iso,
+                                    "Tutto il giorno".to_string(),
+                                    None,
+                                    true,
+                                    past,
+                                )
+                            }
+                            None => (
+                                today_iso.clone(),
+                                today_iso.clone(),
+                                "Tutto il giorno".to_string(),
+                                None,
+                                true,
+                                false,
+                            ),
+                        }
+                    }
+                    _ => (
+                        today_iso.clone(),
+                        today_iso.clone(),
+                        "In programma".to_string(),
+                        None,
+                        false,
+                        false,
+                    ),
+                };
 
             CalendarEventItem {
                 id: ev.id,
                 title,
+                date_iso,
+                end_date_iso,
                 time_range,
                 starts_in_minutes,
                 is_all_day,
@@ -458,36 +818,48 @@ async fn fetch_calendar_events(
     Ok(events)
 }
 
-async fn fetch_drive_files(
+async fn fetch_shared_drives_list(
     client: &reqwest::Client,
     access_token: &str,
-) -> Result<Vec<DriveFileItem>, String> {
-    let resp = client
-        .get(DRIVE_FILES_URL)
+) -> Vec<SharedDriveItem> {
+    let mut list = Vec::new();
+    let Ok(resp) = client
+        .get(DRIVE_SHARED_DRIVES_URL)
         .bearer_auth(access_token)
-        .query(&[
-            ("pageSize", "5"),
-            ("orderBy", "modifiedTime desc"),
-            ("q", "trashed = false"),
-            (
-                "fields",
-                "files(id,name,mimeType,modifiedTime,webViewLink,lastModifyingUser(displayName))",
-            ),
-        ])
+        .query(&[("pageSize", "100"), ("fields", "drives(id,name)")])
         .send()
         .await
-        .map_err(|e| e.to_string())?;
+    else {
+        return list;
+    };
 
     if !resp.status().is_success() {
-        return Err(format!("Drive API HTTP {}", resp.status()));
+        return list;
     }
 
-    let data: DriveListResponse = resp.json().await.map_err(|e| e.to_string())?;
-    let now = Utc::now();
+    if let Ok(parsed) = resp.json::<SharedDrivesListResponse>().await {
+        for d in parsed.drives.unwrap_or_default() {
+            let clean_id = d.id.trim().to_string();
+            let clean_name = d.name.trim().to_string();
+            if !clean_id.is_empty() && !clean_name.is_empty() {
+                list.push(SharedDriveItem {
+                    id: clean_id,
+                    name: clean_name,
+                });
+            }
+        }
+    }
 
-    let files = data
-        .files
-        .unwrap_or_default()
+    list.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    list
+}
+
+fn map_raw_drive_files(
+    raw_files: Vec<RawDriveFile>,
+    shared_drives_map: &HashMap<String, String>,
+    now: DateTime<Utc>,
+) -> Vec<(i64, DriveFileItem)> {
+    raw_files
         .into_iter()
         .map(|f| {
             let file_type = match f.mime_type.as_str() {
@@ -500,25 +872,191 @@ async fn fetch_drive_files(
             }
             .to_string();
 
-            let modified_label = f
+            let parsed_dt = f
                 .modified_time
                 .as_deref()
-                .and_then(|raw| DateTime::parse_from_rfc3339(raw).ok())
+                .and_then(|raw| DateTime::parse_from_rfc3339(raw).ok());
+
+            let ts_unix = parsed_dt.map(|dt| dt.timestamp()).unwrap_or(0);
+            let modified_label = parsed_dt
                 .map(|dt| format_relative_minutes((now - dt.with_timezone(&Utc)).num_minutes()))
                 .unwrap_or_else(|| "Recente".to_string());
 
-            DriveFileItem {
-                id: f.id,
-                name: f.name,
-                file_type,
-                modified_label,
-                modified_by: f.last_modifying_user.and_then(|u| u.display_name),
-                web_view_link: f.web_view_link,
-            }
+            let effective_drive_id = f
+                .drive_id
+                .or(f.team_drive_id)
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+
+            let is_shared_drive = effective_drive_id.is_some();
+            let shared_drive_name = effective_drive_id
+                .as_ref()
+                .and_then(|did| shared_drives_map.get(did).cloned());
+
+            let modified_by = f
+                .last_modifying_user
+                .and_then(|u| u.display_name)
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+
+            (
+                ts_unix,
+                DriveFileItem {
+                    id: f.id,
+                    name: f.name,
+                    file_type,
+                    modified_label,
+                    modified_by,
+                    web_view_link: f.web_view_link,
+                    is_shared_drive,
+                    shared_drive_id: effective_drive_id,
+                    shared_drive_name,
+                },
+            )
         })
+        .collect()
+}
+
+async fn query_drive_endpoint(
+    client: &reqwest::Client,
+    access_token: &str,
+    params: &[(&str, &str)],
+) -> Result<Vec<RawDriveFile>, String> {
+    let resp = client
+        .get(DRIVE_FILES_URL)
+        .bearer_auth(access_token)
+        .query(params)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    if !resp.status().is_success() {
+        return Err(format!("Drive API HTTP {}", resp.status()));
+    }
+
+    let data: DriveListResponse = resp.json().await.map_err(|e| e.to_string())?;
+    Ok(data.files.unwrap_or_default())
+}
+
+async fn fetch_drive_files(
+    client: &reqwest::Client,
+    access_token: &str,
+    filter: &StoredDriveFilter,
+) -> Result<(Vec<DriveFileItem>, Vec<SharedDriveItem>), String> {
+    let shared_drives_list = fetch_shared_drives_list(client, access_token).await;
+    let shared_drives_map: HashMap<String, String> = shared_drives_list
+        .iter()
+        .map(|d| (d.id.clone(), d.name.clone()))
         .collect();
 
-    Ok(files)
+    let include_shared = filter.include_shared_drives.unwrap_or(true);
+    let selected_ids = filter.enabled_shared_drive_ids.as_ref();
+
+    let fields_str =
+        "files(id,name,mimeType,modifiedTime,webViewLink,driveId,lastModifyingUser(displayName))";
+
+    let raw_collected: Vec<RawDriveFile> = if !include_shared
+        || matches!(selected_ids, Some(ids) if ids.is_empty())
+    {
+        // Solo "Il mio Drive"
+        query_drive_endpoint(
+            client,
+            access_token,
+            &[
+                ("pageSize", "20"),
+                ("orderBy", "modifiedTime desc"),
+                ("q", "trashed = false"),
+                ("corpora", "user"),
+                ("fields", fields_str),
+            ],
+        )
+        .await?
+    } else if let Some(ids) = selected_ids.filter(|ids| ids.len() <= 5) {
+        // Interrogazione mirata: "Il mio Drive" + i singoli Drive condivisi selezionati
+        let mut merged = query_drive_endpoint(
+            client,
+            access_token,
+            &[
+                ("pageSize", "15"),
+                ("orderBy", "modifiedTime desc"),
+                ("q", "trashed = false"),
+                ("corpora", "user"),
+                ("fields", fields_str),
+            ],
+        )
+        .await
+        .unwrap_or_default();
+        for did in ids {
+            if let Ok(mut d_files) = query_drive_endpoint(
+                client,
+                access_token,
+                &[
+                    ("pageSize", "15"),
+                    ("orderBy", "modifiedTime desc"),
+                    ("q", "trashed = false"),
+                    ("includeItemsFromAllDrives", "true"),
+                    ("supportsAllDrives", "true"),
+                    ("corpora", "drive"),
+                    ("driveId", did.as_str()),
+                    ("fields", fields_str),
+                ],
+            )
+            .await
+            {
+                merged.append(&mut d_files);
+            }
+        }
+        merged
+    } else {
+        // Tutti i Drive condivisi abilitati
+        query_drive_endpoint(
+            client,
+            access_token,
+            &[
+                ("pageSize", "35"),
+                ("orderBy", "modifiedTime desc"),
+                ("q", "trashed = false"),
+                ("includeItemsFromAllDrives", "true"),
+                ("supportsAllDrives", "true"),
+                ("corpora", "allDrives"),
+                ("fields", fields_str),
+            ],
+        )
+        .await?
+    };
+
+    let now = Utc::now();
+    let mut mapped = map_raw_drive_files(raw_collected, &shared_drives_map, now);
+    mapped.sort_by(|a, b| b.0.cmp(&a.0));
+
+    let mut seen_ids = std::collections::HashSet::new();
+    let mut files = Vec::new();
+    for (_, item) in mapped {
+        if !seen_ids.insert(item.id.clone()) {
+            continue;
+        }
+        if item.is_shared_drive {
+            if !include_shared {
+                continue;
+            }
+            if let Some(allowed_ids) = selected_ids {
+                let allowed = item
+                    .shared_drive_id
+                    .as_ref()
+                    .map(|did| allowed_ids.iter().any(|a| a == did))
+                    .unwrap_or(false);
+                if !allowed {
+                    continue;
+                }
+            }
+        }
+        files.push(item);
+        if files.len() >= 25 {
+            break;
+        }
+    }
+
+    Ok((files, shared_drives_list))
 }
 
 fn format_relative_minutes(mins: i64) -> String {
@@ -538,6 +1076,173 @@ pub fn open_external_url(url: &str) {
     unsafe {
         ShellExecuteW(None, w!("open"), &wide_url, None, None, SW_SHOWNORMAL);
     }
+}
+
+#[tauri::command]
+pub async fn create_google_calendar_event(
+    title: String,
+    date_iso: String,
+    start_time: Option<String>,
+    duration_minutes: u32,
+    is_all_day: bool,
+    add_google_meet: bool,
+    app: AppHandle,
+    state: State<'_, GoogleState>,
+) -> Result<CalendarEventItem, String> {
+    let clean_title = title.trim().to_string();
+    if clean_title.is_empty() {
+        return Err("Inserisci il titolo dell'evento.".to_string());
+    }
+
+    let mut tok = state
+        .tokens
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or_else(|| "Account Google non collegato.".to_string())?;
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(12))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let access_token = ensure_valid_token(
+        &client,
+        &mut tok,
+        &state.token_path,
+        &state.creds_path,
+        &state.tokens,
+    )
+    .await?;
+
+    let parsed_date = NaiveDate::parse_from_str(date_iso.trim(), "%Y-%m-%d")
+        .map_err(|_| "Data non valida (formato richiesto YYYY-MM-DD).".to_string())?;
+
+    let (start_obj, end_obj, end_date_iso_out, time_range_out) = if is_all_day {
+        let next_day = parsed_date
+            .succ_opt()
+            .unwrap_or(parsed_date);
+        let start_str = parsed_date.format("%Y-%m-%d").to_string();
+        let end_str = next_day.format("%Y-%m-%d").to_string();
+        (
+            serde_json::json!({ "date": start_str }),
+            serde_json::json!({ "date": end_str }),
+            start_str,
+            "Tutto il giorno".to_string(),
+        )
+    } else {
+        let raw_time = start_time
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("09:00");
+        let parsed_time = NaiveTime::parse_from_str(raw_time, "%H:%M")
+            .or_else(|_| NaiveTime::parse_from_str(raw_time, "%H:%M:%S"))
+            .map_err(|_| "Ora di inizio non valida (es. 14:30).".to_string())?;
+
+        let naive_start = NaiveDateTime::new(parsed_date, parsed_time);
+        let local_start = Local
+            .from_local_datetime(&naive_start)
+            .earliest()
+            .ok_or_else(|| "Impossibile convertire l'orario locale.".to_string())?;
+
+        let dur_mins = duration_minutes.clamp(15, 24 * 60) as i64;
+        let local_end = local_start + chrono::Duration::minutes(dur_mins);
+
+        let range_label = format!(
+            "{} - {}",
+            local_start.format("%H:%M"),
+            local_end.format("%H:%M")
+        );
+        let end_iso = local_end.date_naive().format("%Y-%m-%d").to_string();
+
+        (
+            serde_json::json!({ "dateTime": local_start.to_rfc3339() }),
+            serde_json::json!({ "dateTime": local_end.to_rfc3339() }),
+            end_iso,
+            range_label,
+        )
+    };
+
+    let mut body = serde_json::json!({
+        "summary": clean_title,
+        "start": start_obj,
+        "end": end_obj,
+    });
+
+    if add_google_meet {
+        let req_id: String = rand::thread_rng()
+            .sample_iter(&Alphanumeric)
+            .take(20)
+            .map(char::from)
+            .collect();
+        body["conferenceData"] = serde_json::json!({
+            "createRequest": {
+                "requestId": req_id,
+                "conferenceSolutionKey": {
+                    "type": "hangoutsMeet"
+                }
+            }
+        });
+    }
+
+    let mut req_builder = client
+        .post(CALENDAR_EVENTS_URL)
+        .bearer_auth(&access_token)
+        .json(&body);
+
+    if add_google_meet {
+        req_builder = req_builder.query(&[("conferenceDataVersion", "1")]);
+    }
+
+    let resp = req_builder.send().await.map_err(|e| e.to_string())?;
+    let status = resp.status();
+
+    if !status.is_success() {
+        let err_body = resp.text().await.unwrap_or_default();
+        if status.as_u16() == 403 {
+            let mut guard = state.payload.lock().unwrap();
+            guard.can_write_calendar = false;
+            let _ = app.emit("google:update", &*guard);
+            return Err(
+                "Permessi di scrittura calendario mancanti: ricollega l'account Google per abilitare la creazione eventi."
+                    .to_string(),
+            );
+        }
+        return Err(format!("Errore creazione evento ({status}): {err_body}"));
+    }
+
+    let created_raw: RawCalendarEvent = resp.json().await.map_err(|e| e.to_string())?;
+    let created_item = CalendarEventItem {
+        id: created_raw.id,
+        title: created_raw.summary.unwrap_or(clean_title),
+        date_iso: parsed_date.format("%Y-%m-%d").to_string(),
+        end_date_iso: end_date_iso_out,
+        time_range: time_range_out,
+        starts_in_minutes: None,
+        is_all_day,
+        is_past: false,
+        meet_link: created_raw.hangout_link,
+        html_link: created_raw.html_link,
+    };
+
+    {
+        let mut guard = state.payload.lock().unwrap();
+        guard.can_write_calendar = true;
+        guard.last_error = None;
+        if !guard.events.iter().any(|e| e.id == created_item.id) {
+            guard.events.push(created_item.clone());
+            guard.events.sort_by(|a, b| {
+                a.date_iso
+                    .cmp(&b.date_iso)
+                    .then_with(|| a.time_range.cmp(&b.time_range))
+            });
+        }
+        let _ = app.emit("google:update", &*guard);
+    }
+
+    state.refresh_notify.notify_one();
+    Ok(created_item)
 }
 
 #[tauri::command]
@@ -589,6 +1294,211 @@ pub fn refresh_google(state: State<'_, GoogleState>) {
 }
 
 #[tauri::command]
+pub fn get_google_contacts_state(state: State<'_, GoogleState>) -> GoogleContactsPayload {
+    state.contacts.lock().unwrap().clone()
+}
+
+#[tauri::command]
+pub fn refresh_google_contacts(state: State<'_, GoogleState>) {
+    state.contacts_dirty.store(true, Ordering::SeqCst);
+    state.refresh_notify.notify_one();
+}
+
+/// Ritorna Ok(items) oppure Err((scope_missing, messaggio_italiano))
+async fn fetch_google_contacts(
+    client: &reqwest::Client,
+    access_token: &str,
+) -> Result<Vec<GoogleContactItem>, (bool, String)> {
+    let mut collected: Vec<GoogleContactItem> = Vec::new();
+    let mut page_token: Option<String> = None;
+
+    for _page in 0..2 {
+        let mut req = client
+            .get(PEOPLE_CONNECTIONS_URL)
+            .bearer_auth(access_token)
+            .query(&[
+                ("personFields", "names,emailAddresses,phoneNumbers,photos,memberships"),
+                ("pageSize", "1000"),
+                ("sortOrder", "FIRST_NAME_ASCENDING"),
+            ]);
+        if let Some(ref pt) = page_token {
+            req = req.query(&[("pageToken", pt.as_str())]);
+        }
+
+        let resp = req
+            .send()
+            .await
+            .map_err(|e| (false, format!("Errore connessione Google Contacts: {e}")))?;
+
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            let low = body.to_lowercase();
+            if status.as_u16() == 401 {
+                return Err((true, "Sessione scaduta: ricollega l'account Google.".to_string()));
+            }
+            if status.as_u16() == 403 {
+                if low.contains("insufficient") || low.contains("scope") {
+                    return Err((
+                        true,
+                        "Permesso Contatti mancante: ricollega l'account Google per abilitarlo."
+                            .to_string(),
+                    ));
+                }
+                if low.contains("not been used")
+                    || low.contains("disabled")
+                    || low.contains("service_disabled")
+                    || low.contains("accessnotconfigured")
+                {
+                    return Err((
+                        false,
+                        "Abilita 'Google People API' nella Google Cloud Console del tuo progetto."
+                            .to_string(),
+                    ));
+                }
+            }
+            return Err((
+                false,
+                format!("Impossibile scaricare Google Contacts (HTTP {status})."),
+            ));
+        }
+
+        let parsed: PeopleConnectionsResponse = resp
+            .json()
+            .await
+            .map_err(|e| (false, format!("Errore lettura contatti Google: {e}")))?;
+
+        if let Some(connections) = parsed.connections {
+            for person in connections {
+                let resource_name = person.resource_name.unwrap_or_default();
+                if resource_name.is_empty() {
+                    continue;
+                }
+
+                let email = person
+                    .email_addresses
+                    .as_ref()
+                    .and_then(|list| list.iter().find_map(|e| e.value.as_deref()))
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string);
+
+                let phone = person
+                    .phone_numbers
+                    .as_ref()
+                    .and_then(|list| {
+                        list.iter().find_map(|p| {
+                            p.canonical_form
+                                .as_deref()
+                                .filter(|s| !s.trim().is_empty())
+                                .or(p.value.as_deref().filter(|s| !s.trim().is_empty()))
+                        })
+                    })
+                    .map(|s| s.trim().to_string());
+
+                let display_name = person
+                    .names
+                    .as_ref()
+                    .and_then(|list| list.iter().find_map(|n| n.display_name.as_deref()))
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string)
+                    .or_else(|| email.clone())
+                    .or_else(|| phone.clone());
+
+                let Some(name) = display_name else {
+                    continue;
+                };
+
+                let photo_url = person
+                    .photos
+                    .as_ref()
+                    .and_then(|list| {
+                        list.iter().find_map(|p| {
+                            if p.default.unwrap_or(false) {
+                                return None;
+                            }
+                            p.url
+                                .as_deref()
+                                .map(str::trim)
+                                .filter(|u| u.starts_with("https://"))
+                                .map(ToString::to_string)
+                        })
+                    });
+
+                let is_starred = person
+                    .memberships
+                    .as_ref()
+                    .map(|list| {
+                        list.iter().any(|m| {
+                            m.contact_group_membership
+                                .as_ref()
+                                .map(|g| {
+                                    g.contact_group_id
+                                        .as_deref()
+                                        .map(|id| id.eq_ignore_ascii_case("starred"))
+                                        .unwrap_or(false)
+                                        || g.contact_group_resource_name
+                                            .as_deref()
+                                            .map(|rn| rn.eq_ignore_ascii_case("contactGroups/starred"))
+                                            .unwrap_or(false)
+                                })
+                                .unwrap_or(false)
+                        })
+                    })
+                    .unwrap_or(false);
+
+                collected.push(GoogleContactItem {
+                    resource_name,
+                    display_name: name,
+                    email,
+                    phone,
+                    photo_url,
+                    is_starred,
+                });
+
+                if collected.len() >= 2000 {
+                    break;
+                }
+            }
+        }
+
+        if collected.len() >= 2000 {
+            break;
+        }
+        page_token = parsed.next_page_token.filter(|s| !s.trim().is_empty());
+        if page_token.is_none() {
+            break;
+        }
+    }
+
+    collected.sort_by(|a, b| {
+        b.is_starred
+            .cmp(&a.is_starred)
+            .then_with(|| a.display_name.to_lowercase().cmp(&b.display_name.to_lowercase()))
+    });
+
+    Ok(collected)
+}
+
+#[tauri::command]
+pub fn set_google_shared_drive_filter(
+    include_shared_drives: bool,
+    enabled_shared_drive_ids: Option<Vec<String>>,
+    state: State<'_, GoogleState>,
+) {
+    let next_filter = StoredDriveFilter {
+        include_shared_drives: Some(include_shared_drives),
+        enabled_shared_drive_ids,
+    };
+    if let Ok(json) = serde_json::to_string_pretty(&next_filter) {
+        let _ = fs::write(&state.filter_path, json);
+    }
+    *state.drive_filter.lock().unwrap() = next_filter;
+    state.refresh_notify.notify_one();
+}
+
+#[tauri::command]
 pub fn open_browser_url(url: String) {
     if url.starts_with("https://") || url.starts_with("http://") {
         open_external_url(&url);
@@ -599,6 +1509,8 @@ pub fn open_browser_url(url: String) {
 pub fn google_logout(app: AppHandle, state: State<'_, GoogleState>) {
     *state.tokens.lock().unwrap() = None;
     let _ = fs::remove_file(&state.token_path);
+    let _ = fs::remove_file(&state.contacts_path);
+    state.contacts_dirty.store(false, Ordering::SeqCst);
 
     let creds_preview = resolve_oauth_credentials(&state.creds_path)
         .ok()
@@ -611,6 +1523,16 @@ pub fn google_logout(app: AppHandle, state: State<'_, GoogleState>) {
         ..Default::default()
     };
     let _ = app.emit("google:update", &*guard);
+
+    let mut cg = state.contacts.lock().unwrap();
+    *cg = GoogleContactsPayload {
+        authenticated: false,
+        has_contacts_access: true,
+        contacts_error: None,
+        last_sync_unix: 0,
+        items: Vec::new(),
+    };
+    let _ = app.emit("google:contacts-update", &*cg);
 }
 
 #[tauri::command]
@@ -643,8 +1565,9 @@ pub async fn start_google_oauth(
         .collect();
 
     let scopes = [
-        "https://www.googleapis.com/auth/calendar.readonly",
+        "https://www.googleapis.com/auth/calendar.events",
         "https://www.googleapis.com/auth/drive.metadata.readonly",
+        "https://www.googleapis.com/auth/contacts.readonly",
         "https://www.googleapis.com/auth/userinfo.email",
     ]
     .join(" ");
@@ -674,6 +1597,8 @@ pub async fn start_google_oauth(
     let tokens_arc = state.tokens.clone();
     let payload_arc = state.payload.clone();
     let token_path = state.token_path.clone();
+    let contacts_arc = state.contacts.clone();
+    let contacts_dirty_arc = state.contacts_dirty.clone();
     let refresh_notify = state.refresh_notify.clone();
 
     tauri::async_runtime::spawn(async move {
@@ -697,11 +1622,20 @@ pub async fn start_google_oauth(
                 {
                     let mut guard = payload_arc.lock().unwrap();
                     guard.authenticated = true;
+                    guard.can_write_calendar = true;
                     guard.auth_in_progress = false;
                     guard.email = stored.email;
                     guard.last_error = None;
                     let _ = app.emit("google:update", &*guard);
                 }
+                {
+                    let mut cg = contacts_arc.lock().unwrap();
+                    cg.authenticated = true;
+                    cg.has_contacts_access = true;
+                    cg.contacts_error = None;
+                    let _ = app.emit("google:contacts-update", &*cg);
+                }
+                contacts_dirty_arc.store(true, Ordering::SeqCst);
                 refresh_notify.notify_one();
             }
             Err(err) => {

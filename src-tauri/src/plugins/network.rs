@@ -1,7 +1,10 @@
 use serde::Serialize;
 use std::ffi::c_void;
 use std::net::{TcpStream, ToSocketAddrs};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
+
+static NETWORK_DETAILED_CONSUMERS: AtomicU32 = AtomicU32::new(0);
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, State};
 use windows::Win32::NetworkManagement::IpHelper::{FreeMibTable, GetIfTable2, MIB_IF_TABLE2};
@@ -17,12 +20,25 @@ pub struct NetworkPayload {
     pub is_connected: bool,
     pub adapter_name: String,
     pub connection_type: String,
+    pub local_ip: Option<String>,
     pub download_bytes_per_sec: u64,
     pub upload_bytes_per_sec: u64,
     pub session_download_bytes: u64,
     pub session_upload_bytes: u64,
     pub ping_ms: Option<u32>,
     pub ping_target: String,
+}
+
+fn detect_local_ipv4() -> Option<String> {
+    let sock = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    sock.connect("1.1.1.1:80").ok()?;
+    let addr = sock.local_addr().ok()?;
+    let ip = addr.ip().to_string();
+    if ip == "0.0.0.0" || ip.starts_with("127.") {
+        None
+    } else {
+        Some(ip)
+    }
 }
 
 pub struct NetworkState {
@@ -194,11 +210,23 @@ pub fn init_network(app: AppHandle) -> NetworkState {
         let mut prev_tx = initial.total_tx_bytes;
         let mut prev_time = Instant::now();
         let mut cached_ping: Option<u32> = None;
-        let mut tick: u32 = 0;
+        let mut last_ping_check = Instant::now() - Duration::from_secs(60);
+        let mut cached_ip: Option<String> = None;
+        let mut last_ip_check = Instant::now() - Duration::from_secs(60);
+        let mut last_adapter = String::new();
 
         loop {
-            std::thread::sleep(Duration::from_millis(1000));
-            tick = tick.wrapping_add(1);
+            let detailed = NETWORK_DETAILED_CONSUMERS.load(Ordering::SeqCst) > 0;
+            std::thread::sleep(Duration::from_millis(if detailed { 1000 } else { 3000 }));
+            if crate::is_widgets_paused() {
+                let mut guard = current_clone.lock().unwrap();
+                if guard.is_some() {
+                    *guard = None;
+                }
+                prev_rx = 0;
+                prev_tx = 0;
+                continue;
+            }
 
             let snap = unsafe { read_interfaces_snapshot() };
             let now = Instant::now();
@@ -227,8 +255,14 @@ pub fn init_network(app: AppHandle) -> NetworkState {
             prev_time = now;
 
             let target = ping_target_clone.lock().unwrap().clone();
+            let ping_interval = if detailed {
+                Duration::from_secs(5)
+            } else {
+                Duration::from_secs(30)
+            };
             if snap.is_connected {
-                if tick % 3 == 1 || cached_ping.is_none() {
+                if cached_ping.is_none() || last_ping_check.elapsed() >= ping_interval {
+                    last_ping_check = Instant::now();
                     cached_ping = measure_tcp_ping_ms(&target);
                 }
             } else {
@@ -237,10 +271,27 @@ pub fn init_network(app: AppHandle) -> NetworkState {
 
             let (sess_dl, sess_ul) = *session_clone.lock().unwrap();
 
+            let local_ip = if snap.is_connected {
+                if snap.adapter_name != last_adapter
+                    || cached_ip.is_none()
+                    || last_ip_check.elapsed() >= Duration::from_secs(30)
+                {
+                    last_adapter = snap.adapter_name.clone();
+                    last_ip_check = Instant::now();
+                    cached_ip = detect_local_ipv4();
+                }
+                cached_ip.clone()
+            } else {
+                last_adapter.clear();
+                cached_ip = None;
+                None
+            };
+
             let payload = NetworkPayload {
                 is_connected: snap.is_connected,
                 adapter_name: snap.adapter_name,
                 connection_type: snap.connection_type,
+                local_ip,
                 download_bytes_per_sec: dl_bps,
                 upload_bytes_per_sec: ul_bps,
                 session_download_bytes: sess_dl,
@@ -261,6 +312,17 @@ pub fn init_network(app: AppHandle) -> NetworkState {
         current,
         ping_target,
         session_totals,
+    }
+}
+
+#[tauri::command]
+pub fn set_network_detailed_active(active: bool) {
+    if active {
+        NETWORK_DETAILED_CONSUMERS.fetch_add(1, Ordering::SeqCst);
+    } else {
+        let _ = NETWORK_DETAILED_CONSUMERS.try_update(Ordering::SeqCst, Ordering::SeqCst, |v| {
+            Some(v.saturating_sub(1))
+        });
     }
 }
 

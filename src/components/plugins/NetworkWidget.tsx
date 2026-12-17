@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useId } from "react";
 import { NetworkPayload, NetworkPreferences } from "../../types/plugins";
 
 export function formatSpeed(bytesPerSec: number): string {
@@ -28,14 +28,62 @@ export function formatBytesTotal(bytes: number): string {
   return `${(mb / 1024).toFixed(2)} GB`;
 }
 
+const MiniSparkline: React.FC<{
+  samples: number[];
+  strokeColor: string;
+  fillColor: string;
+}> = ({ samples, strokeColor, fillColor }) => {
+  const uid = useId().replace(/:/g, "");
+  const w = 110;
+  const h = 24;
+  const maxVal = Math.max(1024, ...samples);
+  const pts = samples.map((val, idx) => {
+    const x = samples.length > 1 ? (idx / (samples.length - 1)) * w : w;
+    const ratio = Math.min(1, Math.max(0, val / maxVal));
+    const y = h - 2 - ratio * (h - 5);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+
+  const linePath = `M ${pts.join(" L ")}`;
+  const areaPath = `M 0,${h} L ${pts.join(" L ")} L ${w},${h} Z`;
+
+  return (
+    <svg
+      viewBox={`0 0 ${w} ${h}`}
+      preserveAspectRatio="none"
+      className="mt-1.5 h-6 w-full overflow-visible"
+    >
+      <defs>
+        <linearGradient id={`netGrad-${uid}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={fillColor} stopOpacity="0.35" />
+          <stop offset="100%" stopColor={fillColor} stopOpacity="0.0" />
+        </linearGradient>
+      </defs>
+      <path d={areaPath} fill={`url(#netGrad-${uid})`} />
+      <path
+        d={linePath}
+        fill="none"
+        stroke={strokeColor}
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+};
+
 interface NetworkExpandedCardProps {
   network: NetworkPayload | null;
+  dlHistory?: number[];
+  ulHistory?: number[];
   prefs: NetworkPreferences;
   onResetSession: () => void;
 }
 
 export const NetworkExpandedCard: React.FC<NetworkExpandedCardProps> = ({
   network,
+  dlHistory = [],
+  ulHistory = [],
   prefs,
   onResetSession,
 }) => {
@@ -82,32 +130,57 @@ export const NetworkExpandedCard: React.FC<NetworkExpandedCardProps> = ({
         </div>
       </div>
 
-      {/* Velocità Download & Upload */}
+      {/* Velocità Download & Upload con Sparkline Live */}
       <div className="mt-1.5 grid grid-cols-2 gap-1.5">
         <div className="rounded-xl border border-blue-500/20 bg-blue-500/[0.06] px-2.5 py-1.5">
-          <div className="flex items-center gap-1 text-[9px] font-semibold opacity-70">
-            <span className="text-emerald-500 font-bold">↓</span>
-            <span>Download</span>
+          <div className="flex items-center justify-between text-[9px] font-semibold opacity-75">
+            <span className="flex items-center gap-1">
+              <span className="text-emerald-500 font-bold">↓</span>
+              <span>Download</span>
+            </span>
           </div>
           <div className="mt-0.5 text-xs font-bold tabular-nums">
             {network ? formatSpeed(network.downloadBytesPerSec) : "0 B/s"}
           </div>
+          {dlHistory.length > 1 && (
+            <MiniSparkline
+              samples={dlHistory}
+              strokeColor="#10b981"
+              fillColor="#10b981"
+            />
+          )}
         </div>
 
         <div className="rounded-xl border border-blue-500/20 bg-blue-500/[0.06] px-2.5 py-1.5">
-          <div className="flex items-center gap-1 text-[9px] font-semibold opacity-70">
-            <span className="text-sky-500 font-bold">↑</span>
-            <span>Upload</span>
+          <div className="flex items-center justify-between text-[9px] font-semibold opacity-75">
+            <span className="flex items-center gap-1">
+              <span className="text-sky-500 font-bold">↑</span>
+              <span>Upload</span>
+            </span>
           </div>
           <div className="mt-0.5 text-xs font-bold tabular-nums">
             {network ? formatSpeed(network.uploadBytesPerSec) : "0 B/s"}
           </div>
+          {ulHistory.length > 1 && (
+            <MiniSparkline
+              samples={ulHistory}
+              strokeColor="#0ea5e9"
+              fillColor="#0ea5e9"
+            />
+          )}
         </div>
       </div>
 
-      {/* Nome scheda di rete */}
-      <div className="mt-1.5 truncate text-[9.5px] opacity-70">
-        {network ? network.adapterName : "Rilevamento interfaccia..."}
+      {/* Nome scheda di rete e IP locale */}
+      <div className="mt-1.5 flex items-center justify-between gap-2 text-[9px] opacity-75">
+        <span className="truncate">
+          {network ? network.adapterName : "Rilevamento interfaccia..."}
+        </span>
+        {network?.localIp && (
+          <span className="shrink-0 rounded bg-black/5 px-1.5 py-0.2 font-mono font-semibold dark:bg-white/10">
+            {network.localIp}
+          </span>
+        )}
       </div>
 
       {/* Totali sessione */}

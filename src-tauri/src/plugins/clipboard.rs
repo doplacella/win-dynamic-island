@@ -276,6 +276,7 @@ fn record_copied_text(data: &mut StoredClipboardData, raw_text: String) -> bool 
         time_label: "Adesso".to_string(),
     };
 
+    // Inserisce i fissati prima o mantiene l'ordine naturale con i fissati sempre visibili
     if was_pinned {
         data.items.insert(0, new_item);
     } else {
@@ -319,6 +320,7 @@ pub fn init_clipboard(app: &AppHandle) -> ClipboardState {
         let own_pid = std::process::id();
         let mut last_seq = unsafe { GetClipboardSequenceNumber() };
 
+        // Cattura eventuale testo già presente negli appunti all'avvio se la cronologia è vuota
         if let Some(startup_text) = unsafe { read_clipboard_unicode_text() } {
             let mut guard = data_clone.lock().unwrap();
             if guard.items.is_empty() && record_copied_text(&mut guard, startup_text) {
@@ -330,9 +332,10 @@ pub fn init_clipboard(app: &AppHandle) -> ClipboardState {
         let mut tick: u32 = 0;
 
         loop {
-            std::thread::sleep(Duration::from_millis(280));
+            std::thread::sleep(Duration::from_millis(450));
             tick = tick.wrapping_add(1);
 
+            // 1. Traccia l'ultima finestra esterna attiva (diversa dal nostro processo) per l'incolla rapido
             unsafe {
                 let fg = GetForegroundWindow();
                 if !fg.0.is_null() {
@@ -344,6 +347,7 @@ pub fn init_clipboard(app: &AppHandle) -> ClipboardState {
                 }
             }
 
+            // 2. Controlla variazioni della sequenza clipboard di Windows
             let seq = unsafe { GetClipboardSequenceNumber() };
             if seq != last_seq {
                 last_seq = seq;
@@ -367,7 +371,8 @@ pub fn init_clipboard(app: &AppHandle) -> ClipboardState {
                         }
                     }
                 }
-            } else if tick.is_multiple_of(85) {
+            } else if tick.is_multiple_of(55) {
+                // Aggiorna periodicamente le etichette relative ("2m fa", "1h fa")
                 let mut guard = data_clone.lock().unwrap();
                 if !guard.items.is_empty() {
                     let before = build_payload(&guard);

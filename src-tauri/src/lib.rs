@@ -1,27 +1,62 @@
 mod autostart;
 mod hit_test;
+mod hotkeys;
 mod plugins;
+mod tray;
 
 use autostart::{is_autostart_enabled, set_autostart_enabled};
 use hit_test::{
-    spawn_cursor_hit_tester, LogicalRect, SharedHitBox, SharedWindowTransform, WindowTransform,
+    set_hide_in_fullscreen, spawn_cursor_hit_tester, LogicalRect, SharedHitBox,
+    SharedWindowTransform, WindowTransform,
 };
-use plugins::battery::{get_battery_state, init_battery, set_power_profile};
+use hotkeys::{
+    get_hotkey_bindings, is_hotkeys_enabled, set_hotkey_bindings, set_hotkeys_enabled,
+    spawn_global_hotkeys, HotkeyBindings,
+};
+use plugins::battery::{
+    get_battery_state, init_battery, restore_neutral_gamma, set_battery_detailed_active,
+    set_monitor_brightness, set_power_profile,
+};
 use plugins::clipboard::{
     clear_clipboard_history, delete_clipboard_item, get_clipboard_state, init_clipboard,
     paste_clipboard_item, set_clipboard_max_items, set_clipboard_tracking,
     toggle_pin_clipboard_item,
 };
+use plugins::dropshelf::{
+    add_files_to_drop_shelf, append_paths_internal, clear_drop_shelf,
+    copy_drop_shelf_to_clipboard, get_drop_shelf_state, init_dropshelf, open_drop_shelf_item,
+    pick_files_for_drop_shelf, remove_drop_shelf_item, reveal_drop_shelf_item,
+    zip_drop_shelf_items,
+};
+use plugins::filetools::{
+    batch_rename_files, convert_images_format, extract_pdf_pages, images_to_pdf, inspect_pdf_info,
+    merge_pdf_files, open_folder_path, pick_files_for_tool, resize_compress_images,
+};
+use plugins::meetings::{
+    get_meetings_state, init_meetings, launch_meeting_platform, refresh_meetings_state,
+    set_meetings_detailed_active, set_meetings_live_in_ultra, set_microphone_volume,
+    toggle_microphone_mute,
+};
 use plugins::google::{
-    get_google_state, google_logout, init_google, open_browser_url, refresh_google,
-    save_google_credentials, start_google_oauth,
+    create_google_calendar_event, get_google_contacts_state, get_google_state, google_logout,
+    init_google, open_browser_url, refresh_google, refresh_google_contacts,
+    save_google_credentials, set_google_shared_drive_filter, start_google_oauth,
 };
 use plugins::network::{
-    get_network_state, init_network, reset_network_session, set_network_ping_target,
+    get_network_state, init_network, reset_network_session, set_network_detailed_active,
+    set_network_ping_target,
 };
 use plugins::notes::{
     add_note_item, clear_completed_notes, delete_note_item, get_notes_state, init_notes,
     toggle_note_done, toggle_note_pin,
+};
+use plugins::quickactions::{
+    empty_system_recycle_bin, get_quickactions_state, init_quickactions, refresh_quickactions,
+    toggle_bluetooth_radio, trigger_quick_system_action,
+};
+use plugins::recent_files::{
+    get_recent_files_state, init_recent_files, open_recent_file, open_recent_file_location,
+    open_windows_recent_folder, refresh_recent_files,
 };
 use plugins::screenshot::{
     copy_screenshot_to_clipboard, get_screenshot_state, init_screenshot, open_screenshot_file,
@@ -29,12 +64,27 @@ use plugins::screenshot::{
     trigger_screenshot_capture,
 };
 use plugins::smtc::{
-    get_detected_media_apps, get_media_state, init_smtc, media_next_track, media_prev_track,
-    media_toggle_play_pause, scan_media_apps, set_media_app_enabled,
+    get_detected_media_apps, get_media_lyrics, get_media_state, init_smtc, media_next_track,
+    media_prev_track, media_seek_ms, media_toggle_play_pause, retry_media_lyrics,
+    scan_media_apps, set_media_app_enabled, set_smtc_live_in_ultra,
 };
-use plugins::sysmon::{get_sysmon_state, init_sysmon};
-use plugins::volume::{get_volume_state, init_volume, set_volume_level, toggle_volume_mute};
+use plugins::sysmon::{
+    get_sysmon_state, init_sysmon, kill_process, set_sysmon_detailed_active,
+};
+use plugins::volume::{
+    get_volume_spectrum, get_volume_state, init_volume, set_app_audio_volume,
+    set_audio_output_device, set_volume_level, set_volume_spectrum_active, toggle_app_audio_mute,
+    toggle_volume_mute,
+};
 use plugins::weather::{get_weather_state, init_weather, refresh_weather, set_weather_city};
+use plugins::webradio::{
+    fetch_radio_lyrics, fetch_radio_now_playing, get_tvitalia_icons_cache,
+    lookup_italian_radio_streams, sync_tvitalia_icons,
+};
+use plugins::whatsapp::{
+    get_whatsapp_state, init_whatsapp, open_contact_action, open_whatsapp_app, refresh_whatsapp,
+    whatsapp_clear_all, whatsapp_mark_all_read, whatsapp_mark_read,
+};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde::{Deserialize, Serialize};
 use std::ffi::c_void;
@@ -43,9 +93,10 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{
-    AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, RunEvent, State,
-    WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    AppHandle, DragDropEvent, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, RunEvent,
+    State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
+use tray::setup_system_tray;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
     CallWindowProcW, DefWindowProcW, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos,
@@ -62,6 +113,33 @@ static LOCK_ACTIVE: AtomicBool = AtomicBool::new(false);
 static LOCKED_X: AtomicI32 = AtomicI32::new(0);
 static LOCKED_Y: AtomicI32 = AtomicI32::new(0);
 static PREV_WNDPROC: AtomicIsize = AtomicIsize::new(0);
+static WIDGETS_PAUSED: AtomicBool = AtomicBool::new(false);
+static DROP_TO_FILETOOLS: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+fn set_active_drop_target(target: String) {
+    DROP_TO_FILETOOLS.store(target == "filetools", Ordering::SeqCst);
+}
+
+#[tauri::command]
+fn set_ultra_compact_live_pills(meetings: bool, media: bool, media_lyrics: bool) {
+    set_meetings_live_in_ultra(meetings);
+    set_smtc_live_in_ultra(media, media_lyrics);
+}
+
+pub fn is_widgets_paused() -> bool {
+    WIDGETS_PAUSED.load(Ordering::SeqCst)
+}
+
+pub fn set_widgets_paused_state(app: &AppHandle, enabled: bool) {
+    WIDGETS_PAUSED.store(enabled, Ordering::SeqCst);
+    let _ = app.emit("system:ultra-compact", enabled);
+    if let Some(state) = app.try_state::<AppState>() {
+        if let Ok(payload) = get_system_settings(app.clone(), state) {
+            let _ = app.emit("system:settings", &payload);
+        }
+    }
+}
 
 unsafe extern "system" fn top_dock_wndproc(
     hwnd: HWND,
@@ -127,9 +205,34 @@ fn install_top_dock_hook(hwnd_raw: isize) {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct PersistedSettings {
     preferred_monitor_id: Option<String>,
+    #[serde(default)]
+    start_in_ultra_compact: bool,
+    #[serde(default = "default_true")]
+    hide_in_fullscreen: bool,
+    #[serde(default = "default_true")]
+    global_hotkeys_enabled: bool,
+    #[serde(default)]
+    hotkey_bindings: HotkeyBindings,
+}
+
+impl Default for PersistedSettings {
+    fn default() -> Self {
+        Self {
+            preferred_monitor_id: None,
+            start_in_ultra_compact: false,
+            hide_in_fullscreen: true,
+            global_hotkeys_enabled: true,
+            hotkey_bindings: HotkeyBindings::default(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -146,6 +249,11 @@ pub struct MonitorItem {
 #[serde(rename_all = "camelCase")]
 pub struct SystemSettingsPayload {
     pub autostart: bool,
+    pub start_in_ultra_compact: bool,
+    pub ultra_compact_active: bool,
+    pub hide_in_fullscreen: bool,
+    pub global_hotkeys_enabled: bool,
+    pub hotkey_bindings: HotkeyBindings,
     pub active_monitor_id: String,
     pub monitors: Vec<MonitorItem>,
 }
@@ -155,6 +263,12 @@ struct AppState {
     transform: SharedWindowTransform,
     settings: Mutex<PersistedSettings>,
     settings_path: PathBuf,
+}
+
+fn persist_settings_to_disk(state: &AppState, settings: &PersistedSettings) {
+    if let Ok(json) = serde_json::to_string_pretty(settings) {
+        let _ = fs::write(&state.settings_path, json);
+    }
 }
 
 fn monitor_identifier(m: &Monitor, index: usize) -> String {
@@ -184,6 +298,42 @@ fn list_monitors(window: &WebviewWindow) -> Vec<(String, Monitor, bool)> {
             (id, mon, is_primary)
         })
         .collect()
+}
+
+fn build_system_payload(
+    monitors_list: &[(String, Monitor, bool)],
+    active_id: String,
+    persisted: &PersistedSettings,
+) -> SystemSettingsPayload {
+    let items: Vec<MonitorItem> = monitors_list
+        .iter()
+        .enumerate()
+        .map(|(idx, (id, mon, is_prim))| {
+            let sz = mon.size();
+            MonitorItem {
+                id: id.clone(),
+                label: if *is_prim {
+                    format!("Schermo {} ({}×{}) · Principale", idx + 1, sz.width, sz.height)
+                } else {
+                    format!("Schermo {} ({}×{})", idx + 1, sz.width, sz.height)
+                },
+                is_primary: *is_prim,
+                width: sz.width,
+                height: sz.height,
+            }
+        })
+        .collect();
+
+    SystemSettingsPayload {
+        autostart: is_autostart_enabled(),
+        start_in_ultra_compact: persisted.start_in_ultra_compact,
+        ultra_compact_active: is_widgets_paused(),
+        hide_in_fullscreen: persisted.hide_in_fullscreen,
+        global_hotkeys_enabled: is_hotkeys_enabled(),
+        hotkey_bindings: get_hotkey_bindings(),
+        active_monitor_id: active_id,
+        monitors: items,
+    }
 }
 
 fn apply_monitor_layout(
@@ -253,30 +403,12 @@ fn apply_monitor_layout(
         };
     }
 
-    let items: Vec<MonitorItem> = monitors_list
-        .iter()
-        .enumerate()
-        .map(|(idx, (id, mon, is_prim))| {
-            let sz = mon.size();
-            MonitorItem {
-                id: id.clone(),
-                label: if *is_prim {
-                    format!("Schermo {} ({}×{}) · Principale", idx + 1, sz.width, sz.height)
-                } else {
-                    format!("Schermo {} ({}×{})", idx + 1, sz.width, sz.height)
-                },
-                is_primary: *is_prim,
-                width: sz.width,
-                height: sz.height,
-            }
-        })
-        .collect();
-
-    Ok(SystemSettingsPayload {
-        autostart: is_autostart_enabled(),
-        active_monitor_id: active_id.clone(),
-        monitors: items,
-    })
+    let persisted = state.settings.lock().unwrap().clone();
+    Ok(build_system_payload(
+        &monitors_list,
+        active_id.clone(),
+        &persisted,
+    ))
 }
 
 #[tauri::command]
@@ -287,13 +419,15 @@ fn get_system_settings(
     let main_win = app
         .get_webview_window("main")
         .ok_or_else(|| "Finestra principale non trovata".to_string())?;
-    let preferred = state.settings.lock().unwrap().preferred_monitor_id.clone();
+    let persisted = state.settings.lock().unwrap().clone();
     let monitors_list = list_monitors(&main_win);
-    let active_id = preferred
+    let active_id = persisted
+        .preferred_monitor_id
+        .as_ref()
         .and_then(|target| {
             monitors_list
                 .iter()
-                .find(|(id, _, _)| id == &target)
+                .find(|(id, _, _)| id == target)
                 .map(|(id, _, _)| id.clone())
         })
         .or_else(|| {
@@ -304,30 +438,11 @@ fn get_system_settings(
         })
         .unwrap_or_default();
 
-    let items = monitors_list
-        .iter()
-        .enumerate()
-        .map(|(idx, (id, mon, is_prim))| {
-            let sz = mon.size();
-            MonitorItem {
-                id: id.clone(),
-                label: if *is_prim {
-                    format!("Schermo {} ({}×{}) · Principale", idx + 1, sz.width, sz.height)
-                } else {
-                    format!("Schermo {} ({}×{})", idx + 1, sz.width, sz.height)
-                },
-                is_primary: *is_prim,
-                width: sz.width,
-                height: sz.height,
-            }
-        })
-        .collect();
-
-    Ok(SystemSettingsPayload {
-        autostart: is_autostart_enabled(),
-        active_monitor_id: active_id,
-        monitors: items,
-    })
+    Ok(build_system_payload(
+        &monitors_list,
+        active_id,
+        &persisted,
+    ))
 }
 
 #[tauri::command]
@@ -337,6 +452,86 @@ fn toggle_autostart(
     state: State<'_, AppState>,
 ) -> Result<SystemSettingsPayload, String> {
     set_autostart_enabled(enabled)?;
+    let payload = get_system_settings(app.clone(), state)?;
+    let _ = app.emit("system:settings", &payload);
+    Ok(payload)
+}
+
+#[tauri::command]
+fn set_start_in_ultra_compact(
+    enabled: bool,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<SystemSettingsPayload, String> {
+    {
+        let mut settings = state.settings.lock().unwrap();
+        settings.start_in_ultra_compact = enabled;
+        persist_settings_to_disk(&state, &settings);
+    }
+    let payload = get_system_settings(app.clone(), state)?;
+    let _ = app.emit("system:settings", &payload);
+    Ok(payload)
+}
+
+#[tauri::command]
+fn set_ultra_compact_mode(
+    enabled: bool,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<SystemSettingsPayload, String> {
+    WIDGETS_PAUSED.store(enabled, Ordering::SeqCst);
+    let _ = app.emit("system:ultra-compact", enabled);
+    let payload = get_system_settings(app.clone(), state)?;
+    let _ = app.emit("system:settings", &payload);
+    Ok(payload)
+}
+
+#[tauri::command]
+fn set_hide_in_fullscreen_mode(
+    enabled: bool,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<SystemSettingsPayload, String> {
+    set_hide_in_fullscreen(enabled);
+    {
+        let mut settings = state.settings.lock().unwrap();
+        settings.hide_in_fullscreen = enabled;
+        persist_settings_to_disk(&state, &settings);
+    }
+    let payload = get_system_settings(app.clone(), state)?;
+    let _ = app.emit("system:settings", &payload);
+    Ok(payload)
+}
+
+#[tauri::command]
+fn set_global_hotkeys_mode(
+    enabled: bool,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<SystemSettingsPayload, String> {
+    set_hotkeys_enabled(enabled);
+    {
+        let mut settings = state.settings.lock().unwrap();
+        settings.global_hotkeys_enabled = enabled;
+        persist_settings_to_disk(&state, &settings);
+    }
+    let payload = get_system_settings(app.clone(), state)?;
+    let _ = app.emit("system:settings", &payload);
+    Ok(payload)
+}
+
+#[tauri::command]
+fn update_hotkey_bindings(
+    bindings: HotkeyBindings,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<SystemSettingsPayload, String> {
+    set_hotkey_bindings(bindings.clone());
+    {
+        let mut settings = state.settings.lock().unwrap();
+        settings.hotkey_bindings = bindings;
+        persist_settings_to_disk(&state, &settings);
+    }
     let payload = get_system_settings(app.clone(), state)?;
     let _ = app.emit("system:settings", &payload);
     Ok(payload)
@@ -354,9 +549,7 @@ fn set_target_monitor(
     {
         let mut settings = state.settings.lock().unwrap();
         settings.preferred_monitor_id = Some(monitor_id.clone());
-        if let Ok(json) = serde_json::to_string_pretty(&*settings) {
-            let _ = fs::write(&state.settings_path, json);
-        }
+        persist_settings_to_disk(&state, &settings);
     }
 
     let payload = apply_monitor_layout(&main_win, &state, Some(&monitor_id))?;
@@ -364,33 +557,46 @@ fn set_target_monitor(
     Ok(payload)
 }
 
-#[tauri::command]
-fn open_settings_window(section: Option<String>, app: AppHandle) -> Result<(), String> {
-    let target_section = section.unwrap_or_else(|| "general".to_string());
+pub fn show_settings_window(section: Option<String>, app: &AppHandle) -> Result<(), String> {
+    let target_section = section.unwrap_or_else(|| "bar".to_string());
 
     if let Some(win) = app.get_webview_window("settings") {
-        let _ = win.unminimize();
-        let _ = win.show();
-        let _ = win.set_focus();
+        if let Err(err) = win.unminimize() {
+            eprintln!("[Settings] unminimize fallito: {err}");
+        }
+        let _ = win.set_always_on_top(false);
+        win.show()
+            .map_err(|e| format!("Impossibile mostrare la finestra impostazioni: {e}"))?;
+        if let Err(err) = win.set_focus() {
+            eprintln!("[Settings] set_focus fallito: {err}");
+        }
         let _ = app.emit("settings:select-section", &target_section);
         return Ok(());
     }
 
-    let url = WebviewUrl::App("index.html?window=settings".into());
-    let win = WebviewWindowBuilder::new(&app, "settings", url)
+    let url = WebviewUrl::App(format!("index.html?window=settings&section={target_section}").into());
+    let win = WebviewWindowBuilder::new(app, "settings", url)
         .title("Impostazioni · Dynamic Island")
         .inner_size(790.0, 570.0)
         .min_inner_size(660.0, 460.0)
         .resizable(true)
         .decorations(true)
+        .disable_drag_drop_handler()
         .center()
+        .visible(true)
         .build()
         .map_err(|e| format!("Impossibile aprire la finestra impostazioni: {e}"))?;
 
-    let _ = win.show();
-    let _ = win.set_focus();
-    let _ = app.emit("settings:select-section", &target_section);
+    if let Err(err) = win.set_focus() {
+        eprintln!("[Settings] set_focus fallito: {err}");
+    }
     Ok(())
+}
+
+// Comando asincrono per evitare qualsiasi deadlock WebView2 se la finestra deve essere ricreata
+#[tauri::command]
+async fn open_settings_window(section: Option<String>, app: AppHandle) -> Result<(), String> {
+    show_settings_window(section, &app)
 }
 
 #[tauri::command]
@@ -400,10 +606,15 @@ fn update_interactive_bounds(rect: LogicalRect, state: State<'_, AppState>) {
     }
 }
 
+pub fn exit_application(app: &AppHandle) {
+    LOCK_ACTIVE.store(false, Ordering::SeqCst);
+    restore_neutral_gamma();
+    app.exit(0);
+}
+
 #[tauri::command]
 fn quit_app(app: AppHandle) {
-    LOCK_ACTIVE.store(false, Ordering::SeqCst);
-    app.exit(0);
+    exit_application(&app);
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -429,38 +640,108 @@ pub fn run() {
             quit_app,
             get_system_settings,
             toggle_autostart,
+            set_start_in_ultra_compact,
+            set_ultra_compact_mode,
+            set_hide_in_fullscreen_mode,
+            set_global_hotkeys_mode,
+            update_hotkey_bindings,
             set_target_monitor,
             get_media_state,
+            get_media_lyrics,
+            retry_media_lyrics,
+            get_tvitalia_icons_cache,
+            sync_tvitalia_icons,
+            lookup_italian_radio_streams,
+            fetch_radio_now_playing,
+            fetch_radio_lyrics,
             get_detected_media_apps,
             scan_media_apps,
             set_media_app_enabled,
             media_toggle_play_pause,
             media_next_track,
             media_prev_track,
+            media_seek_ms,
             get_sysmon_state,
+            set_sysmon_detailed_active,
+            kill_process,
             get_network_state,
+            set_network_detailed_active,
             set_network_ping_target,
             reset_network_session,
             get_battery_state,
+            set_battery_detailed_active,
             set_power_profile,
+            set_monitor_brightness,
+            get_quickactions_state,
+            refresh_quickactions,
+            toggle_bluetooth_radio,
+            empty_system_recycle_bin,
+            trigger_quick_system_action,
             get_notes_state,
             add_note_item,
             toggle_note_done,
             toggle_note_pin,
             delete_note_item,
             clear_completed_notes,
+            get_recent_files_state,
+            refresh_recent_files,
+            open_recent_file,
+            open_recent_file_location,
+            open_windows_recent_folder,
             get_volume_state,
+            get_volume_spectrum,
+            set_volume_spectrum_active,
             set_volume_level,
             toggle_volume_mute,
+            set_audio_output_device,
+            set_app_audio_volume,
+            toggle_app_audio_mute,
             get_weather_state,
             set_weather_city,
             refresh_weather,
+            get_meetings_state,
+            set_meetings_detailed_active,
+            refresh_meetings_state,
+            toggle_microphone_mute,
+            set_microphone_volume,
+            launch_meeting_platform,
+            get_whatsapp_state,
+            refresh_whatsapp,
+            whatsapp_mark_read,
+            whatsapp_mark_all_read,
+            whatsapp_clear_all,
+            open_whatsapp_app,
+            open_contact_action,
             get_google_state,
+            get_google_contacts_state,
+            refresh_google_contacts,
             save_google_credentials,
             start_google_oauth,
             google_logout,
             refresh_google,
+            set_google_shared_drive_filter,
+            create_google_calendar_event,
             open_browser_url,
+            get_drop_shelf_state,
+            add_files_to_drop_shelf,
+            pick_files_for_drop_shelf,
+            remove_drop_shelf_item,
+            clear_drop_shelf,
+            open_drop_shelf_item,
+            reveal_drop_shelf_item,
+            copy_drop_shelf_to_clipboard,
+            zip_drop_shelf_items,
+            set_active_drop_target,
+            set_ultra_compact_live_pills,
+            pick_files_for_tool,
+            open_folder_path,
+            resize_compress_images,
+            convert_images_format,
+            images_to_pdf,
+            batch_rename_files,
+            inspect_pdf_info,
+            merge_pdf_files,
+            extract_pdf_pages,
             get_screenshot_state,
             refresh_screenshots,
             set_screenshot_folder,
@@ -491,6 +772,11 @@ pub fn run() {
 
             let preferred_id = saved_settings.preferred_monitor_id.clone();
 
+            WIDGETS_PAUSED.store(saved_settings.start_in_ultra_compact, Ordering::SeqCst);
+            set_hide_in_fullscreen(saved_settings.hide_in_fullscreen);
+            set_hotkey_bindings(saved_settings.hotkey_bindings.clone());
+            set_hotkeys_enabled(saved_settings.global_hotkeys_enabled);
+
             app.manage(AppState {
                 hit_box: initial_hit_box.clone(),
                 transform: initial_transform.clone(),
@@ -510,8 +796,14 @@ pub fn run() {
             let battery_state = init_battery(app.handle().clone());
             app.manage(battery_state);
 
+            let quickactions_state = init_quickactions(app.handle().clone());
+            app.manage(quickactions_state);
+
             let notes_state = init_notes(app.handle());
             app.manage(notes_state);
+
+            let recent_files_state = init_recent_files(app.handle().clone());
+            app.manage(recent_files_state);
 
             let volume_state = init_volume(app.handle().clone());
             app.manage(volume_state);
@@ -519,14 +811,25 @@ pub fn run() {
             let weather_state = init_weather(app.handle().clone());
             app.manage(weather_state);
 
+            let meetings_state = init_meetings(app.handle().clone());
+            app.manage(meetings_state);
+
+            let whatsapp_state = init_whatsapp(app.handle().clone());
+            app.manage(whatsapp_state);
+
             let google_state = init_google(app.handle());
             app.manage(google_state);
+
+            let dropshelf_state = init_dropshelf(app.handle());
+            app.manage(dropshelf_state);
 
             let screenshot_state = init_screenshot(app.handle());
             app.manage(screenshot_state);
 
             let clipboard_state = init_clipboard(app.handle());
             app.manage(clipboard_state);
+
+            let _ = setup_system_tray(app.handle());
 
             let window = app
                 .get_webview_window("main")
@@ -540,6 +843,7 @@ pub fn run() {
                 initial_hit_box.clone(),
                 initial_transform.clone(),
             );
+            spawn_global_hotkeys(app.handle().clone());
 
             window.show()?;
             let _ = apply_monitor_layout(&window, &state, preferred_id.as_deref());
@@ -554,9 +858,43 @@ pub fn run() {
                     let _ = apply_monitor_layout(&webview, &state, preferred.as_deref());
                 }
             }
-            WindowEvent::CloseRequested { api, .. } if window.label() == "settings" => {
-                api.prevent_close();
-                let _ = window.hide();
+            WindowEvent::DragDrop(drag_event) if window.label() == "main" => {
+                let app = window.app_handle();
+                let to_filetools = DROP_TO_FILETOOLS.load(Ordering::SeqCst);
+                match drag_event {
+                    DragDropEvent::Enter { .. } => {
+                        if is_widgets_paused() {
+                            set_widgets_paused_state(app, false);
+                        }
+                        if to_filetools {
+                            let _ = app.emit("filetools:drag-over", true);
+                        } else {
+                            let _ = app.emit("dropshelf:drag-over", true);
+                        }
+                    }
+                    DragDropEvent::Over { .. } => {}
+                    DragDropEvent::Drop { paths, .. } => {
+                        let _ = app.emit("filetools:drag-over", false);
+                        let _ = app.emit("dropshelf:drag-over", false);
+                        if !paths.is_empty() {
+                            if to_filetools {
+                                let str_paths: Vec<String> = paths
+                                    .iter()
+                                    .map(|p| p.to_string_lossy().to_string())
+                                    .collect();
+                                let _ = app.emit("filetools:files-dropped", str_paths);
+                            } else {
+                                let _ = append_paths_internal(app, paths);
+                                let _ = app.emit("dropshelf:open", ());
+                            }
+                        }
+                    }
+                    DragDropEvent::Leave => {
+                        let _ = app.emit("filetools:drag-over", false);
+                        let _ = app.emit("dropshelf:drag-over", false);
+                    }
+                    _ => {}
+                }
             }
             _ => {}
         })
@@ -566,6 +904,7 @@ pub fn run() {
     app.run(|_app_handle, event| {
         if let RunEvent::Exit = event {
             LOCK_ACTIVE.store(false, Ordering::SeqCst);
+            restore_neutral_gamma();
         }
     });
 }

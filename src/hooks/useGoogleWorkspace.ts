@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { GoogleWorkspacePayload } from "../types/plugins";
+import { CalendarEventItem, CreateCalendarEventInput, GoogleWorkspacePayload } from "../types/plugins";
 
 const EMPTY_GOOGLE_STATE: GoogleWorkspacePayload = {
   authenticated: false,
+  canWriteCalendar: true,
   hasClientCredentials: false,
   configuredClientIdPreview: null,
   email: null,
@@ -12,26 +13,78 @@ const EMPTY_GOOGLE_STATE: GoogleWorkspacePayload = {
   lastError: null,
   events: [],
   recentFiles: [],
+  sharedDrives: [],
+  sharedDrivesCount: 0,
 };
 
 export function useGoogleWorkspace() {
   const [google, setGoogle] = useState<GoogleWorkspacePayload>(EMPTY_GOOGLE_STATE);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const lastFocusRefreshRef = useRef<number>(Date.now());
+
+  const refreshGoogle = useCallback(() => {
+    setIsSyncing(true);
+    invoke("refresh_google")
+      .catch(console.error)
+      .finally(() => {
+        window.setTimeout(() => setIsSyncing(false), 600);
+      });
+  }, []);
+
+  const syncSharedDriveFilter = useCallback(
+    (
+      includeSharedDrives: boolean,
+      enabledSharedDriveIds: string[] | null
+    ) => {
+      setIsSyncing(true);
+      invoke("set_google_shared_drive_filter", {
+        includeSharedDrives,
+        enabledSharedDriveIds,
+      })
+        .catch(console.error)
+        .finally(() => {
+          window.setTimeout(() => setIsSyncing(false), 600);
+        });
+    },
+    []
+  );
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
 
     invoke<GoogleWorkspacePayload>("get_google_state")
-      .then(setGoogle)
+      .then((state) => {
+        setGoogle(state);
+        if (state.authenticated) {
+          invoke("refresh_google").catch(() => {});
+        }
+      })
       .catch(console.error);
 
     listen<GoogleWorkspacePayload>("google:update", (event) => {
       setGoogle(event.payload);
+      setIsSyncing(false);
     }).then((fn) => {
       unlisten = fn;
     });
 
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "visible") {
+        const now = Date.now();
+        if (now - lastFocusRefreshRef.current >= 30_000) {
+          lastFocusRefreshRef.current = now;
+          invoke("refresh_google").catch(() => {});
+        }
+      }
+    };
+
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+
     return () => {
       if (unlisten) unlisten();
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
     };
   }, []);
 
@@ -60,21 +113,38 @@ export function useGoogleWorkspace() {
     invoke("google_logout").catch(console.error);
   }, []);
 
-  const refreshGoogle = useCallback(() => {
-    invoke("refresh_google").catch(console.error);
-  }, []);
-
   const openUrl = useCallback((url: string | null) => {
     if (!url) return;
     invoke("open_browser_url", { url }).catch(console.error);
   }, []);
 
+  const createCalendarEvent = useCallback(
+    async (input: CreateCalendarEventInput): Promise<CalendarEventItem> => {
+      const created = await invoke<CalendarEventItem>(
+        "create_google_calendar_event",
+        {
+          title: input.title,
+          dateIso: input.dateIso,
+          startTime: input.startTime,
+          durationMinutes: input.durationMinutes,
+          isAllDay: input.isAllDay,
+          addGoogleMeet: input.addGoogleMeet,
+        }
+      );
+      return created;
+    },
+    []
+  );
+
   return {
     google,
+    isSyncing,
     saveCredentialsAndConnect,
     connectGoogle,
     disconnectGoogle,
     refreshGoogle,
+    syncSharedDriveFilter,
+    createCalendarEvent,
     openUrl,
   };
 }

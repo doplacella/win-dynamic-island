@@ -1,12 +1,36 @@
 use serde::Serialize;
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+static BATTERY_DETAILED_CONSUMERS: AtomicU32 = AtomicU32::new(0);
 use tauri::{AppHandle, Emitter, State};
-use windows::core::GUID;
-use windows::Win32::Foundation::{LocalFree, HLOCAL};
+use windows::core::{w, BSTR, GUID, VARIANT};
+use windows::Win32::Devices::Display::{
+    DestroyPhysicalMonitors, GetMonitorBrightness, GetNumberOfPhysicalMonitorsFromHMONITOR,
+    GetPhysicalMonitorsFromHMONITOR, SetMonitorBrightness, PHYSICAL_MONITOR,
+};
+use windows::Win32::Foundation::{BOOL, HWND, LPARAM, LocalFree, HLOCAL, RECT};
+use windows::Win32::Graphics::Gdi::{
+    EnumDisplayMonitors, GetDC, ReleaseDC, HDC, HMONITOR,
+};
+
+#[link(name = "gdi32")]
+extern "system" {
+    fn SetDeviceGammaRamp(hdc: HDC, lpramp: *const c_void) -> BOOL;
+}
+use windows::Win32::System::Com::{
+    CoCreateInstance, CoInitializeEx, CoSetProxyBlanket, CoUninitialize, CLSCTX_INPROC_SERVER,
+    COINIT_MULTITHREADED, EOAC_NONE, RPC_C_AUTHN_LEVEL_CALL, RPC_C_IMP_LEVEL_IMPERSONATE,
+};
 use windows::Win32::System::Power::{
     GetSystemPowerStatus, PowerGetActiveScheme, PowerSetActiveScheme, SYSTEM_POWER_STATUS,
+};
+use windows::Win32::System::Rpc::{RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE};
+use windows::Win32::System::Wmi::{
+    IWbemClassObject, IWbemLocator, IWbemServices, WbemLocator, WBEM_FLAG_FORWARD_ONLY,
+    WBEM_FLAG_RETURN_IMMEDIATELY, WBEM_FLAG_RETURN_WBEM_COMPLETE, WBEM_INFINITE,
 };
 
 // GUID ufficiali dei piani di alimentazione Windows
@@ -31,6 +55,9 @@ const GUID_HIGH_PERFORMANCE: GUID = GUID::from_values(
     [0x9a, 0x85, 0xa6, 0xe2, 0x3a, 0x8c, 0x63, 0x5c],
 );
 
+static SOFTWARE_BRIGHTNESS_ACTIVE: AtomicBool = AtomicBool::new(false);
+static SOFTWARE_BRIGHTNESS_PERCENT: AtomicU8 = AtomicU8::new(100);
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct BatteryPayload {
@@ -42,10 +69,335 @@ pub struct BatteryPayload {
     pub remaining_minutes: Option<u32>,
     pub power_profile: String, // "power-saver" | "balanced" | "high-performance" | "custom"
     pub power_profile_label: String,
+    pub brightness_percent: Option<u8>,
 }
 
 pub struct BatteryState {
     pub current: Arc<Mutex<Option<BatteryPayload>>>,
+    pub cached_brightness: Arc<Mutex<Option<u8>>>,
+}
+
+unsafe fn connect_wmi_root() -> windows::core::Result<IWbemServices> {
+    let locator: IWbemLocator = CoCreateInstance(&WbemLocator, None, CLSCTX_INPROC_SERVER)?;
+    let services = locator.ConnectServer(
+        &BSTR::from("ROOT\\WMI"),
+        &BSTR::new(),
+        &BSTR::new(),
+        &BSTR::new(),
+        0,
+        &BSTR::new(),
+        None,
+    )?;
+    let _ = CoSetProxyBlanket(
+        &services,
+        RPC_C_AUTHN_WINNT,
+        RPC_C_AUTHZ_NONE,
+        None,
+        RPC_C_AUTHN_LEVEL_CALL,
+        RPC_C_IMP_LEVEL_IMPERSONATE,
+        None,
+        EOAC_NONE,
+    );
+    Ok(services)
+}
+
+unsafe fn read_wmi_brightness_cached(cached_wmi: &mut Option<IWbemServices>) -> Option<u8> {
+    if cached_wmi.is_none() {
+        *cached_wmi = connect_wmi_root().ok();
+    }
+    let services = cached_wmi.as_ref()?;
+    let enumerator = match services
+        .ExecQuery(
+            &BSTR::from("WQL"),
+            &BSTR::from("SELECT CurrentBrightness FROM WmiMonitorBrightness"),
+            WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY,
+            None,
+        ) {
+        Ok(e) => e,
+        Err(_) => {
+            // Invalida la sessione WMI solo in caso di errore effettivo
+            *cached_wmi = None;
+            return None;
+        }
+    };
+
+    let mut objs = [None; 1];
+    let mut returned = 0u32;
+    if enumerator
+        .Next(WBEM_INFINITE, &mut objs, &mut returned)
+        .is_ok()
+        && returned > 0
+    {
+        if let Some(ref obj) = objs[0] {
+            let mut val = VARIANT::default();
+            if obj
+                .Get(w!("CurrentBrightness"), 0, &mut val, None, None)
+                .is_ok()
+            {
+                if let Ok(pct_u32) = u32::try_from(&val) {
+                    return Some((pct_u32.min(100)) as u8);
+                }
+                if let Ok(pct_i32) = i32::try_from(&val) {
+                    return Some((pct_i32.clamp(0, 100)) as u8);
+                }
+            }
+        }
+    }
+    None
+}
+
+unsafe fn set_wmi_brightness(percent: u8) -> Result<(), String> {
+    let services = connect_wmi_root().map_err(|e| e.to_string())?;
+    let mut class_obj: Option<IWbemClassObject> = None;
+    services
+        .GetObject(
+            &BSTR::from("WmiMonitorBrightnessMethods"),
+            WBEM_FLAG_RETURN_WBEM_COMPLETE,
+            None,
+            Some(&mut class_obj),
+            None,
+        )
+        .map_err(|e| e.to_string())?;
+
+    let class_obj = class_obj.ok_or_else(|| "Classe WMI non trovata".to_string())?;
+    let mut in_params_def: Option<IWbemClassObject> = None;
+    class_obj
+        .GetMethod(
+            w!("WmiSetBrightness"),
+            0,
+            &mut in_params_def,
+            std::ptr::null_mut(),
+        )
+        .map_err(|e| e.to_string())?;
+
+    let in_params_def = in_params_def.ok_or_else(|| "Parametri WMI non trovati".to_string())?;
+    let in_instance = in_params_def.SpawnInstance(0).map_err(|e| e.to_string())?;
+
+    let timeout_var = VARIANT::from(0u32);
+    in_instance
+        .Put(w!("Timeout"), 0, &timeout_var, 0)
+        .map_err(|e| e.to_string())?;
+
+    let brightness_var = VARIANT::from(percent.min(100));
+    in_instance
+        .Put(w!("Brightness"), 0, &brightness_var, 0)
+        .map_err(|e| e.to_string())?;
+
+    let enumerator = services
+        .ExecQuery(
+            &BSTR::from("WQL"),
+            &BSTR::from("SELECT InstanceName FROM WmiMonitorBrightnessMethods"),
+            WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY,
+            None,
+        )
+        .map_err(|e| e.to_string())?;
+
+    let mut objs = [None; 1];
+    let mut returned = 0u32;
+    let mut applied = false;
+
+    while enumerator
+        .Next(WBEM_INFINITE, &mut objs, &mut returned)
+        .is_ok()
+        && returned > 0
+    {
+        if let Some(ref obj) = objs[0] {
+            let mut path_var = VARIANT::default();
+            if obj
+                .Get(w!("__RELPATH"), 0, &mut path_var, None, None)
+                .is_ok()
+            {
+                if let Ok(relpath) = BSTR::try_from(&path_var) {
+                    if services
+                        .ExecMethod(
+                            &relpath,
+                            &BSTR::from("WmiSetBrightness"),
+                            Default::default(),
+                            None,
+                            &in_instance,
+                            None,
+                            None,
+                        )
+                        .is_ok()
+                    {
+                        applied = true;
+                    }
+                }
+            }
+        }
+        objs[0] = None;
+    }
+
+    if applied {
+        Ok(())
+    } else {
+        Err("Monitor WMI non disponibile".to_string())
+    }
+}
+
+unsafe extern "system" fn collect_hmonitor_proc(
+    hmon: HMONITOR,
+    _hdc: HDC,
+    _rect: *mut RECT,
+    data: LPARAM,
+) -> BOOL {
+    if data.0 != 0 && !hmon.is_invalid() {
+        let list = &mut *(data.0 as *mut Vec<HMONITOR>);
+        list.push(hmon);
+    }
+    BOOL(1)
+}
+
+unsafe fn enumerate_all_hmonitors() -> Vec<HMONITOR> {
+    let mut list: Vec<HMONITOR> = Vec::new();
+    let ptr = &mut list as *mut Vec<HMONITOR> as isize;
+    let _ = EnumDisplayMonitors(
+        HDC(std::ptr::null_mut()),
+        None,
+        Some(collect_hmonitor_proc),
+        LPARAM(ptr),
+    );
+    list
+}
+
+unsafe fn read_ddcci_brightness() -> Option<u8> {
+    for hmon in enumerate_all_hmonitors() {
+        let mut count = 0u32;
+        if GetNumberOfPhysicalMonitorsFromHMONITOR(hmon, &mut count).is_err() || count == 0 {
+            continue;
+        }
+        let mut monitors = vec![PHYSICAL_MONITOR::default(); count as usize];
+        if GetPhysicalMonitorsFromHMONITOR(hmon, &mut monitors).is_err() {
+            continue;
+        }
+
+        let mut found: Option<u8> = None;
+        for pm in &monitors {
+            let mut min_b = 0u32;
+            let mut cur_b = 0u32;
+            let mut max_b = 0u32;
+            if GetMonitorBrightness(pm.hPhysicalMonitor, &mut min_b, &mut cur_b, &mut max_b) != 0
+                && max_b > min_b
+            {
+                let pct = (((cur_b.saturating_sub(min_b)) as f64 / ((max_b - min_b) as f64))
+                    * 100.0)
+                    .round()
+                    .clamp(0.0, 100.0) as u8;
+                found = Some(pct);
+                break;
+            }
+        }
+
+        let _ = DestroyPhysicalMonitors(&monitors);
+        if found.is_some() {
+            return found;
+        }
+    }
+    None
+}
+
+unsafe fn set_ddcci_brightness(percent: u8) -> Result<(), String> {
+    let mut applied = false;
+
+    for hmon in enumerate_all_hmonitors() {
+        let mut count = 0u32;
+        if GetNumberOfPhysicalMonitorsFromHMONITOR(hmon, &mut count).is_err() || count == 0 {
+            continue;
+        }
+        let mut monitors = vec![PHYSICAL_MONITOR::default(); count as usize];
+        if GetPhysicalMonitorsFromHMONITOR(hmon, &mut monitors).is_err() {
+            continue;
+        }
+
+        for pm in &monitors {
+            let mut min_b = 0u32;
+            let mut cur_b = 0u32;
+            let mut max_b = 0u32;
+            if GetMonitorBrightness(pm.hPhysicalMonitor, &mut min_b, &mut cur_b, &mut max_b) != 0
+                && max_b > min_b
+            {
+                let target = min_b
+                    + (((percent.min(100) as f64 / 100.0) * ((max_b - min_b) as f64)).round()
+                        as u32);
+                if SetMonitorBrightness(pm.hPhysicalMonitor, target.clamp(min_b, max_b)) != 0 {
+                    applied = true;
+                }
+            }
+        }
+
+        let _ = DestroyPhysicalMonitors(&monitors);
+    }
+
+    if applied {
+        Ok(())
+    } else {
+        Err("DDC/CI non disponibile".to_string())
+    }
+}
+
+/// Fallback universale GDI Gamma Ramp quando il monitor/driver non espone WMI né DDC/CI
+unsafe fn apply_software_gamma_brightness(percent: u8) -> Result<(), String> {
+    let clamped = percent.min(100);
+    // Mappa 0..100% su una scala sicura [0.38 .. 1.0] così lo schermo resta sempre leggibile
+    let scale = 0.38 + (clamped as f64 / 100.0) * 0.62;
+    let mut ramp = [[0u16; 256]; 3];
+
+    for i in 0..256 {
+        let base = (i as f64 / 255.0) * 65535.0 * scale;
+        let val = base.round().clamp(0.0, 65535.0) as u16;
+        ramp[0][i] = val;
+        ramp[1][i] = val;
+        ramp[2][i] = val;
+    }
+
+    let desktop_hwnd = HWND(std::ptr::null_mut());
+    let hdc = GetDC(desktop_hwnd);
+    if hdc.0.is_null() {
+        return Err("Impossibile accedere al contesto grafico del display".to_string());
+    }
+
+    let ok = SetDeviceGammaRamp(hdc, ramp.as_ptr() as *const c_void).as_bool();
+    let _ = ReleaseDC(desktop_hwnd, hdc);
+
+    if ok {
+        SOFTWARE_BRIGHTNESS_PERCENT.store(clamped, Ordering::SeqCst);
+        SOFTWARE_BRIGHTNESS_ACTIVE.store(clamped < 100, Ordering::SeqCst);
+        Ok(())
+    } else {
+        Err("Regolazione luminosità schermo non consentita dal driver grafico".to_string())
+    }
+}
+
+pub fn restore_neutral_gamma() {
+    if SOFTWARE_BRIGHTNESS_ACTIVE.load(Ordering::SeqCst) {
+        unsafe {
+            let _ = apply_software_gamma_brightness(100);
+        }
+    }
+}
+
+unsafe fn read_monitor_brightness_cached(
+    cached_wmi: &mut Option<IWbemServices>,
+    wmi_supported: &mut Option<bool>,
+    ddcci_supported: &mut Option<bool>,
+) -> Option<u8> {
+    if *wmi_supported != Some(false) {
+        if let Some(wmi) = read_wmi_brightness_cached(cached_wmi) {
+            *wmi_supported = Some(true);
+            return Some(wmi);
+        } else if wmi_supported.is_none() {
+            *wmi_supported = Some(false);
+        }
+    }
+    if *ddcci_supported != Some(false) {
+        if let Some(ddcci) = read_ddcci_brightness() {
+            *ddcci_supported = Some(true);
+            return Some(ddcci);
+        } else if ddcci_supported.is_none() {
+            *ddcci_supported = Some(false);
+        }
+    }
+    Some(SOFTWARE_BRIGHTNESS_PERCENT.load(Ordering::SeqCst))
 }
 
 unsafe fn read_active_power_profile() -> (String, String) {
@@ -72,7 +424,7 @@ unsafe fn read_active_power_profile() -> (String, String) {
     }
 }
 
-unsafe fn read_battery_payload() -> Option<BatteryPayload> {
+unsafe fn read_battery_payload(brightness_percent: Option<u8>) -> Option<BatteryPayload> {
     let mut status = SYSTEM_POWER_STATUS::default();
     if GetSystemPowerStatus(&mut status).is_err() {
         return None;
@@ -91,12 +443,15 @@ unsafe fn read_battery_payload() -> Option<BatteryPayload> {
         0
     };
 
-    let remaining_minutes =
-        if has_battery && !is_plugged_in && status.BatteryLifeTime != u32::MAX && status.BatteryLifeTime > 0 {
-            Some(status.BatteryLifeTime / 60)
-        } else {
-            None
-        };
+    let remaining_minutes = if has_battery
+        && !is_plugged_in
+        && status.BatteryLifeTime != u32::MAX
+        && status.BatteryLifeTime > 0
+    {
+        Some(status.BatteryLifeTime / 60)
+    } else {
+        None
+    };
 
     let (power_profile, power_profile_label) = read_active_power_profile();
 
@@ -109,31 +464,101 @@ unsafe fn read_battery_payload() -> Option<BatteryPayload> {
         remaining_minutes,
         power_profile,
         power_profile_label,
+        brightness_percent,
     })
 }
 
 pub fn init_battery(app: AppHandle) -> BatteryState {
-    let initial = unsafe { read_battery_payload() };
-    let current: Arc<Mutex<Option<BatteryPayload>>> = Arc::new(Mutex::new(initial));
+    let current: Arc<Mutex<Option<BatteryPayload>>> = Arc::new(Mutex::new(None));
+    let cached_brightness: Arc<Mutex<Option<u8>>> = Arc::new(Mutex::new(None));
     let current_clone = current.clone();
+    let bright_clone = cached_brightness.clone();
 
-    std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(3));
+    std::thread::spawn(move || unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let mut cached_wmi: Option<IWbemServices> = None;
+        let mut wmi_supported: Option<bool> = None;
+        let mut ddcci_supported: Option<bool> = None;
+        let mut last_bright_poll = Instant::now() - Duration::from_secs(120);
+        let mut last_probe_retry = Instant::now();
 
-        if let Some(next_payload) = unsafe { read_battery_payload() } {
-            let mut guard = current_clone.lock().unwrap();
-            if *guard != Some(next_payload.clone()) {
-                *guard = Some(next_payload.clone());
-                let _ = app.emit("battery:update", &next_payload);
+        loop {
+            if crate::is_widgets_paused() {
+                let mut guard = current_clone.lock().unwrap();
+                if guard.is_some() {
+                    *guard = None;
+                }
+                std::thread::sleep(Duration::from_millis(800));
+                continue;
             }
+
+            let detailed = BATTERY_DETAILED_CONSUMERS.load(Ordering::SeqCst) > 0;
+            // Se WMI/DDC/CI non erano disponibili, riprova al massimo ogni 5 minuti (es. monitor esterno collegato dopo)
+            if wmi_supported == Some(false)
+                && ddcci_supported == Some(false)
+                && last_probe_retry.elapsed() >= Duration::from_secs(300)
+            {
+                wmi_supported = None;
+                ddcci_supported = None;
+                last_probe_retry = Instant::now();
+            }
+
+            let bright_interval = if detailed {
+                Duration::from_secs(10)
+            } else {
+                Duration::from_secs(60)
+            };
+
+            let brightness = if last_bright_poll.elapsed() >= bright_interval {
+                last_bright_poll = Instant::now();
+                let b = read_monitor_brightness_cached(
+                    &mut cached_wmi,
+                    &mut wmi_supported,
+                    &mut ddcci_supported,
+                );
+                *bright_clone.lock().unwrap() = b;
+                b
+            } else {
+                *bright_clone.lock().unwrap()
+            };
+
+            if let Some(next_payload) = read_battery_payload(brightness) {
+                let mut guard = current_clone.lock().unwrap();
+                if *guard != Some(next_payload.clone()) {
+                    *guard = Some(next_payload.clone());
+                    let _ = app.emit("battery:update", &next_payload);
+                }
+            }
+
+            std::thread::sleep(Duration::from_secs(if detailed { 2 } else { 5 }));
         }
+
+        #[allow(unreachable_code)]
+        CoUninitialize();
     });
 
-    BatteryState { current }
+    BatteryState {
+        current,
+        cached_brightness,
+    }
+}
+
+#[tauri::command]
+pub fn set_battery_detailed_active(active: bool) {
+    if active {
+        BATTERY_DETAILED_CONSUMERS.fetch_add(1, Ordering::SeqCst);
+    } else {
+        let _ = BATTERY_DETAILED_CONSUMERS.try_update(Ordering::SeqCst, Ordering::SeqCst, |v| {
+            Some(v.saturating_sub(1))
+        });
+    }
 }
 
 #[tauri::command]
 pub fn get_battery_state(state: State<'_, BatteryState>) -> Option<BatteryPayload> {
+    if crate::is_widgets_paused() {
+        return None;
+    }
     state.current.lock().ok().and_then(|g| g.clone())
 }
 
@@ -158,7 +583,41 @@ pub fn set_power_profile(
         ));
     }
 
-    let updated = unsafe { read_battery_payload() };
+    let bright_now = *state.cached_brightness.lock().unwrap();
+    let updated = unsafe { read_battery_payload(bright_now) };
+    if let Some(ref payload) = updated {
+        *state.current.lock().unwrap() = Some(payload.clone());
+        let _ = app.emit("battery:update", payload);
+    }
+
+    Ok(updated)
+}
+
+#[tauri::command]
+pub fn set_monitor_brightness(
+    percent: u8,
+    app: AppHandle,
+    state: State<'_, BatteryState>,
+) -> Result<Option<BatteryPayload>, String> {
+    let clamped = percent.min(100);
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let wmi_res = set_wmi_brightness(clamped);
+        let ddcci_res = if wmi_res.is_ok() {
+            Ok(())
+        } else {
+            set_ddcci_brightness(clamped)
+        };
+        CoUninitialize();
+
+        if ddcci_res.is_err() {
+            apply_software_gamma_brightness(clamped)?;
+        }
+    }
+
+    *state.cached_brightness.lock().unwrap() = Some(clamped);
+    let updated = unsafe { read_battery_payload(Some(clamped)) };
+
     if let Some(ref payload) = updated {
         *state.current.lock().unwrap() = Some(payload.clone());
         let _ = app.emit("battery:update", payload);

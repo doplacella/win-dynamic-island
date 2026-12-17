@@ -4,12 +4,14 @@ import { useWindowsTheme } from "./hooks/useWindowsTheme";
 import { DynamicIsland } from "./components/DynamicIsland";
 import { SettingsWindow } from "./components/SettingsWindow";
 
-function resolveWindowMode(): "main" | "settings" {
+type WindowRoute = "main" | "settings";
+
+function resolveWindowRoute(): WindowRoute {
   try {
     const label = getCurrentWindow().label;
     if (label === "settings") return "settings";
   } catch {
-    // Fallback to query param
+    // Fallback to query params
   }
   const params = new URLSearchParams(window.location.search);
   return params.get("window") === "settings" ? "settings" : "main";
@@ -17,15 +19,15 @@ function resolveWindowMode(): "main" | "settings" {
 
 export function App() {
   useWindowsTheme();
-  const [mode] = useState<"main" | "settings">(resolveWindowMode);
+  const [route] = useState<WindowRoute>(resolveWindowRoute);
 
   useEffect(() => {
     const html = document.documentElement;
-    html.classList.toggle("window-settings", mode === "settings");
-    html.classList.toggle("window-main", mode === "main");
-  }, [mode]);
+    html.classList.toggle("window-settings", route === "settings");
+    html.classList.toggle("window-main", route === "main");
+  }, [route]);
 
-  if (mode === "settings") {
+  if (route === "settings") {
     return <SettingsWindow />;
   }
 

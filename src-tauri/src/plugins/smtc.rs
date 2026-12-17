@@ -1,19 +1,66 @@
+use super::lyrics::{LyricsCoordinator, LyricsPayload};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
+use image::codecs::jpeg::JpegEncoder;
+use image::imageops::FilterType;
+use image::{ExtendedColorType, GenericImageView, ImageReader, Rgb, RgbImage};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fs;
+use std::io::Cursor;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 use windows::core::PCWSTR;
 use windows::Media::Control::{
-    GlobalSystemMediaTransportControlsSession, GlobalSystemMediaTransportControlsSessionManager,
+    GlobalSystemMediaTransportControlsSession,
+    GlobalSystemMediaTransportControlsSessionManager,
+    GlobalSystemMediaTransportControlsSessionMediaProperties,
     GlobalSystemMediaTransportControlsSessionPlaybackStatus,
 };
+
+static SMTC_LIVE_IN_ULTRA: AtomicBool = AtomicBool::new(true);
+static SMTC_LYRICS_IN_ULTRA: AtomicBool = AtomicBool::new(false);
+
+pub fn set_smtc_live_in_ultra(enabled: bool, lyrics_enabled: bool) {
+    SMTC_LIVE_IN_ULTRA.store(enabled, Ordering::SeqCst);
+    SMTC_LYRICS_IN_ULTRA.store(enabled && lyrics_enabled, Ordering::SeqCst);
+}
+
+fn should_emit_media_update(
+    prev: &Option<MediaPayload>,
+    next: &Option<MediaPayload>,
+    last_emit: Instant,
+) -> bool {
+    match (prev, next) {
+        (None, None) => false,
+        (Some(_), None) | (None, Some(_)) => true,
+        (Some(a), Some(b)) => {
+            if a.app_id != b.app_id
+                || a.title != b.title
+                || a.artist != b.artist
+                || a.album != b.album
+                || a.duration_ms != b.duration_ms
+                || a.is_playing != b.is_playing
+                || a.thumbnail != b.thumbnail
+            {
+                return true;
+            }
+            let elapsed_ms = last_emit.elapsed().as_millis() as u64;
+            if b.is_playing {
+                let expected_pos = a.position_ms.saturating_add(elapsed_ms);
+                let drift = b.position_ms.abs_diff(expected_pos);
+                drift > 2500 || elapsed_ms >= 10_000
+            } else {
+                b.position_ms.abs_diff(a.position_ms) > 1000
+            }
+        }
+    }
+}
 use windows::Storage::Streams::DataReader;
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
 use windows::Win32::System::Registry::{
@@ -41,6 +88,8 @@ pub struct MediaPayload {
     pub is_playing: bool,
     pub position_sec: u64,
     pub duration_sec: u64,
+    pub position_ms: u64,
+    pub duration_ms: u64,
     pub thumbnail: Option<String>,
 }
 
@@ -48,6 +97,7 @@ pub enum MediaCommand {
     TogglePlayPause,
     Next,
     Previous,
+    SeekMs(u64),
     RescanApps,
 }
 
@@ -55,15 +105,13 @@ pub struct SmtcState {
     pub current: Arc<Mutex<Option<MediaPayload>>>,
     pub detected_apps: Arc<Mutex<Vec<DetectedMediaApp>>>,
     pub allowed_map: Arc<Mutex<HashMap<String, bool>>>,
+    pub lyrics: Arc<LyricsCoordinator>,
     pub config_path: PathBuf,
     pub cmd_tx: Sender<MediaCommand>,
 }
 
 fn to_wide_null(s: &str) -> Vec<u16> {
-    OsStr::new(s)
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect()
+    OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
 }
 
 fn registry_app_path_exists(exe_name: &str) -> bool {
@@ -252,9 +300,7 @@ fn detect_installed_players() -> Vec<(String, String, String)> {
             "deezer",
             "Deezer",
             "Deezer.exe",
-            vec![format!(
-                r"{local_app_data}\Programs\deezer-desktop\Deezer.exe"
-            )],
+            vec![format!(r"{local_app_data}\Programs\deezer-desktop\Deezer.exe")],
         ),
         (
             "potplayer",
@@ -274,8 +320,7 @@ fn detect_installed_players() -> Vec<(String, String, String)> {
     ];
 
     for (id, name, reg_exe, paths) in candidates {
-        let exists =
-            paths.iter().any(|p| Path::new(p).exists()) || registry_app_path_exists(reg_exe);
+        let exists = paths.iter().any(|p| Path::new(p).exists()) || registry_app_path_exists(reg_exe);
         if exists && seen_ids.insert(id.to_string()) {
             found.push((
                 id.to_string(),
@@ -367,11 +412,9 @@ fn rebuild_detected_apps(
 
     let mut list: Vec<DetectedMediaApp> = apps_by_id.into_values().collect();
     list.sort_by(|a, b| {
-        b.is_active_session.cmp(&a.is_active_session).then_with(|| {
-            a.display_name
-                .to_lowercase()
-                .cmp(&b.display_name.to_lowercase())
-        })
+        b.is_active_session
+            .cmp(&a.is_active_session)
+            .then_with(|| a.display_name.to_lowercase().cmp(&b.display_name.to_lowercase()))
     });
     list
 }
@@ -446,11 +489,13 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
 
     let current: Arc<Mutex<Option<MediaPayload>>> = Arc::new(Mutex::new(None));
     let detected_apps: Arc<Mutex<Vec<DetectedMediaApp>>> = Arc::new(Mutex::new(initial_detected));
+    let lyrics = LyricsCoordinator::new(app.clone());
 
     let app_handle = app.clone();
     let current_clone = current.clone();
     let detected_clone = detected_apps.clone();
     let allowed_clone = allowed_map.clone();
+    let lyrics_clone = lyrics.clone();
     let config_path_clone = config_path.clone();
     let (cmd_tx, cmd_rx) = mpsc::channel::<MediaCommand>();
 
@@ -481,9 +526,33 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
         let mut cached_track_key = String::new();
         let mut cached_thumbnail: Option<String> = None;
         let mut tick_counter: u32 = 0;
+        let mut last_emit = Instant::now() - Duration::from_secs(30);
+        let mut force_emit = false;
 
         loop {
-            if let Ok(cmd) = cmd_rx.recv_timeout(Duration::from_millis(450)) {
+            let paused = crate::is_widgets_paused();
+            if paused && !SMTC_LIVE_IN_ULTRA.load(Ordering::SeqCst) {
+                cached_track_key.clear();
+                cached_thumbnail = None;
+                let mut did_clear = false;
+                {
+                    let mut guard = current_clone.lock().unwrap();
+                    if guard.is_some() {
+                        *guard = None;
+                        did_clear = true;
+                    }
+                }
+                if did_clear {
+                    let _ = app_handle.emit("smtc:update", &None::<MediaPayload>);
+                    last_emit = Instant::now();
+                }
+                lyrics_clone.request_track("", "", "", "", 0, &app_handle);
+                std::thread::sleep(Duration::from_millis(600));
+                continue;
+            }
+
+            let wait_ms = if paused { 1500 } else { 1000 };
+            if let Ok(cmd) = cmd_rx.recv_timeout(Duration::from_millis(wait_ms)) {
                 match cmd {
                     MediaCommand::RescanApps => {
                         let mut map_guard = allowed_clone.lock().unwrap();
@@ -510,21 +579,30 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
                                 MediaCommand::Previous => {
                                     let _ = session.TrySkipPreviousAsync().and_then(|op| op.get());
                                 }
+                                MediaCommand::SeekMs(pos_ms) => {
+                                    let ticks = (pos_ms as i64).saturating_mul(10_000);
+                                    let _ = session
+                                        .TryChangePlaybackPositionAsync(ticks)
+                                        .and_then(|op| op.get());
+                                }
                                 MediaCommand::RescanApps => {}
                             }
+                            force_emit = true;
                         }
                     }
                 }
             }
 
-            tick_counter = tick_counter.wrapping_add(1);
-            if tick_counter.is_multiple_of(12) {
-                let mut map_guard = allowed_clone.lock().unwrap();
-                let list = rebuild_detected_apps(Some(&manager), &mut map_guard);
-                let mut det_guard = detected_clone.lock().unwrap();
-                if *det_guard != list {
-                    *det_guard = list.clone();
-                    let _ = app_handle.emit("smtc:apps", &list);
+            if !paused {
+                tick_counter = tick_counter.wrapping_add(1);
+                if tick_counter.is_multiple_of(45) {
+                    let mut map_guard = allowed_clone.lock().unwrap();
+                    let list = rebuild_detected_apps(Some(&manager), &mut map_guard);
+                    let mut det_guard = detected_clone.lock().unwrap();
+                    if *det_guard != list {
+                        *det_guard = list.clone();
+                        let _ = app_handle.emit("smtc:apps", &list);
+                    }
                 }
             }
 
@@ -536,8 +614,32 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
                 &mut cached_thumbnail,
             );
 
+            let want_lyrics = !paused || SMTC_LYRICS_IN_ULTRA.load(Ordering::SeqCst);
+            if want_lyrics {
+                match &next_payload {
+                    Some(p) => {
+                        let key = format!("{}::{}::{}", p.app_id, p.title, p.artist);
+                        lyrics_clone.request_track(
+                            &key,
+                            &p.title,
+                            &p.artist,
+                            &p.album,
+                            p.duration_sec,
+                            &app_handle,
+                        );
+                    }
+                    None => {
+                        lyrics_clone.request_track("", "", "", "", 0, &app_handle);
+                    }
+                }
+            } else {
+                lyrics_clone.request_track("", "", "", "", 0, &app_handle);
+            }
+
             let mut guard = current_clone.lock().unwrap();
-            if *guard != next_payload {
+            if force_emit || should_emit_media_update(&guard, &next_payload, last_emit) {
+                force_emit = false;
+                last_emit = Instant::now();
                 *guard = next_payload.clone();
                 let _ = app_handle.emit("smtc:update", &next_payload);
             }
@@ -548,6 +650,7 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
         current,
         detected_apps,
         allowed_map,
+        lyrics,
         config_path,
         cmd_tx,
     }
@@ -572,10 +675,7 @@ fn read_filtered_session(
 
     let title = props.Title().map(|s| s.to_string()).unwrap_or_default();
     let artist = props.Artist().map(|s| s.to_string()).unwrap_or_default();
-    let album = props
-        .AlbumTitle()
-        .map(|s| s.to_string())
-        .unwrap_or_default();
+    let album = props.AlbumTitle().map(|s| s.to_string()).unwrap_or_default();
 
     if title.is_empty() && artist.is_empty() {
         return None;
@@ -584,24 +684,24 @@ fn read_filtered_session(
     let track_key = format!("{}::{}::{}", app_id, title, artist);
     if *cached_track_key != track_key {
         *cached_track_key = track_key;
-        *cached_thumbnail = extract_thumbnail_data_url(&session);
+        *cached_thumbnail = extract_thumbnail_data_url(&props);
     }
 
-    let (position_sec, duration_sec) = session
+    let (position_sec, duration_sec, position_ms, duration_ms) = session
         .GetTimelineProperties()
         .ok()
         .map(|tl| {
-            let pos = tl
+            let pos_ms = tl
                 .Position()
-                .map(|t| (t.Duration / 10_000_000).max(0) as u64)
+                .map(|t| (t.Duration / 10_000).max(0) as u64)
                 .unwrap_or(0);
-            let end = tl
+            let end_ms = tl
                 .EndTime()
-                .map(|t| (t.Duration / 10_000_000).max(0) as u64)
+                .map(|t| (t.Duration / 10_000).max(0) as u64)
                 .unwrap_or(0);
-            (pos, end)
+            (pos_ms / 1000, end_ms / 1000, pos_ms, end_ms)
         })
-        .unwrap_or((0, 0));
+        .unwrap_or((0, 0, 0, 0));
 
     Some(MediaPayload {
         app_id,
@@ -612,14 +712,59 @@ fn read_filtered_session(
         is_playing,
         position_sec,
         duration_sec,
+        position_ms,
+        duration_ms,
         thumbnail: cached_thumbnail.clone(),
     })
 }
 
+fn compress_thumbnail_to_jpeg(bytes: &[u8]) -> Option<String> {
+    let img = ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?
+        .decode()
+        .ok()?;
+    let (w, h) = img.dimensions();
+    let resized = if w > 160 || h > 160 {
+        img.resize(160, 160, FilterType::Triangle)
+    } else {
+        img
+    };
+
+    let rgb: RgbImage = if resized.color().has_alpha() {
+        let rgba = resized.to_rgba8();
+        let mut out = RgbImage::new(rgba.width(), rgba.height());
+        for (x, y, px) in rgba.enumerate_pixels() {
+            let a = (px[3] as f32) / 255.0;
+            let inv = 1.0 - a;
+            let r = (px[0] as f32 * a + 24.0 * inv).round().clamp(0.0, 255.0) as u8;
+            let g = (px[1] as f32 * a + 24.0 * inv).round().clamp(0.0, 255.0) as u8;
+            let b = (px[2] as f32 * a + 27.0 * inv).round().clamp(0.0, 255.0) as u8;
+            out.put_pixel(x, y, Rgb([r, g, b]));
+        }
+        out
+    } else {
+        resized.to_rgb8()
+    };
+
+    let mut jpeg_buf: Vec<u8> = Vec::new();
+    let mut encoder = JpegEncoder::new_with_quality(&mut jpeg_buf, 78);
+    encoder
+        .encode(
+            rgb.as_raw(),
+            rgb.width(),
+            rgb.height(),
+            ExtendedColorType::Rgb8,
+        )
+        .ok()?;
+
+    let encoded = BASE64.encode(&jpeg_buf);
+    Some(format!("data:image/jpeg;base64,{encoded}"))
+}
+
 fn extract_thumbnail_data_url(
-    session: &GlobalSystemMediaTransportControlsSession,
+    props: &GlobalSystemMediaTransportControlsSessionMediaProperties,
 ) -> Option<String> {
-    let props = session.TryGetMediaPropertiesAsync().ok()?.get().ok()?;
     let thumb_ref = props.Thumbnail().ok()?;
     let stream = thumb_ref.OpenReadAsync().ok()?.get().ok()?;
 
@@ -635,18 +780,61 @@ fn extract_thumbnail_data_url(
     let mut bytes = vec![0u8; size as usize];
     reader.ReadBytes(&mut bytes).ok()?;
 
-    let mime = stream
-        .ContentType()
-        .map(|ct| ct.to_string())
-        .unwrap_or_else(|_| "image/jpeg".to_string());
+    if let Some(compressed) = compress_thumbnail_to_jpeg(&bytes) {
+        return Some(compressed);
+    }
 
-    let encoded = BASE64.encode(&bytes);
-    Some(format!("data:{};base64,{}", mime, encoded))
+    // Fallback solo se l'immagine originale è già molto leggera (<= 64 KB)
+    if bytes.len() <= 64 * 1024 {
+        let mime = stream
+            .ContentType()
+            .map(|ct| ct.to_string())
+            .unwrap_or_else(|_| "image/jpeg".to_string());
+        let encoded = BASE64.encode(&bytes);
+        return Some(format!("data:{};base64,{}", mime, encoded));
+    }
+
+    None
 }
 
 #[tauri::command]
 pub fn get_media_state(state: State<'_, SmtcState>) -> Option<MediaPayload> {
     state.current.lock().ok().and_then(|g| g.clone())
+}
+
+#[tauri::command]
+pub fn get_media_lyrics(state: State<'_, SmtcState>) -> LyricsPayload {
+    state.lyrics.current.lock().unwrap().clone()
+}
+
+#[tauri::command]
+pub fn retry_media_lyrics(
+    custom_title: Option<String>,
+    custom_artist: Option<String>,
+    state: State<'_, SmtcState>,
+) {
+    let snapshot = state.current.lock().ok().and_then(|g| g.clone());
+    if let Some(p) = snapshot {
+        let track_key = format!("{}::{}::{}", p.app_id, p.title, p.artist);
+        let title_q = custom_title
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&p.title);
+        let artist_q = custom_artist
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&p.artist);
+
+        state.lyrics.retry_track(
+            &track_key,
+            title_q,
+            artist_q,
+            &p.album,
+            p.duration_sec,
+        );
+    }
 }
 
 #[tauri::command]
@@ -702,4 +890,9 @@ pub fn media_next_track(state: State<'_, SmtcState>) {
 #[tauri::command]
 pub fn media_prev_track(state: State<'_, SmtcState>) {
     let _ = state.cmd_tx.send(MediaCommand::Previous);
+}
+
+#[tauri::command]
+pub fn media_seek_ms(position_ms: u64, state: State<'_, SmtcState>) {
+    let _ = state.cmd_tx.send(MediaCommand::SeekMs(position_ms));
 }

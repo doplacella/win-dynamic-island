@@ -3,7 +3,7 @@ use chrono::{DateTime, Local};
 use image::imageops::FilterType;
 use image::{GenericImageView, ImageFormat, ImageReader};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Cursor;
 use std::mem::size_of;
@@ -67,6 +67,7 @@ fn resolve_screenshots_folder(custom_folder: Option<&str>) -> PathBuf {
         }
     }
 
+    // 1. Controlla eventuale cartella OneDrive\Pictures\Screenshots
     if let Ok(onedrive) = std::env::var("OneDrive") {
         let od_shots = Path::new(&onedrive).join("Pictures").join("Screenshots");
         if od_shots.exists() && od_shots.is_dir() {
@@ -74,6 +75,7 @@ fn resolve_screenshots_folder(custom_folder: Option<&str>) -> PathBuf {
         }
     }
 
+    // 2. Cartella standard Windows %USERPROFILE%\Pictures\Screenshots
     if let Ok(userprofile) = std::env::var("USERPROFILE") {
         let std_shots = Path::new(&userprofile).join("Pictures").join("Screenshots");
         if !std_shots.exists() {
@@ -100,6 +102,7 @@ fn build_thumbnail_item(path: &Path, modified_time: SystemTime) -> Option<Screen
     let dyn_img = reader.decode().ok()?;
     let (orig_w, orig_h) = dyn_img.dimensions();
 
+    // Ridimensiona mantenendo il rapporto d'aspetto per una galleria fluida e leggera
     let thumb = dyn_img.resize(300, 190, FilterType::Triangle);
     let mut buf = Cursor::new(Vec::new());
     thumb.write_to(&mut buf, ImageFormat::Jpeg).ok()?;
@@ -157,13 +160,16 @@ fn scan_screenshots_dir(
         }
     }
 
+    // Ordina dal più recente al meno recente
     entries_with_time.sort_by_key(|a| std::cmp::Reverse(a.1));
     entries_with_time.truncate(max_items);
 
     let mut items = Vec::with_capacity(entries_with_time.len());
+    let mut active_keys: HashSet<String> = HashSet::with_capacity(entries_with_time.len());
 
     for (path, mtime, secs) in entries_with_time {
         let key = path.to_string_lossy().to_string();
+        active_keys.insert(key.clone());
         if let Some(cached) = cache.get(&key) {
             if cached.modified_secs == secs {
                 items.push(cached.item.clone());
@@ -182,6 +188,9 @@ fn scan_screenshots_dir(
             items.push(built);
         }
     }
+
+    // Libera dalla RAM le miniature di file eliminati o usciti dagli ultimi max_items
+    cache.retain(|k, _| active_keys.contains(k));
 
     ScreenshotStatePayload {
         folder_path: folder.to_string_lossy().to_string(),
@@ -218,21 +227,48 @@ pub fn init_screenshot(app: &AppHandle) -> ScreenshotState {
     let custom_clone = custom_folder.clone();
     let cache_clone = cache.clone();
 
-    std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_millis(1400));
+    std::thread::spawn(move || {
+        let mut last_dir_mtime: u128 = 0;
+        let mut last_folder_str = String::new();
+        let mut last_forced = std::time::Instant::now();
 
-        let custom = custom_clone.lock().unwrap().clone();
-        let folder = resolve_screenshots_folder(custom.as_deref());
+        loop {
+            std::thread::sleep(Duration::from_millis(2000));
+            if crate::is_widgets_paused() {
+                continue;
+            }
 
-        let next_state = {
-            let mut cache_guard = cache_clone.lock().unwrap();
-            scan_screenshots_dir(&folder, &mut cache_guard, 12)
-        };
+            let custom = custom_clone.lock().unwrap().clone();
+            let folder = resolve_screenshots_folder(custom.as_deref());
+            let folder_str = folder.to_string_lossy().to_string();
+            let dir_mtime = fs::metadata(&folder)
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
 
-        let mut guard = payload_clone.lock().unwrap();
-        if *guard != next_state {
-            *guard = next_state.clone();
-            let _ = app_handle.emit("screenshot:update", &next_state);
+            if folder_str == last_folder_str
+                && dir_mtime != 0
+                && dir_mtime == last_dir_mtime
+                && last_forced.elapsed() < Duration::from_secs(15)
+            {
+                continue;
+            }
+            last_folder_str = folder_str;
+            last_dir_mtime = dir_mtime;
+            last_forced = std::time::Instant::now();
+
+            let next_state = {
+                let mut cache_guard = cache_clone.lock().unwrap();
+                scan_screenshots_dir(&folder, &mut cache_guard, 12)
+            };
+
+            let mut guard = payload_clone.lock().unwrap();
+            if *guard != next_state {
+                *guard = next_state.clone();
+                let _ = app_handle.emit("screenshot:update", &next_state);
+            }
         }
     });
 
@@ -301,14 +337,7 @@ pub fn set_screenshot_folder(
 #[tauri::command]
 pub fn trigger_screenshot_capture() {
     unsafe {
-        ShellExecuteW(
-            None,
-            w!("open"),
-            w!("ms-screenclip:"),
-            None,
-            None,
-            SW_SHOWNORMAL,
-        );
+        ShellExecuteW(None, w!("open"), w!("ms-screenclip:"), None, None, SW_SHOWNORMAL);
     }
 }
 
@@ -356,7 +385,7 @@ pub fn copy_screenshot_to_clipboard(file_path: String) -> Result<(), String> {
     let bmi = BITMAPINFOHEADER {
         biSize: header_size as u32,
         biWidth: width as i32,
-        biHeight: height as i32,
+        biHeight: height as i32, // Positivo = DIB bottom-up standard per CF_DIB
         biPlanes: 1,
         biBitCount: 32,
         biCompression: BI_RGB.0,
@@ -376,12 +405,10 @@ pub fn copy_screenshot_to_clipboard(file_path: String) -> Result<(), String> {
             return Err("Impossibile bloccare memoria globale".to_string());
         }
 
-        std::ptr::copy_nonoverlapping(
-            &bmi as *const BITMAPINFOHEADER as *const u8,
-            ptr,
-            header_size,
-        );
+        // Copia BITMAPINFOHEADER
+        std::ptr::copy_nonoverlapping(&bmi as *const BITMAPINFOHEADER as *const u8, ptr, header_size);
 
+        // Copia pixel in ordine bottom-up BGRA
         let dst_pixels = ptr.add(header_size);
         let raw_rgba = rgba.as_raw();
         let row_stride = (width as usize) * 4;
@@ -389,15 +416,14 @@ pub fn copy_screenshot_to_clipboard(file_path: String) -> Result<(), String> {
         for y in 0..(height as usize) {
             let src_y = (height as usize) - 1 - y;
             let src_row = &raw_rgba[(src_y * row_stride)..((src_y + 1) * row_stride)];
-            let dst_row =
-                std::slice::from_raw_parts_mut(dst_pixels.add(y * row_stride), row_stride);
+            let dst_row = std::slice::from_raw_parts_mut(dst_pixels.add(y * row_stride), row_stride);
 
             for x in 0..(width as usize) {
                 let i = x * 4;
-                dst_row[i] = src_row[i + 2];
-                dst_row[i + 1] = src_row[i + 1];
-                dst_row[i + 2] = src_row[i];
-                dst_row[i + 3] = src_row[i + 3];
+                dst_row[i] = src_row[i + 2]; // B
+                dst_row[i + 1] = src_row[i + 1]; // G
+                dst_row[i + 2] = src_row[i]; // R
+                dst_row[i + 3] = src_row[i + 3]; // A
             }
         }
 
