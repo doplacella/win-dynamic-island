@@ -368,10 +368,10 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
         </div>
       </div>
 
-      {/* DUE SEZIONI AFFIANCATE */}
-      <div className="flex items-stretch gap-2.5">
+      {/* DUE SEZIONI SIMMETRICHE (50% / 50%) */}
+      <div className="grid grid-cols-2 items-stretch gap-2.5">
         {/* SEZIONE DI SINISTRA: Calendario + Mese / Settimana */}
-        <div className="flex w-[212px] shrink-0 flex-col justify-between rounded-xl border border-indigo-500/15 bg-white/70 p-2 dark:border-white/10 dark:bg-zinc-900/65">
+        <div className="flex min-w-0 flex-col justify-between rounded-xl border border-indigo-500/15 bg-white/70 p-2 dark:border-white/10 dark:bg-zinc-900/65">
           <div className="mb-1.5 flex items-center justify-between gap-1">
             <div className="flex items-center gap-0.5 min-w-0">
               <button
@@ -527,7 +527,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
         </div>
 
         {/* SEZIONE DI DESTRA: Appuntamenti + Creazione rapida evento */}
-        <div className="flex min-w-0 flex-1 flex-col justify-between">
+        <div className="flex min-w-0 flex-col justify-between rounded-xl border border-indigo-500/15 bg-white/70 p-2 dark:border-white/10 dark:bg-zinc-900/65">
           <div>
             <div className="mb-1 flex items-center justify-between gap-1">
               <div className="flex items-center gap-1 min-w-0">

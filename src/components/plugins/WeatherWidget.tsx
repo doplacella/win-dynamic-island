@@ -408,11 +408,11 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex items-stretch gap-2.5"
+      className="grid grid-cols-2 items-stretch gap-2.5"
     >
       {/* SEZIONE DI SINISTRA: Informazioni meteo attuali + sfondo dinamico condizioni meteo */}
       <div
-        className={`relative flex min-w-0 flex-1 flex-col justify-between overflow-hidden rounded-xl border border-black/10 p-2.5 dark:border-white/12 ${
+        className={`relative flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border border-black/10 p-2.5 dark:border-white/12 ${
           isNightClearLeft
             ? "text-white"
             : "text-zinc-950 dark:text-white"
@@ -505,7 +505,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
 
       {/* SEZIONE DI DESTRA: Arco diurno Alba/Tramonto + sfondo dinamico momento del giorno */}
       <div
-        className={`relative flex w-[205px] shrink-0 flex-col justify-between overflow-hidden rounded-xl border border-white/15 p-2.5 shadow-inner ${dayPhase.gradientClass}`}
+        className={`relative flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border border-white/15 p-2.5 shadow-inner ${dayPhase.gradientClass}`}
       >
         {/* Stelle notturne sottili quando il momento del giorno è Notte / Crepuscolo */}
         {dayPhase.isNightSky && (

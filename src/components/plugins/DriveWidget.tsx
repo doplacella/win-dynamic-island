@@ -182,10 +182,10 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex items-stretch gap-2.5"
+      className="grid grid-cols-2 items-stretch gap-2.5"
     >
       {/* SEZIONE DI SINISTRA: File recenti aperti sul dispositivo */}
-      <div className="flex min-w-0 flex-1 flex-col justify-between rounded-2xl bg-sky-500/[0.06] p-2.5 dark:bg-sky-400/[0.08]">
+      <div className="flex min-w-0 flex-col justify-between rounded-2xl bg-sky-500/[0.06] p-2.5 dark:bg-sky-400/[0.08]">
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-1">
             <div className="flex items-center gap-1.5 min-w-0">
@@ -289,7 +289,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
       </div>
 
       {/* SEZIONE DI DESTRA: File recenti Google Drive & Drive Condivisi */}
-      <div className="flex min-w-0 flex-1 flex-col justify-between rounded-2xl bg-violet-500/[0.06] p-2.5 dark:bg-violet-400/[0.08]">
+      <div className="flex min-w-0 flex-col justify-between rounded-2xl bg-violet-500/[0.06] p-2.5 dark:bg-violet-400/[0.08]">
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-1">
             <div className="flex items-center gap-1.5 min-w-0">

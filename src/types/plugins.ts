@@ -136,10 +136,50 @@ export type KaraokeFontSize = "sm" | "md" | "lg";
 
 export interface MediaPreferences {
   showLyrics: boolean;
+  showRadio: boolean;
   karaokeHighlightMode: KaraokeHighlightMode;
   karaokeFontSize: KaraokeFontSize;
   lyricsOffsetMs: number;
   showCompactLyricLine: boolean;
+}
+
+export interface WebRadioStation {
+  id: string;
+  name: string;
+  shortCode: string;
+  accentHex: string;
+  streamUrl: string;
+  iconUrl: string | null;
+  enabled: boolean;
+  aliases: string[];
+  isCustom?: boolean;
+}
+
+export interface WebRadioPreferences {
+  volumePercent: number;
+  stations: WebRadioStation[];
+}
+
+export interface TvItaliaIconEntry {
+  name: string;
+  path: string;
+  url: string;
+}
+
+export interface TvItaliaIconsCache {
+  repo: string;
+  branch: string;
+  updatedAtUnix: number;
+  icons: TvItaliaIconEntry[];
+  lastError: string | null;
+}
+
+export interface RadioStreamMatch {
+  stationId: string;
+  name: string;
+  urlResolved: string;
+  codec: string;
+  bitrate: number;
 }
 
 export interface DiskVolumeInfo {

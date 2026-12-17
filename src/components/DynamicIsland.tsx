@@ -78,6 +78,7 @@ import { getAccentMeta, resolveSurfaceVisuals } from "../utils/themeSkins";
 import { PluginIcon } from "./PluginIcon";
 import { WeatherConditionGraphic } from "./WeatherConditionGraphic";
 import { useSmtcMedia } from "../hooks/useSmtcMedia";
+import { useWebRadio } from "../hooks/useWebRadio";
 import { useSysMon } from "../hooks/useSysMon";
 import { useVolume } from "../hooks/useVolume";
 import { usePomodoro } from "../hooks/usePomodoro";
@@ -131,6 +132,7 @@ interface ActiveWorkspaceProps {
   onPomodoroToggleRunning: () => void;
   onPomodoroReset: () => void;
   onPomodoroSwitchPhase: (phase: PomodoroState["phase"]) => void;
+  webRadio: ReturnType<typeof useWebRadio>;
   initialOpenPlugin: PluginId | null;
   onConsumedInitialPlugin: () => void;
   onEnterUltraCompact: () => void;
@@ -146,6 +148,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   onPomodoroToggleRunning,
   onPomodoroReset,
   onPomodoroSwitchPhase,
+  webRadio,
   initialOpenPlugin,
   onConsumedInitialPlugin,
   onEnterUltraCompact,
@@ -821,7 +824,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const maxEnabledTabWidth = enabledPlugins.reduce((maxW, p) => {
     switch (p.id) {
       case "drive":
-        return Math.max(maxW, 488);
+        return Math.max(maxW, 496);
       case "dropshelf":
         return Math.max(maxW, 430);
       case "filetools":
@@ -829,11 +832,16 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       case "meetings":
         return Math.max(maxW, 436);
       case "calendar":
-        return Math.max(maxW, 472);
+        return Math.max(maxW, 496);
       case "weather":
-        return Math.max(maxW, 468);
-      case "media":
-        return Math.max(maxW, mediaPrefs.showLyrics ? 482 : 340);
+        return Math.max(maxW, 480);
+      case "media": {
+        const showR = mediaPrefs.showRadio ?? true;
+        const showL = mediaPrefs.showLyrics;
+        if (showL && showR) return Math.max(maxW, 708);
+        if (showL || showR) return Math.max(maxW, 496);
+        return Math.max(maxW, 340);
+      }
       case "whatsapp":
         return Math.max(maxW, 436);
       case "spotlight":
@@ -891,6 +899,12 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       };
     }
   }, [activePlugin]);
+
+  useEffect(() => {
+    if (activePlugin === "media" && (mediaPrefs.showRadio ?? true)) {
+      webRadio.autoSyncIconsIfNeeded();
+    }
+  }, [activePlugin, mediaPrefs.showRadio, webRadio]);
 
   useEffect(() => {
     if (activePlugin === "network") {
@@ -1411,6 +1425,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     lyrics={lyrics}
                     livePositionMs={livePositionMs}
                     showLyrics={mediaPrefs.showLyrics}
+                    showRadio={mediaPrefs.showRadio ?? true}
                     karaokeHighlightMode={mediaPrefs.karaokeHighlightMode}
                     karaokeFontSize={mediaPrefs.karaokeFontSize}
                     lyricsOffsetMs={mediaPrefs.lyricsOffsetMs}
@@ -1418,6 +1433,12 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                       onUpdateMediaPrefs({
                         ...mediaPrefs,
                         showLyrics: !mediaPrefs.showLyrics,
+                      });
+                    }}
+                    onToggleRadio={() => {
+                      onUpdateMediaPrefs({
+                        ...mediaPrefs,
+                        showRadio: !(mediaPrefs.showRadio ?? true),
                       });
                     }}
                     onTogglePlayPause={togglePlayPause}
@@ -1431,6 +1452,18 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                       });
                     }}
                     onRetryLyrics={retryLyrics}
+                    radioStations={webRadio.enabledStations}
+                    radioActiveStation={webRadio.activeStation}
+                    radioIsPlaying={webRadio.isPlaying}
+                    radioIsBuffering={webRadio.isBuffering}
+                    radioError={webRadio.errorMsg}
+                    radioVolumePercent={webRadio.prefs.volumePercent}
+                    isSyncingRadioIcons={webRadio.isSyncingIcons}
+                    onToggleRadioStation={webRadio.toggleStation}
+                    onStopRadio={webRadio.stopRadio}
+                    onChangeRadioVolume={webRadio.setVolumePercent}
+                    onSyncRadioIcons={() => webRadio.syncIconsFromTvItalia(false)}
+                    onOpenRadioSettings={() => openSettings("media")}
                   />
                 )}
 
@@ -1735,12 +1768,48 @@ const UltraPrivacyPill: React.FC = () => {
 
 const UltraMediaPill: React.FC<{
   mediaPrefs: MediaPreferences;
+  radioName: string | null;
+  radioPlaying: boolean;
   onWakeToMedia: () => void;
-}> = ({ mediaPrefs, onWakeToMedia }) => {
+}> = ({ mediaPrefs, radioName, radioPlaying, onWakeToMedia }) => {
   const { media, lyrics, livePositionMs } = useSmtcMedia({
     positionTickMs: mediaPrefs.showCompactLyricLine ? 200 : 0,
     skipApps: true,
   });
+
+  if ((!media || !media.isPlaying) && radioPlaying && radioName) {
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onWakeToMedia();
+        }}
+        title={`${radioName} · In diretta · Clicca per aprire Media Control`}
+        className="flex h-[18px] max-w-[140px] shrink-0 items-center gap-1 rounded-full bg-rose-500/15 px-1.5 text-[9.5px] text-rose-700 transition hover:bg-rose-500/25 dark:text-rose-300 cursor-pointer"
+      >
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
+        <span className="min-w-0 truncate font-semibold leading-none">
+          {radioName}
+        </span>
+        <span
+          aria-hidden="true"
+          className="flex h-2 shrink-0 items-end gap-[1.5px]"
+        >
+          {[0, 0.22, 0.44].map((delay, idx) => (
+            <span
+              key={idx}
+              style={{
+                animationDelay: `${delay}s`,
+                backgroundColor: "#f43f5e",
+              }}
+              className="wdi-eq-active h-2 w-[1.5px] rounded-full"
+            />
+          ))}
+        </span>
+      </button>
+    );
+  }
 
   if (!media || !media.isPlaying) return null;
 
@@ -1909,6 +1978,8 @@ const UltraCompactPill: React.FC<{
   mediaPrefs: MediaPreferences;
   weatherPrefs: WeatherPreferences;
   pomodoro: PomodoroState;
+  radioName: string | null;
+  radioPlaying: boolean;
   onExitUltraCompact: () => void;
   onWakeToPlugin: (pluginId: PluginId) => void;
 }> = ({
@@ -1917,6 +1988,8 @@ const UltraCompactPill: React.FC<{
   mediaPrefs,
   weatherPrefs,
   pomodoro,
+  radioName,
+  radioPlaying,
   onExitUltraCompact,
   onWakeToPlugin,
 }) => {
@@ -2061,6 +2134,8 @@ const UltraCompactPill: React.FC<{
           {compactPrefs.enabled && compactPrefs.showMedia && (
             <UltraMediaPill
               mediaPrefs={mediaPrefs}
+              radioName={radioName}
+              radioPlaying={radioPlaying}
               onWakeToMedia={() => onWakeToPlugin("media")}
             />
           )}
@@ -2124,9 +2199,10 @@ export const DynamicIsland: React.FC = () => {
     loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS)
   );
 
-  // Timer Pomodoro sollevato qui così prosegue senza interruzioni anche in modalità Ultra-compatta
+  // Timer Pomodoro e Web Radio sollevati qui così restano attivi anche chiudendo la tendina o in modalità Ultra-compatta
   const { pomodoro, toggleRunning, resetTimer, switchPhase } =
     usePomodoro(pomodoroPrefs);
+  const webRadio = useWebRadio({ enableAudio: true });
 
   // Comunica al backend quali listener ultra-leggeri mantenere attivi in modalità Ultra-compatta
   useEffect(() => {
@@ -2259,6 +2335,8 @@ export const DynamicIsland: React.FC = () => {
         mediaPrefs={mediaPrefs}
         weatherPrefs={weatherPrefs}
         pomodoro={pomodoro}
+        radioName={webRadio.activeStation?.name ?? null}
+        radioPlaying={webRadio.isPlaying || webRadio.isBuffering}
         onExitUltraCompact={handleExitUltraCompact}
         onWakeToPlugin={handleWakeToPlugin}
       />
@@ -2276,6 +2354,7 @@ export const DynamicIsland: React.FC = () => {
       onPomodoroToggleRunning={toggleRunning}
       onPomodoroReset={resetTimer}
       onPomodoroSwitchPhase={switchPhase}
+      webRadio={webRadio}
       initialOpenPlugin={pendingPluginAfterWake}
       onConsumedInitialPlugin={handleConsumedInitialPlugin}
       onEnterUltraCompact={handleEnterUltraCompact}

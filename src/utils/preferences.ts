@@ -96,6 +96,7 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePreferences = {
 
 export const DEFAULT_MEDIA_PREFS: MediaPreferences = {
   showLyrics: true,
+  showRadio: true,
   karaokeHighlightMode: "fill",
   karaokeFontSize: "md",
   lyricsOffsetMs: 0,

@@ -97,6 +97,7 @@ import { useBattery } from "../hooks/useBattery";
 import { useNotes } from "../hooks/useNotes";
 import { formatBytesTotal, formatSpeed } from "./plugins/NetworkWidget";
 import { AboutSection } from "./AboutSection";
+import { WebRadioSettingsCard } from "./WebRadioSettingsCard";
 
 type SystemSectionId = "bar" | "appearance" | "automation" | "system" | "about";
 type SettingsSection = SystemSectionId | PluginId;
@@ -2490,7 +2491,7 @@ export const SettingsWindow: React.FC = () => {
               <div>
                 <h1 className="text-lg font-bold">Media Control (SMTC)</h1>
                 <p className="text-xs opacity-65">
-                  Rileva i lettori audio e video sul PC, scegli quali controllare e attiva i testi sincronizzati Karaoke.
+                  Rileva i lettori sul PC, personalizza il palco Karaoke e scegli quali Web Radio italiane mostrare nella tendina Media.
                 </p>
               </div>
               <button
@@ -2693,6 +2694,19 @@ export const SettingsWindow: React.FC = () => {
                 />
               </div>
             </section>
+
+            <WebRadioSettingsCard
+              showRadio={mediaPrefs.showRadio ?? true}
+              onToggleShowRadio={() => {
+                const next = {
+                  ...mediaPrefs,
+                  showRadio: !(mediaPrefs.showRadio ?? true),
+                };
+                setMediaPrefs(next);
+                savePrefJson(MEDIA_PREFS_KEY, next);
+              }}
+              toggleSwitchRender={(checked) => <ToggleSwitch checked={checked} />}
+            />
 
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
               <div className="mb-3 flex items-center justify-between">

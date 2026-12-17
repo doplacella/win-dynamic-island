@@ -76,6 +76,9 @@ use plugins::volume::{
     toggle_volume_mute,
 };
 use plugins::weather::{get_weather_state, init_weather, refresh_weather, set_weather_city};
+use plugins::webradio::{
+    get_tvitalia_icons_cache, lookup_italian_radio_streams, sync_tvitalia_icons,
+};
 use plugins::whatsapp::{
     get_whatsapp_state, init_whatsapp, open_whatsapp_app, refresh_whatsapp, whatsapp_clear_all,
     whatsapp_mark_all_read, whatsapp_mark_read,
@@ -643,6 +646,9 @@ pub fn run() {
             get_media_state,
             get_media_lyrics,
             retry_media_lyrics,
+            get_tvitalia_icons_cache,
+            sync_tvitalia_icons,
+            lookup_italian_radio_streams,
             get_detected_media_apps,
             scan_media_apps,
             set_media_app_enabled,

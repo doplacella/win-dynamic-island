@@ -82,8 +82,8 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     summary:
       "Controlla la riproduzione multimediale, visualizza i testi sincronizzati e regola l'audio per singola applicazione.",
     steps: [
-      "Media Control (SMTC) rileva automaticamente Spotify, browser, VLC e player Windows mostrando copertina, barra di avanzamento cliccabile e testi sincronizzati.",
-      "In Impostazioni → Media Control puoi attivare o disattivare il rilevamento per singole applicazioni.",
+      "Media Control (SMTC) mostra tre sezioni simmetriche: controlli player a sinistra, palco Karaoke sincronizzato al centro ed elenco Web Radio italiane (icone maginetweb-arch/TVITALIA) a destra.",
+      "In Impostazioni → Media Control puoi scegliere quali lettori controllare, sincronizzare le icone TVITALIA e decidere quali stazioni radio lasciare nella tendina Media.",
       "Controlli Volume offre lo spettro audio in tempo reale, il cambio rapido del dispositivo di uscita e lo slider indipendente per ogni applicazione con audio attivo.",
     ],
     targetSection: "volume",
@@ -173,7 +173,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onNavigateSection,
   onOpenExternalUrl,
 }) => {
-  const [appVersion, setAppVersion] = useState<string>("0.41.0");
+  const [appVersion, setAppVersion] = useState<string>("0.42.0");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
   const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");

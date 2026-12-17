@@ -6,7 +6,9 @@ import {
   LyricLine,
   LyricsPayload,
   MediaPayload,
+  WebRadioStation,
 } from "../../types/plugins";
+import { StationIcon } from "../StationIcon";
 
 interface MediaCompactProps {
   media: MediaPayload | null;
@@ -68,16 +70,31 @@ interface MediaExpandedCardProps {
   lyrics: LyricsPayload;
   livePositionMs: number;
   showLyrics: boolean;
+  showRadio: boolean;
   karaokeHighlightMode?: KaraokeHighlightMode;
   karaokeFontSize?: KaraokeFontSize;
   lyricsOffsetMs?: number;
   onToggleLyrics: () => void;
+  onToggleRadio: () => void;
   onTogglePlayPause: () => void;
   onNext: () => void;
   onPrev: () => void;
   onSeekMs: (positionMs: number) => void;
   onChangeOffsetMs?: (nextOffsetMs: number) => void;
   onRetryLyrics?: (customTitle?: string, customArtist?: string) => void;
+  // Web Radio Italiane
+  radioStations: WebRadioStation[];
+  radioActiveStation: WebRadioStation | null;
+  radioIsPlaying: boolean;
+  radioIsBuffering: boolean;
+  radioError: string | null;
+  radioVolumePercent: number;
+  isSyncingRadioIcons: boolean;
+  onToggleRadioStation: (station: WebRadioStation) => void;
+  onStopRadio: () => void;
+  onChangeRadioVolume: (percent: number) => void;
+  onSyncRadioIcons: () => void;
+  onOpenRadioSettings: () => void;
 }
 
 function formatTime(sec: number): string {
@@ -101,12 +118,11 @@ const ActiveKaraokeLineContent: React.FC<{
 }> = ({ line, effectivePosMs, highlightMode, fontSize }) => {
   const sizeClass =
     fontSize === "lg"
-      ? "text-[14px]"
+      ? "text-[13.5px]"
       : fontSize === "sm"
-      ? "text-[11.5px]"
-      : "text-[12.8px]";
+      ? "text-[11px]"
+      : "text-[12px]";
 
-  // 1. Modalità Enhanced LRC parola-per-parola se disponibile nel tracciato
   if (line.words && line.words.length > 0 && highlightMode === "fill") {
     return (
       <span
@@ -137,7 +153,6 @@ const ActiveKaraokeLineContent: React.FC<{
     );
   }
 
-  // 2. Modalità Scorrimento Karaoke progressivo su tutta la riga (fill left-to-right)
   if (highlightMode === "fill") {
     const start = line.timeMs;
     const end = Math.max(start + 700, line.endTimeMs || start + 3500);
@@ -163,7 +178,6 @@ const ActiveKaraokeLineContent: React.FC<{
     );
   }
 
-  // 3. Modalità Evidenziazione Focus (bagliore nitido ad alto contrasto)
   return (
     <span
       style={{ textShadow: "0 0 14px var(--wdi-accent-soft)" }}
@@ -179,16 +193,30 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
   lyrics,
   livePositionMs,
   showLyrics,
+  showRadio,
   karaokeHighlightMode = "fill",
   karaokeFontSize = "md",
   lyricsOffsetMs = 0,
   onToggleLyrics,
+  onToggleRadio,
   onTogglePlayPause,
   onNext,
   onPrev,
   onSeekMs,
   onChangeOffsetMs,
   onRetryLyrics,
+  radioStations,
+  radioActiveStation,
+  radioIsPlaying,
+  radioIsBuffering,
+  radioError,
+  radioVolumePercent,
+  isSyncingRadioIcons,
+  onToggleRadioStation,
+  onStopRadio,
+  onChangeRadioVolume,
+  onSyncRadioIcons,
+  onOpenRadioSettings,
 }) => {
   const [showManualSearch, setShowManualSearch] = useState(false);
   const [queryTitle, setQueryTitle] = useState("");
@@ -205,7 +233,6 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
       ? Math.min(durationMs, Math.max(0, livePositionMs))
       : Math.max(0, livePositionMs);
 
-  // Posizione effettiva per il karaoke includendo eventuale anticipo/ritardo manuale
   const effectivePosMs = Math.max(0, clampedPosMs + lyricsOffsetMs);
 
   const elapsedSec = Math.floor(clampedPosMs / 1000);
@@ -217,15 +244,25 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
   const progressPct =
     durationMs > 0 ? Math.min(100, (clampedPosMs / durationMs) * 100) : 0;
 
+  const showingRadioInLeftCard = !media && radioActiveStation !== null;
+
   const subtitleText = useMemo(() => {
-    if (!media) return "In attesa di riproduzione";
+    if (!media) {
+      if (radioActiveStation) {
+        return radioIsBuffering
+          ? "Connessione diretta..."
+          : radioIsPlaying
+          ? "In diretta · Web Radio"
+          : "Web Radio in pausa";
+      }
+      return "In attesa di riproduzione";
+    }
     const parts = [media.artist, media.album]
       .map((s) => s.trim())
       .filter(Boolean);
     return parts.length > 0 ? parts.join(" · ") : media.appName || "Sconosciuto";
-  }, [media]);
+  }, [media, radioActiveStation, radioIsBuffering, radioIsPlaying]);
 
-  // Calcolo indice della riga attualmente cantata e stato di pausa strumentale
   const { activeLineIndex, isInstrumentalBreak } = useMemo(() => {
     if (!lyrics.lines.length) {
       return { activeLineIndex: -1, isInstrumentalBreak: false };
@@ -252,9 +289,7 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
 
     const curLine = lyrics.lines[idx];
     const nextLine = lyrics.lines[idx + 1];
-    const gapToNext = nextLine
-      ? nextLine.timeMs - curLine.timeMs
-      : 0;
+    const gapToNext = nextLine ? nextLine.timeMs - curLine.timeMs : 0;
     const interlude =
       lyrics.status === "synced" &&
       !lyrics.instrumental &&
@@ -289,35 +324,59 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
 
   const sideFontSizeClass =
     karaokeFontSize === "lg"
-      ? "text-[11px]"
+      ? "text-[10.5px]"
       : karaokeFontSize === "sm"
-      ? "text-[9.5px]"
-      : "text-[10.5px]";
+      ? "text-[9px]"
+      : "text-[10px]";
+
+  const sectionCount = 1 + (showLyrics ? 1 : 0) + (showRadio ? 1 : 0);
+  const gridColsClass =
+    sectionCount === 3
+      ? "grid-cols-3"
+      : sectionCount === 2
+      ? "grid-cols-2"
+      : "grid-cols-1";
 
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="relative flex items-stretch gap-3 overflow-hidden rounded-2xl bg-emerald-500/[0.06] p-2.5 dark:bg-emerald-400/[0.08]"
+      className={`relative grid ${gridColsClass} items-stretch gap-2.5`}
     >
-      {/* Bagliore ambientale soffuso derivato dalla copertina dell'album */}
-      {media?.thumbnail && (
-        <img
-          src={media.thumbnail}
-          alt=""
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-6 -top-8 h-44 w-44 rounded-full object-cover opacity-15 blur-2xl dark:opacity-20"
-        />
-      )}
+      {/* SEZIONE 1 (SINISTRA): Controlli Multimediali */}
+      <div className="relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-emerald-500/15 bg-emerald-500/[0.06] p-2.5 dark:border-emerald-400/15 dark:bg-emerald-400/[0.08]">
+        {media?.thumbnail && (
+          <img
+            src={media.thumbnail}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-5 -top-6 h-32 w-32 rounded-full object-cover opacity-15 blur-2xl dark:opacity-20"
+          />
+        )}
 
-      {/* SEZIONE DI SINISTRA: Controlli e informazioni brano */}
-      <div
-        className={`relative z-10 flex flex-col justify-between min-w-0 ${
-          showLyrics ? "w-[196px] shrink-0" : "w-full"
-        }`}
-      >
-        {/* 1. Copertina e metadati */}
-        <div className="flex items-center gap-2.5 min-w-0">
-          {media?.thumbnail ? (
+        <div className="relative z-10 mb-1.5 flex items-center justify-between gap-1">
+          <span className="text-[8.5px] font-bold uppercase tracking-wider text-emerald-700/80 dark:text-emerald-300/80">
+            Player
+          </span>
+          {media?.appName ? (
+            <span className="truncate max-w-[110px] rounded bg-black/[0.05] px-1.5 py-0.2 text-[8px] font-semibold opacity-70 dark:bg-white/[0.08]">
+              {media.appName}
+            </span>
+          ) : radioActiveStation ? (
+            <span className="rounded bg-rose-500/20 px-1.5 py-0.2 text-[7.5px] font-extrabold text-rose-600 dark:text-rose-300">
+              LIVE
+            </span>
+          ) : null}
+        </div>
+
+        {/* Copertina e metadati */}
+        <div className="relative z-10 flex items-center gap-2 min-w-0">
+          {showingRadioInLeftCard && radioActiveStation ? (
+            <StationIcon
+              station={radioActiveStation}
+              sizeClass="h-11 w-11"
+              textClass="text-[11px]"
+            />
+          ) : media?.thumbnail ? (
             <div className="relative shrink-0">
               <img
                 src={media.thumbnail}
@@ -343,27 +402,30 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
 
           <div className="min-w-0 flex-1">
             <div
-              title={media?.title || "Nessun brano"}
-              className="truncate text-[12px] font-bold leading-snug text-zinc-950 dark:text-white"
+              title={
+                showingRadioInLeftCard
+                  ? radioActiveStation?.name
+                  : media?.title || "Nessun brano"
+              }
+              className="truncate text-[11.5px] font-bold leading-snug text-zinc-950 dark:text-white"
             >
-              {media ? media.title : "Nessun brano"}
+              {showingRadioInLeftCard
+                ? radioActiveStation?.name
+                : media
+                ? media.title
+                : "Nessun brano"}
             </div>
             <div
               title={subtitleText}
-              className="mt-0.5 truncate text-[10px] font-medium leading-tight text-zinc-600 dark:text-zinc-400"
+              className="mt-0.5 truncate text-[9.5px] font-medium leading-tight text-zinc-600 dark:text-zinc-400"
             >
               {subtitleText}
             </div>
-            {media?.appName && (
-              <div className="mt-1 inline-flex items-center gap-1 rounded bg-black/[0.05] px-1.5 py-0.2 text-[8.5px] font-semibold opacity-65 dark:bg-white/[0.07]">
-                <span>{media.appName}</span>
-              </div>
-            )}
           </div>
         </div>
 
-        {/* 2. Barra di avanzamento */}
-        <div className="my-2">
+        {/* Barra di avanzamento */}
+        <div className="relative z-10 my-2.5">
           <div
             onClick={handleTimelineClick}
             title={durationMs > 0 ? "Clicca per spostarti nel brano" : undefined}
@@ -374,24 +436,38 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
             <div
               className="h-full rounded-full transition-[width] duration-150"
               style={{
-                width: `${progressPct}%`,
-                backgroundColor: "var(--wdi-accent)",
+                width: `${
+                  showingRadioInLeftCard && (radioIsPlaying || radioIsBuffering)
+                    ? 100
+                    : progressPct
+                }%`,
+                backgroundColor: showingRadioInLeftCard
+                  ? "#f43f5e"
+                  : "var(--wdi-accent)",
               }}
             />
           </div>
 
-          <div className="mt-1 flex items-center justify-between text-[9px] font-medium tabular-nums text-zinc-500 dark:text-zinc-400">
-            <span>{media ? formatTime(elapsedSec) : "0:00"}</span>
+          <div className="mt-1 flex items-center justify-between text-[8.5px] font-medium tabular-nums text-zinc-500 dark:text-zinc-400">
             <span>
-              {media && durationMs > 0
+              {showingRadioInLeftCard
+                ? "DIRETTA"
+                : media
+                ? formatTime(elapsedSec)
+                : "0:00"}
+            </span>
+            <span>
+              {showingRadioInLeftCard
+                ? `${radioVolumePercent}%`
+                : media && durationMs > 0
                 ? `-${formatTime(remainingSec)}`
                 : "-0:00"}
             </span>
           </div>
         </div>
 
-        {/* 3. Comandi di riproduzione */}
-        <div className="flex items-center justify-between px-0.5">
+        {/* Comandi riproduzione + toggle Karaoke & Web Radio */}
+        <div className="relative z-10 flex items-center justify-between gap-0.5">
           <button
             type="button"
             onClick={onToggleLyrics}
@@ -406,9 +482,9 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
                 ? { backgroundColor: "var(--wdi-accent)", color: "#ffffff" }
                 : undefined
             }
-            className={`flex h-7 w-7 items-center justify-center rounded-full transition cursor-pointer ${
+            className={`flex h-6.5 w-6.5 items-center justify-center rounded-full transition cursor-pointer ${
               showLyrics
-                ? "shadow-sm"
+                ? "shadow-xs"
                 : "text-zinc-600 hover:bg-black/10 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/12 dark:hover:text-white"
             }`}
           >
@@ -434,22 +510,44 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
             onClick={onPrev}
             title="Riavvolgi / Precedente"
             aria-label="Riavvolgi"
-            className="flex h-7 w-7 items-center justify-center rounded-full text-zinc-800 transition hover:bg-black/10 disabled:opacity-30 dark:text-zinc-200 dark:hover:bg-white/12 cursor-pointer"
+            className="flex h-6.5 w-6.5 items-center justify-center rounded-full text-zinc-800 transition hover:bg-black/10 disabled:opacity-30 dark:text-zinc-200 dark:hover:bg-white/12 cursor-pointer"
           >
-            <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
+            <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
               <path d="M11 18V6l-8.5 6 8.5 6zm.5-6 8.5 6V6l-8.5 6z" />
             </svg>
           </button>
 
           <button
             type="button"
-            disabled={!media}
-            onClick={onTogglePlayPause}
-            title={media?.isPlaying ? "Pausa" : "Riproduci"}
-            aria-label={media?.isPlaying ? "Pausa" : "Riproduci"}
+            disabled={!media && !radioActiveStation}
+            onClick={() => {
+              if (showingRadioInLeftCard) {
+                onStopRadio();
+              } else {
+                onTogglePlayPause();
+              }
+            }}
+            title={
+              showingRadioInLeftCard
+                ? "Ferma Web Radio"
+                : media?.isPlaying
+                ? "Pausa"
+                : "Riproduci"
+            }
+            aria-label={
+              showingRadioInLeftCard
+                ? "Ferma Web Radio"
+                : media?.isPlaying
+                ? "Pausa"
+                : "Riproduci"
+            }
             className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-900 text-white shadow-sm transition hover:scale-105 disabled:opacity-30 dark:bg-white dark:text-zinc-950 cursor-pointer"
           >
-            {media?.isPlaying ? (
+            {showingRadioInLeftCard ? (
+              <svg className="h-3 w-3" fill="currentColor" viewBox="0 0 24 24">
+                <rect x="6" y="6" width="12" height="12" rx="2" />
+              </svg>
+            ) : media?.isPlaying ? (
               <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
               </svg>
@@ -470,307 +568,487 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
             onClick={onNext}
             title="Avanti veloce / Successivo"
             aria-label="Avanti veloce"
-            className="flex h-7 w-7 items-center justify-center rounded-full text-zinc-800 transition hover:bg-black/10 disabled:opacity-30 dark:text-zinc-200 dark:hover:bg-white/12 cursor-pointer"
+            className="flex h-6.5 w-6.5 items-center justify-center rounded-full text-zinc-800 transition hover:bg-black/10 disabled:opacity-30 dark:text-zinc-200 dark:hover:bg-white/12 cursor-pointer"
           >
-            <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
+            <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
               <path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleRadio}
+            title={
+              showRadio
+                ? "Nascondi elenco Web Radio Italiane"
+                : "Mostra elenco Web Radio Italiane"
+            }
+            aria-label="Attiva o disattiva Web Radio"
+            style={
+              showRadio
+                ? { backgroundColor: "var(--wdi-accent)", color: "#ffffff" }
+                : undefined
+            }
+            className={`flex h-6.5 w-6.5 items-center justify-center rounded-full transition cursor-pointer ${
+              showRadio
+                ? "shadow-xs"
+                : "text-zinc-600 hover:bg-black/10 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/12 dark:hover:text-white"
+            }`}
+          >
+            <svg
+              className="h-3.5 w-3.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5M19.1 4.9c3.9 3.9 3.9 10.3 0 14.2M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"
+              />
+              <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
             </svg>
           </button>
         </div>
       </div>
 
-      {/* SEZIONE DI DESTRA: Palco Karaoke Sincronizzato */}
+      {/* SEZIONE 2 (CENTRO): Palco Karaoke Sincronizzato */}
       {showLyrics && (
-        <>
-          <div className="relative z-10 w-px shrink-0 bg-black/10 dark:bg-white/10" />
-
-          <div className="relative z-10 flex min-w-0 flex-1 flex-col justify-between">
-            {/* Barra superiore compatta stato Karaoke + controlli sincronia / ricerca */}
-            <div className="mb-1 flex items-center justify-between gap-1">
-              <div className="flex items-center gap-1 min-w-0">
-                <span className="text-[8.5px] font-bold uppercase tracking-wider opacity-60">
-                  Karaoke
+        <div className="relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-emerald-500/15 bg-emerald-500/[0.06] p-2.5 dark:border-emerald-400/15 dark:bg-emerald-400/[0.08]">
+          <div className="mb-1 flex items-center justify-between gap-1">
+            <div className="flex items-center gap-1 min-w-0">
+              <span className="text-[8.5px] font-bold uppercase tracking-wider text-emerald-700/80 dark:text-emerald-300/80">
+                Karaoke
+              </span>
+              {media && lyrics.status === "synced" && !lyrics.instrumental && (
+                <span className="rounded bg-emerald-500/20 px-1 py-0.2 text-[7.5px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                  SYNC
                 </span>
-                {media && lyrics.status === "synced" && !lyrics.instrumental && (
-                  <span className="rounded bg-emerald-500/20 px-1 py-0.2 text-[7.5px] font-extrabold text-emerald-700 dark:text-emerald-300">
-                    SYNC
-                  </span>
-                )}
-                {media && lyrics.status === "plain" && (
-                  <span
-                    title="Testo non temporizzato: scorrimento stimato sulla durata del brano"
-                    className="rounded bg-amber-500/20 px-1 py-0.2 text-[7.5px] font-extrabold text-amber-700 dark:text-amber-300"
-                  >
-                    TESTO
-                  </span>
-                )}
-              </div>
-
-              {media && (
-                <div className="flex items-center gap-1 shrink-0">
-                  {/* Controllo rapido anticipo/ritardo sincronia (-250ms / 0.0s / +250ms) */}
-                  {onChangeOffsetMs &&
-                    (lyrics.status === "synced" || lyrics.status === "plain") &&
-                    !lyrics.instrumental && (
-                      <div
-                        title="Regola anticipo o ritardo del testo rispetto all'audio"
-                        className="flex items-center rounded-md bg-black/[0.05] px-0.5 py-0.2 text-[8px] font-bold tabular-nums dark:bg-white/[0.08]"
-                      >
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onChangeOffsetMs(
-                              Math.max(-3000, lyricsOffsetMs - 250)
-                            )
-                          }
-                          title="Ritarda testo (-0.25s)"
-                          className="px-1 opacity-70 hover:opacity-100 cursor-pointer"
-                        >
-                          −
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onChangeOffsetMs(0)}
-                          title="Ripristina sincronia a 0.0s"
-                          className={`px-0.5 cursor-pointer ${
-                            lyricsOffsetMs !== 0
-                              ? "text-emerald-600 dark:text-emerald-300"
-                              : "opacity-65"
-                          }`}
-                        >
-                          {formatOffsetLabel(lyricsOffsetMs)}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onChangeOffsetMs(
-                              Math.min(3000, lyricsOffsetMs + 250)
-                            )
-                          }
-                          title="Anticipa testo (+0.25s)"
-                          className="px-1 opacity-70 hover:opacity-100 cursor-pointer"
-                        >
-                          +
-                        </button>
-                      </div>
-                    )}
-
-                  {/* Ricerca manuale / Riprova testo */}
-                  {onRetryLyrics && (
-                    <button
-                      type="button"
-                      onClick={handleOpenManualSearch}
-                      title="Cerca manualmente titolo/artista o ricarica il testo"
-                      className={`rounded-md px-1.5 py-0.5 text-[8.5px] font-bold transition cursor-pointer ${
-                        showManualSearch
-                          ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950"
-                          : "bg-black/[0.05] opacity-75 hover:opacity-100 dark:bg-white/[0.08]"
-                      }`}
-                    >
-                      ✎
-                    </button>
-                  )}
-                </div>
+              )}
+              {media && lyrics.status === "plain" && (
+                <span
+                  title="Testo non temporizzato: scorrimento stimato sulla durata del brano"
+                  className="rounded bg-amber-500/20 px-1 py-0.2 text-[7.5px] font-extrabold text-amber-700 dark:text-amber-300"
+                >
+                  TESTO
+                </span>
               )}
             </div>
 
-            {/* Popover ricerca manuale titolo/artista */}
-            {showManualSearch && media ? (
-              <form
-                onSubmit={handleSubmitManualSearch}
-                className="my-auto space-y-1.5 rounded-xl border border-black/10 bg-white/80 p-2 dark:border-white/15 dark:bg-zinc-900/90"
-              >
-                <div className="text-[9px] font-bold opacity-70">
-                  Cerca testo su LRCLIB
-                </div>
-                <input
-                  type="text"
-                  value={queryTitle}
-                  onChange={(e) => setQueryTitle(e.target.value)}
-                  placeholder="Titolo brano..."
-                  className="w-full rounded-lg border border-black/15 bg-white px-2 py-1 text-[10px] outline-none dark:border-white/15 dark:bg-zinc-950"
-                />
-                <input
-                  type="text"
-                  value={queryArtist}
-                  onChange={(e) => setQueryArtist(e.target.value)}
-                  placeholder="Artista..."
-                  className="w-full rounded-lg border border-black/15 bg-white px-2 py-1 text-[10px] outline-none dark:border-white/15 dark:bg-zinc-950"
-                />
-                <div className="flex justify-end gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setShowManualSearch(false)}
-                    className="rounded-md px-2 py-0.5 text-[9px] opacity-70 hover:opacity-100 cursor-pointer"
-                  >
-                    Chiudi
-                  </button>
-                  <button
-                    type="submit"
-                    style={{ backgroundColor: "var(--wdi-accent)" }}
-                    className="rounded-md px-2.5 py-0.5 text-[9px] font-bold text-white cursor-pointer"
-                  >
-                    Cerca
-                  </button>
-                </div>
-              </form>
-            ) : (
-              /* Palco scorrimento strofe a 5 livelli con maschera sfumata */
-              <div
-                style={{
-                  WebkitMaskImage:
-                    "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.82) 18%, black 34%, black 66%, rgba(0,0,0,0.82) 82%, transparent 100%)",
-                  maskImage:
-                    "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.82) 18%, black 34%, black 66%, rgba(0,0,0,0.82) 82%, transparent 100%)",
-                }}
-                className="relative flex h-[132px] w-full flex-col items-center justify-center overflow-hidden px-1 text-center select-none"
-              >
-                {!media ? (
-                  <span className="text-[11px] font-medium text-zinc-500/75 dark:text-zinc-400/60">
-                    Avvia un brano per attivare il Karaoke
-                  </span>
-                ) : lyrics.status === "loading" ? (
-                  <div className="flex flex-col items-center gap-1.5">
-                    <div className="flex items-end gap-1 h-3">
-                      {[0, 0.2, 0.4].map((d, i) => (
-                        <span
-                          key={i}
-                          style={{
-                            animationDelay: `${d}s`,
-                            backgroundColor: "var(--wdi-accent)",
-                          }}
-                          className="wdi-eq-active h-3 w-[2.5px] rounded-full"
-                        />
-                      ))}
-                    </div>
-                    <span className="text-[10.5px] font-medium opacity-75">
-                      Sincronizzazione testo...
-                    </span>
-                  </div>
-                ) : lyrics.lines.length === 0 ? (
-                  <div className="flex flex-col items-center gap-1.5 px-2">
-                    <span className="text-[10.5px] font-medium text-zinc-500/80 dark:text-zinc-400/70">
-                      Testo non trovato per questo brano
-                    </span>
-                    {onRetryLyrics && (
+            {media && (
+              <div className="flex items-center gap-1 shrink-0">
+                {onChangeOffsetMs &&
+                  (lyrics.status === "synced" || lyrics.status === "plain") &&
+                  !lyrics.instrumental && (
+                    <div
+                      title="Regola anticipo o ritardo del testo rispetto all'audio"
+                      className="flex items-center rounded-md bg-black/[0.05] px-0.5 py-0.2 text-[8px] font-bold tabular-nums dark:bg-white/[0.08]"
+                    >
                       <button
                         type="button"
-                        onClick={handleOpenManualSearch}
-                        style={{
-                          backgroundColor: "var(--wdi-accent-soft)",
-                          color: "var(--wdi-accent)",
-                        }}
-                        className="rounded-lg px-2 py-0.5 text-[9.5px] font-bold transition hover:opacity-85 cursor-pointer"
+                        onClick={() =>
+                          onChangeOffsetMs(Math.max(-3000, lyricsOffsetMs - 250))
+                        }
+                        title="Ritarda testo (-0.25s)"
+                        className="px-1 opacity-70 hover:opacity-100 cursor-pointer"
                       >
-                        Cerca manualmente
+                        −
                       </button>
-                    )}
-                  </div>
-                ) : (
-                  <div className="flex w-full flex-col items-center justify-center gap-1">
-                    {isInstrumentalBreak && (
-                      <div
-                        style={{ color: "var(--wdi-accent)" }}
-                        className="mb-0.5 flex items-center gap-1.5 text-[9.5px] font-extrabold tracking-widest"
+                      <button
+                        type="button"
+                        onClick={() => onChangeOffsetMs(0)}
+                        title="Ripristina sincronia a 0.0s"
+                        className={`px-0.5 cursor-pointer ${
+                          lyricsOffsetMs !== 0
+                            ? "text-emerald-600 dark:text-emerald-300"
+                            : "opacity-65"
+                        }`}
                       >
-                        <span className="animate-pulse">♪</span>
-                        <span className="animate-bounce">•</span>
-                        <span
-                          style={{ animationDelay: "0.15s" }}
-                          className="animate-bounce"
-                        >
-                          •
-                        </span>
-                        <span
-                          style={{ animationDelay: "0.3s" }}
-                          className="animate-bounce"
-                        >
-                          •
-                        </span>
-                        <span className="animate-pulse">♪</span>
-                      </div>
-                    )}
+                        {formatOffsetLabel(lyricsOffsetMs)}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onChangeOffsetMs(Math.min(3000, lyricsOffsetMs + 250))
+                        }
+                        title="Anticipa testo (+0.25s)"
+                        className="px-1 opacity-70 hover:opacity-100 cursor-pointer"
+                      >
+                        +
+                      </button>
+                    </div>
+                  )}
 
-                    {[-2, -1, 0, 1, 2].map((offset) => {
-                      const targetIdx = activeLineIndex + offset;
-                      const line =
-                        targetIdx >= 0 && targetIdx < lyrics.lines.length
-                          ? lyrics.lines[targetIdx]
-                          : null;
-
-                      const isCurrent = offset === 0 && !isInstrumentalBreak;
-                      const distance = Math.abs(offset);
-                      const targetOpacity = !line
-                        ? 0
-                        : isCurrent
-                        ? 1
-                        : distance === 1
-                        ? 0.56
-                        : 0.26;
-                      const targetScale = isCurrent
-                        ? 1
-                        : distance === 1
-                        ? 0.94
-                        : 0.88;
-
-                      return (
-                        <motion.div
-                          key={
-                            line
-                              ? `${targetIdx}-${line.timeMs}`
-                              : `empty-${offset}`
-                          }
-                          initial={false}
-                          animate={{
-                            opacity: targetOpacity,
-                            scale: targetScale,
-                            y: 0,
-                          }}
-                          transition={{
-                            duration: 0.22,
-                            ease: [0.22, 1, 0.36, 1],
-                          }}
-                          onClick={() => {
-                            if (line && durationMs > 0) {
-                              onSeekMs(
-                                Math.max(0, line.timeMs - lyricsOffsetMs)
-                              );
-                            }
-                          }}
-                          title={
-                            line
-                              ? `${line.text} (clicca per saltare a questo punto)`
-                              : undefined
-                          }
-                          className={`w-full px-1 transition-colors ${
-                            line && durationMs > 0 ? "cursor-pointer" : ""
-                          } ${
-                            isCurrent
-                              ? "line-clamp-2"
-                              : `line-clamp-1 font-medium text-zinc-600 dark:text-zinc-300 ${sideFontSizeClass}`
-                          }`}
-                        >
-                          {!line ? (
-                            "·"
-                          ) : isCurrent ? (
-                            <ActiveKaraokeLineContent
-                              line={line}
-                              effectivePosMs={effectivePosMs}
-                              highlightMode={karaokeHighlightMode}
-                              fontSize={karaokeFontSize}
-                            />
-                          ) : (
-                            line.text
-                          )}
-                        </motion.div>
-                      );
-                    })}
-                  </div>
+                {onRetryLyrics && (
+                  <button
+                    type="button"
+                    onClick={handleOpenManualSearch}
+                    title="Cerca manualmente titolo/artista o ricarica il testo"
+                    className={`rounded-md px-1.5 py-0.5 text-[8.5px] font-bold transition cursor-pointer ${
+                      showManualSearch
+                        ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950"
+                        : "bg-black/[0.05] opacity-75 hover:opacity-100 dark:bg-white/[0.08]"
+                    }`}
+                  >
+                    ✎
+                  </button>
                 )}
               </div>
             )}
           </div>
-        </>
+
+          {showManualSearch && media ? (
+            <form
+              onSubmit={handleSubmitManualSearch}
+              className="my-auto space-y-1.5 rounded-xl border border-black/10 bg-white/80 p-2 dark:border-white/15 dark:bg-zinc-900/90"
+            >
+              <div className="text-[9px] font-bold opacity-70">
+                Cerca testo su LRCLIB
+              </div>
+              <input
+                type="text"
+                value={queryTitle}
+                onChange={(e) => setQueryTitle(e.target.value)}
+                placeholder="Titolo brano..."
+                className="w-full rounded-lg border border-black/15 bg-white px-2 py-1 text-[10px] outline-none dark:border-white/15 dark:bg-zinc-950"
+              />
+              <input
+                type="text"
+                value={queryArtist}
+                onChange={(e) => setQueryArtist(e.target.value)}
+                placeholder="Artista..."
+                className="w-full rounded-lg border border-black/15 bg-white px-2 py-1 text-[10px] outline-none dark:border-white/15 dark:bg-zinc-950"
+              />
+              <div className="flex justify-end gap-1">
+                <button
+                  type="button"
+                  onClick={() => setShowManualSearch(false)}
+                  className="rounded-md px-2 py-0.5 text-[9px] opacity-70 hover:opacity-100 cursor-pointer"
+                >
+                  Chiudi
+                </button>
+                <button
+                  type="submit"
+                  style={{ backgroundColor: "var(--wdi-accent)" }}
+                  className="rounded-md px-2.5 py-0.5 text-[9px] font-bold text-white cursor-pointer"
+                >
+                  Cerca
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div
+              style={{
+                WebkitMaskImage:
+                  "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.82) 18%, black 34%, black 66%, rgba(0,0,0,0.82) 82%, transparent 100%)",
+                maskImage:
+                  "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.82) 18%, black 34%, black 66%, rgba(0,0,0,0.82) 82%, transparent 100%)",
+              }}
+              className="relative flex h-[132px] w-full flex-col items-center justify-center overflow-hidden px-1 text-center select-none"
+            >
+              {!media ? (
+                <span className="text-[10.5px] font-medium text-zinc-500/75 dark:text-zinc-400/60">
+                  Avvia un brano per il Karaoke
+                </span>
+              ) : lyrics.status === "loading" ? (
+                <div className="flex flex-col items-center gap-1.5">
+                  <div className="flex items-end gap-1 h-3">
+                    {[0, 0.2, 0.4].map((d, i) => (
+                      <span
+                        key={i}
+                        style={{
+                          animationDelay: `${d}s`,
+                          backgroundColor: "var(--wdi-accent)",
+                        }}
+                        className="wdi-eq-active h-3 w-[2.5px] rounded-full"
+                      />
+                    ))}
+                  </div>
+                  <span className="text-[10px] font-medium opacity-75">
+                    Sincronizzazione testo...
+                  </span>
+                </div>
+              ) : lyrics.lines.length === 0 ? (
+                <div className="flex flex-col items-center gap-1.5 px-2">
+                  <span className="text-[10px] font-medium text-zinc-500/80 dark:text-zinc-400/70">
+                    Testo non trovato
+                  </span>
+                  {onRetryLyrics && (
+                    <button
+                      type="button"
+                      onClick={handleOpenManualSearch}
+                      style={{
+                        backgroundColor: "var(--wdi-accent-soft)",
+                        color: "var(--wdi-accent)",
+                      }}
+                      className="rounded-lg px-2 py-0.5 text-[9px] font-bold transition hover:opacity-85 cursor-pointer"
+                    >
+                      Cerca manualmente
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="flex w-full flex-col items-center justify-center gap-1">
+                  {isInstrumentalBreak && (
+                    <div
+                      style={{ color: "var(--wdi-accent)" }}
+                      className="mb-0.5 flex items-center gap-1.5 text-[9px] font-extrabold tracking-widest"
+                    >
+                      <span>♪</span>
+                      <span>• • •</span>
+                      <span>♪</span>
+                    </div>
+                  )}
+
+                  {[-2, -1, 0, 1, 2].map((offset) => {
+                    const targetIdx = activeLineIndex + offset;
+                    const line =
+                      targetIdx >= 0 && targetIdx < lyrics.lines.length
+                        ? lyrics.lines[targetIdx]
+                        : null;
+
+                    const isCurrent = offset === 0 && !isInstrumentalBreak;
+                    const distance = Math.abs(offset);
+                    const targetOpacity = !line
+                      ? 0
+                      : isCurrent
+                      ? 1
+                      : distance === 1
+                      ? 0.56
+                      : 0.26;
+                    const targetScale = isCurrent
+                      ? 1
+                      : distance === 1
+                      ? 0.94
+                      : 0.88;
+
+                    return (
+                      <motion.div
+                        key={
+                          line ? `${targetIdx}-${line.timeMs}` : `empty-${offset}`
+                        }
+                        initial={false}
+                        animate={{
+                          opacity: targetOpacity,
+                          scale: targetScale,
+                          y: 0,
+                        }}
+                        transition={{
+                          duration: 0.22,
+                          ease: [0.22, 1, 0.36, 1],
+                        }}
+                        onClick={() => {
+                          if (line && durationMs > 0) {
+                            onSeekMs(Math.max(0, line.timeMs - lyricsOffsetMs));
+                          }
+                        }}
+                        title={
+                          line
+                            ? `${line.text} (clicca per saltare a questo punto)`
+                            : undefined
+                        }
+                        className={`w-full px-1 transition-colors ${
+                          line && durationMs > 0 ? "cursor-pointer" : ""
+                        } ${
+                          isCurrent
+                            ? "line-clamp-2"
+                            : `line-clamp-1 font-medium text-zinc-600 dark:text-zinc-300 ${sideFontSizeClass}`
+                        }`}
+                      >
+                        {!line ? (
+                          "·"
+                        ) : isCurrent ? (
+                          <ActiveKaraokeLineContent
+                            line={line}
+                            effectivePosMs={effectivePosMs}
+                            highlightMode={karaokeHighlightMode}
+                            fontSize={karaokeFontSize}
+                          />
+                        ) : (
+                          line.text
+                        )}
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SEZIONE 3 (DESTRA): Elenco Web Radio Italiane (icone maginetweb-arch/TVITALIA) */}
+      {showRadio && (
+        <div className="relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-rose-500/15 bg-rose-500/[0.05] p-2.5 dark:border-rose-400/15 dark:bg-rose-400/[0.07]">
+          <div className="mb-1.5 flex items-center justify-between gap-1">
+            <div className="flex items-center gap-1 min-w-0">
+              <span className="truncate text-[8.5px] font-bold uppercase tracking-wider text-rose-700/85 dark:text-rose-300/85">
+                Web Radio
+              </span>
+              {radioActiveStation && (radioIsPlaying || radioIsBuffering) && (
+                <span className="shrink-0 rounded bg-rose-500/20 px-1 py-0.2 text-[7px] font-extrabold text-rose-600 dark:text-rose-300">
+                  {radioIsBuffering ? "..." : "ON"}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-0.5 shrink-0">
+              <button
+                type="button"
+                disabled={isSyncingRadioIcons}
+                onClick={onSyncRadioIcons}
+                title="Sincronizza icone radio da maginetweb-arch/TVITALIA"
+                className="rounded-md px-1 py-0.5 text-[9px] font-bold opacity-70 transition hover:bg-black/10 hover:opacity-100 disabled:opacity-35 dark:hover:bg-white/10 cursor-pointer"
+              >
+                {isSyncingRadioIcons ? "…" : "↻"}
+              </button>
+              <button
+                type="button"
+                onClick={onOpenRadioSettings}
+                title="Scegli quali stazioni mostrare nelle Impostazioni"
+                className="rounded-md px-1 py-0.5 text-[9px] font-bold opacity-70 transition hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10 cursor-pointer"
+              >
+                ⚙
+              </button>
+            </div>
+          </div>
+
+          {radioError && (
+            <div
+              title={radioError}
+              className="mb-1 truncate rounded-md bg-rose-500/15 px-1.5 py-0.5 text-[8.5px] font-semibold text-rose-700 dark:text-rose-300"
+            >
+              {radioError}
+            </div>
+          )}
+
+          {radioStations.length === 0 ? (
+            <div className="my-auto flex flex-col items-center gap-1.5 px-2 py-4 text-center">
+              <span className="text-[10px] opacity-65">
+                Nessuna stazione selezionata
+              </span>
+              <button
+                type="button"
+                onClick={onOpenRadioSettings}
+                style={{
+                  backgroundColor: "var(--wdi-accent-soft)",
+                  color: "var(--wdi-accent)",
+                }}
+                className="rounded-lg px-2 py-0.5 text-[9px] font-bold cursor-pointer"
+              >
+                Scegli stazioni
+              </button>
+            </div>
+          ) : (
+            <div className="max-h-[104px] flex-1 space-y-1 overflow-y-auto pr-0.5">
+              {radioStations.map((st) => {
+                const isSelected = radioActiveStation?.id === st.id;
+                const isLive = isSelected && radioIsPlaying;
+                const isWait = isSelected && radioIsBuffering;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => onToggleRadioStation(st)}
+                    title={
+                      isLive
+                        ? `Ferma ${st.name}`
+                        : `Ascolta ${st.name}`
+                    }
+                    className={`flex w-full items-center gap-1.5 rounded-xl px-1.5 py-1 text-left transition cursor-pointer ${
+                      isSelected
+                        ? "bg-rose-500/18 ring-1 ring-rose-500/40 dark:bg-rose-400/20"
+                        : "bg-white/60 hover:bg-white/95 dark:bg-white/[0.045] dark:hover:bg-white/[0.1]"
+                    }`}
+                  >
+                    <StationIcon
+                      station={st}
+                      sizeClass="h-5.5 w-5.5"
+                      textClass="text-[7.5px]"
+                    />
+                    <span className="min-w-0 flex-1 truncate text-[10px] font-semibold leading-tight">
+                      {st.name}
+                    </span>
+
+                    {isLive ? (
+                      <span
+                        aria-hidden="true"
+                        className="flex h-2.5 shrink-0 items-end gap-[1.5px] pr-0.5"
+                      >
+                        {[0, 0.2, 0.4].map((d, i) => (
+                          <span
+                            key={i}
+                            style={{
+                              animationDelay: `${d}s`,
+                              backgroundColor: "#f43f5e",
+                            }}
+                            className="wdi-eq-active h-2.5 w-[2px] rounded-full"
+                          />
+                        ))}
+                      </span>
+                    ) : isWait ? (
+                      <span className="shrink-0 text-[8.5px] font-bold opacity-60">
+                        …
+                      </span>
+                    ) : (
+                      <svg
+                        className="h-3 w-3 shrink-0 opacity-45"
+                        fill="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path d="M8 5v14l11-7z" />
+                      </svg>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Controllo volume & stop rapido Web Radio */}
+          <div className="mt-1.5 flex items-center gap-1.5 border-t border-rose-500/15 pt-1.5">
+            {radioActiveStation && (radioIsPlaying || radioIsBuffering) ? (
+              <button
+                type="button"
+                onClick={onStopRadio}
+                title={`Ferma ${radioActiveStation.name}`}
+                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-rose-500 text-white transition hover:bg-rose-600 cursor-pointer"
+              >
+                <svg className="h-2.5 w-2.5" fill="currentColor" viewBox="0 0 24 24">
+                  <rect x="6" y="6" width="12" height="12" rx="2" />
+                </svg>
+              </button>
+            ) : (
+              <svg
+                className="h-3 w-3 shrink-0 opacity-55"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 0 1 0 7.07"
+                />
+              </svg>
+            )}
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={radioVolumePercent}
+              onChange={(e) => onChangeRadioVolume(Number(e.target.value))}
+              aria-label="Volume Web Radio"
+              style={{ accentColor: "#f43f5e" }}
+              className="h-1 min-w-0 flex-1 cursor-pointer"
+            />
+            <span className="w-6 shrink-0 text-right text-[8px] font-bold tabular-nums opacity-65">
+              {radioVolumePercent}%
+            </span>
+          </div>
+        </div>
       )}
     </div>
   );
