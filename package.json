@@ -1,7 +1,11 @@
 {
   "name": "win-dynamic-island",
   "private": true,
+<<<<<<< HEAD
   "version": "0.47.1",
+=======
+  "version": "0.47.0",
+>>>>>>> e67eb95594d59bc8805c5418bd1a988175a05440
   "type": "module",
   "scripts": {
     "dev": "vite",

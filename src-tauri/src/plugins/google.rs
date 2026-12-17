@@ -498,7 +498,11 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                 tokio::time::sleep(Duration::from_millis(600)).await;
                 continue;
             }
+<<<<<<< HEAD
             let current_tokens = read_tokens_snapshot(&tokens_clone);
+=======
+            let current_tokens = tokens_clone.lock().unwrap().clone();
+>>>>>>> e67eb95594d59bc8805c5418bd1a988175a05440
 
             if let Some(mut tok) = current_tokens {
                 match ensure_valid_token(
@@ -511,12 +515,17 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                 .await
                 {
                     Ok(access_token) => {
+<<<<<<< HEAD
                         let filter_snapshot = read_drive_filter_snapshot(&filter_clone);
+=======
+                        let filter_snapshot = filter_clone.lock().unwrap().clone();
+>>>>>>> e67eb95594d59bc8805c5418bd1a988175a05440
                         let (events_res, files_res) = tokio::join!(
                             fetch_calendar_events(&client, &access_token),
                             fetch_drive_files(&client, &access_token, &filter_snapshot)
                         );
 
+<<<<<<< HEAD
                         if let Some(updated_payload) = apply_workspace_update(
                             &payload_clone,
                             tok.email.clone(),
@@ -551,6 +560,77 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                     Err(err) => {
                         if let Some(updated_payload) = apply_workspace_error(&payload_clone, err) {
                             let _ = app_handle.emit("google:update", &updated_payload);
+=======
+                        let mut guard = payload_clone.lock().unwrap();
+                        let prev_snapshot = guard.clone();
+                        guard.authenticated = true;
+                        guard.email = tok.email.clone();
+
+                        match events_res {
+                            Ok(ev) => {
+                                guard.events = ev;
+                                guard.last_error = None;
+                            }
+                            Err(e) => {
+                                guard.last_error = Some(e);
+                            }
+                        }
+
+                        if let Ok((fl, shared_list)) = files_res {
+                            guard.shared_drives_count = shared_list.len();
+                            guard.shared_drives = shared_list;
+                            guard.recent_files = fl;
+                        }
+                        if *guard != prev_snapshot {
+                            let _ = app_handle.emit("google:update", &*guard);
+                        }
+                        drop(guard);
+
+                        // Sincronizza Google Contacts solo se richiesto o ogni 10 minuti (mai se manca lo scope)
+                        let dirty_now = contacts_dirty_clone.swap(false, Ordering::SeqCst);
+                        let (has_access, has_err) = {
+                            let cg = contacts_clone.lock().unwrap();
+                            (cg.has_contacts_access, cg.contacts_error.is_some())
+                        };
+                        let stale_by_time = has_access
+                            && !has_err
+                            && last_contacts_attempt
+                                .map(|t| t.elapsed() >= Duration::from_secs(600))
+                                .unwrap_or(false);
+
+                        if dirty_now || stale_by_time {
+                            last_contacts_attempt = Some(Instant::now());
+                            let fetched = fetch_google_contacts(&client, &access_token).await;
+                            let mut cg = contacts_clone.lock().unwrap();
+                            let prev_c = cg.clone();
+                            cg.authenticated = true;
+                            match fetched {
+                                Ok(items) => {
+                                    cg.has_contacts_access = true;
+                                    cg.contacts_error = None;
+                                    cg.last_sync_unix = Utc::now().timestamp();
+                                    cg.items = items;
+                                    if let Ok(json) = serde_json::to_string(&*cg) {
+                                        let _ = fs::write(&contacts_path_clone, json);
+                                    }
+                                }
+                                Err((needs_reauth, msg)) => {
+                                    cg.has_contacts_access = !needs_reauth;
+                                    cg.contacts_error = Some(msg);
+                                }
+                            }
+                            if *cg != prev_c {
+                                let _ = app_handle.emit("google:contacts-update", &*cg);
+                            }
+                        }
+                    }
+                    Err(err) => {
+                        let mut guard = payload_clone.lock().unwrap();
+                        let prev_snapshot = guard.clone();
+                        guard.last_error = Some(err);
+                        if *guard != prev_snapshot {
+                            let _ = app_handle.emit("google:update", &*guard);
+>>>>>>> e67eb95594d59bc8805c5418bd1a988175a05440
                         }
                     }
                 }

@@ -187,7 +187,11 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onNavigateSection,
   onOpenExternalUrl,
 }) => {
+<<<<<<< HEAD
   const [appVersion, setAppVersion] = useState<string>("0.47.1");
+=======
+  const [appVersion, setAppVersion] = useState<string>("0.47.0");
+>>>>>>> e67eb95594d59bc8805c5418bd1a988175a05440
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
   const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");
