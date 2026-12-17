@@ -28,6 +28,10 @@ use plugins::dropshelf::{
     pick_files_for_drop_shelf, remove_drop_shelf_item, reveal_drop_shelf_item,
     zip_drop_shelf_items,
 };
+use plugins::filetools::{
+    batch_rename_files, convert_images_format, extract_pdf_pages, images_to_pdf, inspect_pdf_info,
+    merge_pdf_files, open_folder_path, pick_files_for_tool, resize_compress_images,
+};
 use plugins::meetings::{
     get_meetings_state, init_meetings, launch_meeting_platform, refresh_meetings_state,
     set_microphone_volume, toggle_microphone_mute,
@@ -103,6 +107,12 @@ static LOCKED_X: AtomicI32 = AtomicI32::new(0);
 static LOCKED_Y: AtomicI32 = AtomicI32::new(0);
 static PREV_WNDPROC: AtomicIsize = AtomicIsize::new(0);
 static WIDGETS_PAUSED: AtomicBool = AtomicBool::new(false);
+static DROP_TO_FILETOOLS: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+fn set_active_drop_target(target: String) {
+    DROP_TO_FILETOOLS.store(target == "filetools", Ordering::SeqCst);
+}
 
 pub fn is_widgets_paused() -> bool {
     WIDGETS_PAUSED.load(Ordering::SeqCst)
@@ -699,6 +709,16 @@ pub fn run() {
             reveal_drop_shelf_item,
             copy_drop_shelf_to_clipboard,
             zip_drop_shelf_items,
+            set_active_drop_target,
+            pick_files_for_tool,
+            open_folder_path,
+            resize_compress_images,
+            convert_images_format,
+            images_to_pdf,
+            batch_rename_files,
+            inspect_pdf_info,
+            merge_pdf_files,
+            extract_pdf_pages,
             get_screenshot_state,
             refresh_screenshots,
             set_screenshot_folder,
@@ -817,22 +837,37 @@ pub fn run() {
             }
             WindowEvent::DragDrop(drag_event) if window.label() == "main" => {
                 let app = window.app_handle();
+                let to_filetools = DROP_TO_FILETOOLS.load(Ordering::SeqCst);
                 match drag_event {
                     DragDropEvent::Enter { .. } => {
                         if is_widgets_paused() {
                             set_widgets_paused_state(app, false);
                         }
-                        let _ = app.emit("dropshelf:drag-over", true);
+                        if to_filetools {
+                            let _ = app.emit("filetools:drag-over", true);
+                        } else {
+                            let _ = app.emit("dropshelf:drag-over", true);
+                        }
                     }
                     DragDropEvent::Over { .. } => {}
                     DragDropEvent::Drop { paths, .. } => {
+                        let _ = app.emit("filetools:drag-over", false);
                         let _ = app.emit("dropshelf:drag-over", false);
                         if !paths.is_empty() {
-                            let _ = append_paths_internal(app, paths);
-                            let _ = app.emit("dropshelf:open", ());
+                            if to_filetools {
+                                let str_paths: Vec<String> = paths
+                                    .iter()
+                                    .map(|p| p.to_string_lossy().to_string())
+                                    .collect();
+                                let _ = app.emit("filetools:files-dropped", str_paths);
+                            } else {
+                                let _ = append_paths_internal(app, paths);
+                                let _ = app.emit("dropshelf:open", ());
+                            }
                         }
                     }
                     DragDropEvent::Leave => {
+                        let _ = app.emit("filetools:drag-over", false);
                         let _ = app.emit("dropshelf:drag-over", false);
                     }
                     _ => {}

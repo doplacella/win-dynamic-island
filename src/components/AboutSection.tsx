@@ -133,6 +133,20 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     targetLabel: "Apri Area di Appoggio File",
   },
   {
+    id: "file-tools",
+    category: "Workspace & Cloud",
+    title: "Strumenti File & Ufficio",
+    summary:
+      "Ridimensiona/comprimi immagini, converti formato, crea PDF da foto, rinomina file in blocco e unisci/estrai PDF.",
+    steps: [
+      "Apri il pannello Strumenti File dalla barra: scegli uno strumento tramite le tessere grandi oppure trascina direttamente i file sulla linguetta.",
+      "Ogni file elaborato viene salvato nella cartella di origine con suffisso automatico per non sovrascrivere mai gli originali.",
+      "Da Area di Appoggio File puoi inviare i file parcheggiati direttamente agli Strumenti File con il pulsante 'Strumenti →'.",
+    ],
+    targetSection: "filetools",
+    targetLabel: "Configura Strumenti File",
+  },
+  {
     id: "themes-backup",
     category: "Sistema",
     title: "Temi Visivi, Set Icone Meteo e Backup",
@@ -159,7 +173,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onNavigateSection,
   onOpenExternalUrl,
 }) => {
-  const [appVersion, setAppVersion] = useState<string>("0.38.1");
+  const [appVersion, setAppVersion] = useState<string>("0.39.0");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
   const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");
@@ -277,7 +291,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
                 </span>
               </div>
               <p className="mt-0.5 text-[11px] opacity-70">
-                Barra di produttività fluttuante per Windows 10/11 con 17 moduli integrati e controllo hardware nativo.
+                Barra di produttività fluttuante per Windows 10/11 con 18 moduli integrati e controllo hardware nativo.
               </p>
             </div>
           </div>

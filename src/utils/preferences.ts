@@ -7,6 +7,7 @@ import {
   CompactIndicatorsPreferences,
   DrivePreferences,
   DropShelfPreferences,
+  FileToolsPreferences,
   LiveActivityPreferences,
   MediaPreferences,
   NetworkPreferences,
@@ -30,6 +31,7 @@ export const DEFAULT_PLUGINS: PluginConfig[] = [
   { id: "calendar", label: "Google Calendar", enabled: true },
   { id: "drive", label: "File Recenti & Drive", enabled: true },
   { id: "dropshelf", label: "Area di Appoggio File", enabled: true },
+  { id: "filetools", label: "Strumenti File", enabled: true },
   { id: "whatsapp", label: "Notifiche WhatsApp", enabled: true },
   { id: "screenshot", label: "Screenshot", enabled: true },
   { id: "clipboard", label: "Cronologia Appunti", enabled: true },
@@ -51,6 +53,7 @@ export const WEATHER_PREFS_KEY = "wdi_weather_prefs";
 export const CALENDAR_PREFS_KEY = "wdi_calendar_prefs";
 export const DRIVE_PREFS_KEY = "wdi_drive_prefs";
 export const DROPSHELF_PREFS_KEY = "wdi_dropshelf_prefs";
+export const FILETOOLS_PREFS_KEY = "wdi_filetools_prefs";
 export const RECENT_FILES_PREFS_KEY = "wdi_recent_files_prefs";
 export const SCREENSHOT_PREFS_KEY = "wdi_screenshot_prefs";
 export const CLIPBOARD_PREFS_KEY = "wdi_clipboard_prefs";
@@ -118,6 +121,13 @@ export const DEFAULT_RECENT_FILES_PREFS: RecentFilesPreferences = {
 
 export const DEFAULT_DROPSHELF_PREFS: DropShelfPreferences = {
   autoOpenOnDrag: true,
+};
+
+export const DEFAULT_FILETOOLS_PREFS: FileToolsPreferences = {
+  defaultScalePercent: 50,
+  defaultQualityPercent: 80,
+  defaultConvertToJpeg: false,
+  defaultPdfPageMode: "a4",
 };
 
 export const DEFAULT_DRIVE_PREFS: DrivePreferences = {

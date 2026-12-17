@@ -1,6 +1,7 @@
 pub mod battery;
 pub mod clipboard;
 pub mod dropshelf;
+pub mod filetools;
 pub mod google;
 pub mod lyrics;
 pub mod meetings;

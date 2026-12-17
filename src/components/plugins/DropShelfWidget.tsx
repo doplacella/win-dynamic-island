@@ -66,6 +66,7 @@ interface DropShelfExpandedCardProps {
   onRevealItem: (filePath: string) => void;
   onCopyFilesToClipboard: (filePaths: string[] | null) => void;
   onCreateZipArchive: () => void;
+  onSendToFileTools?: (filePaths: string[]) => void;
 }
 
 export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
@@ -81,6 +82,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
   onRevealItem,
   onCopyFilesToClipboard,
   onCreateZipArchive,
+  onSendToFileTools,
 }) => {
   const count = shelf.items.length;
 
@@ -273,6 +275,21 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
             >
               <span>{isBusy ? "Creo ZIP..." : "Crea .zip"}</span>
             </button>
+
+            {onSendToFileTools && (
+              <button
+                type="button"
+                onClick={() =>
+                  onSendToFileTools(
+                    shelf.items.filter((i) => !i.isDir).map((i) => i.filePath)
+                  )
+                }
+                title="Invia i file della mensola al pannello Strumenti File"
+                className="flex items-center justify-center gap-1 rounded-xl border border-cyan-500/30 bg-white/80 px-2 py-1.5 text-[10px] font-bold text-cyan-800 transition hover:bg-cyan-500/15 dark:border-cyan-400/25 dark:bg-zinc-900 dark:text-cyan-200 cursor-pointer"
+              >
+                <span>Strumenti →</span>
+              </button>
+            )}
           </div>
         </>
       )}

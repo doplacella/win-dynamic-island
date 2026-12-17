@@ -10,6 +10,7 @@ import {
   CompactIndicatorsPreferences,
   DrivePreferences,
   DropShelfPreferences,
+  FileToolsPreferences,
   LiveActivityPreferences,
   MediaPreferences,
   NetworkPreferences,
@@ -37,6 +38,7 @@ import {
   DEFAULT_COMPACT_INDICATORS_PREFS,
   DEFAULT_DRIVE_PREFS,
   DEFAULT_DROPSHELF_PREFS,
+  DEFAULT_FILETOOLS_PREFS,
   DEFAULT_LIVE_ACTIVITY_PREFS,
   DEFAULT_MEDIA_PREFS,
   DEFAULT_NETWORK_PREFS,
@@ -49,6 +51,7 @@ import {
   DEFAULT_WEATHER_PREFS,
   DRIVE_PREFS_KEY,
   DROPSHELF_PREFS_KEY,
+  FILETOOLS_PREFS_KEY,
   LIVE_ACTIVITY_PREFS_KEY,
   loadSavedJson,
   loadSavedPlugins,
@@ -82,6 +85,7 @@ import { useWhatsApp } from "../hooks/useWhatsApp";
 import { useGoogleWorkspace } from "../hooks/useGoogleWorkspace";
 import { useRecentFiles } from "../hooks/useRecentFiles";
 import { useDropShelf } from "../hooks/useDropShelf";
+import { useFileTools } from "../hooks/useFileTools";
 import { useScreenshots } from "../hooks/useScreenshots";
 import { useClipboard } from "../hooks/useClipboard";
 import { useNetwork } from "../hooks/useNetwork";
@@ -99,6 +103,7 @@ import { WhatsAppExpandedCard } from "./plugins/WhatsAppWidget";
 import { CalendarExpandedCard } from "./plugins/CalendarWidget";
 import { DriveExpandedCard } from "./plugins/DriveWidget";
 import { DropShelfExpandedCard } from "./plugins/DropShelfWidget";
+import { FileToolsExpandedCard } from "./plugins/FileToolsWidget";
 import { ScreenshotExpandedCard } from "./plugins/ScreenshotWidget";
 import { ClipboardExpandedCard } from "./plugins/ClipboardWidget";
 import { NetworkExpandedCard } from "./plugins/NetworkWidget";
@@ -164,6 +169,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   );
   const [dropShelfPrefs, setDropShelfPrefs] = useState<DropShelfPreferences>(() =>
     loadSavedJson(DROPSHELF_PREFS_KEY, DEFAULT_DROPSHELF_PREFS)
+  );
+  const [fileToolsPrefs, setFileToolsPrefs] = useState<FileToolsPreferences>(() =>
+    loadSavedJson(FILETOOLS_PREFS_KEY, DEFAULT_FILETOOLS_PREFS)
   );
   const [screenshotPrefs, setScreenshotPrefs] = useState<ScreenshotPreferences>(
     () => loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS)
@@ -278,13 +286,29 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     openFileLocation: openRecentLocalFileLocation,
   } = useRecentFiles();
   const handleDropDragEnterBar = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
     if (dropShelfPrefs.autoOpenOnDrag) {
       setHoveredPlugin("dropshelf");
     }
   }, [dropShelfPrefs.autoOpenOnDrag]);
   const handleDropFilesDropped = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
     setPinnedPlugin("dropshelf");
     setHoveredPlugin("dropshelf");
+  }, []);
+  const handleFileToolsDropped = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setPinnedPlugin("filetools");
+    setHoveredPlugin("filetools");
   }, []);
   const {
     shelf: dropShelf,
@@ -302,6 +326,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   } = useDropShelf({
     onDragEnterBar: handleDropDragEnterBar,
     onFilesDropped: handleDropFilesDropped,
+  });
+  const fileTools = useFileTools({
+    onFilesDroppedOnTool: handleFileToolsDropped,
   });
   const {
     screenshots,
@@ -422,6 +449,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       );
       setDrivePrefs(loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS));
       setDropShelfPrefs(loadSavedJson(DROPSHELF_PREFS_KEY, DEFAULT_DROPSHELF_PREFS));
+      setFileToolsPrefs(loadSavedJson(FILETOOLS_PREFS_KEY, DEFAULT_FILETOOLS_PREFS));
       setScreenshotPrefs(
         loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS)
       );
@@ -792,6 +820,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         return Math.max(maxW, 488);
       case "dropshelf":
         return Math.max(maxW, 430);
+      case "filetools":
+        return Math.max(maxW, 504);
       case "meetings":
         return Math.max(maxW, 436);
       case "calendar":
@@ -829,6 +859,12 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         invoke("set_volume_spectrum_active", { active: false }).catch(() => {});
       };
     }
+  }, [activePlugin]);
+
+  useEffect(() => {
+    invoke("set_active_drop_target", {
+      target: activePlugin === "filetools" ? "filetools" : "dropshelf",
+    }).catch(() => {});
   }, [activePlugin]);
 
   useEffect(() => {
@@ -1716,6 +1752,38 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     onRevealItem={revealDropShelfItem}
                     onCopyFilesToClipboard={copyDropShelfToClipboard}
                     onCreateZipArchive={createDropShelfZip}
+                    onSendToFileTools={(paths) => {
+                      if (paths.length > 0) {
+                        fileTools.loadFilesFromExternal(paths);
+                        setPinnedPlugin("filetools");
+                        setHoveredPlugin("filetools");
+                      }
+                    }}
+                  />
+                )}
+
+                {activePlugin === "filetools" && (
+                  <FileToolsExpandedCard
+                    prefs={fileToolsPrefs}
+                    activeTool={fileTools.activeTool}
+                    filePaths={fileTools.filePaths}
+                    isDragOver={fileTools.isDragOver}
+                    isBusy={fileTools.isBusy}
+                    result={fileTools.result}
+                    errorMsg={fileTools.errorMsg}
+                    pdfPageCount={fileTools.pdfPageCount}
+                    onSelectTool={fileTools.selectTool}
+                    onPickFiles={fileTools.pickFiles}
+                    onRemoveFileAt={fileTools.removeFileAt}
+                    onMoveFile={fileTools.moveFile}
+                    onClearFiles={fileTools.clearFiles}
+                    onOpenFolder={fileTools.openFolder}
+                    onRunResizeCompress={fileTools.runResizeCompress}
+                    onRunConvertFormat={fileTools.runConvertFormat}
+                    onRunImagesToPdf={fileTools.runImagesToPdf}
+                    onRunBatchRename={fileTools.runBatchRename}
+                    onRunMergePdfs={fileTools.runMergePdfs}
+                    onRunExtractPdfPages={fileTools.runExtractPdfPages}
                   />
                 )}
 

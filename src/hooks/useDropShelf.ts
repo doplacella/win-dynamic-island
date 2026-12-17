@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { DropShelfStatePayload } from "../types/plugins";
@@ -19,51 +19,80 @@ export function useDropShelf(options?: {
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
+  const feedbackTimerRef = useRef<number | null>(null);
+
   const showTempFeedback = useCallback((msg: string) => {
     setFeedbackMsg(msg);
-    window.setTimeout(() => {
+    if (feedbackTimerRef.current !== null) {
+      window.clearTimeout(feedbackTimerRef.current);
+    }
+    feedbackTimerRef.current = window.setTimeout(() => {
       setFeedbackMsg((prev) => (prev === msg ? null : prev));
-    }, 2200);
+      feedbackTimerRef.current = null;
+    }, 2400);
   }, []);
 
   useEffect(() => {
-    let unlistenUpdate: (() => void) | undefined;
-    let unlistenDragOver: (() => void) | undefined;
-    let unlistenOpen: (() => void) | undefined;
+    let cancelled = false;
+    const unlisteners: Array<() => void> = [];
+
+    const register = async () => {
+      const u1 = await listen<DropShelfStatePayload>("dropshelf:update", (event) => {
+        if (!cancelled) setShelf(event.payload);
+      });
+      if (cancelled) {
+        u1();
+        return;
+      }
+      unlisteners.push(u1);
+
+      const u2 = await listen<boolean>("dropshelf:drag-over", (event) => {
+        if (cancelled) return;
+        const over = Boolean(event.payload);
+        setIsDragOverBar(over);
+        if (over) {
+          optionsRef.current?.onDragEnterBar?.();
+        }
+      });
+      if (cancelled) {
+        u2();
+        return;
+      }
+      unlisteners.push(u2);
+
+      const u3 = await listen("dropshelf:open", () => {
+        if (cancelled) return;
+        optionsRef.current?.onFilesDropped?.();
+        showTempFeedback("File aggiunti alla mensola");
+      });
+      if (cancelled) {
+        u3();
+        return;
+      }
+      unlisteners.push(u3);
+    };
 
     invoke<DropShelfStatePayload>("get_drop_shelf_state")
-      .then(setShelf)
+      .then((res) => {
+        if (!cancelled) setShelf(res);
+      })
       .catch(console.error);
 
-    listen<DropShelfStatePayload>("dropshelf:update", (event) => {
-      setShelf(event.payload);
-    }).then((fn) => {
-      unlistenUpdate = fn;
-    });
-
-    listen<boolean>("dropshelf:drag-over", (event) => {
-      const over = Boolean(event.payload);
-      setIsDragOverBar(over);
-      if (over) {
-        options?.onDragEnterBar?.();
-      }
-    }).then((fn) => {
-      unlistenDragOver = fn;
-    });
-
-    listen("dropshelf:open", () => {
-      options?.onFilesDropped?.();
-      showTempFeedback("File aggiunti alla mensola");
-    }).then((fn) => {
-      unlistenOpen = fn;
-    });
+    register().catch(console.error);
 
     return () => {
-      if (unlistenUpdate) unlistenUpdate();
-      if (unlistenDragOver) unlistenDragOver();
-      if (unlistenOpen) unlistenOpen();
+      cancelled = true;
+      for (const fn of unlisteners) {
+        fn();
+      }
+      if (feedbackTimerRef.current !== null) {
+        window.clearTimeout(feedbackTimerRef.current);
+        feedbackTimerRef.current = null;
+      }
     };
-  }, [options, showTempFeedback]);
+  }, [showTempFeedback]);
 
   const pickFiles = useCallback(async () => {
     try {

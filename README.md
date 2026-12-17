@@ -1,123 +1,49 @@
-# Win Dynamic Island
+# Win Dynamic Island (Tauri v2 + Rust + Win32)
 
-Una **Dynamic Island** fluida, altamente personalizzabile e ricca di funzionalità per **Windows 10 e Windows 11**, sviluppata con **Tauri v2**, **Rust**, **React** e **Motion**.
+Barra superiore stile **Dynamic Island / Notch** integrata nella cornice alta del monitor per Windows 10/11, realizzata con backend **Rust / Win32 / WinRT** e frontend **React 19 + TypeScript + Tailwind CSS**.
 
-Ancorata elegantemente al bordo superiore dello schermo, trasforma uno spazio inutilizzato in un hub interattivo per controllare la musica, gestire Google Workspace, monitorare l'hardware, raccogliere file al volo e lanciare azioni rapide senza interrompere il flusso di lavoro.
+## Caratteristiche principali
 
----
+- **Linguetta fluida ancorata al bordo superiore:** silhouette SVG continua con raccordi concavi superiori (`16px`), doppio bordo luminoso e angoli inferiori arrotondati (`20px`), con click-through preciso tramite hit-testing Win32 a cadenza adattiva.
+- **Riordinamento rapido nella barra:** trascina le icone orizzontalmente lungo la barra per personalizzarne l'ordine e salva automaticamente la disposizione.
+- **Temi visivi e personalizzazione:** 6 finiture di superficie (*Adattivo*, *Notch OLED*, *Vetro Satinato*, *Titanio Grafite*, *Blu Notte*, *Argento Perla*), 6 colori d'accento, trasparenza continua, scelta tra icone meteo *Lineari* e *Meteocons* e fisica delle animazioni *Motion*.
+- **Finestra Impostazioni e sezione About (`⚙`):** pannello nativo con gestione monitor, scorciatoie globali personalizzabili, backup JSON, configurazione dei 18 moduli e sezione **About & Guida** con manuale interattivo, versione dell'app e informazioni sull'autore.
 
-## Caratteristiche Principali
+## Widget inclusi (18 moduli)
 
-### Design & Esperienza Utente
-- **Larghezza Fissa & Zero Artefatti:** la barra calcola dinamicamente la propria larghezza in base al widget attivo più ampio, eliminando ogni ridimensionamento orizzontale o sfarfallio durante l'apertura e il cambio di scheda.
-- **Riordinamento Drag & Drop:** sposta le icone direttamente sulla barra principale tramite trascinamento (con soglia anti-clic accidentale) oppure dalla finestra Impostazioni.
-- **Indicatori Compatti a Riposo:** mostra copertina e titolo del brano in riproduzione, countdown del Timer Pomodoro attivo e condizioni meteo/temperatura direttamente nella barra chiusa.
-- **Modalità Ultra-compatta:** comprime la barra in una pillola minimale a consumo zero di risorse in background, richiamabile manualmente o all'avvio.
-- **Temi & Fisica delle Animazioni:** supporto per tema Chiaro, Scuro o sincronizzato con Windows, controllo trasparenza e 5 profili di animazione selezionabili.
-- **System Tray & Auto-Hide:** icona nativa nell'area di notifica di Windows e nascondimento automatico quando un'applicazione è a schermo intero.
+1. **Ricerca Spotlight (`Alt + Space`):** ricerca unificata tra appunti, note, mensola file, file locali, Google Drive, Calendar, WhatsApp e azioni rapide.
+2. **Media Control (SMTC):** controllo riproduzione, copertina album, barra avanzamento, testi sincronizzati e filtro per applicazione.
+3. **Controlli Volume:** volume master, spettro audio WASAPI loopback on-demand, cambio dispositivo di uscita e mixer per singola app.
+4. **Riunioni & Privacy:** indicatori hardware live di microfono e fotocamera, mute universale del microfono e avvio rapido di Zoom, Google Meet e Microsoft Teams.
+5. **Google Calendar:** vista Mese/Settimana, eventi OAuth2, creazione rapida appuntamenti con link Google Meet.
+6. **File Recenti & Drive:** cronologia file recenti Windows + Google Drive e Drive condivisi selezionabili con autore dell'ultima modifica.
+7. **Area di Appoggio File (Drop Shelf):** mensola temporanea per raccogliere file trascinati da Esplora Risorse, copiarli in blocco (`Ctrl + V`), comprimerli in `.zip` o inviarli agli *Strumenti File*.
+8. **Strumenti File:** ridimensionamento/compressione immagini, conversione formato (`JPG`/`PNG`/`WebP`/`BMP`), *Immagini → PDF*, rinomina rapida in blocco con anteprima e *PDF Rapido* (unione ed estrazione pagine).
+9. **Notifiche WhatsApp:** lettura notifiche Windows di WhatsApp Desktop/Web con apertura rapida della chat.
+10. **Screenshot (`Alt + Shift + S`):** cattura rapida, galleria anteprime, copia immagine negli appunti e apertura cartella.
+11. **Cronologia Appunti (`Ctrl + Shift + V`):** cronologia testi copiati, elementi fissati e incolla automatico al clic.
+12. **Note Rapide / To-Do (`Alt + N`):** attività spuntabili e promemoria persistenti in locale.
+13. **Meteo Locale:** previsioni e arco solare tramite Open-Meteo con scelta tra icone *Lineari* e *Meteocons*.
+14. **Timer Pomodoro:** cicli di Focus, Pausa Breve e Pausa Lunga con anello di avanzamento nella barra.
+15. **Rete & Velocità Live:** velocità istantanea Download/Upload, traffico di sessione e latenza Ping.
+16. **Batteria & Profilo Energetico:** livello carica, controllo luminosità e cambio piano energetico Windows.
+17. **Azioni Rapide & Connettività:** toggle Bluetooth, svuotamento Cestino, blocco sessione, spegnimento schermo e sospensione.
+18. **Monitoraggio CPU/RAM:** carico hardware in tempo reale, dischi collegati e Top 3 processi con chiusura rapida.
 
-### Ecosistema di 15 Widget Integrati
+## Compilazione
 
-#### Multimedia & Audio
-- **Media Control (SMTC):** controllo riproduzione universale (Spotify, YouTube, browser, player locali), barra di avanzamento e **testi sincronizzati Karaoke** in tempo reale.
-- **Controlli Volume & Mixer:** slider volume master, commutazione rapida tra dispositivi di uscita (cuffie, speaker, HDMI, Bluetooth), **mixer indipendente per singola applicazione** ed equalizzatore grafico WASAPI Loopback a 16 bande.
+### Requisiti
+- Node.js 22+
+- Rust toolchain (`stable`) + Visual Studio C++ Build Tools (Windows)
 
-#### Produttività & Cloud
-- **Google Calendar:** vista mensile e settimanale, dettagli riunioni, link diretti a Google Meet e **creazione rapida di nuovi eventi** direttamente dalla linguetta.
-- **File Recenti & Google Drive:** accesso unificato agli ultimi file locali di Windows e ai documenti di *Il mio Drive* e **Drive condivisi** (con selezione puntuale dei singoli Drive e indicazione dell'autore dell'ultima modifica).
-- **Area di Appoggio File (Drop Shelf):** mensola stile *Dropover* per parcheggiare file trascinati da Esplora Risorse, copiarli in blocco negli appunti (`Ctrl+V`) o comprimerli istantaneamente in un archivio `.zip`.
-- **Notifiche WhatsApp:** lettura in tempo reale delle notifiche di WhatsApp Desktop/Web con *Live Activities*, modalità privacy e apertura diretta della chat.
-- **Note Rapide / To-Do:** blocco note e lista attività persistente sempre a portata di mano.
-- **Timer Pomodoro:** gestione sessioni di concentrazione e pause con avvisi automatici.
-
-#### Utilità & Ricerca
-- **Ricerca Unificata (Spotlight):** barra di ricerca istantanea (`Alt + Space`) che interroga contemporaneamente Appunti, Note, File Recenti, Google Drive, Calendar, WhatsApp, Drop Shelf e comandi di sistema.
-- **Screenshot:** cattura rapida dello schermo o di porzioni con galleria 3D integrata.
-- **Cronologia Appunti:** storico degli elementi copiati con incolla rapido.
-
-#### Sistema & Ambiente
-- **Meteo Locale:** previsioni dettagliate con arco solare Alba/Tramonto e sfondi dinamici.
-- **Rete & Velocità Live:** monitoraggio in tempo reale di download, upload, ping e indirizzo IP locale.
-- **Batteria & Luminosità:** stato energetico e controllo luminosità dello schermo tramite WMI, DDC/CI e fallback GDI universale.
-- **Monitoraggio CPU/RAM & Dischi:** grafici live di carico CPU/RAM, spazio utilizzato/residuo su **tutte le unità collegate** e lista dei **Top 3 processi** con terminazione rapida.
-- **Azioni Rapide & Connettività:** toggle Bluetooth nativo, spegnimento display, blocco PC, svuotamento Cestino e gestione alimentazione.
-
----
-
-## Scorciatoie da Tastiera Predefinite
-
-Tutte le scorciatoie globali sono personalizzabili nella sezione **Impostazioni → Automazioni & Scorciatoie**:
-
-| Combinazione | Azione |
-| :--- | :--- |
-| `Alt + Space` | Apri ricerca unificata **Spotlight** |
-| `Alt + V` | Apri **Cronologia Appunti** |
-| `Alt + N` | Apri **Note Rapide / To-Do** |
-| `Alt + Shift + S` | Cattura **Screenshot** |
-| `Alt + I` | Attiva/Disattiva **Modalità Ultra-compatta** |
-
----
-
-## Stack Tecnologico
-
-- **Frontend:** React 18, TypeScript, Tailwind CSS, Motion (Framer Motion), Lucide Icons
-- **Backend & Native APIs:** Rust, Tauri v2, crate `windows` v0.58 (Win32, COM, WinRT, WASAPI, SMTC, GDI, DDC/CI)
-- **Integrazioni Cloud:** Google OAuth 2.0 (Desktop flow locale), Google Calendar API v3, Google Drive API v3
-
----
-
-## Requisiti e Sviluppo Locale
-
-### Prerequisiti
-- **Windows 10** (build 1903+) o **Windows 11**
-- **Node.js** (v18 o superiore)
-- **Rust Toolchain** (`rustup`, `cargo`, MSVC Build Tools)
-- **Microsoft Edge WebView2** (preinstallato su Windows 11)
-
-### Avvio in modalità sviluppo
+### Comandi locali
 ```bash
-# 1. Installa le dipendenze frontend
 npm install
-
-# 2. Avvia l'applicazione Tauri (compila Rust e apre la finestra)
-npm run tauri dev
+npm run tauri dev     # Sviluppo
+npm run tauri build   # Build eseguibile e installer Windows
 ```
 
-### Compilazione pacchetto di rilascio (`.exe` / `.msi`)
-```bash
-npm run tauri build
-```
-Gli installer generati saranno disponibili in `src-tauri/target/release/bundle/`.
+## Autore & Repository
 
----
-
-## Configurazione Google Workspace (Opzionale)
-
-Per abilitare la sincronizzazione con **Google Calendar** e **Google Drive**:
-1. Crea un progetto nella [Google Cloud Console](https://console.cloud.google.com/).
-2. Abilita le API **Google Calendar API** e **Google Drive API**.
-3. Crea delle credenziali **ID client OAuth 2.0** di tipo *Applicazione desktop*.
-4. Inserisci `Client ID` e `Client Secret` direttamente nel pannello **Impostazioni → Avvio, Risparmio & Backup → Account Google Workspace** (oppure nel file `.env` seguendo `.env.example`) e completa l'accesso dal browser.
-
----
-
-## Struttura del Progetto
-
-```text
-win-dynamic-island/
-├── .github/workflows/       # Pipeline CI/CD per build automatica su Windows
-├── src/
-│   ├── components/
-│   │   ├── plugins/         # Componenti UI dei 15 widget
-│   │   ├── DynamicIsland.tsx# Barra principale, drag-and-drop e animazioni
-│   │   └── SettingsWindow.tsx# Finestra Impostazioni completa
-│   ├── hooks/               # Hook React per comunicazione con il backend Rust
-│   └── types/               # Definizioni TypeScript condivise
-└── src-tauri/
-    ├── capabilities/        # Permessi di sicurezza Tauri v2
-    └── src/
-        ├── plugins/         # Moduli nativi Rust (SMTC, Audio, Google, WhatsApp, ecc.)
-        ├── hit_test.rs      # Gestione click-through e aree interattive della finestra
-        ├── hotkeys.rs       # Registrazione scorciatoie globali Win32
-        └── tray.rs          # Gestione icona e menu nella System Tray
-```
+- **Autore:** Domenico Placella
+- **Repository GitHub:** [https://github.com/doplacella/win-dynamic-island](https://github.com/doplacella/win-dynamic-island)

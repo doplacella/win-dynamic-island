@@ -9,6 +9,7 @@ import {
   HotkeyBindings,
   DrivePreferences,
   DropShelfPreferences,
+  FileToolsPreferences,
   LiveActivityPreferences,
   RecentFilesPreferences,
   MediaPreferences,
@@ -35,6 +36,7 @@ import {
   DEFAULT_COMPACT_INDICATORS_PREFS,
   DEFAULT_DRIVE_PREFS,
   DEFAULT_DROPSHELF_PREFS,
+  DEFAULT_FILETOOLS_PREFS,
   DEFAULT_LIVE_ACTIVITY_PREFS,
   DEFAULT_RECENT_FILES_PREFS,
   DEFAULT_MEDIA_PREFS,
@@ -48,6 +50,7 @@ import {
   DEFAULT_WEATHER_PREFS,
   DRIVE_PREFS_KEY,
   DROPSHELF_PREFS_KEY,
+  FILETOOLS_PREFS_KEY,
   LIVE_ACTIVITY_PREFS_KEY,
   RECENT_FILES_PREFS_KEY,
   MEDIA_PREFS_KEY,
@@ -105,7 +108,7 @@ const WIDGET_GROUPS: { title: string; ids: PluginId[] }[] = [
   },
   {
     title: "Produttività & Cloud",
-    ids: ["meetings", "calendar", "drive", "dropshelf", "whatsapp", "notes", "pomodoro"],
+    ids: ["meetings", "calendar", "drive", "dropshelf", "filetools", "whatsapp", "notes", "pomodoro"],
   },
   {
     title: "Utilità & Cattura",
@@ -171,6 +174,15 @@ const SidebarStaticPluginIcon: React.FC<{ id: PluginId }> = ({ id }) => {
         <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
           <rect x="3" y="4" width="18" height="18" rx="3" />
           <path strokeLinecap="round" d="M16 2v4M8 2v4M3 10h18" />
+        </svg>
+      );
+    case "filetools":
+      return (
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+          <rect x="3" y="3" width="8" height="8" rx="2" />
+          <rect x="13" y="3" width="8" height="8" rx="2" />
+          <rect x="3" y="13" width="8" height="8" rx="2" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M17 13v8M13 17h8" />
         </svg>
       );
     case "dropshelf":
@@ -357,6 +369,9 @@ export const SettingsWindow: React.FC = () => {
   );
   const [dropShelfPrefs, setDropShelfPrefs] = useState<DropShelfPreferences>(() =>
     loadSavedJson(DROPSHELF_PREFS_KEY, DEFAULT_DROPSHELF_PREFS)
+  );
+  const [fileToolsPrefs, setFileToolsPrefs] = useState<FileToolsPreferences>(() =>
+    loadSavedJson(FILETOOLS_PREFS_KEY, DEFAULT_FILETOOLS_PREFS)
   );
   const [screenshotPrefs, setScreenshotPrefs] = useState<ScreenshotPreferences>(
     () => loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS)
@@ -645,6 +660,14 @@ export const SettingsWindow: React.FC = () => {
     setDropShelfPrefs((prev) => {
       const next = { ...prev, ...patch };
       savePrefJson(DROPSHELF_PREFS_KEY, next);
+      return next;
+    });
+  };
+
+  const updateFileToolsPrefs = (patch: Partial<FileToolsPreferences>) => {
+    setFileToolsPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePrefJson(FILETOOLS_PREFS_KEY, next);
       return next;
     });
   };
@@ -3436,6 +3459,137 @@ export const SettingsWindow: React.FC = () => {
                     Svuota mensola
                   </button>
                 )}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* 6C. WIDGET: STRUMENTI FILE & UFFICIO */}
+        {activeSection === "filetools" && selectedPluginObj && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h1 className="text-lg font-bold">Strumenti File</h1>
+                <p className="text-xs opacity-65">
+                  Valori predefiniti per ridimensionamento immagini, compressione JPEG e creazione PDF dalla linguetta.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => togglePlugin("filetools")}
+                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
+              >
+                <span>Mostra icona</span>
+                <ToggleSwitch checked={selectedPluginObj.enabled} />
+              </button>
+            </div>
+
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-semibold">
+                  <span>Percentuale ridimensionamento predefinita</span>
+                  <span className="tabular-nums opacity-75">
+                    {fileToolsPrefs.defaultScalePercent}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={10}
+                  max={100}
+                  step={5}
+                  value={fileToolsPrefs.defaultScalePercent}
+                  onChange={(e) =>
+                    updateFileToolsPrefs({
+                      defaultScalePercent: Number(e.target.value),
+                    })
+                  }
+                  style={{ accentColor: "var(--wdi-accent)" }}
+                  className="h-2 w-full cursor-pointer"
+                />
+              </div>
+
+              <div className="space-y-1.5 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div className="flex items-center justify-between text-xs font-semibold">
+                  <span>Qualità / compressione JPEG predefinita</span>
+                  <span className="tabular-nums opacity-75">
+                    {fileToolsPrefs.defaultQualityPercent}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={15}
+                  max={100}
+                  step={5}
+                  value={fileToolsPrefs.defaultQualityPercent}
+                  onChange={(e) =>
+                    updateFileToolsPrefs({
+                      defaultQualityPercent: Number(e.target.value),
+                    })
+                  }
+                  style={{ accentColor: "var(--wdi-accent)" }}
+                  className="h-2 w-full cursor-pointer"
+                />
+              </div>
+
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Converti PNG/BMP/WebP in JPEG per compressione spinta
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Attiva di default la conversione in JPEG durante il ridimensionamento.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateFileToolsPrefs({
+                      defaultConvertToJpeg: !fileToolsPrefs.defaultConvertToJpeg,
+                    })
+                  }
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={fileToolsPrefs.defaultConvertToJpeg} />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Formato pagina Immagini → PDF
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Scegli se centrare ogni foto su A4 oppure adattare il foglio all'immagine.
+                  </div>
+                </div>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateFileToolsPrefs({ defaultPdfPageMode: "a4" })
+                    }
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                      fileToolsPrefs.defaultPdfPageMode === "a4"
+                        ? "bg-sky-500 text-white"
+                        : "border border-zinc-200 dark:border-zinc-700"
+                    }`}
+                  >
+                    A4
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateFileToolsPrefs({ defaultPdfPageMode: "fit" })
+                    }
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                      fileToolsPrefs.defaultPdfPageMode === "fit"
+                        ? "bg-sky-500 text-white"
+                        : "border border-zinc-200 dark:border-zinc-700"
+                    }`}
+                  >
+                    Adatta
+                  </button>
+                </div>
               </div>
             </section>
           </div>

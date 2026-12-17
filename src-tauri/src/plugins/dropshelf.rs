@@ -6,8 +6,13 @@ use std::fs;
 use std::mem::size_of;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
 use tauri::{AppHandle, Emitter, Manager, State};
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{HANDLE, HGLOBAL};
@@ -308,37 +313,71 @@ pub fn add_files_to_drop_shelf(
     append_paths_internal(&app, &pb)
 }
 
+pub fn pick_files_with_dialog(title: &str, filter: &str, multiselect: bool) -> Vec<PathBuf> {
+    let safe_title = title.replace(''', "''");
+    let safe_filter = filter.replace(''', "''");
+    let multi_str = if multiselect { "$true" } else { "$false" };
+
+    // Imposta UTF-8 per preservare lettere accentate e usa un Form owner TopMost così la finestra
+    // di selezione appare sempre davanti alla Dynamic Island senza aprire console PowerShell.
+    let ps_script = format!(
+        r#"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Windows.Forms
+$owner = New-Object System.Windows.Forms.Form
+$owner.TopMost = $true
+$owner.ShowInTaskbar = $false
+$owner.StartPosition = 'Manual'
+$owner.Location = New-Object System.Drawing.Point(-32000, -32000)
+$owner.Size = New-Object System.Drawing.Size(1, 1)
+$owner.Show()
+$owner.Activate()
+$dlg = New-Object System.Windows.Forms.OpenFileDialog
+$dlg.Title = '{safe_title}'
+$dlg.Multiselect = {multi_str}
+$dlg.Filter = '{safe_filter}'
+try {{
+    if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {{
+        $dlg.FileNames | ForEach-Object {{ Write-Output $_ }}
+    }}
+}} finally {{
+    $dlg.Dispose()
+    $owner.Close()
+    $owner.Dispose()
+}}
+"#
+    );
+
+    let mut cmd = Command::new("powershell");
+    cmd.args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", &ps_script]);
+    #[cfg(windows)]
+    {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let Ok(output) = cmd.output() else {
+        return Vec::new();
+    };
+    if !output.status.success() {
+        return Vec::new();
+    }
+
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(|l| l.trim())
+        .filter(|l| !l.is_empty())
+        .map(PathBuf::from)
+        .collect()
+}
+
 #[tauri::command]
 pub async fn pick_files_for_drop_shelf(app: AppHandle) -> Result<DropShelfStatePayload, String> {
-    let selected_paths = tokio::task::spawn_blocking(|| -> Vec<PathBuf> {
-        // Usa il selettore file nativo Win32 tramite PowerShell STA senza dipendenze esterne
-        let ps_script = r#"
-Add-Type -AssemblyName System.Windows.Forms
-$dlg = New-Object System.Windows.Forms.OpenFileDialog
-$dlg.Title = 'Aggiungi file all''Area di appoggio'
-$dlg.Multiselect = $true
-$dlg.Filter = 'Tutti i file (*.*)|*.*'
-if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
-    $dlg.FileNames | ForEach-Object { Write-Output $_ }
-}
-"#;
-        let Ok(output) = Command::new("powershell")
-            .args(["-NoProfile", "-STA", "-Command", ps_script])
-            .output()
-        else {
-            return Vec::new();
-        };
-
-        if !output.status.success() {
-            return Vec::new();
-        }
-
-        String::from_utf8_lossy(&output.stdout)
-            .lines()
-            .map(|l| l.trim())
-            .filter(|l| !l.is_empty())
-            .map(PathBuf::from)
-            .collect()
+    let selected_paths = tokio::task::spawn_blocking(|| {
+        pick_files_with_dialog(
+            "Aggiungi file all'Area di appoggio",
+            "Tutti i file (*.*)|*.*",
+            true,
+        )
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -464,9 +503,21 @@ pub async fn zip_drop_shelf_items(
             }
         }
 
-        let ok = cmd.status().map(|s| s.success()).unwrap_or(false);
-        if !ok || !zip_file.exists() {
-            return Err("Impossibile creare l'archivio ZIP".to_string());
+        #[cfg(windows)]
+        {
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+
+        let output = cmd
+            .output()
+            .map_err(|e| format!("Errore avvio tar.exe: {e}"))?;
+        if !output.status.success() || !zip_file.exists() {
+            let err_txt = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(if err_txt.is_empty() {
+                "Impossibile creare l'archivio ZIP".to_string()
+            } else {
+                format!("Errore creazione ZIP: {err_txt}")
+            });
         }
 
         // Copia subito anche lo ZIP negli appunti file di Windows

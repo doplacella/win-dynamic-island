@@ -9,6 +9,7 @@ export type PluginId =
   | "calendar"
   | "drive"
   | "dropshelf"
+  | "filetools"
   | "screenshot"
   | "clipboard"
   | "network"
@@ -525,4 +526,41 @@ export interface MeetingsStatePayload {
   micAvailable: boolean;
   micMuted: boolean;
   micVolumePercent: number;
+}
+
+export type FileToolId = "resize" | "convert" | "img2pdf" | "rename" | "pdf";
+
+export interface FileToolResult {
+  processedCount: number;
+  failedCount: number;
+  outputPaths: string[];
+  outputDir: string | null;
+  totalBeforeBytes: number;
+  totalAfterBytes: number;
+  savingsPercent: number;
+  message: string;
+  errors: string[];
+}
+
+export interface PdfInfoPayload {
+  filePath: string;
+  pageCount: number;
+}
+
+export interface BatchRenameOptions {
+  prefix: string;
+  suffix: string;
+  addDatePrefix: boolean;
+  findText: string;
+  replaceText: string;
+  useNumbering: boolean;
+  startNumber: number;
+  keepOriginalName: boolean;
+}
+
+export interface FileToolsPreferences {
+  defaultScalePercent: number;
+  defaultQualityPercent: number;
+  defaultConvertToJpeg: boolean;
+  defaultPdfPageMode: "a4" | "fit";
 }

@@ -269,6 +269,29 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       );
     }
 
+    case "filetools": {
+      const colorClass = isHighlighted
+        ? "text-sky-500 dark:text-sky-400"
+        : `${MONO_BASE} group-hover:text-sky-500 dark:group-hover:text-sky-400`;
+
+      return (
+        <div className="relative flex items-center justify-center">
+          <svg
+            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+          >
+            <rect x="3" y="3" width="8" height="8" rx="2" />
+            <rect x="13" y="3" width="8" height="8" rx="2" />
+            <rect x="3" y="13" width="8" height="8" rx="2" />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M17 13v8M13 17h8" />
+          </svg>
+        </div>
+      );
+    }
+
     case "dropshelf": {
       const hasFiles = dropshelfCount > 0 || isDropTargetOver;
       const colorClass =

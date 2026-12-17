@@ -177,16 +177,17 @@ pub fn spawn_cursor_hit_tester(
 
             let rect = *hit_box.lock().unwrap();
             let is_left_button_down = unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 };
-            let pad = if is_left_button_down { 24.0 } else { 6.0 };
+            let pad_x = if is_left_button_down { 48.0 } else { 6.0 };
+            let pad_y = if is_left_button_down { 36.0 } else { 6.0 };
             let effective_h = if is_left_button_down {
-                rect.height.max(54.0)
+                rect.height.max(76.0)
             } else {
                 rect.height
             };
-            let inside = rel_x >= (rect.x - pad)
-                && rel_x <= (rect.x + rect.width + pad)
-                && rel_y >= -2.0
-                && rel_y <= (rect.y + effective_h + pad);
+            let inside = rel_x >= (rect.x - pad_x)
+                && rel_x <= (rect.x + rect.width + pad_x)
+                && rel_y >= -4.0
+                && rel_y <= (rect.y + effective_h + pad_y);
 
             let should_ignore = !inside;
             if should_ignore != currently_ignoring
@@ -195,8 +196,8 @@ pub fn spawn_cursor_hit_tester(
                 currently_ignoring = should_ignore;
             }
 
-            // Cadenza adattiva: 16ms vicino alla barra superiore o durante trascinamenti, 48ms altrove
-            let near_top_zone = rel_y <= (rect.y + rect.height + 90.0);
+            // Cadenza adattiva: 16ms vicino alla barra superiore o durante trascinamenti di file
+            let near_top_zone = rel_y <= (rect.y + effective_h + 140.0);
             sleep_ms = if !should_ignore || near_top_zone || is_left_button_down {
                 16
             } else {
