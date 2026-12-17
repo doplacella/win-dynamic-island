@@ -369,6 +369,126 @@ try {{
         .collect()
 }
 
+pub fn pick_save_file_with_dialog(
+    title: &str,
+    filter: &str,
+    default_file_name: &str,
+    default_ext: &str,
+) -> Option<PathBuf> {
+    let safe_title = title.replace('\'', "''");
+    let safe_filter = filter.replace('\'', "''");
+    let safe_name = default_file_name.replace('\'', "''");
+    let safe_ext = default_ext.trim_start_matches('.').replace('\'', "''");
+
+    let ps_script = format!(
+        r#"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Windows.Forms
+$owner = New-Object System.Windows.Forms.Form
+$owner.TopMost = $true
+$owner.ShowInTaskbar = $false
+$owner.StartPosition = 'Manual'
+$owner.Location = New-Object System.Drawing.Point(-32000, -32000)
+$owner.Size = New-Object System.Drawing.Size(1, 1)
+$owner.Show()
+$owner.Activate()
+$dlg = New-Object System.Windows.Forms.SaveFileDialog
+$dlg.Title = '{safe_title}'
+$dlg.Filter = '{safe_filter}'
+$dlg.FileName = '{safe_name}'
+$dlg.DefaultExt = '{safe_ext}'
+$dlg.AddExtension = $true
+$dlg.OverwritePrompt = $true
+try {{
+    if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {{
+        Write-Output $dlg.FileName
+    }}
+}} finally {{
+    $dlg.Dispose()
+    $owner.Close()
+    $owner.Dispose()
+}}
+"#
+    );
+
+    let mut cmd = Command::new("powershell");
+    cmd.args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", &ps_script]);
+    #[cfg(windows)]
+    {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let output = cmd.output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+
+    let picked = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .map(PathBuf::from)?;
+    Some(picked)
+}
+
+pub fn pick_folder_with_dialog(description: &str, initial_dir: Option<&Path>) -> Option<PathBuf> {
+    let safe_desc = description.replace('\'', "''");
+    let init_block = initial_dir
+        .filter(|p| p.exists())
+        .map(|p| {
+            let safe_path = p.to_string_lossy().replace('\'', "''");
+            format!("$dlg.SelectedPath = '{safe_path}'")
+        })
+        .unwrap_or_default();
+
+    let ps_script = format!(
+        r#"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Windows.Forms
+$owner = New-Object System.Windows.Forms.Form
+$owner.TopMost = $true
+$owner.ShowInTaskbar = $false
+$owner.StartPosition = 'Manual'
+$owner.Location = New-Object System.Drawing.Point(-32000, -32000)
+$owner.Size = New-Object System.Drawing.Size(1, 1)
+$owner.Show()
+$owner.Activate()
+$dlg = New-Object System.Windows.Forms.FolderBrowserDialog
+$dlg.Description = '{safe_desc}'
+$dlg.ShowNewFolderButton = $true
+{init_block}
+try {{
+    if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {{
+        Write-Output $dlg.SelectedPath
+    }}
+}} finally {{
+    $dlg.Dispose()
+    $owner.Close()
+    $owner.Dispose()
+}}
+"#
+    );
+
+    let mut cmd = Command::new("powershell");
+    cmd.args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", &ps_script]);
+    #[cfg(windows)]
+    {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let output = cmd.output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+
+    let picked = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .map(PathBuf::from)?;
+    Some(picked)
+}
+
 #[tauri::command]
 pub async fn pick_files_for_drop_shelf(app: AppHandle) -> Result<DropShelfStatePayload, String> {
     let selected_paths = tokio::task::spawn_blocking(|| {

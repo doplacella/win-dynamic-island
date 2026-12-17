@@ -8,7 +8,7 @@ import {
   loadSavedJson,
   savePrefJson,
 } from "../utils/preferences";
-import { getAccentMeta } from "../utils/themeSkins";
+import { getAccentMeta, resolveScrollbarVars } from "../utils/themeSkins";
 
 export type AppTheme = "light" | "dark";
 
@@ -89,6 +89,18 @@ export function useWindowsTheme() {
     html.style.setProperty("--wdi-accent-soft", accent.softHex);
     html.style.setProperty("--wdi-accent-strong", accent.strongHex);
 
+    const scrollVars = resolveScrollbarVars(
+      appearance.surfaceTheme,
+      effectiveTheme,
+      appearance.accentColor,
+      "window"
+    );
+    html.style.setProperty("--wdi-scroll-track", scrollVars.track);
+    html.style.setProperty("--wdi-scroll-track-border", scrollVars.trackBorder);
+    html.style.setProperty("--wdi-scroll-thumb", scrollVars.thumb);
+    html.style.setProperty("--wdi-scroll-thumb-hover", scrollVars.thumbHover);
+    html.style.setProperty("--wdi-scroll-thumb-active", scrollVars.thumbActive);
+
     try {
       const appWindow = getCurrentWindow();
       appWindow
@@ -100,6 +112,7 @@ export function useWindowsTheme() {
   }, [
     effectiveTheme,
     appearance.themeMode,
+    appearance.surfaceTheme,
     appearance.accentColor,
     appearance.compactTypography,
     appearance.animationsEnabled,

@@ -97,7 +97,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
       "Monitora l'uso hardware di microfono e webcam, silenzia il microfono al volo e avvia le call.",
     steps: [
       "Quando un'app attiva microfono o fotocamera, si accendono i LED di stato (arancione per microfono, verde per fotocamera) sull'icona nella barra principale e, se sei in modalità Ultra-compatta, nella pillola privacy dedicata.",
-      "Fai clic sulla pillola LED in modalità Ultra-compatta oppure usa il pulsante 'Silenzia Mic' nella tendina per disattivare il microfono hardware su Zoom, Teams e Meet.",
+      "Fai clic su qualsiasi pillola attiva in modalità Ultra-compatta per aprire subito il relativo pannello nella barra estesa (Shift+Clic sulla pillola Privacy silenzia il microfono al volo).",
       "Avvia con un clic Zoom, Microsoft Teams o una nuova riunione Google Meet, oppure entra direttamente nella prossima call in agenda.",
     ],
     targetSection: "meetings",
@@ -140,7 +140,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
       "Ridimensiona/comprimi immagini, converti formato, crea PDF da foto, rinomina file in blocco e unisci/estrai PDF.",
     steps: [
       "Apri il pannello Strumenti File dalla barra: scegli uno strumento tramite le tessere grandi oppure trascina direttamente i file sulla linguetta.",
-      "Ogni file elaborato viene salvato nella cartella di origine con suffisso automatico per non sovrascrivere mai gli originali.",
+      "Ogni file elaborato viene salvato nella cartella di origine (con suffisso automatico anti-sovrascrittura); se la cartella non è scrivibile o non è disponibile, l'app chiede dove salvare.",
       "Da Area di Appoggio File puoi inviare i file parcheggiati direttamente agli Strumenti File con il pulsante 'Strumenti →'.",
     ],
     targetSection: "filetools",
@@ -173,7 +173,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onNavigateSection,
   onOpenExternalUrl,
 }) => {
-  const [appVersion, setAppVersion] = useState<string>("0.42.0");
+  const [appVersion, setAppVersion] = useState<string>("0.43.0");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
   const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");

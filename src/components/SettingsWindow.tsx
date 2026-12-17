@@ -1397,7 +1397,7 @@ export const SettingsWindow: React.FC = () => {
                 {[
                   {
                     key: "showPrivacyLeds" as const,
-                    label: "LED privacy Microfono / Fotocamera (solo durante call · clic per mute)",
+                    label: "LED privacy Microfono / Fotocamera (clic apre Riunioni · Shift+Clic mute)",
                   },
                   {
                     key: "showMedia" as const,
@@ -2864,7 +2864,7 @@ export const SettingsWindow: React.FC = () => {
                     Pillola LED privacy in modalità Ultra-compatta
                   </div>
                   <div className="text-[11px] opacity-60">
-                    Mostra i LED arancione (microfono) e verde (fotocamera) nella pillola Ultra-compatta durante le call (clic per mute). Nella barra principale gli indicatori sono già sull'icona.
+                    Mostra i LED arancione (microfono) e verde (fotocamera) nella pillola Ultra-compatta durante le call (clic apre il pannello Riunioni & Privacy; Shift+Clic silenzia il microfono). Nella barra principale gli indicatori sono già sull'icona.
                   </div>
                 </div>
                 <button

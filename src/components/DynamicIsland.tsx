@@ -74,7 +74,7 @@ import {
   getContainerTransition,
   getContentMotionProps,
 } from "../utils/motionPresets";
-import { getAccentMeta, resolveSurfaceVisuals } from "../utils/themeSkins";
+import { getAccentMeta, resolveScrollbarVars, resolveSurfaceVisuals } from "../utils/themeSkins";
 import { PluginIcon } from "./PluginIcon";
 import { WeatherConditionGraphic } from "./WeatherConditionGraphic";
 import { useSmtcMedia } from "../hooks/useSmtcMedia";
@@ -155,7 +155,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
 }) => {
   const [plugins, setPlugins] = useState<PluginConfig[]>(loadSavedPlugins);
   const [hoveredPlugin, setHoveredPlugin] = useState<PluginId | null>(null);
-  const [pinnedPlugin, setPinnedPlugin] = useState<PluginId | null>(null);
+  const [pinnedPlugin, setPinnedPlugin] = useState<PluginId | null>(
+    initialOpenPlugin
+  );
   const [liveActivityPlugin, setLiveActivityPlugin] = useState<PluginId | null>(
     null
   );
@@ -381,6 +383,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   } | null>(null);
   const dragOffsetXRef = useRef<number>(0);
   const suppressClickRef = useRef<boolean>(false);
+  const suppressHoverUntilRef = useRef<number>(
+    initialOpenPlugin ? Date.now() + 750 : 0
+  );
 
   const clearLiveActivityTimer = useCallback(() => {
     if (liveActivityTimerRef.current !== null) {
@@ -412,13 +417,22 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     ]
   );
 
-  // Apertura automatica se invocata da scorciatoia globale mentre si usciva da Ultra-compatta
+  // Apertura automatica se invocata da pillola Ultra-compatta o scorciatoia globale
   useEffect(() => {
     if (initialOpenPlugin) {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+      clearLiveActivityTimer();
+      setLiveActivityPlugin(null);
+      setHoveredPlugin(null);
       setPinnedPlugin(initialOpenPlugin);
+      // Evita che l'hover immediato sulla nuova riga icone sovrascriva il pannello della pillola selezionata
+      suppressHoverUntilRef.current = Date.now() + 750;
       onConsumedInitialPlugin();
     }
-  }, [initialOpenPlugin, onConsumedInitialPlugin]);
+  }, [initialOpenPlugin, onConsumedInitialPlugin, clearLiveActivityTimer]);
 
   // Ascolta scorciatoie da tastiera globali Win32 (Alt+V Appunti, Alt+N Note)
   useEffect(() => {
@@ -613,6 +627,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
 
   const handleIconEnter = (id: PluginId) => {
     if (dragSessionRef.current?.activated) return;
+    if (Date.now() < suppressHoverUntilRef.current) return;
     clearCloseTimer();
     clearLiveActivityTimer();
     setLiveActivityPlugin(null);
@@ -1099,11 +1114,18 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     appearancePrefs.barOpacity
   );
   const accentMeta = getAccentMeta(appearancePrefs.accentColor);
+  const notchScrollVars = resolveScrollbarVars(
+    appearancePrefs.surfaceTheme,
+    isDocDark ? "dark" : "light",
+    appearancePrefs.accentColor,
+    "surface"
+  );
 
   return (
     <div
       className="relative flex h-screen w-screen items-start justify-center pt-0 m-0"
       onClick={() => {
+        suppressHoverUntilRef.current = 0;
         if (pinnedPlugin) setPinnedPlugin(null);
         if (liveActivityPlugin) setLiveActivityPlugin(null);
       }}
@@ -1111,7 +1133,16 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       <motion.div
         ref={notchRef}
         initial={false}
-        style={{ width: fixedBarWidth }}
+        style={
+          {
+            width: fixedBarWidth,
+            "--wdi-scroll-track": notchScrollVars.track,
+            "--wdi-scroll-track-border": notchScrollVars.trackBorder,
+            "--wdi-scroll-thumb": notchScrollVars.thumb,
+            "--wdi-scroll-thumb-hover": notchScrollVars.thumbHover,
+            "--wdi-scroll-thumb-active": notchScrollVars.thumbActive,
+          } as React.CSSProperties
+        }
         animate={{
           height: targetHeight,
         }}
@@ -1261,6 +1292,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                       suppressClickRef.current = false;
                       return;
                     }
+                    suppressHoverUntilRef.current = 0;
                     clearLiveActivityTimer();
                     setLiveActivityPlugin(null);
                     setPinnedPlugin((prev) =>
@@ -1730,7 +1762,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
 };
 
 // Sotto-pillole modulari in modalità Ultra-compatta: ogni hook si attiva SOLO se la relativa pillola è abilitata
-const UltraPrivacyPill: React.FC = () => {
+const UltraPrivacyPill: React.FC<{
+  onWakeToMeetings: () => void;
+}> = ({ onWakeToMeetings }) => {
   const { meetings, toggleMicMute } = useMeetings();
   if (!meetings.micInUse && !meetings.cameraInUse) return null;
 
@@ -1739,7 +1773,11 @@ const UltraPrivacyPill: React.FC = () => {
       type="button"
       onClick={(e) => {
         e.stopPropagation();
-        toggleMicMute();
+        if (e.shiftKey) {
+          toggleMicMute();
+          return;
+        }
+        onWakeToMeetings();
       }}
       title={`${
         meetings.cameraInUse
@@ -1749,7 +1787,7 @@ const UltraPrivacyPill: React.FC = () => {
         meetings.micInUse
           ? `Microfono ${meetings.micMuted ? "muto" : "attivo"} (${meetings.micApps.join(", ")})`
           : ""
-      } · Clicca per silenziare/riattivare il microfono`}
+      } · Clicca per aprire Riunioni & Privacy (Shift+Clic per mute)`}
       className="flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-black/[0.08] px-1.5 transition hover:bg-black/15 dark:bg-white/[0.1] dark:hover:bg-white/20 cursor-pointer"
     >
       {meetings.micInUse && (
@@ -2129,7 +2167,9 @@ const UltraCompactPill: React.FC<{
           className="flex h-full items-center justify-center gap-1.5 px-3 whitespace-nowrap"
         >
           {compactPrefs.enabled && compactPrefs.showPrivacyLeds && (
-            <UltraPrivacyPill />
+            <UltraPrivacyPill
+              onWakeToMeetings={() => onWakeToPlugin("meetings")}
+            />
           )}
           {compactPrefs.enabled && compactPrefs.showMedia && (
             <UltraMediaPill

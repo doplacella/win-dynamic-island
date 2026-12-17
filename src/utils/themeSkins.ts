@@ -127,6 +127,24 @@ export function getAccentMeta(id: AccentColorId | undefined): AccentColorMeta {
   );
 }
 
+export function hexToRgba(hex: string, alpha: number): string {
+  const clean = hex.replace("#", "").trim();
+  const full =
+    clean.length === 3
+      ? clean
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : clean;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) {
+    return `rgba(14, 165, 233, ${alpha})`;
+  }
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 export interface ResolvedSurfaceVisuals {
   isDarkSurface: boolean;
   fillColor: string;
@@ -136,6 +154,49 @@ export interface ResolvedSurfaceVisuals {
   specularColor: string | null;
   innerRimTopColor: string;
   innerRimBottomColor: string;
+  scrollTrackColor: string;
+  scrollTrackBorderColor: string;
+}
+
+export interface ScrollbarCssVars {
+  track: string;
+  trackBorder: string;
+  thumb: string;
+  thumbHover: string;
+  thumbActive: string;
+}
+
+export function resolveScrollbarVars(
+  surfaceTheme: BarSurfaceTheme | undefined,
+  effectiveTheme: "light" | "dark",
+  accentColor: AccentColorId | undefined,
+  scope: "surface" | "window" = "surface"
+): ScrollbarCssVars {
+  const accent = getAccentMeta(accentColor);
+  const surface = resolveSurfaceVisuals(surfaceTheme, effectiveTheme, 100);
+  const useDark =
+    scope === "window" ? effectiveTheme === "dark" : surface.isDarkSurface;
+
+  let track: string;
+  let trackBorder: string;
+  if (scope === "surface" || surface.isDarkSurface === useDark) {
+    track = surface.scrollTrackColor;
+    trackBorder = surface.scrollTrackBorderColor;
+  } else if (useDark) {
+    track = "rgba(255, 255, 255, 0.10)";
+    trackBorder = "rgba(255, 255, 255, 0.10)";
+  } else {
+    track = "rgba(15, 23, 42, 0.09)";
+    trackBorder = "rgba(15, 23, 42, 0.10)";
+  }
+
+  return {
+    track,
+    trackBorder,
+    thumb: hexToRgba(accent.hex, useDark ? 0.68 : 0.62),
+    thumbHover: hexToRgba(accent.hex, useDark ? 0.90 : 0.86),
+    thumbActive: accent.strongHex,
+  };
 }
 
 export function resolveSurfaceVisuals(
@@ -157,6 +218,8 @@ export function resolveSurfaceVisuals(
         specularColor: "rgba(255, 255, 255, 0.16)",
         innerRimTopColor: "rgba(255, 255, 255, 0.18)",
         innerRimBottomColor: "rgba(255, 255, 255, 0.04)",
+        scrollTrackColor: "rgba(255, 255, 255, 0.10)",
+        scrollTrackBorderColor: "rgba(255, 255, 255, 0.14)",
       };
 
     case "frosted-glass": {
@@ -179,6 +242,12 @@ export function resolveSurfaceVisuals(
         innerRimBottomColor: dark
           ? "rgba(255, 255, 255, 0.06)"
           : "rgba(148, 163, 184, 0.28)",
+        scrollTrackColor: dark
+          ? "rgba(255, 255, 255, 0.12)"
+          : "rgba(15, 23, 42, 0.10)",
+        scrollTrackBorderColor: dark
+          ? "rgba(255, 255, 255, 0.16)"
+          : "rgba(15, 23, 42, 0.12)",
       };
     }
 
@@ -192,6 +261,8 @@ export function resolveSurfaceVisuals(
         specularColor: "rgba(228, 228, 231, 0.20)",
         innerRimTopColor: "rgba(244, 244, 245, 0.20)",
         innerRimBottomColor: "rgba(161, 161, 170, 0.05)",
+        scrollTrackColor: "rgba(212, 212, 216, 0.12)",
+        scrollTrackBorderColor: "rgba(212, 212, 216, 0.16)",
       };
 
     case "midnight":
@@ -204,6 +275,8 @@ export function resolveSurfaceVisuals(
         specularColor: "rgba(165, 180, 252, 0.22)",
         innerRimTopColor: "rgba(165, 180, 252, 0.24)",
         innerRimBottomColor: "rgba(99, 102, 241, 0.06)",
+        scrollTrackColor: "rgba(129, 140, 248, 0.16)",
+        scrollTrackBorderColor: "rgba(129, 140, 248, 0.22)",
       };
 
     case "silver-aqua":
@@ -216,6 +289,8 @@ export function resolveSurfaceVisuals(
         specularColor: "rgba(255, 255, 255, 0.88)",
         innerRimTopColor: "rgba(255, 255, 255, 0.92)",
         innerRimBottomColor: "rgba(148, 163, 184, 0.22)",
+        scrollTrackColor: "rgba(100, 116, 139, 0.16)",
+        scrollTrackBorderColor: "rgba(100, 116, 139, 0.18)",
       };
 
     case "adaptive":
@@ -236,6 +311,12 @@ export function resolveSurfaceVisuals(
         innerRimBottomColor: dark
           ? "rgba(255, 255, 255, 0.02)"
           : "rgba(212, 212, 216, 0.18)",
+        scrollTrackColor: dark
+          ? "rgba(255, 255, 255, 0.10)"
+          : "rgba(15, 23, 42, 0.09)",
+        scrollTrackBorderColor: dark
+          ? "rgba(255, 255, 255, 0.10)"
+          : "rgba(15, 23, 42, 0.10)",
       };
     }
   }

@@ -1,4 +1,4 @@
-use super::dropshelf::pick_files_with_dialog;
+use super::dropshelf::{pick_files_with_dialog, pick_folder_with_dialog, pick_save_file_with_dialog};
 use chrono::Local;
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
@@ -6,7 +6,7 @@ use image::{DynamicImage, ExtendedColorType, GenericImageView, ImageFormat, Imag
 use lopdf::{Dictionary, Document, Object, ObjectId};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap};
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -64,6 +64,97 @@ fn calc_savings_pct(before: u64, after: u64) -> i32 {
     }
     let diff = (before as f64) - (after as f64);
     ((diff / (before as f64)) * 100.0).round() as i32
+}
+
+fn is_dir_writable(dir: &Path) -> bool {
+    if !dir.exists() || !dir.is_dir() {
+        return false;
+    }
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let probe = dir.join(format!(".__wdi_write_probe_{}_{nanos}__", std::process::id()));
+    match OpenOptions::new().write(true).create_new(true).open(&probe) {
+        Ok(f) => {
+            drop(f);
+            let _ = fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+fn ensure_extension(path: PathBuf, ext: &str) -> PathBuf {
+    let clean_ext = ext.trim_start_matches('.').to_ascii_lowercase();
+    let has_match = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.eq_ignore_ascii_case(&clean_ext))
+        .unwrap_or(false);
+    if has_match {
+        path
+    } else {
+        path.with_extension(clean_ext)
+    }
+}
+
+/// Risolve la destinazione per un singolo file di output: usa la cartella di origine
+/// se accessibile in scrittura, altrimenti chiede dove salvare con SaveFileDialog.
+fn resolve_single_output_target(
+    preferred_dir: Option<&Path>,
+    default_stem: &str,
+    ext: &str,
+    dialog_title: &str,
+    dialog_filter: &str,
+) -> Option<(PathBuf, bool)> {
+    if let Some(dir) = preferred_dir {
+        if is_dir_writable(dir) {
+            return Some((unique_output_path(dir, default_stem, ext), false));
+        }
+    }
+    let default_name = format!("{default_stem}.{}", ext.trim_start_matches('.'));
+    let chosen = pick_save_file_with_dialog(dialog_title, dialog_filter, &default_name, ext)?;
+    Some((ensure_extension(chosen, ext), true))
+}
+
+/// Risolve la cartella per operazioni batch: usa la cartella di origine se scrivibile,
+/// altrimenti chiede una volta sola all'utente una cartella alternativa con FolderBrowserDialog.
+fn resolve_batch_output_dir(
+    preferred_dir: Option<&Path>,
+    fallback_cache: &mut Option<PathBuf>,
+    dialog_title: &str,
+) -> Option<(PathBuf, bool)> {
+    if let Some(dir) = preferred_dir {
+        if is_dir_writable(dir) {
+            return Some((dir.to_path_buf(), false));
+        }
+    }
+    if let Some(ref cached) = fallback_cache {
+        if is_dir_writable(cached) {
+            return Some((cached.clone(), true));
+        }
+    }
+    let chosen = pick_folder_with_dialog(dialog_title, None)?;
+    if !is_dir_writable(&chosen) {
+        return None;
+    }
+    *fallback_cache = Some(chosen.clone());
+    Some((chosen, true))
+}
+
+fn cancelled_result(total_before: u64, errors: Vec<String>) -> FileToolResult {
+    FileToolResult {
+        processed_count: 0,
+        failed_count: errors.len(),
+        output_paths: Vec::new(),
+        output_dir: None,
+        total_before_bytes: total_before,
+        total_after_bytes: 0,
+        savings_percent: 0,
+        message: "Salvataggio annullato dall'utente".to_string(),
+        errors,
+    }
 }
 
 fn unique_output_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
@@ -226,6 +317,9 @@ pub async fn resize_compress_images(
         let mut total_before = 0u64;
         let mut total_after = 0u64;
         let mut last_dir: Option<String> = None;
+        let mut fallback_dir_cache: Option<PathBuf> = None;
+        let mut used_fallback = false;
+        let mut cancelled = false;
 
         for raw in paths {
             let p = PathBuf::from(&raw);
@@ -235,11 +329,17 @@ pub async fn resize_compress_images(
                 continue;
             }
 
-            let Some(parent) = p.parent() else {
-                failed_count += 1;
-                errors.push(format!("{}: cartella origine non rilevata", file_display_name(&p)));
-                continue;
+            let Some((dest_dir, is_alt)) = resolve_batch_output_dir(
+                p.parent(),
+                &mut fallback_dir_cache,
+                "Cartella origine non scrivibile: scegli dove salvare le immagini ridimensionate",
+            ) else {
+                cancelled = true;
+                break;
             };
+            if is_alt {
+                used_fallback = true;
+            }
 
             let src_size = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
             let stem = p
@@ -284,15 +384,34 @@ pub async fn resize_compress_images(
             } else {
                 format!("_q{quality}")
             };
-            let out_path = unique_output_path(parent, &format!("{stem}{suffix}"), target_ext);
+            let out_stem = format!("{stem}{suffix}");
+            let mut out_path = unique_output_path(&dest_dir, &out_stem, target_ext);
+            let mut final_dir = dest_dir.clone();
 
-            match write_image_to_path(&final_img, &out_path, target_fmt, quality) {
+            let mut write_res = write_image_to_path(&final_img, &out_path, target_fmt, quality);
+            if write_res.is_err() && !is_alt {
+                if let Some((alt_dir, _)) = resolve_batch_output_dir(
+                    None,
+                    &mut fallback_dir_cache,
+                    "Impossibile salvare nella cartella d'origine: scegli un'altra cartella",
+                ) {
+                    used_fallback = true;
+                    out_path = unique_output_path(&alt_dir, &out_stem, target_ext);
+                    final_dir = alt_dir;
+                    write_res = write_image_to_path(&final_img, &out_path, target_fmt, quality);
+                } else {
+                    cancelled = true;
+                    break;
+                }
+            }
+
+            match write_res {
                 Ok(()) => {
                     let dst_size = fs::metadata(&out_path).map(|m| m.len()).unwrap_or(0);
                     total_before += src_size;
                     total_after += dst_size;
                     processed_count += 1;
-                    last_dir = Some(parent.to_string_lossy().to_string());
+                    last_dir = Some(final_dir.to_string_lossy().to_string());
                     output_paths.push(out_path.to_string_lossy().to_string());
                 }
                 Err(e) => {
@@ -302,6 +421,10 @@ pub async fn resize_compress_images(
             }
         }
 
+        if cancelled && processed_count == 0 {
+            return Ok(cancelled_result(total_before, errors));
+        }
+
         let savings = calc_savings_pct(total_before, total_after);
         let msg = if processed_count > 0 {
             let delta = if savings >= 0 {
@@ -309,8 +432,13 @@ pub async fn resize_compress_images(
             } else {
                 format!("+{}%", -savings)
             };
+            let dest_note = if used_fallback {
+                " · cartella scelta"
+            } else {
+                ""
+            };
             format!(
-                "{processed_count} immagini salvate ({} → {} · {delta})",
+                "{processed_count} immagini salvate ({} → {} · {delta}{dest_note})",
                 format_bytes(total_before),
                 format_bytes(total_after)
             )
@@ -354,6 +482,9 @@ pub async fn convert_images_format(
         let mut total_before = 0u64;
         let mut total_after = 0u64;
         let mut last_dir: Option<String> = None;
+        let mut fallback_dir_cache: Option<PathBuf> = None;
+        let mut used_fallback = false;
+        let mut cancelled = false;
 
         for raw in paths {
             let p = PathBuf::from(&raw);
@@ -362,10 +493,17 @@ pub async fn convert_images_format(
                 errors.push(format!("{}: immagine non valida", file_display_name(&p)));
                 continue;
             }
-            let Some(parent) = p.parent() else {
-                failed_count += 1;
-                continue;
+            let Some((dest_dir, is_alt)) = resolve_batch_output_dir(
+                p.parent(),
+                &mut fallback_dir_cache,
+                "Cartella origine non scrivibile: scegli dove salvare le immagini convertite",
+            ) else {
+                cancelled = true;
+                break;
             };
+            if is_alt {
+                used_fallback = true;
+            }
             let src_size = fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
             let stem = p
                 .file_stem()
@@ -385,14 +523,33 @@ pub async fn convert_images_format(
                 }
             };
 
-            let out_path = unique_output_path(parent, &stem, ext);
-            match write_image_to_path(&img, &out_path, fmt, quality) {
+            let mut out_path = unique_output_path(&dest_dir, &stem, ext);
+            let mut final_dir = dest_dir.clone();
+
+            let mut write_res = write_image_to_path(&img, &out_path, fmt, quality);
+            if write_res.is_err() && !is_alt {
+                if let Some((alt_dir, _)) = resolve_batch_output_dir(
+                    None,
+                    &mut fallback_dir_cache,
+                    "Impossibile salvare nella cartella d'origine: scegli un'altra cartella",
+                ) {
+                    used_fallback = true;
+                    out_path = unique_output_path(&alt_dir, &stem, ext);
+                    final_dir = alt_dir;
+                    write_res = write_image_to_path(&img, &out_path, fmt, quality);
+                } else {
+                    cancelled = true;
+                    break;
+                }
+            }
+
+            match write_res {
                 Ok(()) => {
                     let dst_size = fs::metadata(&out_path).map(|m| m.len()).unwrap_or(0);
                     total_before += src_size;
                     total_after += dst_size;
                     processed_count += 1;
-                    last_dir = Some(parent.to_string_lossy().to_string());
+                    last_dir = Some(final_dir.to_string_lossy().to_string());
                     output_paths.push(out_path.to_string_lossy().to_string());
                 }
                 Err(e) => {
@@ -402,10 +559,19 @@ pub async fn convert_images_format(
             }
         }
 
+        if cancelled && processed_count == 0 {
+            return Ok(cancelled_result(total_before, errors));
+        }
+
         let savings = calc_savings_pct(total_before, total_after);
         let msg = if processed_count > 0 {
+            let dest_note = if used_fallback {
+                " · cartella scelta"
+            } else {
+                ""
+            };
             format!(
-                "{processed_count} immagini convertite in {} ({} → {})",
+                "{processed_count} immagini convertite in {} ({} → {}{dest_note})",
                 ext.to_ascii_uppercase(),
                 format_bytes(total_before),
                 format_bytes(total_after)
@@ -633,25 +799,58 @@ pub async fn images_to_pdf(
             return Err("Nessuna immagine valida elaborabile".to_string());
         }
 
-        let dir = target_dir.unwrap_or_else(std::env::temp_dir);
         let stamp = Local::now().format("%Y%m%d_%H%M%S");
-        let out_path = unique_output_path(&dir, &format!("Immagini_{stamp}"), "pdf");
+        let default_stem = format!("Immagini_{stamp}");
+        let Some((mut out_path, mut used_dialog)) = resolve_single_output_target(
+            target_dir.as_deref(),
+            &default_stem,
+            "pdf",
+            "Scegli dove salvare il PDF creato",
+            "Documento PDF (*.pdf)|*.pdf",
+        ) else {
+            return Ok(cancelled_result(total_before, errors));
+        };
 
-        write_images_as_pdf(&entries, &page_mode, &out_path)?;
+        if let Err(err) = write_images_as_pdf(&entries, &page_mode, &out_path) {
+            if !used_dialog {
+                let default_name = format!("{default_stem}.pdf");
+                if let Some(chosen) = pick_save_file_with_dialog(
+                    "Impossibile salvare nella cartella d'origine: scegli dove salvare il PDF",
+                    "Documento PDF (*.pdf)|*.pdf",
+                    &default_name,
+                    "pdf",
+                ) {
+                    out_path = ensure_extension(chosen, "pdf");
+                    used_dialog = true;
+                    write_images_as_pdf(&entries, &page_mode, &out_path)?;
+                } else {
+                    return Ok(cancelled_result(total_before, errors));
+                }
+            } else {
+                return Err(err);
+            }
+        }
+
+        let dir_str = out_path.parent().map(|d| d.to_string_lossy().to_string());
         let dst_size = fs::metadata(&out_path).map(|m| m.len()).unwrap_or(0);
         let count = entries.len();
         let failed_count = errors.len();
+        let dest_note = if used_dialog {
+            " · cartella scelta"
+        } else {
+            ""
+        };
 
         Ok(FileToolResult {
             processed_count: count,
             failed_count,
             output_paths: vec![out_path.to_string_lossy().to_string()],
-            output_dir: Some(dir.to_string_lossy().to_string()),
+            output_dir: dir_str,
             total_before_bytes: total_before,
             total_after_bytes: dst_size,
             savings_percent: calc_savings_pct(total_before, dst_size),
             message: format!(
-                "PDF creato ({count} {} · {})",
+                "PDF creato ({count} {} · {}{dest_note})",
                 if count == 1 { "pagina" } else { "pagine" },
                 format_bytes(dst_size)
             ),
@@ -742,22 +941,30 @@ pub async fn batch_rename_files(
     tokio::task::spawn_blocking(move || {
         let date_str = Local::now().format("%Y-%m-%d").to_string();
         let total = paths.len();
-        let mut plan: Vec<(PathBuf, PathBuf, PathBuf)> = Vec::new();
+        let mut inplace_plan: Vec<(PathBuf, PathBuf, PathBuf)> = Vec::new();
+        let mut copy_plan: Vec<(PathBuf, PathBuf)> = Vec::new();
+        let mut fallback_dir_cache: Option<PathBuf> = None;
         let mut errors: Vec<String> = Vec::new();
         let mut last_dir: Option<String> = None;
-
-        // Fase 1: calcola tutti i percorsi temporanei e finali senza sovrascrivere nulla
         let mut reserved_targets: BTreeSet<String> = BTreeSet::new();
+        let mut cancelled = false;
+
+        // Fase 1: usa la cartella di origine se scrivibile (rinomina sul posto), altrimenti chiede dove copiare con i nuovi nomi
         for (idx, raw) in paths.iter().enumerate() {
             let src = PathBuf::from(raw);
             if !src.exists() {
                 errors.push(format!("{}: file non trovato", file_display_name(&src)));
                 continue;
             }
-            let Some(parent) = src.parent() else {
-                errors.push(format!("{}: cartella origine non rilevata", file_display_name(&src)));
-                continue;
+            let Some((target_dir, is_copy_fallback)) = resolve_batch_output_dir(
+                src.parent(),
+                &mut fallback_dir_cache,
+                "Cartella origine protetta: scegli dove salvare i file rinominati",
+            ) else {
+                cancelled = true;
+                break;
             };
+
             let orig_stem = src
                 .file_stem()
                 .map(|s| s.to_string_lossy().to_string())
@@ -769,25 +976,24 @@ pub async fn batch_rename_files(
 
             let new_stem = compute_renamed_stem(&orig_stem, idx, total, &date_str, &options);
             let mut dst = if ext.is_empty() {
-                parent.join(&new_stem)
+                target_dir.join(&new_stem)
             } else {
-                parent.join(format!("{new_stem}.{ext}"))
+                target_dir.join(format!("{new_stem}.{ext}"))
             };
 
             let src_low = src.to_string_lossy().to_lowercase();
             let mut dst_low = dst.to_string_lossy().to_lowercase();
 
-            if dst_low == src_low {
-                continue; // Nome invariato
+            if !is_copy_fallback && dst_low == src_low {
+                continue; // Nome invariato nella stessa cartella
             }
 
-            // Se un file esterno con quel nome esiste già o è già prenotato nel batch, aggiungi suffisso numerico
             if (dst.exists() && dst_low != src_low) || reserved_targets.contains(&dst_low) {
                 for n in 1..10_000u32 {
                     dst = if ext.is_empty() {
-                        parent.join(format!("{new_stem}_{n}"))
+                        target_dir.join(format!("{new_stem}_{n}"))
                     } else {
-                        parent.join(format!("{new_stem}_{n}.{ext}"))
+                        target_dir.join(format!("{new_stem}_{n}.{ext}"))
                     };
                     dst_low = dst.to_string_lossy().to_lowercase();
                     if !dst.exists() && !reserved_targets.contains(&dst_low) {
@@ -796,16 +1002,24 @@ pub async fn batch_rename_files(
                 }
             }
             reserved_targets.insert(dst_low);
+            last_dir = Some(target_dir.to_string_lossy().to_string());
 
-            let tmp = parent.join(format!(
-                ".__wdi_rename_tmp_{}_{idx}__",
-                Local::now().timestamp_millis()
-            ));
-            last_dir = Some(parent.to_string_lossy().to_string());
-            plan.push((src, tmp, dst));
+            if is_copy_fallback {
+                copy_plan.push((src, dst));
+            } else {
+                let tmp = target_dir.join(format!(
+                    ".__wdi_rename_tmp_{}_{idx}__",
+                    Local::now().timestamp_millis()
+                ));
+                inplace_plan.push((src, tmp, dst));
+            }
         }
 
-        if plan.is_empty() {
+        if cancelled && inplace_plan.is_empty() && copy_plan.is_empty() {
+            return Ok(cancelled_result(0, errors));
+        }
+
+        if inplace_plan.is_empty() && copy_plan.is_empty() {
             return Ok(FileToolResult {
                 processed_count: 0,
                 failed_count: errors.len(),
@@ -819,28 +1033,74 @@ pub async fn batch_rename_files(
             });
         }
 
-        // Fase 2: rinomina in nomi temporanei per gestire collisioni/scambi tra file dello stesso batch
+        let mut output_paths = Vec::new();
+        let mut renamed_in_place = 0usize;
+        let mut copied_to_fallback = 0usize;
+
+        // Fase 2A: rinomina sicura in due passaggi per i file nella cartella di origine
         let mut staged: Vec<(PathBuf, PathBuf, PathBuf)> = Vec::new();
-        for (src, tmp, dst) in plan {
+        for (src, tmp, dst) in inplace_plan {
             match fs::rename(&src, &tmp) {
                 Ok(()) => staged.push((src, tmp, dst)),
-                Err(e) => errors.push(format!("{}: {e}", file_display_name(&src))),
+                Err(e) => {
+                    // Se la rinomina sul posto fallisce (permessi/blocco), ripiega su copia in cartella scelta
+                    if let Some((alt_dir, _)) = resolve_batch_output_dir(
+                        None,
+                        &mut fallback_dir_cache,
+                        "Impossibile rinominare nella cartella d'origine: scegli dove salvare la copia",
+                    ) {
+                        let fname = dst.file_name().unwrap_or_else(|| std::ffi::OsStr::new("file"));
+                        let alt_dst = alt_dir.join(fname);
+                        match fs::copy(&src, &alt_dst) {
+                            Ok(_) => {
+                                last_dir = Some(alt_dir.to_string_lossy().to_string());
+                                copied_to_fallback += 1;
+                                output_paths.push(alt_dst.to_string_lossy().to_string());
+                            }
+                            Err(ce) => errors.push(format!("{}: {ce}", file_display_name(&src))),
+                        }
+                    } else {
+                        errors.push(format!("{}: {e}", file_display_name(&src)));
+                    }
+                }
             }
         }
 
-        // Fase 3: rinomina ai nomi definitivi
-        let mut output_paths = Vec::new();
         for (src, tmp, dst) in staged {
             match fs::rename(&tmp, &dst) {
-                Ok(()) => output_paths.push(dst.to_string_lossy().to_string()),
+                Ok(()) => {
+                    renamed_in_place += 1;
+                    output_paths.push(dst.to_string_lossy().to_string());
+                }
                 Err(e) => {
-                    let _ = fs::rename(&tmp, &src); // Ripristino sicuro
+                    let _ = fs::rename(&tmp, &src);
                     errors.push(format!("{}: {e}", file_display_name(&dst)));
                 }
             }
         }
 
+        // Fase 2B: copia con nuovo nome per file provenienti da cartelle non scrivibili
+        for (src, dst) in copy_plan {
+            match fs::copy(&src, &dst) {
+                Ok(_) => {
+                    copied_to_fallback += 1;
+                    output_paths.push(dst.to_string_lossy().to_string());
+                }
+                Err(e) => errors.push(format!("{}: {e}", file_display_name(&src))),
+            }
+        }
+
         let processed_count = output_paths.len();
+        let message = if copied_to_fallback > 0 && renamed_in_place > 0 {
+            format!(
+                "{renamed_in_place} rinominati in origine · {copied_to_fallback} copiati nella cartella scelta"
+            )
+        } else if copied_to_fallback > 0 {
+            format!("{copied_to_fallback} file salvati con il nuovo nome nella cartella scelta")
+        } else {
+            format!("{renamed_in_place} file rinominati nella cartella d'origine")
+        };
+
         Ok(FileToolResult {
             processed_count,
             failed_count: errors.len(),
@@ -849,7 +1109,7 @@ pub async fn batch_rename_files(
             total_before_bytes: 0,
             total_after_bytes: 0,
             savings_percent: 0,
-            message: format!("{processed_count} file rinominati nella cartella d'origine"),
+            message,
             errors,
         })
     })
@@ -1052,25 +1312,57 @@ pub async fn merge_pdf_files(paths: Vec<String>) -> Result<FileToolResult, Strin
         merged.prune_objects();
         merged.renumber_objects();
 
-        let dir = first_dir.unwrap_or_else(std::env::temp_dir);
         let stamp = Local::now().format("%Y%m%d_%H%M%S");
-        let out_path = unique_output_path(&dir, &format!("PDF_Unito_{stamp}"), "pdf");
+        let default_stem = format!("PDF_Unito_{stamp}");
+        let Some((mut out_path, mut used_dialog)) = resolve_single_output_target(
+            first_dir.as_deref(),
+            &default_stem,
+            "pdf",
+            "Scegli dove salvare il PDF unito",
+            "Documento PDF (*.pdf)|*.pdf",
+        ) else {
+            return Ok(cancelled_result(total_before, Vec::new()));
+        };
 
-        merged
-            .save(&out_path)
-            .map_err(|e| format!("Errore salvataggio PDF unito: {e}"))?;
+        if let Err(err) = merged.save(&out_path) {
+            if !used_dialog {
+                let default_name = format!("{default_stem}.pdf");
+                if let Some(chosen) = pick_save_file_with_dialog(
+                    "Impossibile salvare nella cartella d'origine: scegli dove salvare il PDF unito",
+                    "Documento PDF (*.pdf)|*.pdf",
+                    &default_name,
+                    "pdf",
+                ) {
+                    out_path = ensure_extension(chosen, "pdf");
+                    used_dialog = true;
+                    merged
+                        .save(&out_path)
+                        .map_err(|e| format!("Errore salvataggio PDF unito: {e}"))?;
+                } else {
+                    return Ok(cancelled_result(total_before, Vec::new()));
+                }
+            } else {
+                return Err(format!("Errore salvataggio PDF unito: {err}"));
+            }
+        }
 
+        let dir_str = out_path.parent().map(|d| d.to_string_lossy().to_string());
         let dst_size = fs::metadata(&out_path).map(|m| m.len()).unwrap_or(0);
+        let dest_note = if used_dialog {
+            " · cartella scelta"
+        } else {
+            ""
+        };
         Ok(FileToolResult {
             processed_count: paths.len(),
             failed_count: 0,
             output_paths: vec![out_path.to_string_lossy().to_string()],
-            output_dir: Some(dir.to_string_lossy().to_string()),
+            output_dir: dir_str,
             total_before_bytes: total_before,
             total_after_bytes: dst_size,
             savings_percent: calc_savings_pct(total_before, dst_size),
             message: format!(
-                "{} PDF uniti in {page_count} pagine ({})",
+                "{} PDF uniti in {page_count} pagine ({}{dest_note})",
                 paths.len(),
                 format_bytes(dst_size)
             ),
@@ -1091,10 +1383,7 @@ pub async fn extract_pdf_pages(
         if !src.exists() {
             return Err("File PDF non trovato".to_string());
         }
-        let parent = src
-            .parent()
-            .map(PathBuf::from)
-            .unwrap_or_else(std::env::temp_dir);
+        let preferred_parent = src.parent().map(PathBuf::from);
         let stem = src
             .file_stem()
             .map(|s| s.to_string_lossy().to_string())
@@ -1125,23 +1414,56 @@ pub async fn extract_pdf_pages(
             .replace(',', "_")
             .replace(';', "_");
         let safe_slug = sanitize_windows_filename_part(&range_slug);
-        let out_path = unique_output_path(&parent, &format!("{stem}_pag_{safe_slug}"), "pdf");
+        let default_stem = format!("{stem}_pag_{safe_slug}");
+        let Some((mut out_path, mut used_dialog)) = resolve_single_output_target(
+            preferred_parent.as_deref(),
+            &default_stem,
+            "pdf",
+            "Scegli dove salvare le pagine estratte",
+            "Documento PDF (*.pdf)|*.pdf",
+        ) else {
+            return Ok(cancelled_result(src_size, Vec::new()));
+        };
 
-        doc.save(&out_path)
-            .map_err(|e| format!("Errore salvataggio PDF estratto: {e}"))?;
+        if let Err(err) = doc.save(&out_path) {
+            if !used_dialog {
+                let default_name = format!("{default_stem}.pdf");
+                if let Some(chosen) = pick_save_file_with_dialog(
+                    "Impossibile salvare nella cartella d'origine: scegli dove salvare il PDF estratto",
+                    "Documento PDF (*.pdf)|*.pdf",
+                    &default_name,
+                    "pdf",
+                ) {
+                    out_path = ensure_extension(chosen, "pdf");
+                    used_dialog = true;
+                    doc.save(&out_path)
+                        .map_err(|e| format!("Errore salvataggio PDF estratto: {e}"))?;
+                } else {
+                    return Ok(cancelled_result(src_size, Vec::new()));
+                }
+            } else {
+                return Err(format!("Errore salvataggio PDF estratto: {err}"));
+            }
+        }
 
+        let dir_str = out_path.parent().map(|d| d.to_string_lossy().to_string());
         let dst_size = fs::metadata(&out_path).map(|m| m.len()).unwrap_or(0);
         let extracted_count = keep.len();
+        let dest_note = if used_dialog {
+            " · cartella scelta"
+        } else {
+            ""
+        };
         Ok(FileToolResult {
             processed_count: extracted_count,
             failed_count: 0,
             output_paths: vec![out_path.to_string_lossy().to_string()],
-            output_dir: Some(parent.to_string_lossy().to_string()),
+            output_dir: dir_str,
             total_before_bytes: src_size,
             total_after_bytes: dst_size,
             savings_percent: calc_savings_pct(src_size, dst_size),
             message: format!(
-                "Estratte {extracted_count} {} ({})",
+                "Estratte {extracted_count} {} ({}{dest_note})",
                 if extracted_count == 1 { "pagina" } else { "pagine" },
                 format_bytes(dst_size)
             ),

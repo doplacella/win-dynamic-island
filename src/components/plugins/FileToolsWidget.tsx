@@ -266,7 +266,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
               Strumenti File & Ufficio
             </span>
             <span className="rounded bg-black/[0.06] px-1.5 py-0.2 text-[8px] font-semibold opacity-70 dark:bg-white/10">
-              Origine sicura
+              Origine o scelta
             </span>
           </div>
           <span className="text-[9px] opacity-60">
@@ -353,7 +353,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
             </div>
             <div className="truncate text-[8.5px] opacity-60">
               {count === 0
-                ? "Salvataggio nella cartella di origine"
+                ? "Salva in origine (o chiede dove salvare)"
                 : `${count} file in coda`}
             </div>
           </div>
@@ -388,7 +388,13 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
         </div>
       )}
       {result && (
-        <div className="mb-1.5 flex items-center justify-between gap-2 rounded-lg bg-emerald-500/15 px-2.5 py-1.5 text-[9.5px] text-emerald-800 dark:text-emerald-200">
+        <div
+          className={`mb-1.5 flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[9.5px] ${
+            result.processedCount > 0
+              ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-200"
+              : "bg-amber-500/15 text-amber-800 dark:text-amber-200"
+          }`}
+        >
           <div className="min-w-0 flex-1">
             <div className="font-bold">{result.message}</div>
             {result.errors.length > 0 && (
