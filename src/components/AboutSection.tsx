@@ -36,7 +36,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     category: "Basi",
     title: "Interazione con la barra superiore",
     summary:
-      "Come aprire, bloccare, riordinare e staccare i widget direttamente dalla Dynamic Island.",
+      "Come aprire, bloccare e riordinare i widget direttamente dalla Dynamic Island.",
     steps: [
       "Passa il cursore su un'icona per espandere temporaneamente la tendina del widget.",
       "Fai clic sinistro su un'icona per bloccare aperta la scheda; fai di nuovo clic (oppure clicca fuori dalla barra) per chiuderla.",
@@ -46,21 +46,6 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     ],
     targetSection: "bar",
     targetLabel: "Vai a Barra & Monitor",
-  },
-  {
-    id: "desktop-widgets",
-    category: "Basi",
-    title: "Widget flottanti staccabili sul desktop",
-    summary:
-      "Fissa uno o più moduli in qualsiasi punto dello schermo o su un monitor secondario.",
-    steps: [
-      "Trascina un'icona dalla barra verso il basso (oltre 38 px) fino a vedere l'indicatore 'Rilascia sul desktop', oppure premi 'Stacca sul desktop' nell'intestazione della tendina.",
-      "Trascina la barra del titolo del widget staccato per posizionarlo ovunque; fai doppio clic sull'intestazione (o premi la freccia) per comprimerlo alla sola barra del titolo.",
-      "Usa l'icona puntina per scegliere se mantenerlo Sempre in primo piano oppure ancorato al livello desktop.",
-      "Per riagganciarlo alla barra, trascina il widget sopra la Dynamic Island (vedrai il cursore luminoso di inserimento) oppure premi '↑ Barra'.",
-    ],
-    targetSection: "bar",
-    targetLabel: "Gestisci widget staccati",
   },
   {
     id: "ultra-compact",
@@ -174,7 +159,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onNavigateSection,
   onOpenExternalUrl,
 }) => {
-  const [appVersion, setAppVersion] = useState<string>("0.37.1");
+  const [appVersion, setAppVersion] = useState<string>("0.38.1");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
   const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");
@@ -292,7 +277,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
                 </span>
               </div>
               <p className="mt-0.5 text-[11px] opacity-70">
-                Barra di produttività fluttuante per Windows 10/11 con 17 moduli integrati, widget staccabili sul desktop e controllo hardware nativo.
+                Barra di produttività fluttuante per Windows 10/11 con 17 moduli integrati e controllo hardware nativo.
               </p>
             </div>
           </div>

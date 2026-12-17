@@ -133,24 +133,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const [liveActivityPlugin, setLiveActivityPlugin] = useState<PluginId | null>(
     null
   );
-  const [detachedPluginIds, setDetachedPluginIds] = useState<PluginId[]>([]);
   const [draggingPluginId, setDraggingPluginId] = useState<PluginId | null>(
     null
   );
-  const [dragMode, setDragMode] = useState<"none" | "reorder" | "detach">(
-    "none"
-  );
-  const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({
-    x: 0,
-    y: 0,
-  });
-  const [dockDropIndicator, setDockDropIndicator] = useState<{
-    pluginId: PluginId;
-    insertIndex: number;
-  } | null>(null);
-  const [recentlyDockedId, setRecentlyDockedId] = useState<PluginId | null>(
-    null
-  );
+  const [dragOffsetX, setDragOffsetX] = useState<number>(0);
 
   const [iconsRowWidth, setIconsRowWidth] = useState<number>(460);
   const [contentHeight, setContentHeight] = useState<number>(0);
@@ -349,12 +335,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const dragSessionRef = useRef<{
     id: PluginId;
     startX: number;
-    startY: number;
     activated: boolean;
-    mode: "none" | "reorder" | "detach";
     didReorder: boolean;
   } | null>(null);
-  const dragOffsetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const dragOffsetXRef = useRef<number>(0);
   const suppressClickRef = useRef<boolean>(false);
 
   const activePlugin: PluginId | null =
@@ -601,193 +585,37 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     setHoveredPlugin(id);
   };
 
-  // Sincronizza stato dei widget staccati sul desktop e il riposizionamento tramite trascinamento sulla barra
+  // Trascinamento orizzontale delle icone sulla barra principale per riordinarle
   useEffect(() => {
-    let unlistenDetached: (() => void) | undefined;
-    let unlistenDocked: (() => void) | undefined;
-    let unlistenDockHover: (() => void) | undefined;
-
-    invoke<PluginId[]>("get_detached_widgets")
-      .then((ids) => setDetachedPluginIds(ids ?? []))
-      .catch(() => {});
-
-    listen<string>("widget:detached", (event) => {
-      const pid = event.payload as PluginId;
-      if (!pid) return;
-      setDetachedPluginIds((prev) => (prev.includes(pid) ? prev : [...prev, pid]));
-      setHoveredPlugin((prev) => (prev === pid ? null : prev));
-      setPinnedPlugin((prev) => (prev === pid ? null : prev));
-    }).then((fn) => {
-      unlistenDetached = fn;
-    });
-
-    listen<{ pluginId: string; relX: number; active: boolean }>(
-      "widget:dock-hover",
-      (event) => {
-        const { pluginId, relX, active } = event.payload;
-        if (!active) {
-          setDockDropIndicator(null);
-          return;
-        }
-        const pid = pluginId as PluginId;
-        const visibleList = pluginsRef.current.filter((p) => p.enabled);
-        let insertIdx = visibleList.length;
-        for (let i = 0; i < visibleList.length; i++) {
-          const el = iconButtonRefs.current[visibleList[i].id];
-          if (!el) continue;
-          const rect = el.getBoundingClientRect();
-          const midX = rect.left + rect.width / 2;
-          if (relX < midX) {
-            insertIdx = i;
-            break;
-          }
-        }
-        setDockDropIndicator({ pluginId: pid, insertIndex: insertIdx });
-      }
-    ).then((fn) => {
-      unlistenDockHover = fn;
-    });
-
-    listen<{ pluginId: string; relX: number | null }>(
-      "widget:docked",
-      (event) => {
-        const pid = event.payload.pluginId as PluginId;
-        const relX = event.payload.relX;
-        if (!pid) return;
-
-        setDockDropIndicator(null);
-        setDetachedPluginIds((prev) => prev.filter((id) => id !== pid));
-
-        if (relX !== null && relX !== undefined) {
-          const currentAll = pluginsRef.current.map((p) =>
-            p.id === pid ? { ...p, enabled: true } : p
-          );
-          const visibleOthers = currentAll.filter(
-            (p) => p.enabled && p.id !== pid
-          );
-          let targetVisibleIdx = visibleOthers.length;
-          for (let i = 0; i < visibleOthers.length; i++) {
-            const el = iconButtonRefs.current[visibleOthers[i].id];
-            if (!el) continue;
-            const rect = el.getBoundingClientRect();
-            const midX = rect.left + rect.width / 2;
-            if (relX < midX) {
-              targetVisibleIdx = i;
-              break;
-            }
-          }
-
-          const withoutDragged = currentAll.filter((p) => p.id !== pid);
-          const draggedItem = currentAll.find((p) => p.id === pid);
-          if (draggedItem) {
-            let finalFullIdx = withoutDragged.length;
-            if (targetVisibleIdx < visibleOthers.length) {
-              const anchorId = visibleOthers[targetVisibleIdx].id;
-              const anchorFullIdx = withoutDragged.findIndex(
-                (p) => p.id === anchorId
-              );
-              if (anchorFullIdx !== -1) {
-                finalFullIdx = anchorFullIdx;
-              }
-            }
-            withoutDragged.splice(finalFullIdx, 0, draggedItem);
-            pluginsRef.current = withoutDragged;
-            setPlugins(withoutDragged);
-            savePluginsList(withoutDragged);
-          }
-        } else {
-          const ensured = pluginsRef.current.map((p) =>
-            p.id === pid ? { ...p, enabled: true } : p
-          );
-          pluginsRef.current = ensured;
-          setPlugins(ensured);
-          savePluginsList(ensured);
-        }
-
-        setRecentlyDockedId(pid);
-        window.setTimeout(() => {
-          setRecentlyDockedId((prev) => (prev === pid ? null : prev));
-        }, 900);
-      }
-    ).then((fn) => {
-      unlistenDocked = fn;
-    });
-
-    return () => {
-      if (unlistenDetached) unlistenDetached();
-      if (unlistenDocked) unlistenDocked();
-      if (unlistenDockHover) unlistenDockHover();
+    const resetDrag = () => {
+      dragSessionRef.current = null;
+      dragOffsetXRef.current = 0;
+      setDraggingPluginId(null);
+      setDragOffsetX(0);
     };
-  }, []);
 
-  const detachPluginToDesktop = useCallback((id: PluginId) => {
-    clearCloseTimer();
-    clearLiveActivityTimer();
-    setLiveActivityPlugin(null);
-    setHoveredPlugin(null);
-    setPinnedPlugin(null);
-    setDetachedPluginIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
-    invoke<PluginId[]>("detach_widget_to_desktop", { pluginId: id })
-      .then((ids) => {
-        if (Array.isArray(ids)) setDetachedPluginIds(ids);
-      })
-      .catch(console.error);
-  }, [clearLiveActivityTimer]);
-
-  // Trascinamento orizzontale per riordinare nella barra + trascinamento verso il basso per staccare sul desktop
-  useEffect(() => {
     const handleWindowPointerMove = (e: PointerEvent) => {
       const session = dragSessionRef.current;
       if (!session) return;
 
       if (e.buttons === 0) {
-        dragSessionRef.current = null;
-        dragOffsetRef.current = { x: 0, y: 0 };
-        setDraggingPluginId(null);
-        setDragMode("none");
-        setDragOffset({ x: 0, y: 0 });
+        resetDrag();
         return;
       }
 
       const deltaX = e.clientX - session.startX;
-      const deltaY = e.clientY - session.startY;
-
       if (!session.activated) {
-        if (Math.hypot(deltaX, deltaY) < 6) return;
+        if (Math.abs(deltaX) < 5) return;
         session.activated = true;
-        session.mode =
-          deltaY > 16 && deltaY > Math.abs(deltaX) ? "detach" : "reorder";
         clearCloseTimer();
         clearLiveActivityTimer();
         setLiveActivityPlugin(null);
         setHoveredPlugin(null);
         setDraggingPluginId(session.id);
-        setDragMode(session.mode);
-      }
-
-      // Passaggio dinamico a modalità distacco se l'utente trascina verso il basso fuori dalla barra
-      if (session.mode === "reorder" && deltaY > 38) {
-        session.mode = "detach";
-        setDragMode("detach");
-      } else if (session.mode === "detach" && deltaY <= 20) {
-        session.mode = "reorder";
-        setDragMode("reorder");
-      }
-
-      if (session.mode === "detach") {
-        const nextOff = {
-          x: Math.max(-180, Math.min(180, deltaX)),
-          y: Math.max(0, Math.min(130, deltaY)),
-        };
-        dragOffsetRef.current = nextOff;
-        setDragOffset(nextOff);
-        return;
       }
 
       const currentPlugins = pluginsRef.current;
-      const enabledList = currentPlugins.filter(
-        (p) => p.enabled && !detachedPluginIds.includes(p.id)
-      );
+      const enabledList = currentPlugins.filter((p) => p.enabled);
       const fromEnabledIdx = enabledList.findIndex((p) => p.id === session.id);
       if (fromEnabledIdx === -1) return;
 
@@ -795,7 +623,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       const baseCenterX = draggedEl
         ? draggedEl.getBoundingClientRect().left +
           draggedEl.getBoundingClientRect().width / 2 -
-          dragOffsetRef.current.x
+          dragOffsetXRef.current
         : session.startX;
 
       let targetEnabledIdx = fromEnabledIdx;
@@ -831,75 +659,48 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           if (targetEl) {
             const tRect = targetEl.getBoundingClientRect();
             const newSlotCenter = tRect.left + tRect.width / 2;
-            const updatedOff = { x: e.clientX - newSlotCenter, y: 0 };
-            dragOffsetRef.current = updatedOff;
-            setDragOffset(updatedOff);
+            const updatedOff = e.clientX - newSlotCenter;
+            dragOffsetXRef.current = updatedOff;
+            setDragOffsetX(updatedOff);
             return;
           }
         }
       }
 
-      const clampedOff = {
-        x: Math.max(-160, Math.min(160, e.clientX - baseCenterX)),
-        y: 0,
-      };
-      dragOffsetRef.current = clampedOff;
-      setDragOffset(clampedOff);
+      const clampedOff = Math.max(-160, Math.min(160, e.clientX - baseCenterX));
+      dragOffsetXRef.current = clampedOff;
+      setDragOffsetX(clampedOff);
     };
 
-    const handleWindowPointerUp = (e: PointerEvent) => {
+    const handleWindowPointerUp = () => {
       const session = dragSessionRef.current;
       if (!session) return;
-
-      const finalDeltaY = e.clientY - session.startY;
-      const shouldDetach =
-        session.activated &&
-        (session.mode === "detach" || finalDeltaY > 38);
 
       if (session.activated) {
         suppressClickRef.current = true;
         window.setTimeout(() => {
           suppressClickRef.current = false;
         }, 60);
-
-        if (shouldDetach) {
-          if (session.didReorder) {
-            savePluginsList(pluginsRef.current);
-          }
-          detachPluginToDesktop(session.id);
-        } else if (session.didReorder) {
+        if (session.didReorder) {
           savePluginsList(pluginsRef.current);
         }
       }
 
-      dragSessionRef.current = null;
-      dragOffsetRef.current = { x: 0, y: 0 };
-      setDraggingPluginId(null);
-      setDragMode("none");
-      setDragOffset({ x: 0, y: 0 });
-    };
-
-    const handleWindowBlur = () => {
-      if (!dragSessionRef.current) return;
-      dragSessionRef.current = null;
-      dragOffsetRef.current = { x: 0, y: 0 };
-      setDraggingPluginId(null);
-      setDragMode("none");
-      setDragOffset({ x: 0, y: 0 });
+      resetDrag();
     };
 
     window.addEventListener("pointermove", handleWindowPointerMove);
     window.addEventListener("pointerup", handleWindowPointerUp);
     window.addEventListener("pointercancel", handleWindowPointerUp);
-    window.addEventListener("blur", handleWindowBlur);
+    window.addEventListener("blur", resetDrag);
 
     return () => {
       window.removeEventListener("pointermove", handleWindowPointerMove);
       window.removeEventListener("pointerup", handleWindowPointerUp);
       window.removeEventListener("pointercancel", handleWindowPointerUp);
-      window.removeEventListener("blur", handleWindowBlur);
+      window.removeEventListener("blur", resetDrag);
     };
-  }, [clearLiveActivityTimer, detachPluginToDesktop, detachedPluginIds]);
+  }, [clearLiveActivityTimer]);
 
   const openSettings = (section = "bar") => {
     clearCloseTimer();
@@ -981,9 +782,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     refreshWhatsApp,
   ]);
 
-  const enabledPlugins = plugins.filter(
-    (p) => p.enabled && !detachedPluginIds.includes(p.id)
-  );
+  const enabledPlugins = plugins.filter((p) => p.enabled);
 
   // Calcola una larghezza fissa unica basata sulla linguetta più larga tra i plugin abilitati
   // (e sulla riga icone), così chiusa e aperta hanno sempre la stessa identica larghezza senza artefatti
@@ -1100,10 +899,18 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       }
     };
 
+    const handleResize = () => {
+      framesAtTarget = 0;
+      window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(syncGeometry);
+    };
+
     rafId = window.requestAnimationFrame(syncGeometry);
+    window.addEventListener("resize", handleResize);
     return () => {
       cancelled = true;
       window.cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", handleResize);
     };
   }, [fixedBarWidth, targetHeight]);
 
@@ -1309,12 +1116,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
             d={notchStrokePath}
             fill="none"
             strokeWidth="1.25"
-            stroke={
-              dockDropIndicator ? accentMeta.hex : surfaceVisuals.strokeColor
-            }
-            strokeOpacity={
-              dockDropIndicator ? 1 : surfaceVisuals.strokeOpacity
-            }
+            stroke={surfaceVisuals.strokeColor}
+            strokeOpacity={surfaceVisuals.strokeOpacity}
             className="transition-colors duration-200"
           />
         </svg>
@@ -1326,147 +1129,106 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           className="flex shrink-0 items-center justify-center gap-1 px-4"
         >
           {enabledPlugins.length === 0 ? (
-            <div className="flex items-center gap-1.5 px-1.5">
-              {dockDropIndicator && (
-                <span
-                  style={{
-                    backgroundColor: accentMeta.hex,
-                    boxShadow: `0 0 8px ${accentMeta.hex}`,
-                  }}
-                  className="h-4 w-1 animate-pulse rounded-full"
-                />
-              )}
-              <span className="text-[11px] font-semibold opacity-70">
-                {dockDropIndicator ? "Rilascia per riagganciare" : "Dynamic Island"}
-              </span>
-            </div>
+            <span className="px-1.5 text-[11px] font-semibold opacity-70">
+              Dynamic Island
+            </span>
           ) : (
-            <>
-              {enabledPlugins.map((plugin, idx) => {
-                const isActive = activePlugin === plugin.id;
-                const isPinned = pinnedPlugin === plugin.id;
-                const isDraggingThis = draggingPluginId === plugin.id;
-                const isDetachingThis =
-                  isDraggingThis && dragMode === "detach";
-                const showDropBefore =
-                  dockDropIndicator !== null &&
-                  dockDropIndicator.insertIndex === idx;
-                const isRecentlyDocked = recentlyDockedId === plugin.id;
+            enabledPlugins.map((plugin) => {
+              const isActive = activePlugin === plugin.id;
+              const isPinned = pinnedPlugin === plugin.id;
+              const isDraggingThis = draggingPluginId === plugin.id;
 
-                return (
-                  <React.Fragment key={plugin.id}>
-                    {showDropBefore && (
-                      <span
-                        style={{
-                          backgroundColor: accentMeta.hex,
-                          boxShadow: `0 0 10px ${accentMeta.hex}`,
-                        }}
-                        className="mx-0.5 h-5 w-1 shrink-0 animate-pulse rounded-full"
-                      />
-                    )}
-                    <button
-                      ref={(el) => {
-                        iconButtonRefs.current[plugin.id] = el;
-                      }}
-                      type="button"
-                      title={
-                        plugin.id === "battery" && battery
-                          ? battery.hasBattery
-                            ? `Batteria: ${battery.percent}%${
-                                battery.isCharging ? " (In carica)" : ""
-                              } · ${battery.powerProfileLabel} (trascina per riordinare o verso il basso per fissare sul desktop)`
-                            : `Alimentazione CA · ${battery.powerProfileLabel} (trascina per riordinare o verso il basso per fissare sul desktop)`
-                          : `${plugin.label} (trascina per riordinare o verso il basso per fissare sul desktop)`
-                      }
-                      aria-label={plugin.label}
-                      onPointerDown={(e) => {
-                        if (e.button !== 0) return;
-                        dragSessionRef.current = {
-                          id: plugin.id,
-                          startX: e.clientX,
-                          startY: e.clientY,
-                          activated: false,
-                          mode: "none",
-                          didReorder: false,
-                        };
-                      }}
-                      onMouseEnter={() => handleIconEnter(plugin.id)}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        openSettings(plugin.id);
-                      }}
-                      onWheel={(e) => {
-                        if (plugin.id === "volume" && volume) {
-                          e.stopPropagation();
-                          const delta =
-                            e.deltaY < 0
-                              ? volumePrefs.wheelStep
-                              : -volumePrefs.wheelStep;
-                          setVolumePercent(volume.volumePercent + delta);
+              return (
+                <button
+                  key={plugin.id}
+                  ref={(el) => {
+                    iconButtonRefs.current[plugin.id] = el;
+                  }}
+                  type="button"
+                  title={
+                    plugin.id === "battery" && battery
+                      ? battery.hasBattery
+                        ? `Batteria: ${battery.percent}%${
+                            battery.isCharging ? " (In carica)" : ""
+                          } · ${battery.powerProfileLabel} (trascina per riordinare)`
+                        : `Alimentazione CA · ${battery.powerProfileLabel} (trascina per riordinare)`
+                      : `${plugin.label} (trascina per riordinare)`
+                  }
+                  aria-label={plugin.label}
+                  onPointerDown={(e) => {
+                    if (e.button !== 0) return;
+                    dragSessionRef.current = {
+                      id: plugin.id,
+                      startX: e.clientX,
+                      activated: false,
+                      didReorder: false,
+                    };
+                  }}
+                  onMouseEnter={() => handleIconEnter(plugin.id)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    openSettings(plugin.id);
+                  }}
+                  onWheel={(e) => {
+                    if (plugin.id === "volume" && volume) {
+                      e.stopPropagation();
+                      const delta =
+                        e.deltaY < 0
+                          ? volumePrefs.wheelStep
+                          : -volumePrefs.wheelStep;
+                      setVolumePercent(volume.volumePercent + delta);
+                    }
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (suppressClickRef.current) {
+                      suppressClickRef.current = false;
+                      return;
+                    }
+                    clearLiveActivityTimer();
+                    setLiveActivityPlugin(null);
+                    setPinnedPlugin((prev) =>
+                      prev === plugin.id ? null : plugin.id
+                    );
+                  }}
+                  style={
+                    isDraggingThis
+                      ? {
+                          transform: `translateX(${dragOffsetX}px) scale(1.14)`,
+                          zIndex: 50,
                         }
+                      : isPinned
+                      ? {
+                          boxShadow: `0 0 0 1.5px ${accentMeta.hex}`,
+                        }
+                      : undefined
+                  }
+                  className={`group relative flex h-7 w-7 select-none items-center justify-center rounded-full
+                    ${
+                      isDraggingThis
+                        ? "bg-black/15 shadow-md ring-1 ring-current/40 cursor-grabbing transition-none dark:bg-white/20"
+                        : "transition-transform duration-150 cursor-pointer"
+                    }
+                    ${
+                      !isDraggingThis && isActive
+                        ? "scale-105"
+                        : !isDraggingThis
+                        ? "hover:bg-black/[0.06] dark:hover:bg-white/10"
+                        : ""
+                    }`}
+                >
+                  {!isDraggingThis && isActive && (
+                    <motion.span
+                      layoutId="wdi-active-icon-pill"
+                      transition={{
+                        type: "spring",
+                        stiffness: 520,
+                        damping: 36,
                       }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (suppressClickRef.current) {
-                          suppressClickRef.current = false;
-                          return;
-                        }
-                        clearLiveActivityTimer();
-                        setLiveActivityPlugin(null);
-                        setPinnedPlugin((prev) =>
-                          prev === plugin.id ? null : plugin.id
-                        );
-                      }}
-                      style={
-                        isDraggingThis
-                          ? {
-                              transform: `translate(${dragOffset.x}px, ${dragOffset.y}px) scale(${
-                                isDetachingThis ? 1.2 : 1.14
-                              })`,
-                              zIndex: 50,
-                              ...(isDetachingThis
-                                ? { backgroundColor: accentMeta.hex }
-                                : {}),
-                            }
-                          : !isDraggingThis && isPinned
-                          ? {
-                              boxShadow: `0 0 0 1.5px ${accentMeta.hex}`,
-                            }
-                          : undefined
-                      }
-                      className={`group relative flex h-7 w-7 select-none items-center justify-center rounded-full
-                        ${
-                          isDetachingThis
-                            ? "text-white shadow-lg ring-2 ring-white/60 cursor-grabbing transition-none"
-                            : isDraggingThis
-                            ? "bg-black/15 shadow-md ring-1 ring-current/40 cursor-grabbing transition-none dark:bg-white/20"
-                            : "transition-transform duration-150 cursor-pointer"
-                        }
-                        ${
-                          isRecentlyDocked
-                            ? "bg-black/15 ring-2 ring-current/50 scale-110 dark:bg-white/20"
-                            : ""
-                        }
-                        ${
-                          !isDraggingThis && isActive
-                            ? "scale-105"
-                            : !isDraggingThis
-                            ? "hover:bg-black/[0.06] dark:hover:bg-white/10"
-                            : ""
-                        }`}
-                    >
-                      {!isDraggingThis && isActive && (
-                        <motion.span
-                          layoutId="wdi-active-icon-pill"
-                          transition={{
-                            type: "spring",
-                            stiffness: 520,
-                            damping: 36,
-                          }}
-                          className="pointer-events-none absolute inset-0 rounded-full bg-black/10 dark:bg-white/15"
-                        />
-                      )}
+                      className="pointer-events-none absolute inset-0 rounded-full bg-black/10 dark:bg-white/15"
+                    />
+                  )}
                   <PluginIcon
                     id={plugin.id}
                     media={media}
@@ -1489,26 +1251,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     micMuted={meetings.micMuted}
                     weatherIconStyle={appearancePrefs.weatherIconStyle}
                   />
-                      {isDetachingThis && (
-                        <span className="pointer-events-none absolute top-8 whitespace-nowrap rounded-full bg-zinc-900/95 px-2 py-0.5 text-[9px] font-bold text-white shadow-md dark:bg-white dark:text-zinc-950">
-                          ↓ Rilascia sul desktop
-                        </span>
-                      )}
-                    </button>
-                  </React.Fragment>
-                );
-              })}
-              {dockDropIndicator !== null &&
-                dockDropIndicator.insertIndex >= enabledPlugins.length && (
-                  <span
-                    style={{
-                      backgroundColor: accentMeta.hex,
-                      boxShadow: `0 0 10px ${accentMeta.hex}`,
-                    }}
-                    className="mx-0.5 h-5 w-1 shrink-0 animate-pulse rounded-full"
-                  />
-                )}
-            </>
+                </button>
+              );
+            })
           )}
 
           {/* INDICATORI COMPATTI NELLA BARRA A RIPOSO (Copertina/Brano, Countdown Pomodoro, Meteo) */}
@@ -1854,37 +1599,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
               transition={contentMotion.transition}
               className="w-full px-3.5 pb-3.5 pt-0.5"
             >
-                <div className="mb-2 flex items-center justify-between gap-2 border-b border-black/10 pb-1.5 dark:border-white/10">
-                  <span className="text-[9.5px] font-semibold opacity-55">
-                    {plugins.find((p) => p.id === activePlugin)?.label ?? ""}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (activePlugin) {
-                        detachPluginToDesktop(activePlugin);
-                      }
-                    }}
-                    title="Stacca e fissa questo widget sul desktop (oppure trascina l'icona verso il basso)"
-                    className="flex items-center gap-1 rounded-md bg-black/[0.045] px-1.5 py-0.5 text-[9px] font-semibold opacity-75 transition hover:bg-sky-500/15 hover:text-sky-700 hover:opacity-100 dark:bg-white/[0.06] dark:hover:text-sky-300 cursor-pointer"
-                  >
-                    <svg
-                      className="h-2.5 w-2.5"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.2"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M7 17L17 7M17 7H9M17 7v8"
-                      />
-                    </svg>
-                    <span>Stacca sul desktop</span>
-                  </button>
-                </div>
+                <div className="mb-2 h-px w-full bg-black/10 dark:bg-white/10" />
 
                 {activePlugin === "media" && (
                   <MediaExpandedCard

@@ -122,16 +122,3 @@ html.window-settings #root {
   user-select: none;
   -webkit-font-smoothing: antialiased;
 }
-
-html.window-widget,
-html.window-widget body,
-html.window-widget #root {
-  background: transparent !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  height: 100%;
-  width: 100%;
-  overflow: hidden;
-  user-select: none;
-  -webkit-font-smoothing: antialiased;
-}

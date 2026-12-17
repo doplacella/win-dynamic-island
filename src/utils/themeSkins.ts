@@ -136,8 +136,6 @@ export interface ResolvedSurfaceVisuals {
   specularColor: string | null;
   innerRimTopColor: string;
   innerRimBottomColor: string;
-  detachedContainerStyle: React.CSSProperties;
-  detachedBorderColor: string;
 }
 
 export function resolveSurfaceVisuals(
@@ -159,10 +157,6 @@ export function resolveSurfaceVisuals(
         specularColor: "rgba(255, 255, 255, 0.16)",
         innerRimTopColor: "rgba(255, 255, 255, 0.18)",
         innerRimBottomColor: "rgba(255, 255, 255, 0.04)",
-        detachedContainerStyle: {
-          backgroundColor: `rgba(0, 0, 0, ${Math.max(0.92, baseOpacity)})`,
-        },
-        detachedBorderColor: "rgba(255, 255, 255, 0.22)",
       };
 
     case "frosted-glass": {
@@ -185,14 +179,6 @@ export function resolveSurfaceVisuals(
         innerRimBottomColor: dark
           ? "rgba(255, 255, 255, 0.06)"
           : "rgba(148, 163, 184, 0.28)",
-        detachedContainerStyle: {
-          backgroundColor: dark
-            ? `rgba(20, 24, 33, ${Math.max(0.76, glassOpacity)})`
-            : `rgba(248, 250, 252, ${Math.max(0.82, glassOpacity)})`,
-        },
-        detachedBorderColor: dark
-          ? "rgba(255, 255, 255, 0.26)"
-          : "rgba(255, 255, 255, 0.85)",
       };
     }
 
@@ -206,10 +192,6 @@ export function resolveSurfaceVisuals(
         specularColor: "rgba(228, 228, 231, 0.20)",
         innerRimTopColor: "rgba(244, 244, 245, 0.20)",
         innerRimBottomColor: "rgba(161, 161, 170, 0.05)",
-        detachedContainerStyle: {
-          backgroundColor: `rgba(27, 28, 32, ${Math.max(0.88, baseOpacity)})`,
-        },
-        detachedBorderColor: "rgba(212, 212, 216, 0.26)",
       };
 
     case "midnight":
@@ -222,10 +204,6 @@ export function resolveSurfaceVisuals(
         specularColor: "rgba(165, 180, 252, 0.22)",
         innerRimTopColor: "rgba(165, 180, 252, 0.24)",
         innerRimBottomColor: "rgba(99, 102, 241, 0.06)",
-        detachedContainerStyle: {
-          backgroundColor: `rgba(8, 16, 34, ${Math.max(0.9, baseOpacity)})`,
-        },
-        detachedBorderColor: "rgba(129, 140, 248, 0.32)",
       };
 
     case "silver-aqua":
@@ -238,10 +216,6 @@ export function resolveSurfaceVisuals(
         specularColor: "rgba(255, 255, 255, 0.88)",
         innerRimTopColor: "rgba(255, 255, 255, 0.92)",
         innerRimBottomColor: "rgba(148, 163, 184, 0.22)",
-        detachedContainerStyle: {
-          backgroundColor: `rgba(238, 242, 246, ${Math.max(0.9, baseOpacity)})`,
-        },
-        detachedBorderColor: "rgba(148, 163, 184, 0.52)",
       };
 
     case "adaptive":
@@ -262,14 +236,6 @@ export function resolveSurfaceVisuals(
         innerRimBottomColor: dark
           ? "rgba(255, 255, 255, 0.02)"
           : "rgba(212, 212, 216, 0.18)",
-        detachedContainerStyle: {
-          backgroundColor: dark
-            ? `rgba(9, 9, 11, ${Math.max(0.86, baseOpacity)})`
-            : `rgba(255, 255, 255, ${Math.max(0.9, baseOpacity)})`,
-        },
-        detachedBorderColor: dark
-          ? "rgba(255, 255, 255, 0.15)"
-          : "rgba(212, 212, 216, 0.9)",
       };
     }
   }

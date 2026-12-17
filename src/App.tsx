@@ -3,33 +3,18 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useWindowsTheme } from "./hooks/useWindowsTheme";
 import { DynamicIsland } from "./components/DynamicIsland";
 import { SettingsWindow } from "./components/SettingsWindow";
-import { DetachedWidgetWindow } from "./components/DetachedWidgetWindow";
-import { PluginId } from "./types/plugins";
 
-type WindowRoute =
-  | { kind: "main" }
-  | { kind: "settings" }
-  | { kind: "widget"; pluginId: PluginId };
+type WindowRoute = "main" | "settings";
 
 function resolveWindowRoute(): WindowRoute {
   try {
     const label = getCurrentWindow().label;
-    if (label === "settings") return { kind: "settings" };
-    if (label.startsWith("widget-")) {
-      const id = label.slice("widget-".length) as PluginId;
-      if (id) return { kind: "widget", pluginId: id };
-    }
+    if (label === "settings") return "settings";
   } catch {
     // Fallback to query params
   }
   const params = new URLSearchParams(window.location.search);
-  const w = params.get("window");
-  if (w === "settings") return { kind: "settings" };
-  if (w === "widget") {
-    const id = (params.get("id") || "weather") as PluginId;
-    return { kind: "widget", pluginId: id };
-  }
-  return { kind: "main" };
+  return params.get("window") === "settings" ? "settings" : "main";
 }
 
 export function App() {
@@ -38,17 +23,12 @@ export function App() {
 
   useEffect(() => {
     const html = document.documentElement;
-    html.classList.toggle("window-settings", route.kind === "settings");
-    html.classList.toggle("window-main", route.kind === "main");
-    html.classList.toggle("window-widget", route.kind === "widget");
+    html.classList.toggle("window-settings", route === "settings");
+    html.classList.toggle("window-main", route === "main");
   }, [route]);
 
-  if (route.kind === "settings") {
+  if (route === "settings") {
     return <SettingsWindow />;
-  }
-
-  if (route.kind === "widget") {
-    return <DetachedWidgetWindow pluginId={route.pluginId} />;
   }
 
   return <DynamicIsland />;

@@ -3,7 +3,7 @@ use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tauri::{Manager, WebviewWindow};
+use tauri::WebviewWindow;
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
     ClientToScreen, GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, MONITORINFO,
@@ -153,19 +153,6 @@ pub fn spawn_cursor_hit_tester(
                 continue;
             }
 
-            let is_lbutton_down =
-                unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 };
-
-            if !is_lbutton_down {
-                if let Some((dock_plugin_id, dock_rel_x)) = crate::take_pending_dock_hover() {
-                    crate::complete_dock_from_drag(
-                        window.app_handle(),
-                        &dock_plugin_id,
-                        Some(dock_rel_x),
-                    );
-                }
-            }
-
             let mut cursor = POINT::default();
             if unsafe { GetCursorPos(&mut cursor).is_err() } {
                 continue;
@@ -210,7 +197,7 @@ pub fn spawn_cursor_hit_tester(
 
             // Cadenza adattiva: 16ms vicino alla barra superiore o durante trascinamenti, 48ms altrove
             let near_top_zone = rel_y <= (rect.y + rect.height + 90.0);
-            sleep_ms = if !should_ignore || near_top_zone || is_lbutton_down {
+            sleep_ms = if !should_ignore || near_top_zone || is_left_button_down {
                 16
             } else {
                 48

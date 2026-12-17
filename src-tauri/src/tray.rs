@@ -70,10 +70,20 @@ pub fn setup_system_tray(app: &AppHandle) -> tauri::Result<()> {
                 crate::set_widgets_paused_state(app, next);
             }
             "tray_settings" => {
-                let _ = crate::show_settings_window(Some("bar".to_string()), app);
+                let app_handle = app.clone();
+                std::thread::spawn(move || {
+                    if let Err(err) = crate::show_settings_window(Some("bar".to_string()), &app_handle) {
+                        eprintln!("[Tray] Errore apertura Impostazioni: {err}");
+                    }
+                });
             }
             "tray_about" => {
-                let _ = crate::show_settings_window(Some("about".to_string()), app);
+                let app_handle = app.clone();
+                std::thread::spawn(move || {
+                    if let Err(err) = crate::show_settings_window(Some("about".to_string()), &app_handle) {
+                        eprintln!("[Tray] Errore apertura About: {err}");
+                    }
+                });
             }
             "tray_quit" => {
                 crate::exit_application(app);

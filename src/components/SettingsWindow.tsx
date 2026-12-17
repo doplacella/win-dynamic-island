@@ -329,7 +329,6 @@ export const SettingsWindow: React.FC = () => {
   const [plugins, setPlugins] = useState<PluginConfig[]>(loadSavedPlugins);
   const [draggedRowId, setDraggedRowId] = useState<PluginId | null>(null);
   const [dragOverRowId, setDragOverRowId] = useState<PluginId | null>(null);
-  const [detachedIds, setDetachedIds] = useState<PluginId[]>([]);
 
   const { effectiveTheme, osTheme, appearance, updateAppearance } =
     useWindowsTheme();
@@ -524,25 +523,6 @@ export const SettingsWindow: React.FC = () => {
       unlisten = fn;
     });
 
-    invoke<PluginId[]>("get_detached_widgets")
-      .then((ids) => setDetachedIds(ids ?? []))
-      .catch(() => {});
-
-    let unlistenDet: (() => void) | undefined;
-    listen<string>("widget:detached", (e) => {
-      const pid = e.payload as PluginId;
-      if (pid) setDetachedIds((prev) => (prev.includes(pid) ? prev : [...prev, pid]));
-    }).then((fn) => {
-      unlistenDet = fn;
-    });
-
-    let unlistenDock: (() => void) | undefined;
-    listen<{ pluginId: string }>("widget:docked", (e) => {
-      const pid = e.payload.pluginId as PluginId;
-      if (pid) setDetachedIds((prev) => prev.filter((id) => id !== pid));
-    }).then((fn) => {
-      unlistenDock = fn;
-    });
 
     let unlistenPrefs: (() => void) | undefined;
     listen("settings:prefs-updated", () => {
@@ -559,8 +539,6 @@ export const SettingsWindow: React.FC = () => {
 
     return () => {
       if (unlisten) unlisten();
-      if (unlistenDet) unlistenDet();
-      if (unlistenDock) unlistenDock();
       if (unlistenPrefs) unlistenPrefs();
     };
   }, [refreshDetectedApps, refreshRecentFiles, refreshScreenshots, refreshSettings]);
@@ -1092,7 +1070,6 @@ export const SettingsWindow: React.FC = () => {
                   const plugin = plugins.find((p) => p.id === wid);
                   if (!plugin) return null;
                   const isSelected = activeSection === plugin.id;
-                  const isDetached = detachedIds.includes(plugin.id);
                   const isGoogleConnectedWidget =
                     google.authenticated &&
                     (plugin.id === "calendar" || plugin.id === "drive");
@@ -1130,18 +1107,7 @@ export const SettingsWindow: React.FC = () => {
                             G
                           </span>
                         )}
-                        {isDetached ? (
-                          <span
-                            title="Staccato sul desktop"
-                            style={{
-                              backgroundColor: "var(--wdi-accent-soft)",
-                              color: "var(--wdi-accent)",
-                            }}
-                            className="rounded px-1 py-0.2 text-[8.5px] font-bold"
-                          >
-                            Desk
-                          </span>
-                        ) : plugin.enabled ? (
+                        {plugin.enabled ? (
                           <span
                             title="Attivo nella barra"
                             style={{ backgroundColor: "var(--wdi-accent)" }}
@@ -1276,33 +1242,6 @@ export const SettingsWindow: React.FC = () => {
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
-                      {detachedIds.includes(plugin.id) ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            invoke("dock_widget_to_bar", {
-                              pluginId: plugin.id,
-                            }).catch(console.error)
-                          }
-                          title="Riaggancia questo widget alla barra"
-                          className="rounded-lg bg-sky-500/15 px-2 py-1 text-[10.5px] font-bold text-sky-700 transition hover:bg-sky-500/25 dark:text-sky-300 cursor-pointer"
-                        >
-                          Riaggancia
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            invoke("detach_widget_to_desktop", {
-                              pluginId: plugin.id,
-                            }).catch(console.error)
-                          }
-                          title="Stacca questo widget sul desktop"
-                          className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[10.5px] font-semibold opacity-75 transition hover:opacity-100 dark:border-zinc-700 dark:bg-zinc-800 cursor-pointer"
-                        >
-                          Stacca
-                        </button>
-                      )}
                       <button
                         type="button"
                         disabled={idx === 0}
@@ -1557,7 +1496,7 @@ export const SettingsWindow: React.FC = () => {
                     Stile Superficie Barra
                   </h2>
                   <p className="text-[11px] opacity-60">
-                    Scegli la finitura visiva della linguetta superiore e dei widget staccati sul desktop.
+                    Scegli la finitura visiva della linguetta superiore.
                   </p>
                 </div>
                 <span
