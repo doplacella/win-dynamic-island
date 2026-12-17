@@ -6,8 +6,17 @@ use std::ffi::OsStr;
 use std::fs;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
+
+static SMTC_LIVE_IN_ULTRA: AtomicBool = AtomicBool::new(true);
+static SMTC_LYRICS_IN_ULTRA: AtomicBool = AtomicBool::new(false);
+
+pub fn set_smtc_live_in_ultra(enabled: bool, lyrics_enabled: bool) {
+    SMTC_LIVE_IN_ULTRA.store(enabled, Ordering::SeqCst);
+    SMTC_LYRICS_IN_ULTRA.store(enabled && lyrics_enabled, Ordering::SeqCst);
+}
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 use windows::core::PCWSTR;
@@ -483,7 +492,8 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
         let mut tick_counter: u32 = 0;
 
         loop {
-            if crate::is_widgets_paused() {
+            let paused = crate::is_widgets_paused();
+            if paused && !SMTC_LIVE_IN_ULTRA.load(Ordering::SeqCst) {
                 cached_track_key.clear();
                 cached_thumbnail = None;
                 {
@@ -497,7 +507,8 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
                 continue;
             }
 
-            if let Ok(cmd) = cmd_rx.recv_timeout(Duration::from_millis(350)) {
+            let wait_ms = if paused { 1500 } else { 350 };
+            if let Ok(cmd) = cmd_rx.recv_timeout(Duration::from_millis(wait_ms)) {
                 match cmd {
                     MediaCommand::RescanApps => {
                         let mut map_guard = allowed_clone.lock().unwrap();
@@ -537,14 +548,16 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
                 }
             }
 
-            tick_counter = tick_counter.wrapping_add(1);
-            if tick_counter.is_multiple_of(15) {
-                let mut map_guard = allowed_clone.lock().unwrap();
-                let list = rebuild_detected_apps(Some(&manager), &mut map_guard);
-                let mut det_guard = detected_clone.lock().unwrap();
-                if *det_guard != list {
-                    *det_guard = list.clone();
-                    let _ = app_handle.emit("smtc:apps", &list);
+            if !paused {
+                tick_counter = tick_counter.wrapping_add(1);
+                if tick_counter.is_multiple_of(15) {
+                    let mut map_guard = allowed_clone.lock().unwrap();
+                    let list = rebuild_detected_apps(Some(&manager), &mut map_guard);
+                    let mut det_guard = detected_clone.lock().unwrap();
+                    if *det_guard != list {
+                        *det_guard = list.clone();
+                        let _ = app_handle.emit("smtc:apps", &list);
+                    }
                 }
             }
 
@@ -556,21 +569,26 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
                 &mut cached_thumbnail,
             );
 
-            match &next_payload {
-                Some(p) => {
-                    let key = format!("{}::{}::{}", p.app_id, p.title, p.artist);
-                    lyrics_clone.request_track(
-                        &key,
-                        &p.title,
-                        &p.artist,
-                        &p.album,
-                        p.duration_sec,
-                        &app_handle,
-                    );
+            let want_lyrics = !paused || SMTC_LYRICS_IN_ULTRA.load(Ordering::SeqCst);
+            if want_lyrics {
+                match &next_payload {
+                    Some(p) => {
+                        let key = format!("{}::{}::{}", p.app_id, p.title, p.artist);
+                        lyrics_clone.request_track(
+                            &key,
+                            &p.title,
+                            &p.artist,
+                            &p.album,
+                            p.duration_sec,
+                            &app_handle,
+                        );
+                    }
+                    None => {
+                        lyrics_clone.request_track("", "", "", "", 0, &app_handle);
+                    }
                 }
-                None => {
-                    lyrics_clone.request_track("", "", "", "", 0, &app_handle);
-                }
+            } else {
+                lyrics_clone.request_track("", "", "", "", 0, &app_handle);
             }
 
             let mut guard = current_clone.lock().unwrap();

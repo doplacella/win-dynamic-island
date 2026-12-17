@@ -12,7 +12,12 @@ const EMPTY_LYRICS: LyricsPayload = {
   lines: [],
 };
 
-export function useSmtcMedia() {
+export function useSmtcMedia(options?: {
+  positionTickMs?: number;
+  skipApps?: boolean;
+}) {
+  const positionTickMs = options?.positionTickMs ?? 50;
+  const skipApps = options?.skipApps ?? false;
   const [media, setMedia] = useState<MediaPayload | null>(null);
   const [lyrics, setLyrics] = useState<LyricsPayload>(EMPTY_LYRICS);
   const [detectedApps, setDetectedApps] = useState<DetectedMediaApp[]>([]);
@@ -78,9 +83,11 @@ export function useSmtcMedia() {
       .then(setLyrics)
       .catch(console.error);
 
-    invoke<DetectedMediaApp[]>("get_detected_media_apps")
-      .then(setDetectedApps)
-      .catch(console.error);
+    if (!skipApps) {
+      invoke<DetectedMediaApp[]>("get_detected_media_apps")
+        .then(setDetectedApps)
+        .catch(console.error);
+    }
 
     listen<MediaPayload | null>("smtc:update", (event) => {
       setMedia(event.payload);
@@ -95,22 +102,24 @@ export function useSmtcMedia() {
       unlistenLyrics = fn;
     });
 
-    listen<DetectedMediaApp[]>("smtc:apps", (event) => {
-      setDetectedApps(event.payload);
-    }).then((fn) => {
-      unlistenApps = fn;
-    });
+    if (!skipApps) {
+      listen<DetectedMediaApp[]>("smtc:apps", (event) => {
+        setDetectedApps(event.payload);
+      }).then((fn) => {
+        unlistenApps = fn;
+      });
+    }
 
     return () => {
       if (unlistenMedia) unlistenMedia();
       if (unlistenLyrics) unlistenLyrics();
       if (unlistenApps) unlistenApps();
     };
-  }, [syncAnchor]);
+  }, [syncAnchor, skipApps]);
 
-  // Avanzamento fluido continuo (20 FPS solo durante la riproduzione attiva) per scorrimento Karaoke
+  // Avanzamento fluido solo durante riproduzione attiva e quando richiesto (disattivabile in Ultra-compatta)
   useEffect(() => {
-    if (!media?.isPlaying) return;
+    if (!media?.isPlaying || positionTickMs <= 0) return;
 
     const timer = window.setInterval(() => {
       const { baseMs, anchorTime, isPlaying, durationMs } = anchorRef.current;
@@ -118,10 +127,10 @@ export function useSmtcMedia() {
       const elapsed = performance.now() - anchorTime;
       const next = baseMs + elapsed;
       setLivePositionMs(durationMs > 0 ? Math.min(durationMs, next) : next);
-    }, 50);
+    }, positionTickMs);
 
     return () => window.clearInterval(timer);
-  }, [media?.isPlaying, media?.title, media?.artist]);
+  }, [media?.isPlaying, media?.title, media?.artist, positionTickMs]);
 
   const toggleAppAllowed = useCallback((appId: string, enabled: boolean) => {
     invoke<DetectedMediaApp[]>("set_media_app_enabled", { appId, enabled })

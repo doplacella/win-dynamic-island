@@ -1369,10 +1369,10 @@ export const SettingsWindow: React.FC = () => {
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
-                    Indicatori Compatti nella Barra a Riposo
+                    Pillole in Modalità Ultra-compatta
                   </h2>
                   <p className="text-[11px] opacity-60">
-                    Mostra informazioni contestuali nella barra chiusa mantenendo la larghezza fissa.
+                    La barra principale resta pulita con le sole icone; queste pillole compaiono in modalità Ultra-compatta solo quando in uso.
                   </p>
                 </div>
                 <button
@@ -1396,19 +1396,19 @@ export const SettingsWindow: React.FC = () => {
                 {[
                   {
                     key: "showPrivacyLeds" as const,
-                    label: "Indicatori privacy Microfono / Fotocamera attivi (clic per mute)",
+                    label: "LED privacy Microfono / Fotocamera (solo durante call · clic per mute)",
                   },
                   {
                     key: "showMedia" as const,
-                    label: "Copertina e titolo del brano in riproduzione",
+                    label: "Brano in riproduzione o verso Karaoke (solo mentre la musica è in play)",
                   },
                   {
                     key: "showPomodoro" as const,
-                    label: "Countdown del Timer Pomodoro attivo",
+                    label: "Countdown Timer Pomodoro (solo mentre il timer è attivo)",
                   },
                   {
                     key: "showWeather" as const,
-                    label: "Icona meteo e temperatura attuale",
+                    label: "Icona meteo e temperatura (solo se disponibili)",
                   },
                 ].map((item) => (
                   <div
@@ -2529,10 +2529,10 @@ export const SettingsWindow: React.FC = () => {
               <div className="flex items-center justify-between gap-3 border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
                 <div>
                   <div className="text-xs font-semibold">
-                    Mostra verso Karaoke nella barra a riposo
+                    Mostra verso Karaoke nella pillola Media (Ultra-compatta)
                   </div>
                   <div className="text-[11px] opacity-60">
-                    Visualizza in tempo reale la riga cantata nella pillola media della barra superiore.
+                    Visualizza in tempo reale la riga cantata nella pillola Media quando sei in modalità Ultra-compatta.
                   </div>
                 </div>
                 <button
@@ -2847,10 +2847,10 @@ export const SettingsWindow: React.FC = () => {
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <div className="text-xs font-semibold">
-                    LED privacy nella barra a riposo
+                    Pillola LED privacy in modalità Ultra-compatta
                   </div>
                   <div className="text-[11px] opacity-60">
-                    Accende un indicatore arancione (microfono) o verde (fotocamera) nella barra chiusa durante le call.
+                    Mostra i LED arancione (microfono) e verde (fotocamera) nella pillola Ultra-compatta durante le call (clic per mute). Nella barra principale gli indicatori sono già sull'icona.
                   </div>
                 </div>
                 <button

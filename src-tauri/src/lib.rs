@@ -34,7 +34,7 @@ use plugins::filetools::{
 };
 use plugins::meetings::{
     get_meetings_state, init_meetings, launch_meeting_platform, refresh_meetings_state,
-    set_microphone_volume, toggle_microphone_mute,
+    set_meetings_live_in_ultra, set_microphone_volume, toggle_microphone_mute,
 };
 use plugins::google::{
     create_google_calendar_event, get_google_state, google_logout, init_google, open_browser_url,
@@ -63,7 +63,7 @@ use plugins::screenshot::{
 use plugins::smtc::{
     get_detected_media_apps, get_media_lyrics, get_media_state, init_smtc, media_next_track,
     media_prev_track, media_seek_ms, media_toggle_play_pause, retry_media_lyrics,
-    scan_media_apps, set_media_app_enabled,
+    scan_media_apps, set_media_app_enabled, set_smtc_live_in_ultra,
 };
 use plugins::sysmon::{
     get_sysmon_state, init_sysmon, kill_process, set_sysmon_detailed_active,
@@ -112,6 +112,12 @@ static DROP_TO_FILETOOLS: AtomicBool = AtomicBool::new(false);
 #[tauri::command]
 fn set_active_drop_target(target: String) {
     DROP_TO_FILETOOLS.store(target == "filetools", Ordering::SeqCst);
+}
+
+#[tauri::command]
+fn set_ultra_compact_live_pills(meetings: bool, media: bool, media_lyrics: bool) {
+    set_meetings_live_in_ultra(meetings);
+    set_smtc_live_in_ultra(media, media_lyrics);
 }
 
 pub fn is_widgets_paused() -> bool {
@@ -710,6 +716,7 @@ pub fn run() {
             copy_drop_shelf_to_clipboard,
             zip_drop_shelf_items,
             set_active_drop_target,
+            set_ultra_compact_live_pills,
             pick_files_for_tool,
             open_folder_path,
             resize_compress_images,

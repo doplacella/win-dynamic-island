@@ -5,6 +5,7 @@ Barra superiore stile **Dynamic Island / Notch** integrata nella cornice alta de
 ## Caratteristiche principali
 
 - **Linguetta fluida ancorata al bordo superiore:** silhouette SVG continua con raccordi concavi superiori (`16px`), doppio bordo luminoso e angoli inferiori arrotondati (`20px`), con click-through preciso tramite hit-testing Win32 a cadenza adattiva.
+- **Barra a riposo pulita e pillole in Ultra-compatta:** la barra principale mostra solo le icone attive (con LED di stato integrati), mentre in modalità *Ultra-compatta* compaiono automaticamente solo le pillole in uso (Privacy microfono/fotocamera, Media/Karaoke in play, Timer Pomodoro attivo e Meteo se disponibile).
 - **Riordinamento rapido nella barra:** trascina le icone orizzontalmente lungo la barra per personalizzarne l'ordine e salva automaticamente la disposizione.
 - **Temi visivi e personalizzazione:** 6 finiture di superficie (*Adattivo*, *Notch OLED*, *Vetro Satinato*, *Titanio Grafite*, *Blu Notte*, *Argento Perla*), 6 colori d'accento, trasparenza continua, scelta tra icone meteo *Lineari* e *Meteocons* e fisica delle animazioni *Motion*.
 - **Finestra Impostazioni e sezione About (`⚙`):** pannello nativo con gestione monitor, scorciatoie globali personalizzabili, backup JSON, configurazione dei 18 moduli e sezione **About & Guida** con manuale interattivo, versione dell'app e informazioni sull'autore.

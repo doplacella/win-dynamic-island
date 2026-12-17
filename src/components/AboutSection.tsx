@@ -55,7 +55,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
       "Riduci la barra a una pillola minimale mettendo in pausa il rilevamento in background.",
     steps: [
       "Premi l'icona di riduzione nella parte destra della barra (oppure usa la scorciatoia globale o il menu della System Tray).",
-      "In modalità Ultra-compatta tutti i thread di polling e cattura vengono sospesi per azzerare l'impatto su CPU e RAM.",
+      "In modalità Ultra-compatta i widget pesanti vengono sospesi; se abilitate nelle Impostazioni, restano visibili solo le pillole attive/in uso (call con microfono/fotocamera, musica in riproduzione, timer Pomodoro in corso, meteo già caricato).",
       "Fai clic sulla pillola superiore per riattivare istantaneamente la barra completa.",
     ],
     targetSection: "system",
@@ -96,8 +96,8 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     summary:
       "Monitora l'uso hardware di microfono e webcam, silenzia il microfono al volo e avvia le call.",
     steps: [
-      "Quando un'app attiva microfono o fotocamera, si accendono i LED di stato (arancione per microfono, verde per fotocamera) sia sull'icona sia nella barra a riposo.",
-      "Fai clic sull'indicatore LED nella barra chiusa oppure usa il pulsante 'Silenzia Mic' nella tendina per disattivare il microfono hardware su Zoom, Teams e Meet.",
+      "Quando un'app attiva microfono o fotocamera, si accendono i LED di stato (arancione per microfono, verde per fotocamera) sull'icona nella barra principale e, se sei in modalità Ultra-compatta, nella pillola privacy dedicata.",
+      "Fai clic sulla pillola LED in modalità Ultra-compatta oppure usa il pulsante 'Silenzia Mic' nella tendina per disattivare il microfono hardware su Zoom, Teams e Meet.",
       "Avvia con un clic Zoom, Microsoft Teams o una nuova riunione Google Meet, oppure entra direttamente nella prossima call in agenda.",
     ],
     targetSection: "meetings",
@@ -173,7 +173,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onNavigateSection,
   onOpenExternalUrl,
 }) => {
-  const [appVersion, setAppVersion] = useState<string>("0.39.0");
+  const [appVersion, setAppVersion] = useState<string>("0.40.0");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
   const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");

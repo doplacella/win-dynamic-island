@@ -18,6 +18,7 @@ import {
   PluginConfig,
   PluginId,
   PomodoroPreferences,
+  PomodoroState,
   RecentFilesPreferences,
   ScreenshotPreferences,
   SysMonPreferences,
@@ -75,6 +76,7 @@ import {
 } from "../utils/motionPresets";
 import { getAccentMeta, resolveSurfaceVisuals } from "../utils/themeSkins";
 import { PluginIcon } from "./PluginIcon";
+import { WeatherConditionGraphic } from "./WeatherConditionGraphic";
 import { useSmtcMedia } from "../hooks/useSmtcMedia";
 import { useSysMon } from "../hooks/useSysMon";
 import { useVolume } from "../hooks/useVolume";
@@ -113,14 +115,22 @@ import { SpotlightExpandedCard } from "./plugins/SpotlightWidget";
 import { NotesExpandedCard } from "./plugins/NotesWidget";
 
 const COLLAPSED_HEIGHT = 36;
-const ULTRA_COMPACT_HEIGHT = 24;
+const ULTRA_COMPACT_HEIGHT = 26;
 const EAR_RADIUS = 16;
 const ULTRA_EAR_RADIUS = 12;
 const BOTTOM_RADIUS = 20;
-const ULTRA_BOTTOM_RADIUS = 12;
+const ULTRA_BOTTOM_RADIUS = 13;
 
 interface ActiveWorkspaceProps {
   appearancePrefs: AppearancePreferences;
+  mediaPrefs: MediaPreferences;
+  onUpdateMediaPrefs: (next: MediaPreferences) => void;
+  weatherPrefs: WeatherPreferences;
+  pomodoroPrefs: PomodoroPreferences;
+  pomodoro: PomodoroState;
+  onPomodoroToggleRunning: () => void;
+  onPomodoroReset: () => void;
+  onPomodoroSwitchPhase: (phase: PomodoroState["phase"]) => void;
   initialOpenPlugin: PluginId | null;
   onConsumedInitialPlugin: () => void;
   onEnterUltraCompact: () => void;
@@ -128,6 +138,14 @@ interface ActiveWorkspaceProps {
 
 const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   appearancePrefs,
+  mediaPrefs,
+  onUpdateMediaPrefs,
+  weatherPrefs,
+  pomodoroPrefs,
+  pomodoro,
+  onPomodoroToggleRunning,
+  onPomodoroReset,
+  onPomodoroSwitchPhase,
   initialOpenPlugin,
   onConsumedInitialPlugin,
   onEnterUltraCompact,
@@ -151,14 +169,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     useState<LiveActivityPreferences>(() =>
       loadSavedJson(LIVE_ACTIVITY_PREFS_KEY, DEFAULT_LIVE_ACTIVITY_PREFS)
     );
-  const [weatherPrefs, setWeatherPrefs] = useState<WeatherPreferences>(() =>
-    loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS)
-  );
   const [calendarPrefs, setCalendarPrefs] = useState<CalendarPreferences>(() =>
     loadSavedJson(CALENDAR_PREFS_KEY, DEFAULT_CALENDAR_PREFS)
-  );
-  const [mediaPrefs, setMediaPrefs] = useState<MediaPreferences>(() =>
-    loadSavedJson(MEDIA_PREFS_KEY, DEFAULT_MEDIA_PREFS)
   );
   const [recentFilesPrefs, setRecentFilesPrefs] =
     useState<RecentFilesPreferences>(() =>
@@ -191,17 +203,11 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const [volumePrefs, setVolumePrefs] = useState<VolumePreferences>(() =>
     loadSavedJson(VOLUME_PREFS_KEY, DEFAULT_VOLUME_PREFS)
   );
-  const [pomodoroPrefs, setPomodoroPrefs] = useState<PomodoroPreferences>(() =>
-    loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS)
-  );
   const [sysMonPrefs, setSysMonPrefs] = useState<SysMonPreferences>(() =>
     loadSavedJson(SYSMON_PREFS_KEY, DEFAULT_SYSMON_PREFS)
   );
   const [whatsappPrefs, setWhatsappPrefs] = useState<WhatsAppPreferences>(() =>
     loadSavedJson(WHATSAPP_PREFS_KEY, DEFAULT_WHATSAPP_PREFS)
-  );
-  const [compactPrefs, setCompactPrefs] = useState<CompactIndicatorsPreferences>(() =>
-    loadSavedJson(COMPACT_INDICATORS_PREFS_KEY, DEFAULT_COMPACT_INDICATORS_PREFS)
   );
 
   const {
@@ -250,8 +256,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     setAppVolumePercent,
     toggleAppMute,
   } = useVolume();
-  const { pomodoro, toggleRunning, resetTimer, switchPhase } =
-    usePomodoro(pomodoroPrefs);
+
   const { weather, refresh } = useWeather(weatherPrefs.city);
   const {
     meetings,
@@ -441,9 +446,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       setLiveActivityPrefs(
         loadSavedJson(LIVE_ACTIVITY_PREFS_KEY, DEFAULT_LIVE_ACTIVITY_PREFS)
       );
-      setWeatherPrefs(loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS));
       setCalendarPrefs(loadSavedJson(CALENDAR_PREFS_KEY, DEFAULT_CALENDAR_PREFS));
-      setMediaPrefs(loadSavedJson(MEDIA_PREFS_KEY, DEFAULT_MEDIA_PREFS));
       setRecentFilesPrefs(
         loadSavedJson(RECENT_FILES_PREFS_KEY, DEFAULT_RECENT_FILES_PREFS)
       );
@@ -460,10 +463,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       setBatteryPrefs(loadSavedJson(BATTERY_PREFS_KEY, DEFAULT_BATTERY_PREFS));
       setNotesPrefs(loadSavedJson(NOTES_PREFS_KEY, DEFAULT_NOTES_PREFS));
       setVolumePrefs(loadSavedJson(VOLUME_PREFS_KEY, DEFAULT_VOLUME_PREFS));
-      setPomodoroPrefs(loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS));
       setSysMonPrefs(loadSavedJson(SYSMON_PREFS_KEY, DEFAULT_SYSMON_PREFS));
       setWhatsappPrefs(loadSavedJson(WHATSAPP_PREFS_KEY, DEFAULT_WHATSAPP_PREFS));
-      setCompactPrefs(loadSavedJson(COMPACT_INDICATORS_PREFS_KEY, DEFAULT_COMPACT_INDICATORS_PREFS));
     };
 
     let unlisten: (() => void) | undefined;
@@ -839,13 +840,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     }
   }, 340);
 
-  const compactStripReserve = compactPrefs.enabled ? 225 : 0;
-  const fixedBarWidth = Math.max(
-    96,
-    iconsRowWidth,
-    maxEnabledTabWidth,
-    380 + compactStripReserve
-  );
+  const fixedBarWidth = Math.max(96, iconsRowWidth, maxEnabledTabWidth);
   const targetHeight =
     activePlugin && contentHeight > 0
       ? COLLAPSED_HEIGHT + contentHeight
@@ -1292,263 +1287,6 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
             })
           )}
 
-          {/* INDICATORI COMPATTI NELLA BARRA A RIPOSO (Copertina/Brano, Countdown Pomodoro, Meteo) */}
-          {compactPrefs.enabled && (
-            <>
-              <div className="mx-0.5 h-4 w-px bg-black/15 dark:bg-white/15" />
-              <div className="flex items-center gap-1.5 px-1 text-[10.5px]">
-                {/* 0. Indicatori Privacy Live (Microfono / Fotocamera attivi) */}
-                {compactPrefs.showPrivacyLeds &&
-                  (meetings.micInUse || meetings.cameraInUse) && (
-                    <button
-                      type="button"
-                      onMouseEnter={() => handleIconEnter("meetings")}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleMicMute();
-                      }}
-                      title={`${
-                        meetings.cameraInUse
-                          ? `Fotocamera attiva (${meetings.cameraApps.join(", ")}) · `
-                          : ""
-                      }${
-                        meetings.micInUse
-                          ? `Microfono ${
-                              meetings.micMuted ? "muto" : "attivo"
-                            } (${meetings.micApps.join(", ")})`
-                          : ""
-                      } · Clicca per silenziare/riattivare il microfono`}
-                      className="flex h-6 items-center gap-1.5 rounded-full bg-black/[0.06] px-2 transition hover:bg-black/12 dark:bg-white/[0.08] dark:hover:bg-white/15 cursor-pointer"
-                    >
-                      {meetings.micInUse && (
-                        <span
-                          className={`h-2 w-2 rounded-full ${
-                            meetings.micMuted
-                              ? "bg-rose-500"
-                              : "animate-pulse bg-amber-500"
-                          }`}
-                        />
-                      )}
-                      {meetings.cameraInUse && (
-                        <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-                      )}
-                    </button>
-                  )}
-
-                {/* 1. Piccola copertina, titolo brano / verso Karaoke live ed equalizzatore a 3 barre */}
-                {compactPrefs.showMedia && (() => {
-                  let activeCompactLyric: string | null = null;
-                  if (
-                    media?.isPlaying &&
-                    mediaPrefs.showCompactLyricLine &&
-                    lyrics.status === "synced" &&
-                    !lyrics.instrumental &&
-                    lyrics.lines.length > 0
-                  ) {
-                    const effPos = Math.max(
-                      0,
-                      livePositionMs + (mediaPrefs.lyricsOffsetMs ?? 0)
-                    );
-                    if (effPos + 140 >= lyrics.lines[0].timeMs) {
-                      let found = lyrics.lines[0].text;
-                      for (let i = 0; i < lyrics.lines.length; i++) {
-                        if (effPos + 140 >= lyrics.lines[i].timeMs) {
-                          found = lyrics.lines[i].text;
-                        } else {
-                          break;
-                        }
-                      }
-                      activeCompactLyric = found;
-                    }
-                  }
-
-                  const displayCompactText = activeCompactLyric
-                    ? activeCompactLyric
-                    : media
-                    ? media.title
-                    : "In pausa";
-
-                  return (
-                  <button
-                    type="button"
-                    onMouseEnter={() => handleIconEnter("media")}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setPinnedPlugin((prev) =>
-                        prev === "media" ? null : "media"
-                      );
-                    }}
-                    title={
-                      media
-                        ? `${media.title}${
-                            media.artist ? ` · ${media.artist}` : ""
-                          }${activeCompactLyric ? `\n♪ ${activeCompactLyric}` : ""}`
-                        : "Nessun brano in riproduzione"
-                    }
-                    className={`flex h-6 ${
-                      activeCompactLyric ? "w-[138px]" : "w-[114px]"
-                    } items-center gap-1.5 rounded-full bg-black/[0.045] px-1.5 text-left transition-all hover:bg-black/10 dark:bg-white/[0.06] dark:hover:bg-white/12 cursor-pointer`}
-                  >
-                    {media?.thumbnail ? (
-                      <img
-                        src={media.thumbnail}
-                        alt=""
-                        className="h-4 w-4 shrink-0 rounded-[5px] object-cover ring-1 ring-black/10 dark:ring-white/15"
-                      />
-                    ) : (
-                      <span
-                        className={`h-2 w-2 shrink-0 rounded-full ${
-                          media?.isPlaying
-                            ? "bg-emerald-400"
-                            : "bg-zinc-400/60"
-                        }`}
-                      />
-                    )}
-                    <span
-                      style={
-                        activeCompactLyric
-                          ? { color: "var(--wdi-accent)" }
-                          : undefined
-                      }
-                      className="min-w-0 flex-1 truncate font-semibold leading-none"
-                    >
-                      {displayCompactText}
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className="flex h-2.5 shrink-0 items-end gap-[1.5px] pr-0.5"
-                    >
-                      {[0, 0.22, 0.44].map((delay, idx) => (
-                        <span
-                          key={idx}
-                          style={
-                            media?.isPlaying
-                              ? {
-                                  animationDelay: `${delay}s`,
-                                  backgroundColor: "#10b981",
-                                }
-                              : { transform: "scaleY(0.32)" }
-                          }
-                          className={`h-2.5 w-[2px] rounded-full ${
-                            media?.isPlaying
-                              ? "wdi-eq-active"
-                              : "bg-zinc-400/50"
-                          }`}
-                        />
-                      ))}
-                    </span>
-                  </button>
-                  );
-                })()}
-
-                {/* 2. Countdown Pomodoro attivo con anello circolare di avanzamento */}
-                {compactPrefs.showPomodoro && pomodoro.isRunning && (() => {
-                  const ratio =
-                    pomodoro.totalSeconds > 0
-                      ? Math.max(
-                          0,
-                          Math.min(
-                            1,
-                            pomodoro.secondsLeft / pomodoro.totalSeconds
-                          )
-                        )
-                      : 0;
-                  const ringR = 5;
-                  const ringC = 2 * Math.PI * ringR;
-                  const ringOffset = ringC * (1 - ratio);
-                  return (
-                    <button
-                      type="button"
-                      onMouseEnter={() => handleIconEnter("pomodoro")}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setPinnedPlugin((prev) =>
-                          prev === "pomodoro" ? null : "pomodoro"
-                        );
-                      }}
-                      title="Timer Pomodoro attivo"
-                      className="flex h-6 items-center gap-1.5 rounded-full bg-rose-500/15 px-2 font-bold tabular-nums text-rose-600 transition hover:bg-rose-500/25 dark:text-rose-300 cursor-pointer"
-                    >
-                      <svg
-                        className="h-3.5 w-3.5 -rotate-90 shrink-0"
-                        viewBox="0 0 14 14"
-                      >
-                        <circle
-                          cx="7"
-                          cy="7"
-                          r={ringR}
-                          fill="none"
-                          stroke="currentColor"
-                          strokeOpacity="0.25"
-                          strokeWidth="2"
-                        />
-                        <circle
-                          cx="7"
-                          cy="7"
-                          r={ringR}
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeDasharray={ringC}
-                          strokeDashoffset={ringOffset}
-                        />
-                      </svg>
-                      <span>
-                        {String(
-                          Math.floor(pomodoro.secondsLeft / 60)
-                        ).padStart(2, "0")}
-                        :{String(pomodoro.secondsLeft % 60).padStart(2, "0")}
-                      </span>
-                    </button>
-                  );
-                })()}
-
-                {/* 3. Piccola icona meteo e temperatura */}
-                {compactPrefs.showWeather && (
-                  <button
-                    type="button"
-                    onMouseEnter={() => handleIconEnter("weather")}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setPinnedPlugin((prev) =>
-                        prev === "weather" ? null : "weather"
-                      );
-                    }}
-                    title={
-                      weather
-                        ? `${weather.city}: ${weather.conditionLabel}`
-                        : "Meteo locale"
-                    }
-                    className="flex h-6 items-center gap-1 rounded-full bg-black/[0.045] px-2 font-bold tabular-nums transition hover:bg-black/10 dark:bg-white/[0.06] dark:hover:bg-white/12 cursor-pointer"
-                  >
-                    <PluginIcon
-                      id="weather"
-                      media={media}
-                      volume={volume}
-                      pomodoro={pomodoro}
-                      weather={weather}
-                      sysmon={sysmon}
-                      network={network}
-                      battery={battery}
-                      calendarHasUpcoming={calendarHasUpcoming}
-                      weatherIconStyle={appearancePrefs.weatherIconStyle}
-                    />
-                    <span>
-                      {weather
-                        ? `${Math.round(
-                            weatherPrefs.unit === "F"
-                              ? (weather.tempC * 9) / 5 + 32
-                              : weather.tempC
-                          )}°`
-                        : "--°"}
-                    </span>
-                  </button>
-                )}
-              </div>
-            </>
-          )}
-
           {/* Separatore verticale */}
           <div className="mx-0.5 h-4 w-px bg-black/15 dark:bg-white/15" />
 
@@ -1647,21 +1385,20 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     karaokeFontSize={mediaPrefs.karaokeFontSize}
                     lyricsOffsetMs={mediaPrefs.lyricsOffsetMs}
                     onToggleLyrics={() => {
-                      const next = {
+                      onUpdateMediaPrefs({
                         ...mediaPrefs,
                         showLyrics: !mediaPrefs.showLyrics,
-                      };
-                      setMediaPrefs(next);
-                      savePrefJson(MEDIA_PREFS_KEY, next);
+                      });
                     }}
                     onTogglePlayPause={togglePlayPause}
                     onNext={nextTrack}
                     onPrev={prevTrack}
                     onSeekMs={seekToMs}
                     onChangeOffsetMs={(nextOffset) => {
-                      const next = { ...mediaPrefs, lyricsOffsetMs: nextOffset };
-                      setMediaPrefs(next);
-                      savePrefJson(MEDIA_PREFS_KEY, next);
+                      onUpdateMediaPrefs({
+                        ...mediaPrefs,
+                        lyricsOffsetMs: nextOffset,
+                      });
                     }}
                     onRetryLyrics={retryLyrics}
                   />
@@ -1855,9 +1592,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                   <PomodoroExpandedCard
                     pomodoro={pomodoro}
                     prefs={pomodoroPrefs}
-                    onToggleRunning={toggleRunning}
-                    onReset={resetTimer}
-                    onSwitchPhase={switchPhase}
+                    onToggleRunning={onPomodoroToggleRunning}
+                    onReset={onPomodoroReset}
+                    onSwitchPhase={onPomodoroSwitchPhase}
                   />
                 )}
 
@@ -1929,13 +1666,240 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   );
 };
 
-// Pillola minimale quando la Modalità riposo "Ultra-compatta" è attiva (tutti i widget spenti)
+// Sotto-pillole modulari in modalità Ultra-compatta: ogni hook si attiva SOLO se la relativa pillola è abilitata
+const UltraPrivacyPill: React.FC = () => {
+  const { meetings, toggleMicMute } = useMeetings();
+  if (!meetings.micInUse && !meetings.cameraInUse) return null;
+
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        toggleMicMute();
+      }}
+      title={`${
+        meetings.cameraInUse
+          ? `Fotocamera attiva (${meetings.cameraApps.join(", ")}) · `
+          : ""
+      }${
+        meetings.micInUse
+          ? `Microfono ${meetings.micMuted ? "muto" : "attivo"} (${meetings.micApps.join(", ")})`
+          : ""
+      } · Clicca per silenziare/riattivare il microfono`}
+      className="flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-black/[0.08] px-1.5 transition hover:bg-black/15 dark:bg-white/[0.1] dark:hover:bg-white/20 cursor-pointer"
+    >
+      {meetings.micInUse && (
+        <span
+          className={`h-1.5 w-1.5 rounded-full ${
+            meetings.micMuted ? "bg-rose-500" : "animate-pulse bg-amber-500"
+          }`}
+        />
+      )}
+      {meetings.cameraInUse && (
+        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+      )}
+    </button>
+  );
+};
+
+const UltraMediaPill: React.FC<{
+  mediaPrefs: MediaPreferences;
+  onWakeToMedia: () => void;
+}> = ({ mediaPrefs, onWakeToMedia }) => {
+  const { media, lyrics, livePositionMs } = useSmtcMedia({
+    positionTickMs: mediaPrefs.showCompactLyricLine ? 200 : 0,
+    skipApps: true,
+  });
+
+  if (!media || !media.isPlaying) return null;
+
+  let activeCompactLyric: string | null = null;
+  if (
+    mediaPrefs.showCompactLyricLine &&
+    lyrics.status === "synced" &&
+    !lyrics.instrumental &&
+    lyrics.lines.length > 0
+  ) {
+    const effPos = Math.max(0, livePositionMs + (mediaPrefs.lyricsOffsetMs ?? 0));
+    if (effPos + 140 >= lyrics.lines[0].timeMs) {
+      let found = lyrics.lines[0].text;
+      for (let i = 0; i < lyrics.lines.length; i++) {
+        if (effPos + 140 >= lyrics.lines[i].timeMs) {
+          found = lyrics.lines[i].text;
+        } else {
+          break;
+        }
+      }
+      activeCompactLyric = found;
+    }
+  }
+
+  const displayText = activeCompactLyric || media.title;
+
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onWakeToMedia();
+      }}
+      title={`${media.title}${media.artist ? ` · ${media.artist}` : ""}${
+        activeCompactLyric ? `\n♪ ${activeCompactLyric}` : ""
+      } · Clicca per aprire Media Control`}
+      className={`flex h-[18px] ${
+        activeCompactLyric ? "max-w-[168px]" : "max-w-[130px]"
+      } shrink-0 items-center gap-1 rounded-full bg-black/[0.06] px-1.5 text-[9.5px] transition hover:bg-black/12 dark:bg-white/[0.09] dark:hover:bg-white/15 cursor-pointer`}
+    >
+      {media.thumbnail ? (
+        <img
+          src={media.thumbnail}
+          alt=""
+          className="h-3 w-3 shrink-0 rounded-[4px] object-cover ring-1 ring-black/10 dark:ring-white/15"
+        />
+      ) : (
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+      )}
+      <span
+        style={activeCompactLyric ? { color: "var(--wdi-accent)" } : undefined}
+        className="min-w-0 truncate font-semibold leading-none"
+      >
+        {displayText}
+      </span>
+      <span
+        aria-hidden="true"
+        className="flex h-2 shrink-0 items-end gap-[1.5px]"
+      >
+        {[0, 0.22, 0.44].map((delay, idx) => (
+          <span
+            key={idx}
+            style={{
+              animationDelay: `${delay}s`,
+              backgroundColor: "#10b981",
+            }}
+            className="wdi-eq-active h-2 w-[1.5px] rounded-full"
+          />
+        ))}
+      </span>
+    </button>
+  );
+};
+
+const UltraPomodoroPill: React.FC<{
+  pomodoro: PomodoroState;
+  onWakeToPomodoro: () => void;
+}> = ({ pomodoro, onWakeToPomodoro }) => {
+  if (!pomodoro.isRunning) return null;
+
+  const ratio =
+    pomodoro.totalSeconds > 0
+      ? Math.max(0, Math.min(1, pomodoro.secondsLeft / pomodoro.totalSeconds))
+      : 0;
+  const ringR = 4.5;
+  const ringC = 2 * Math.PI * ringR;
+  const ringOffset = ringC * (1 - ratio);
+
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onWakeToPomodoro();
+      }}
+      title="Timer Pomodoro attivo · Clicca per aprire"
+      className="flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-rose-500/15 px-1.5 text-[9.5px] font-bold tabular-nums text-rose-600 transition hover:bg-rose-500/25 dark:text-rose-300 cursor-pointer"
+    >
+      <svg className="h-3 w-3 -rotate-90 shrink-0" viewBox="0 0 12 12">
+        <circle
+          cx="6"
+          cy="6"
+          r={ringR}
+          fill="none"
+          stroke="currentColor"
+          strokeOpacity="0.25"
+          strokeWidth="1.8"
+        />
+        <circle
+          cx="6"
+          cy="6"
+          r={ringR}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeDasharray={ringC}
+          strokeDashoffset={ringOffset}
+        />
+      </svg>
+      <span className="leading-none">
+        {String(Math.floor(pomodoro.secondsLeft / 60)).padStart(2, "0")}:
+        {String(pomodoro.secondsLeft % 60).padStart(2, "0")}
+      </span>
+    </button>
+  );
+};
+
+const UltraWeatherPill: React.FC<{
+  weatherPrefs: WeatherPreferences;
+  weatherIconStyle: AppearancePreferences["weatherIconStyle"];
+  onWakeToWeather: () => void;
+}> = ({ weatherPrefs, weatherIconStyle, onWakeToWeather }) => {
+  const { weather } = useWeather(weatherPrefs.city);
+  if (!weather) return null;
+
+  const tempVal = Math.round(
+    weatherPrefs.unit === "F" ? (weather.tempC * 9) / 5 + 32 : weather.tempC
+  );
+
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onWakeToWeather();
+      }}
+      title={`${weather.city}: ${weather.conditionLabel} · Clicca per aprire Meteo`}
+      className="flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-black/[0.06] px-1.5 text-[9.5px] font-bold tabular-nums transition hover:bg-black/12 dark:bg-white/[0.09] dark:hover:bg-white/15 cursor-pointer"
+    >
+      <WeatherConditionGraphic
+        condition={weather.condition}
+        isDay={weather.isDay}
+        style={weatherIconStyle}
+        className="h-3 w-3 shrink-0"
+      />
+      <span className="leading-none">{tempVal}°</span>
+    </button>
+  );
+};
+
+// Modalità "Ultra-compatta": mostra solo le pillole attive/in uso (se abilitate) e il pulsante per riaprire la barra
 const UltraCompactPill: React.FC<{
   appearancePrefs: AppearancePreferences;
+  compactPrefs: CompactIndicatorsPreferences;
+  mediaPrefs: MediaPreferences;
+  weatherPrefs: WeatherPreferences;
+  pomodoro: PomodoroState;
   onExitUltraCompact: () => void;
-}> = ({ appearancePrefs, onExitUltraCompact }) => {
+  onWakeToPlugin: (pluginId: PluginId) => void;
+}> = ({
+  appearancePrefs,
+  compactPrefs,
+  mediaPrefs,
+  weatherPrefs,
+  pomodoro,
+  onExitUltraCompact,
+  onWakeToPlugin,
+}) => {
   const pillRef = useRef<HTMLDivElement>(null);
-  const pillW = 74;
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [measuredWidth, setMeasuredWidth] = useState<number>(74);
+  const lastBoundsRef = useRef<{ x: number; width: number; height: number }>({
+    x: -1,
+    width: -1,
+    height: -1,
+  });
+
+  const pillW = Math.max(74, Math.min(720, measuredWidth));
   const pillH = ULTRA_COMPACT_HEIGHT;
   const ear = ULTRA_EAR_RADIUS;
   const bot = ULTRA_BOTTOM_RADIUS;
@@ -1950,23 +1914,48 @@ const UltraCompactPill: React.FC<{
 
   useEffect(() => {
     const syncBounds = () => {
+      if (contentRef.current) {
+        const w = Math.ceil(contentRef.current.getBoundingClientRect().width);
+        if (w > 0) {
+          setMeasuredWidth((prev) => (Math.abs(prev - w) >= 1 ? w : prev));
+        }
+      }
       if (!pillRef.current) return;
       const rect = pillRef.current.getBoundingClientRect();
       if (rect.width > 0) {
-        invoke("update_interactive_bounds", {
-          rect: {
-            x: rect.left - ear,
-            y: 0,
-            width: rect.width + ear * 2,
-            height: rect.height,
-          },
-        }).catch(() => {});
+        const nextX = Math.round((rect.left - ear) * 2) / 2;
+        const nextW = Math.round((rect.width + ear * 2) * 2) / 2;
+        const nextH = Math.round(rect.height * 2) / 2;
+        const prev = lastBoundsRef.current;
+        if (
+          Math.abs(prev.x - nextX) >= 0.5 ||
+          Math.abs(prev.width - nextW) >= 0.5 ||
+          Math.abs(prev.height - nextH) >= 0.5
+        ) {
+          lastBoundsRef.current = { x: nextX, width: nextW, height: nextH };
+          invoke("update_interactive_bounds", {
+            rect: {
+              x: nextX,
+              y: 0,
+              width: nextW,
+              height: nextH,
+            },
+          }).catch(() => {});
+        }
       }
     };
+
     syncBounds();
-    const timer = window.setInterval(syncBounds, 250);
-    return () => window.clearInterval(timer);
-  }, [ear]);
+    const ro = new ResizeObserver(syncBounds);
+    if (contentRef.current) ro.observe(contentRef.current);
+    if (pillRef.current) ro.observe(pillRef.current);
+    window.addEventListener("resize", syncBounds);
+
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", syncBounds);
+    };
+  }, [ear, pillW]);
 
   const isDocDark =
     typeof document !== "undefined" &&
@@ -1988,12 +1977,10 @@ const UltraCompactPill: React.FC<{
             console.error
           );
         }}
-        title="Modalità Ultra-compatta attiva (widget spenti) · Clicca per riattivare la barra"
+        title="Modalità Ultra-compatta attiva · Clicca per riaprire la barra completa"
         style={{ width: pillW, height: pillH }}
-        className={`group relative z-30 flex items-center justify-center gap-2 cursor-pointer ${
-          surfaceVisuals.isDarkSurface
-            ? "dark text-zinc-50"
-            : "text-zinc-900"
+        className={`group relative z-30 flex items-center justify-center cursor-pointer ${
+          surfaceVisuals.isDarkSurface ? "dark text-zinc-50" : "text-zinc-900"
         }`}
       >
         <svg
@@ -2034,20 +2021,50 @@ const UltraCompactPill: React.FC<{
           />
         </svg>
 
-        <span className="h-1.5 w-1.5 rounded-full bg-zinc-400 transition-colors group-hover:bg-sky-500 dark:bg-zinc-500 dark:group-hover:bg-sky-400" />
-        <svg
-          className="h-3.5 w-3.5 text-zinc-700 transition-transform duration-200 group-hover:scale-110 group-hover:text-sky-500 dark:text-zinc-300 dark:group-hover:text-sky-400"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          viewBox="0 0 24 24"
+        <div
+          ref={contentRef}
+          className="flex h-full items-center justify-center gap-1.5 px-3 whitespace-nowrap"
         >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"
-          />
-        </svg>
+          {compactPrefs.enabled && compactPrefs.showPrivacyLeds && (
+            <UltraPrivacyPill />
+          )}
+          {compactPrefs.enabled && compactPrefs.showMedia && (
+            <UltraMediaPill
+              mediaPrefs={mediaPrefs}
+              onWakeToMedia={() => onWakeToPlugin("media")}
+            />
+          )}
+          {compactPrefs.enabled && compactPrefs.showPomodoro && (
+            <UltraPomodoroPill
+              pomodoro={pomodoro}
+              onWakeToPomodoro={() => onWakeToPlugin("pomodoro")}
+            />
+          )}
+          {compactPrefs.enabled && compactPrefs.showWeather && (
+            <UltraWeatherPill
+              weatherPrefs={weatherPrefs}
+              weatherIconStyle={appearancePrefs.weatherIconStyle}
+              onWakeToWeather={() => onWakeToPlugin("weather")}
+            />
+          )}
+
+          <div className="flex items-center gap-1.5 pl-0.5">
+            <span className="h-1.5 w-1.5 rounded-full bg-zinc-400 transition-colors group-hover:bg-sky-500 dark:bg-zinc-500 dark:group-hover:bg-sky-400" />
+            <svg
+              className="h-3.5 w-3.5 text-zinc-700 transition-transform duration-200 group-hover:scale-110 group-hover:text-sky-500 dark:text-zinc-300 dark:group-hover:text-sky-400"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"
+              />
+            </svg>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -2060,6 +2077,44 @@ export const DynamicIsland: React.FC = () => {
   const [appearancePrefs, setAppearancePrefs] = useState<AppearancePreferences>(
     () => loadSavedJson(APPEARANCE_PREFS_KEY, DEFAULT_APPEARANCE_PREFS)
   );
+  const [compactPrefs, setCompactPrefs] = useState<CompactIndicatorsPreferences>(
+    () =>
+      loadSavedJson(
+        COMPACT_INDICATORS_PREFS_KEY,
+        DEFAULT_COMPACT_INDICATORS_PREFS
+      )
+  );
+  const [mediaPrefs, setMediaPrefs] = useState<MediaPreferences>(() =>
+    loadSavedJson(MEDIA_PREFS_KEY, DEFAULT_MEDIA_PREFS)
+  );
+  const [weatherPrefs, setWeatherPrefs] = useState<WeatherPreferences>(() =>
+    loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS)
+  );
+  const [pomodoroPrefs, setPomodoroPrefs] = useState<PomodoroPreferences>(() =>
+    loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS)
+  );
+
+  // Timer Pomodoro sollevato qui così prosegue senza interruzioni anche in modalità Ultra-compatta
+  const { pomodoro, toggleRunning, resetTimer, switchPhase } =
+    usePomodoro(pomodoroPrefs);
+
+  // Comunica al backend quali listener ultra-leggeri mantenere attivi in modalità Ultra-compatta
+  useEffect(() => {
+    invoke("set_ultra_compact_live_pills", {
+      meetings: Boolean(compactPrefs.enabled && compactPrefs.showPrivacyLeds),
+      media: Boolean(compactPrefs.enabled && compactPrefs.showMedia),
+      mediaLyrics: Boolean(
+        compactPrefs.enabled &&
+          compactPrefs.showMedia &&
+          mediaPrefs.showCompactLyricLine
+      ),
+    }).catch(() => {});
+  }, [
+    compactPrefs.enabled,
+    compactPrefs.showPrivacyLeds,
+    compactPrefs.showMedia,
+    mediaPrefs.showCompactLyricLine,
+  ]);
 
   // Sincronizza stato Ultra-compatta con backend Rust (avvio in Ultra-compatta e toggle dal menu)
   useEffect(() => {
@@ -2114,20 +2169,36 @@ export const DynamicIsland: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    const reloadAppearance = () => {
+    const reloadSharedPrefs = () => {
       setAppearancePrefs(
         loadSavedJson(APPEARANCE_PREFS_KEY, DEFAULT_APPEARANCE_PREFS)
       );
+      setCompactPrefs(
+        loadSavedJson(
+          COMPACT_INDICATORS_PREFS_KEY,
+          DEFAULT_COMPACT_INDICATORS_PREFS
+        )
+      );
+      setMediaPrefs(loadSavedJson(MEDIA_PREFS_KEY, DEFAULT_MEDIA_PREFS));
+      setWeatherPrefs(loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS));
+      setPomodoroPrefs(
+        loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS)
+      );
     };
     let unlisten: (() => void) | undefined;
-    listen("settings:prefs-updated", reloadAppearance).then((fn) => {
+    listen("settings:prefs-updated", reloadSharedPrefs).then((fn) => {
       unlisten = fn;
     });
-    window.addEventListener("storage", reloadAppearance);
+    window.addEventListener("storage", reloadSharedPrefs);
     return () => {
       if (unlisten) unlisten();
-      window.removeEventListener("storage", reloadAppearance);
+      window.removeEventListener("storage", reloadSharedPrefs);
     };
+  }, []);
+
+  const handleUpdateMediaPrefs = useCallback((next: MediaPreferences) => {
+    setMediaPrefs(next);
+    savePrefJson(MEDIA_PREFS_KEY, next);
   }, []);
 
   const handleEnterUltraCompact = useCallback(() => {
@@ -2140,6 +2211,12 @@ export const DynamicIsland: React.FC = () => {
     invoke("set_ultra_compact_mode", { enabled: false }).catch(console.error);
   }, []);
 
+  const handleWakeToPlugin = useCallback((pluginId: PluginId) => {
+    setPendingPluginAfterWake(pluginId);
+    setUltraCompact(false);
+    invoke("set_ultra_compact_mode", { enabled: false }).catch(console.error);
+  }, []);
+
   const handleConsumedInitialPlugin = useCallback(() => {
     setPendingPluginAfterWake(null);
   }, []);
@@ -2148,7 +2225,12 @@ export const DynamicIsland: React.FC = () => {
     return (
       <UltraCompactPill
         appearancePrefs={appearancePrefs}
+        compactPrefs={compactPrefs}
+        mediaPrefs={mediaPrefs}
+        weatherPrefs={weatherPrefs}
+        pomodoro={pomodoro}
         onExitUltraCompact={handleExitUltraCompact}
+        onWakeToPlugin={handleWakeToPlugin}
       />
     );
   }
@@ -2156,6 +2238,14 @@ export const DynamicIsland: React.FC = () => {
   return (
     <DynamicIslandActiveWorkspace
       appearancePrefs={appearancePrefs}
+      mediaPrefs={mediaPrefs}
+      onUpdateMediaPrefs={handleUpdateMediaPrefs}
+      weatherPrefs={weatherPrefs}
+      pomodoroPrefs={pomodoroPrefs}
+      pomodoro={pomodoro}
+      onPomodoroToggleRunning={toggleRunning}
+      onPomodoroReset={resetTimer}
+      onPomodoroSwitchPhase={switchPhase}
       initialOpenPlugin={pendingPluginAfterWake}
       onConsumedInitialPlugin={handleConsumedInitialPlugin}
       onEnterUltraCompact={handleEnterUltraCompact}

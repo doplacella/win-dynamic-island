@@ -3,8 +3,15 @@ use std::collections::HashSet;
 use std::ffi::{c_void, OsStr};
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
+
+static MEETINGS_LIVE_IN_ULTRA: AtomicBool = AtomicBool::new(true);
+
+pub fn set_meetings_live_in_ultra(enabled: bool) {
+    MEETINGS_LIVE_IN_ULTRA.store(enabled, Ordering::SeqCst);
+}
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, State};
 use windows::core::{w, HSTRING, PCWSTR};
@@ -242,12 +249,14 @@ pub fn init_meetings(app: AppHandle) -> MeetingsState {
         let mut last_poll = Instant::now() - Duration::from_secs(5);
 
         loop {
-            if crate::is_widgets_paused() {
+            let paused = crate::is_widgets_paused();
+            if paused && !MEETINGS_LIVE_IN_ULTRA.load(Ordering::SeqCst) {
                 std::thread::sleep(Duration::from_millis(500));
                 continue;
             }
 
-            if let Ok(cmd) = cmd_rx.recv_timeout(Duration::from_millis(120)) {
+            let wait_ms = if paused { 250 } else { 120 };
+            if let Ok(cmd) = cmd_rx.recv_timeout(Duration::from_millis(wait_ms)) {
                 match cmd {
                     MeetingsCommand::ToggleMicMute => {
                         if let Ok(ep) = get_default_capture_endpoint() {
@@ -271,7 +280,12 @@ pub fn init_meetings(app: AppHandle) -> MeetingsState {
                 last_poll = Instant::now() - Duration::from_secs(5);
             }
 
-            if last_poll.elapsed() >= Duration::from_millis(1100) {
+            let poll_every = if paused {
+                Duration::from_millis(2500)
+            } else {
+                Duration::from_millis(1100)
+            };
+            if last_poll.elapsed() >= poll_every {
                 last_poll = Instant::now();
                 let next_payload = read_meetings_payload();
                 let mut guard = current_clone.lock().unwrap();
