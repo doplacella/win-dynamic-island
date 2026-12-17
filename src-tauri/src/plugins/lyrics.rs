@@ -87,7 +87,7 @@ impl LyricsCoordinator {
         tauri::async_runtime::spawn(async move {
             let client = reqwest::Client::builder()
                 .timeout(Duration::from_secs(9))
-                .user_agent("WinDynamicIsland/0.44.0 (https://github.com/doplacella/win-dynamic-island)")
+                .user_agent("WinDynamicIsland/0.47.0 (https://github.com/doplacella/win-dynamic-island)")
                 .build()
                 .unwrap_or_else(|_| reqwest::Client::new());
 
@@ -381,58 +381,78 @@ fn score_lrclib_candidate(
         }
     }
 
-    let target_t = norm_title.to_lowercase();
-    let target_a = norm_artist.to_lowercase();
+    let calc_pair_score = |t: &str, a: &str| -> i32 {
+        let mut s = 0i32;
+        let target_t = t.to_lowercase();
+        let target_a = a.to_lowercase();
 
-    if let Some(ref rt) = rec.track_name {
-        let rtl = rt.trim().to_lowercase();
-        if rtl == target_t {
-            score += 45;
-        } else if !target_t.is_empty() && (rtl.contains(&target_t) || target_t.contains(&rtl)) {
-            score += 20;
-        }
-    }
-
-    if let Some(ref ra) = rec.artist_name {
-        let ral = ra.trim().to_lowercase();
-        if !target_a.is_empty() {
-            if ral == target_a {
-                score += 40;
-            } else if ral.contains(&target_a) || target_a.contains(&ral) {
-                score += 20;
+        if let Some(ref rt) = rec.track_name {
+            let rtl = rt.trim().to_lowercase();
+            if !target_t.is_empty() {
+                if rtl == target_t {
+                    s += 45;
+                } else if rtl.contains(&target_t) || target_t.contains(&rtl) {
+                    s += 20;
+                }
             }
         }
-    }
 
-    score
+        if let Some(ref ra) = rec.artist_name {
+            let ral = ra.trim().to_lowercase();
+            if !target_a.is_empty() {
+                if ral == target_a {
+                    s += 40;
+                } else if ral.contains(&target_a) || target_a.contains(&ral) {
+                    s += 20;
+                }
+            }
+        }
+        s
+    };
+
+    let direct_score = calc_pair_score(norm_title, norm_artist);
+    let swapped_score = if !norm_title.is_empty() && !norm_artist.is_empty() {
+        calc_pair_score(norm_artist, norm_title).saturating_sub(4)
+    } else {
+        0
+    };
+
+    score + direct_score.max(swapped_score)
 }
 
 async fn fetch_lyrics_for_track(client: &reqwest::Client, query: &LyricsQuery) -> LyricsPayload {
     let (norm_title, norm_artist) = split_combined_title_artist(&query.title, &query.artist);
     let clean_album = clean_metadata_text(&query.album);
 
-    // 1. Ricerca precisa su LRCLIB (/api/get)
-    let mut params: Vec<(&str, String)> = vec![
-        ("track_name", norm_title.clone()),
-        ("artist_name", norm_artist.clone()),
-    ];
-    if !clean_album.is_empty() {
-        params.push(("album_name", clean_album));
-    }
-    if query.duration_sec > 0 {
-        params.push(("duration", query.duration_sec.to_string()));
+    // 1. Ricerca precisa su LRCLIB (/api/get), provando anche l'ordine invertito per le radio ICY
+    let mut get_attempts: Vec<(String, String)> = vec![(norm_title.clone(), norm_artist.clone())];
+    if query.duration_sec == 0 && !norm_title.is_empty() && !norm_artist.is_empty() && norm_title != norm_artist {
+        get_attempts.push((norm_artist.clone(), norm_title.clone()));
     }
 
-    if let Ok(resp) = client
-        .get("https://lrclib.net/api/get")
-        .query(&params)
-        .send()
-        .await
-    {
-        if resp.status().is_success() {
-            if let Ok(rec) = resp.json::<LrcLibRecord>().await {
-                if let Some(payload) = record_to_payload(&query.track_key, rec, query.duration_sec) {
-                    return payload;
+    for (try_title, try_artist) in get_attempts {
+        let mut params: Vec<(&str, String)> = vec![
+            ("track_name", try_title),
+            ("artist_name", try_artist),
+        ];
+        if !clean_album.is_empty() {
+            params.push(("album_name", clean_album.clone()));
+        }
+        if query.duration_sec > 0 {
+            params.push(("duration", query.duration_sec.to_string()));
+        }
+
+        if let Ok(resp) = client
+            .get("https://lrclib.net/api/get")
+            .query(&params)
+            .send()
+            .await
+        {
+            if resp.status().is_success() {
+                if let Ok(rec) = resp.json::<LrcLibRecord>().await {
+                    if let Some(payload) = record_to_payload(&query.track_key, rec, query.duration_sec) {
+                        return payload;
+                    }
                 }
             }
         }
@@ -482,6 +502,25 @@ async fn fetch_lyrics_for_track(client: &reqwest::Client, query: &LyricsQuery) -
     }
 }
 
+pub async fn fetch_lyrics_once(
+    client: &reqwest::Client,
+    track_key: &str,
+    title: &str,
+    artist: &str,
+    album: &str,
+    duration_sec: u64,
+) -> LyricsPayload {
+    let query = LyricsQuery {
+        track_key: track_key.to_string(),
+        title: title.to_string(),
+        artist: artist.to_string(),
+        album: album.to_string(),
+        duration_sec,
+        force_refresh: false,
+    };
+    fetch_lyrics_for_track(client, &query).await
+}
+
 fn finalize_line_end_times(lines: &mut [LyricLine], duration_sec: u64) {
     let track_end_ms = if duration_sec > 0 {
         duration_sec * 1000
@@ -511,6 +550,11 @@ fn record_to_payload(
 ) -> Option<LyricsPayload> {
     let source_title = rec.track_name.clone();
     let source_artist = rec.artist_name.clone();
+    let eff_duration_sec = if duration_sec > 0 {
+        duration_sec
+    } else {
+        rec.duration.unwrap_or(0.0).round().max(0.0) as u64
+    };
 
     if rec.instrumental.unwrap_or(false) {
         return Some(LyricsPayload {
@@ -521,7 +565,7 @@ fn record_to_payload(
             source_artist,
             lines: vec![LyricLine {
                 time_ms: 0,
-                end_time_ms: duration_sec.max(1) * 1000,
+                end_time_ms: eff_duration_sec.max(1) * 1000,
                 text: "♪ Brano strumentale ♪".to_string(),
                 words: Vec::new(),
             }],
@@ -531,7 +575,7 @@ fn record_to_payload(
     if let Some(ref synced) = rec.synced_lyrics {
         let mut lines = parse_lrc_lines(synced);
         if !lines.is_empty() {
-            finalize_line_end_times(&mut lines, duration_sec);
+            finalize_line_end_times(&mut lines, eff_duration_sec);
             return Some(LyricsPayload {
                 track_key: track_key.to_string(),
                 status: "synced".to_string(),
@@ -552,8 +596,8 @@ fn record_to_payload(
             .collect();
 
         if !raw_lines.is_empty() {
-            let total_ms = if duration_sec > 0 {
-                duration_sec * 1000
+            let total_ms = if eff_duration_sec > 0 {
+                eff_duration_sec * 1000
             } else {
                 (raw_lines.len() as u64) * 3500
             };
@@ -571,7 +615,7 @@ fn record_to_payload(
                     }
                 })
                 .collect();
-            finalize_line_end_times(&mut lines, duration_sec);
+            finalize_line_end_times(&mut lines, eff_duration_sec);
 
             return Some(LyricsPayload {
                 track_key: track_key.to_string(),

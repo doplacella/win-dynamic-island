@@ -1,7 +1,10 @@
+use super::lyrics::{fetch_lyrics_once, LyricsPayload};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
 
@@ -131,7 +134,7 @@ fn normalize_match_token(raw: &str) -> String {
 fn build_http_client(timeout_secs: u64) -> reqwest::Client {
     reqwest::Client::builder()
         .timeout(Duration::from_secs(timeout_secs))
-        .user_agent("WinDynamicIsland/0.44.0 (https://github.com/doplacella/win-dynamic-island)")
+        .user_agent("WinDynamicIsland/0.47.0 (https://github.com/doplacella/win-dynamic-island)")
         .build()
         .unwrap_or_else(|_| reqwest::Client::new())
 }
@@ -403,4 +406,398 @@ pub async fn lookup_italian_radio_streams(
     }
 
     Ok(matches)
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RadioNowPlayingPayload {
+    pub stream_url: String,
+    pub raw_title: Option<String>,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub supports_icy: bool,
+    pub icy_name: Option<String>,
+}
+
+struct RadioLyricsCache {
+    map: HashMap<String, LyricsPayload>,
+    order: VecDeque<String>,
+}
+
+fn radio_lyrics_cache() -> &'static Mutex<RadioLyricsCache> {
+    static CACHE: OnceLock<Mutex<RadioLyricsCache>> = OnceLock::new();
+    CACHE.get_or_init(|| {
+        Mutex::new(RadioLyricsCache {
+            map: HashMap::new(),
+            order: VecDeque::new(),
+        })
+    })
+}
+
+fn decode_icy_bytes(bytes: &[u8]) -> String {
+    let trimmed = match bytes.iter().position(|&b| b == 0) {
+        Some(i) => &bytes[..i],
+        None => bytes,
+    };
+    match std::str::from_utf8(trimmed) {
+        Ok(s) => s.to_string(),
+        Err(_) => trimmed.iter().map(|&b| b as char).collect(),
+    }
+}
+
+fn decode_html_entities(input: &str) -> String {
+    input
+        .replace("&amp;", "&")
+        .replace("&apos;", "'")
+        .replace("&#39;", "'")
+        .replace("&#039;", "'")
+        .replace("&quot;", "\"")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&nbsp;", " ")
+}
+
+fn extract_icy_stream_title(meta_block: &str) -> Option<String> {
+    let lower = meta_block.to_ascii_lowercase();
+    let needle = "streamtitle='";
+    let start_idx = lower.find(needle)?;
+    let rest = &meta_block[start_idx + needle.len()..];
+
+    // Cerca il terminatore "';" per non troncare apostrofi italiani/inglesi interni (es. L'estate, I'm)
+    let end_idx = rest.find("';").or_else(|| rest.rfind('\''))?;
+    let raw = decode_html_entities(&rest[..end_idx]);
+    let cleaned = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    if cleaned.is_empty() {
+        None
+    } else {
+        Some(cleaned)
+    }
+}
+
+fn is_non_song_slogan(raw: &str, station_name: &str) -> bool {
+    let norm = normalize_match_token(raw);
+    if norm.len() < 3 {
+        return true;
+    }
+
+    let station_norm = normalize_match_token(station_name);
+    if !station_norm.is_empty() && norm == station_norm {
+        return true;
+    }
+
+    let low = raw.trim().to_ascii_lowercase();
+    let exact_junk = [
+        "on air",
+        "in diretta",
+        "diretta",
+        "live",
+        "streaming",
+        "pubblicita",
+        "pubblicità",
+        "spot",
+        "news",
+        "meteo",
+        "traffico",
+        "gr1",
+        "gr2",
+        "gr3",
+        "radiogiornale",
+        "notiziario",
+        "unknown",
+        "sconosciuto",
+        "untitled",
+    ];
+    if exact_junk.contains(&low.as_str()) {
+        return true;
+    }
+
+    let slogan_markers = [
+        "very normal people",
+        "100% grandi successi",
+        "la radio piu ascoltata",
+        "la radio più ascoltata",
+        "solo musica italiana",
+        "one nation one station",
+        "radio proud",
+        "musica senza interruzioni",
+        "ascoltaci in diretta",
+    ];
+    if slogan_markers.iter().any(|m| low.contains(m)) {
+        return true;
+    }
+
+    false
+}
+
+fn maybe_soft_title_case(raw: &str) -> String {
+    let alpha_chars: Vec<char> = raw.chars().filter(|c| c.is_alphabetic()).collect();
+    if alpha_chars.len() < 6 {
+        return raw.to_string();
+    }
+    let upper_count = alpha_chars.iter().filter(|c| c.is_uppercase()).count();
+    if (upper_count as f64) / (alpha_chars.len() as f64) < 0.85 {
+        return raw.to_string();
+    }
+
+    // Converte solo testi urlati in TUTTO MAIUSCOLO mantenendo acronimi corti come DJ, RMC, TV
+    raw.split(' ')
+        .map(|word| {
+            let clean_len = word.chars().filter(|c| c.is_alphanumeric()).count();
+            if clean_len <= 3
+                && matches!(
+                    word.to_ascii_uppercase().as_str(),
+                    "DJ" | "RMC" | "RDS" | "RTL" | "RAI" | "TV" | "FM" | "UK" | "USA" | "II" | "III" | "IV" | "OK" | "AC" | "DC" | "VIP"
+                )
+            {
+                return word.to_string();
+            }
+            let mut out = String::with_capacity(word.len());
+            let mut cap_next = true;
+            for ch in word.chars() {
+                if ch.is_alphabetic() {
+                    if cap_next {
+                        for uc in ch.to_uppercase() {
+                            out.push(uc);
+                        }
+                        cap_next = false;
+                    } else {
+                        for lc in ch.to_lowercase() {
+                            out.push(lc);
+                        }
+                    }
+                } else {
+                    out.push(ch);
+                    cap_next = ch == '\'' || ch == '-' || ch == '(' || ch == '[' || ch == '/';
+                }
+            }
+            out
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn parse_radio_artist_and_title(raw: &str, station_name: &str) -> Option<(String, String)> {
+    let normalized = raw
+        .replace(" – ", " - ")
+        .replace(" — ", " - ")
+        .replace(" | ", " - ");
+    let trimmed = normalized.trim().trim_matches('-').trim();
+    if is_non_song_slogan(trimmed, station_name) {
+        return None;
+    }
+
+    if let Some((left, right)) = trimmed.split_once(" - ") {
+        let mut a = left.trim().trim_matches('-').trim().to_string();
+        let mut t = right.trim().trim_matches('-').trim().to_string();
+
+        // Rimuove eventuali prefissi/suffissi col nome della radio (es. "RDS - Artista - Titolo")
+        let st_norm = normalize_match_token(station_name);
+        if !st_norm.is_empty() && normalize_match_token(&a) == st_norm {
+            if let Some((a2, t2)) = t.split_once(" - ") {
+                a = a2.trim().to_string();
+                t = t2.trim().to_string();
+            } else {
+                a.clear();
+            }
+        }
+        if let Some((t_left, t_right)) = t.split_once(" - ") {
+            if !st_norm.is_empty() && normalize_match_token(t_right) == st_norm {
+                t = t_left.trim().to_string();
+            }
+        }
+
+        if t.is_empty() {
+            return None;
+        }
+        if is_non_song_slogan(&format!("{a} {t}"), station_name) {
+            return None;
+        }
+        let nice_t = maybe_soft_title_case(&t);
+        let nice_a = maybe_soft_title_case(&a);
+        return Some((nice_a, nice_t));
+    }
+
+    // Nessun separatore: se è solo una frase generica troppo lunga/corta evita falsi positivi
+    if trimmed.len() >= 3 {
+        Some((String::new(), maybe_soft_title_case(trimmed)))
+    } else {
+        None
+    }
+}
+
+#[tauri::command]
+pub async fn fetch_radio_now_playing(
+    stream_url: String,
+    station_name: String,
+) -> Result<RadioNowPlayingPayload, String> {
+    let url = stream_url.trim().to_string();
+    if !url.starts_with("http://") && !url.starts_with("https://") {
+        return Err("URL stream radio non valido.".to_string());
+    }
+
+    let client = build_http_client(5);
+    let mut resp = client
+        .get(&url)
+        .header("Icy-MetaData", "1")
+        .header("Accept", "*/*")
+        .header("Connection", "close")
+        .send()
+        .await
+        .map_err(|e| format!("Errore lettura metadati stream: {e}"))?;
+
+    let icy_name = resp
+        .headers()
+        .get("icy-name")
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let metaint_opt = resp
+        .headers()
+        .get("icy-metaint")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.trim().parse::<usize>().ok())
+        .filter(|&n| n > 0 && n <= 262_144);
+
+    let Some(metaint) = metaint_opt else {
+        return Ok(RadioNowPlayingPayload {
+            stream_url: url,
+            raw_title: None,
+            title: None,
+            artist: None,
+            supports_icy: false,
+            icy_name,
+        });
+    };
+
+    // Parser streaming leggero: legge solo fino a 3 blocchi metadati (max 320 KB) e chiude subito la socket
+    let mut audio_remaining = metaint;
+    let mut meta_bytes_remaining: Option<usize> = None;
+    let mut meta_buf: Vec<u8> = Vec::new();
+    let mut total_read = 0usize;
+    let mut blocks_checked = 0usize;
+    let mut found_raw: Option<String> = None;
+
+    let read_future = async {
+        while let Ok(Some(chunk)) = resp.chunk().await {
+            let mut offset = 0usize;
+            total_read += chunk.len();
+
+            while offset < chunk.len() {
+                if let Some(rem_meta) = meta_bytes_remaining {
+                    let take = rem_meta.min(chunk.len() - offset);
+                    meta_buf.extend_from_slice(&chunk[offset..offset + take]);
+                    offset += take;
+                    let left = rem_meta - take;
+                    if left == 0 {
+                        blocks_checked += 1;
+                        let meta_str = decode_icy_bytes(&meta_buf);
+                        meta_buf.clear();
+                        meta_bytes_remaining = None;
+                        audio_remaining = metaint;
+
+                        if let Some(st_title) = extract_icy_stream_title(&meta_str) {
+                            found_raw = Some(st_title);
+                            return;
+                        }
+                        if blocks_checked >= 3 {
+                            return;
+                        }
+                    } else {
+                        meta_bytes_remaining = Some(left);
+                    }
+                } else if audio_remaining > 0 {
+                    let skip = audio_remaining.min(chunk.len() - offset);
+                    audio_remaining -= skip;
+                    offset += skip;
+                } else {
+                    let length_byte = chunk[offset] as usize;
+                    offset += 1;
+                    let meta_len = length_byte * 16;
+                    if meta_len == 0 {
+                        blocks_checked += 1;
+                        audio_remaining = metaint;
+                        if blocks_checked >= 3 {
+                            return;
+                        }
+                    } else {
+                        meta_bytes_remaining = Some(meta_len);
+                        meta_buf.clear();
+                    }
+                }
+            }
+
+            if total_read >= 320 * 1024 {
+                return;
+            }
+        }
+    };
+
+    let _ = tokio::time::timeout(Duration::from_secs(4), read_future).await;
+    drop(resp);
+
+    let (artist, title) = match found_raw.as_deref() {
+        Some(raw) => match parse_radio_artist_and_title(raw, &station_name) {
+            Some((a, t)) => (
+                if a.is_empty() { None } else { Some(a) },
+                Some(t),
+            ),
+            None => (None, None),
+        },
+        None => (None, None),
+    };
+
+    Ok(RadioNowPlayingPayload {
+        stream_url: url,
+        raw_title: found_raw,
+        title,
+        artist,
+        supports_icy: true,
+        icy_name,
+    })
+}
+
+#[tauri::command]
+pub async fn fetch_radio_lyrics(
+    track_key: String,
+    title: String,
+    artist: String,
+    force_refresh: bool,
+) -> LyricsPayload {
+    const MAX_RADIO_LYRICS_CACHE: usize = 30;
+    let clean_title = title.trim().to_string();
+    let clean_artist = artist.trim().to_string();
+
+    if clean_title.is_empty() && clean_artist.is_empty() {
+        return LyricsPayload::default();
+    }
+
+    if !force_refresh {
+        let guard = radio_lyrics_cache().lock().unwrap();
+        if let Some(cached) = guard.map.get(&track_key) {
+            return cached.clone();
+        }
+    } else {
+        let mut guard = radio_lyrics_cache().lock().unwrap();
+        guard.map.remove(&track_key);
+        guard.order.retain(|k| k != &track_key);
+    }
+
+    let client = build_http_client(9);
+    let fetched = fetch_lyrics_once(&client, &track_key, &clean_title, &clean_artist, "", 0).await;
+
+    {
+        let mut guard = radio_lyrics_cache().lock().unwrap();
+        if !guard.map.contains_key(&track_key) {
+            if guard.order.len() >= MAX_RADIO_LYRICS_CACHE {
+                if let Some(oldest) = guard.order.pop_front() {
+                    guard.map.remove(&oldest);
+                }
+            }
+            guard.order.push_back(track_key.clone());
+        }
+        guard.map.insert(track_key, fetched.clone());
+    }
+
+    fetched
 }

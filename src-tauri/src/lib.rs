@@ -78,7 +78,8 @@ use plugins::volume::{
 };
 use plugins::weather::{get_weather_state, init_weather, refresh_weather, set_weather_city};
 use plugins::webradio::{
-    get_tvitalia_icons_cache, lookup_italian_radio_streams, sync_tvitalia_icons,
+    fetch_radio_lyrics, fetch_radio_now_playing, get_tvitalia_icons_cache,
+    lookup_italian_radio_streams, sync_tvitalia_icons,
 };
 use plugins::whatsapp::{
     get_whatsapp_state, init_whatsapp, open_contact_action, open_whatsapp_app, refresh_whatsapp,
@@ -580,6 +581,7 @@ pub fn show_settings_window(section: Option<String>, app: &AppHandle) -> Result<
         .min_inner_size(660.0, 460.0)
         .resizable(true)
         .decorations(true)
+        .drag_drop_enabled(false)
         .center()
         .visible(true)
         .build()
@@ -650,6 +652,8 @@ pub fn run() {
             get_tvitalia_icons_cache,
             sync_tvitalia_icons,
             lookup_italian_radio_streams,
+            fetch_radio_now_playing,
+            fetch_radio_lyrics,
             get_detected_media_apps,
             scan_media_apps,
             set_media_app_enabled,

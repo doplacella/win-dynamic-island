@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -125,23 +125,35 @@ const WIDGET_GROUPS: { title: string; ids: PluginId[] }[] = [
   },
 ];
 
-const ToggleSwitch: React.FC<{ checked: boolean }> = ({ checked }) => (
+const ToggleSwitch: React.FC<{ checked: boolean; size?: "md" | "sm" }> = ({
+  checked,
+  size = "md",
+}) => (
   <span
     style={checked ? { backgroundColor: "var(--wdi-accent)" } : undefined}
-    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-      checked ? "bg-sky-500" : "bg-zinc-300 dark:bg-zinc-700"
-    }`}
+    className={`relative inline-flex shrink-0 items-center rounded-full transition-colors ${
+      size === "sm" ? "h-4 w-7" : "h-5 w-9"
+    } ${checked ? "bg-sky-500" : "bg-zinc-300 dark:bg-zinc-700"}`}
   >
     <span
-      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-        checked ? "translate-x-4.5" : "translate-x-1"
+      className={`inline-block transform rounded-full bg-white shadow transition-transform ${
+        size === "sm"
+          ? checked
+            ? "h-3 w-3 translate-x-3.5"
+            : "h-3 w-3 translate-x-0.5"
+          : checked
+          ? "h-3.5 w-3.5 translate-x-4.5"
+          : "h-3.5 w-3.5 translate-x-1"
       }`}
     />
   </span>
 );
 
-const SidebarStaticPluginIcon: React.FC<{ id: PluginId }> = ({ id }) => {
-  const cls = "h-4 w-4 shrink-0 text-current";
+const SidebarStaticPluginIcon: React.FC<{
+  id: PluginId;
+  className?: string;
+}> = ({ id, className }) => {
+  const cls = className ?? "h-4 w-4 shrink-0 text-current";
   switch (id) {
     case "media":
       return (
@@ -345,8 +357,17 @@ export const SettingsWindow: React.FC = () => {
   const [filesSubmenu, setFilesSubmenu] = useState<"local" | "drive">("local");
   const [previewExpanded, setPreviewExpanded] = useState<boolean>(false);
   const [plugins, setPlugins] = useState<PluginConfig[]>(loadSavedPlugins);
-  const [draggedRowId, setDraggedRowId] = useState<PluginId | null>(null);
-  const [dragOverRowId, setDragOverRowId] = useState<PluginId | null>(null);
+  const [draggingTileId, setDraggingTileId] = useState<PluginId | null>(null);
+  const tileRefs = useRef<Partial<Record<PluginId, HTMLDivElement | null>>>({});
+  const pluginsRef = useRef<PluginConfig[]>(plugins);
+  pluginsRef.current = plugins;
+  const tileDragSessionRef = useRef<{
+    id: PluginId;
+    startX: number;
+    startY: number;
+    activated: boolean;
+    didReorder: boolean;
+  } | null>(null);
 
   const { effectiveTheme, osTheme, appearance, updateAppearance } =
     useWindowsTheme();
@@ -555,7 +576,9 @@ export const SettingsWindow: React.FC = () => {
 
     let unlistenPrefs: (() => void) | undefined;
     listen("settings:prefs-updated", () => {
-      setPlugins(loadSavedPlugins());
+      if (!tileDragSessionRef.current?.activated) {
+        setPlugins(loadSavedPlugins());
+      }
       setCompactPrefs(
         loadSavedJson(
           COMPACT_INDICATORS_PREFS_KEY,
@@ -597,29 +620,82 @@ export const SettingsWindow: React.FC = () => {
     savePluginsList(next);
   };
 
-  const movePlugin = (id: PluginId, direction: "up" | "down") => {
-    const idx = plugins.findIndex((p) => p.id === id);
-    if (idx === -1) return;
-    const targetIdx = direction === "up" ? idx - 1 : idx + 1;
-    if (targetIdx < 0 || targetIdx >= plugins.length) return;
-    const copy = [...plugins];
-    const [removed] = copy.splice(idx, 1);
-    copy.splice(targetIdx, 0, removed);
-    setPlugins(copy);
-    savePluginsList(copy);
-  };
+  // Riordino tramite Pointer Events nella griglia di tile (evita conflitti con il DnD nativo di WebView2)
+  useEffect(() => {
+    const handlePointerMove = (e: PointerEvent) => {
+      const sess = tileDragSessionRef.current;
+      if (!sess) return;
 
-  const reorderPluginToTarget = (sourceId: PluginId, targetId: PluginId) => {
-    if (sourceId === targetId) return;
-    const fromIdx = plugins.findIndex((p) => p.id === sourceId);
-    const toIdx = plugins.findIndex((p) => p.id === targetId);
-    if (fromIdx === -1 || toIdx === -1) return;
-    const copy = [...plugins];
-    const [moved] = copy.splice(fromIdx, 1);
-    copy.splice(toIdx, 0, moved);
-    setPlugins(copy);
-    savePluginsList(copy);
-  };
+      if (e.buttons === 0) {
+        if (sess.didReorder) {
+          savePluginsList(pluginsRef.current);
+        }
+        tileDragSessionRef.current = null;
+        setDraggingTileId(null);
+        return;
+      }
+
+      if (!sess.activated) {
+        const dx = e.clientX - sess.startX;
+        const dy = e.clientY - sess.startY;
+        if (Math.hypot(dx, dy) < 5) return;
+        sess.activated = true;
+        setDraggingTileId(sess.id);
+      }
+
+      const current = pluginsRef.current;
+      const fromIdx = current.findIndex((p) => p.id === sess.id);
+      if (fromIdx === -1) return;
+
+      let targetIdx = -1;
+      for (let i = 0; i < current.length; i++) {
+        const candidate = current[i];
+        if (candidate.id === sess.id) continue;
+        const el = tileRefs.current[candidate.id];
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (
+          e.clientX >= rect.left &&
+          e.clientX <= rect.right &&
+          e.clientY >= rect.top &&
+          e.clientY <= rect.bottom
+        ) {
+          targetIdx = i;
+          break;
+        }
+      }
+
+      if (targetIdx !== -1 && targetIdx !== fromIdx) {
+        const next = [...current];
+        const [moved] = next.splice(fromIdx, 1);
+        next.splice(targetIdx, 0, moved);
+        pluginsRef.current = next;
+        sess.didReorder = true;
+        setPlugins(next);
+      }
+    };
+
+    const handlePointerEnd = () => {
+      const sess = tileDragSessionRef.current;
+      if (!sess) return;
+      if (sess.didReorder) {
+        savePluginsList(pluginsRef.current);
+      }
+      tileDragSessionRef.current = null;
+      setDraggingTileId(null);
+    };
+
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", handlePointerEnd);
+    window.addEventListener("pointercancel", handlePointerEnd);
+    window.addEventListener("blur", handlePointerEnd);
+    return () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerEnd);
+      window.removeEventListener("pointercancel", handlePointerEnd);
+      window.removeEventListener("blur", handlePointerEnd);
+    };
+  }, []);
 
   const enableAllPlugins = () => {
     const next = plugins.map((p) => ({ ...p, enabled: true }));
@@ -1212,7 +1288,7 @@ export const SettingsWindow: React.FC = () => {
                     Ordine e Visibilità Icone
                   </h2>
                   <p className="text-[11px] opacity-60">
-                    Trascina gli elementi qui o direttamente sulla barra principale per riordinarli.
+                    Trascina i tile per riordinare le icone nella barra e usa l'interruttore in alto a destra per attivarli o nasconderli.
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -1235,97 +1311,89 @@ export const SettingsWindow: React.FC = () => {
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                {plugins.map((plugin, idx) => (
-                  <div
-                    key={plugin.id}
-                    draggable
-                    onDragStart={() => setDraggedRowId(plugin.id)}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      if (draggedRowId && draggedRowId !== plugin.id) {
-                        setDragOverRowId(plugin.id);
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                {plugins.map((plugin) => {
+                  const isDragging = draggingTileId === plugin.id;
+                  return (
+                    <div
+                      key={plugin.id}
+                      ref={(el) => {
+                        tileRefs.current[plugin.id] = el;
+                      }}
+                      onPointerDown={(e) => {
+                        if (e.button !== 0) return;
+                        if ((e.target as HTMLElement).closest("button")) return;
+                        e.preventDefault();
+                        tileDragSessionRef.current = {
+                          id: plugin.id,
+                          startX: e.clientX,
+                          startY: e.clientY,
+                          activated: false,
+                          didReorder: false,
+                        };
+                      }}
+                      style={
+                        isDragging
+                          ? {
+                              borderColor: "var(--wdi-accent)",
+                              boxShadow: "0 0 0 2px var(--wdi-accent-soft)",
+                            }
+                          : undefined
                       }
-                    }}
-                    onDragLeave={() => {
-                      if (dragOverRowId === plugin.id) {
-                        setDragOverRowId(null);
-                      }
-                    }}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      if (draggedRowId && draggedRowId !== plugin.id) {
-                        reorderPluginToTarget(draggedRowId, plugin.id);
-                      }
-                      setDraggedRowId(null);
-                      setDragOverRowId(null);
-                    }}
-                    onDragEnd={() => {
-                      setDraggedRowId(null);
-                      setDragOverRowId(null);
-                    }}
-                    className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 transition cursor-grab active:cursor-grabbing ${
-                      dragOverRowId === plugin.id
-                        ? "border-sky-500 bg-sky-500/10"
-                        : draggedRowId === plugin.id
-                        ? "opacity-45 border-zinc-200/80 bg-zinc-50/70 dark:border-zinc-800 dark:bg-zinc-950/50"
-                        : "border-zinc-200/80 bg-zinc-50/70 dark:border-zinc-800 dark:bg-zinc-950/50"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        title="Trascina per riordinare"
-                        className="text-xs opacity-35 select-none"
-                      >
-                        ⋮⋮
-                      </span>
-                      <span className="w-4 text-center text-[11px] font-bold opacity-40">
-                        {idx + 1}
-                      </span>
-                      <SidebarStaticPluginIcon id={plugin.id} />
-                      <span className="truncate text-xs font-semibold">
-                        {plugin.label}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        disabled={idx === 0}
-                        onClick={() => movePlugin(plugin.id, "up")}
-                        title="Sposta a sinistra"
-                        className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-xs font-bold transition hover:bg-zinc-100 disabled:opacity-25 dark:border-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 cursor-pointer"
-                      >
-                        ↑
-                      </button>
-                      <button
-                        type="button"
-                        disabled={idx === plugins.length - 1}
-                        onClick={() => movePlugin(plugin.id, "down")}
-                        title="Sposta a destra"
-                        className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-xs font-bold transition hover:bg-zinc-100 disabled:opacity-25 dark:border-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 cursor-pointer"
-                      >
-                        ↓
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSelectSection(plugin.id)}
-                        title="Configura questo widget"
-                        className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] font-semibold opacity-80 transition hover:opacity-100 dark:border-zinc-700 dark:bg-zinc-800 cursor-pointer"
-                      >
-                        Configura
-                      </button>
+                      title={`${plugin.label} · Trascina per riordinare`}
+                      className={`group relative flex min-h-[84px] select-none touch-none flex-col items-center justify-center rounded-xl border px-2.5 pb-2.5 pt-6 text-center transition ${
+                        isDragging
+                          ? "z-20 scale-[1.03] bg-white shadow-md dark:bg-zinc-800 cursor-grabbing"
+                          : plugin.enabled
+                          ? "border-zinc-200/90 bg-zinc-50/80 hover:border-zinc-300 hover:bg-white dark:border-zinc-800 dark:bg-zinc-950/60 dark:hover:border-zinc-700 dark:hover:bg-zinc-800/70 cursor-grab"
+                          : "border-zinc-200/60 bg-zinc-100/50 hover:bg-zinc-100/80 dark:border-zinc-800/60 dark:bg-zinc-950/30 dark:hover:bg-zinc-900/50 cursor-grab"
+                      }`}
+                    >
                       <button
                         type="button"
                         onClick={() => togglePlugin(plugin.id)}
+                        title={
+                          plugin.enabled
+                            ? "Disattiva icona nella barra"
+                            : "Attiva icona nella barra"
+                        }
                         aria-label={`Attiva o disattiva ${plugin.label}`}
-                        className="ml-1 cursor-pointer"
+                        className="absolute right-2 top-2 flex items-center cursor-pointer"
                       >
-                        <ToggleSwitch checked={plugin.enabled} />
+                        <ToggleSwitch size="sm" checked={plugin.enabled} />
                       </button>
+
+                      <div
+                        style={
+                          plugin.enabled
+                            ? {
+                                backgroundColor: "var(--wdi-accent-soft)",
+                                color: "var(--wdi-accent)",
+                              }
+                            : undefined
+                        }
+                        className={`flex h-9 w-9 items-center justify-center rounded-xl transition ${
+                          plugin.enabled
+                            ? "opacity-100"
+                            : "bg-zinc-200/70 text-zinc-500 opacity-50 dark:bg-zinc-800 dark:text-zinc-400"
+                        }`}
+                      >
+                        <SidebarStaticPluginIcon
+                          id={plugin.id}
+                          className="h-5 w-5 shrink-0 text-current"
+                        />
+                      </div>
+
+                      <span
+                        className={`mt-1.5 line-clamp-2 w-full text-[11px] font-semibold leading-tight transition ${
+                          plugin.enabled ? "opacity-95" : "opacity-45"
+                        }`}
+                      >
+                        {plugin.label}
+                      </span>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </section>
 

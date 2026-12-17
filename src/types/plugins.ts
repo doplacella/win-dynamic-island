@@ -182,6 +182,15 @@ export interface RadioStreamMatch {
   bitrate: number;
 }
 
+export interface RadioNowPlayingPayload {
+  streamUrl: string;
+  rawTitle: string | null;
+  title: string | null;
+  artist: string | null;
+  supportsIcy: boolean;
+  icyName: string | null;
+}
+
 export interface DiskVolumeInfo {
   drive: string;
   label: string;

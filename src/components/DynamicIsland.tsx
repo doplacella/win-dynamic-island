@@ -941,11 +941,37 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     }
   }, [activePlugin]);
 
+  const { autoSyncIconsIfNeeded, setMetadataPanelActive } = webRadio;
   useEffect(() => {
-    if (activePlugin === "media" && (mediaPrefs.showRadio ?? true)) {
-      webRadio.autoSyncIconsIfNeeded();
+    const isMediaOpen = activePlugin === "media";
+    setMetadataPanelActive(isMediaOpen);
+    if (isMediaOpen && (mediaPrefs.showRadio ?? true)) {
+      autoSyncIconsIfNeeded();
     }
-  }, [activePlugin, mediaPrefs.showRadio, webRadio]);
+  }, [activePlugin, mediaPrefs.showRadio, autoSyncIconsIfNeeded, setMetadataPanelActive]);
+
+  // Se un lettore SMTC riparte mentre la radio è in pausa, restituisce il Player sinistro al brano SMTC
+  const prevMediaPlayingRef = useRef<boolean>(Boolean(media?.isPlaying));
+  useEffect(() => {
+    const isNowPlaying = Boolean(media?.isPlaying);
+    const wasPlaying = prevMediaPlayingRef.current;
+    prevMediaPlayingRef.current = isNowPlaying;
+    if (
+      !wasPlaying &&
+      isNowPlaying &&
+      webRadio.activeStationId &&
+      !webRadio.isPlaying &&
+      !webRadio.isBuffering
+    ) {
+      webRadio.stopRadio();
+    }
+  }, [
+    media?.isPlaying,
+    webRadio.activeStationId,
+    webRadio.isPlaying,
+    webRadio.isBuffering,
+    webRadio.stopRadio,
+  ]);
 
   useEffect(() => {
     if (activePlugin === "network") {
@@ -1517,11 +1543,33 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     radioError={webRadio.errorMsg}
                     radioVolumePercent={webRadio.prefs.volumePercent}
                     isSyncingRadioIcons={webRadio.isSyncingIcons}
-                    onToggleRadioStation={webRadio.toggleStation}
+                    onSelectRadioStation={(station) => {
+                      if (media?.isPlaying) {
+                        togglePlayPause();
+                      }
+                      webRadio.selectStation(station);
+                    }}
+                    onToggleRadioPlayPause={() => {
+                      if (!webRadio.isPlaying && !webRadio.isBuffering && media?.isPlaying) {
+                        togglePlayPause();
+                      }
+                      webRadio.togglePlayPauseRadio();
+                    }}
                     onStopRadio={webRadio.stopRadio}
+                    onSkipRadioStation={(delta) => {
+                      if (media?.isPlaying) {
+                        togglePlayPause();
+                      }
+                      webRadio.skipStation(delta);
+                    }}
                     onChangeRadioVolume={webRadio.setVolumePercent}
                     onSyncRadioIcons={() => webRadio.syncIconsFromTvItalia(false)}
                     onOpenRadioSettings={() => openSettings("media")}
+                    radioNowPlaying={webRadio.nowPlaying}
+                    radioLyrics={webRadio.radioLyrics}
+                    radioLivePositionMs={webRadio.radioLivePositionMs}
+                    onSeekRadioLyricsMs={webRadio.seekRadioLyricsMs}
+                    onRetryRadioLyrics={webRadio.retryRadioLyrics}
                   />
                 )}
 
@@ -2419,7 +2467,13 @@ export const DynamicIsland: React.FC = () => {
         mediaPrefs={mediaPrefs}
         weatherPrefs={weatherPrefs}
         pomodoro={pomodoro}
-        radioName={webRadio.activeStation?.name ?? null}
+        radioName={
+          webRadio.nowPlaying?.title
+            ? `${webRadio.nowPlaying.title}${
+                webRadio.activeStation ? ` · ${webRadio.activeStation.name}` : ""
+              }`
+            : webRadio.activeStation?.name ?? null
+        }
         radioPlaying={webRadio.isPlaying || webRadio.isBuffering}
         onExitUltraCompact={handleExitUltraCompact}
         onWakeToPlugin={handleWakeToPlugin}

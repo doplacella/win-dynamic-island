@@ -6,6 +6,7 @@ import {
   LyricLine,
   LyricsPayload,
   MediaPayload,
+  RadioNowPlayingPayload,
   WebRadioStation,
 } from "../../types/plugins";
 import { StationIcon } from "../StationIcon";
@@ -90,11 +91,18 @@ interface MediaExpandedCardProps {
   radioError: string | null;
   radioVolumePercent: number;
   isSyncingRadioIcons: boolean;
-  onToggleRadioStation: (station: WebRadioStation) => void;
+  onSelectRadioStation: (station: WebRadioStation) => void;
+  onToggleRadioPlayPause: () => void;
   onStopRadio: () => void;
+  onSkipRadioStation: (delta: -1 | 1) => void;
   onChangeRadioVolume: (percent: number) => void;
   onSyncRadioIcons: () => void;
   onOpenRadioSettings: () => void;
+  radioNowPlaying?: RadioNowPlayingPayload | null;
+  radioLyrics?: LyricsPayload;
+  radioLivePositionMs?: number;
+  onSeekRadioLyricsMs?: (positionMs: number) => void;
+  onRetryRadioLyrics?: (customTitle?: string, customArtist?: string) => void;
 }
 
 function formatTime(sec: number): string {
@@ -212,11 +220,18 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
   radioError,
   radioVolumePercent,
   isSyncingRadioIcons,
-  onToggleRadioStation,
+  onSelectRadioStation,
+  onToggleRadioPlayPause,
   onStopRadio,
+  onSkipRadioStation,
   onChangeRadioVolume,
   onSyncRadioIcons,
   onOpenRadioSettings,
+  radioNowPlaying = null,
+  radioLyrics,
+  radioLivePositionMs = 0,
+  onSeekRadioLyricsMs,
+  onRetryRadioLyrics,
 }) => {
   const [showManualSearch, setShowManualSearch] = useState(false);
   const [queryTitle, setQueryTitle] = useState("");
@@ -233,7 +248,26 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
       ? Math.min(durationMs, Math.max(0, livePositionMs))
       : Math.max(0, livePositionMs);
 
-  const effectivePosMs = Math.max(0, clampedPosMs + lyricsOffsetMs);
+  const showingRadioInLeftCard = radioActiveStation !== null;
+
+  const activeLyrics: LyricsPayload =
+    showingRadioInLeftCard && radioLyrics ? radioLyrics : lyrics;
+
+  const effectivePosMs = showingRadioInLeftCard
+    ? Math.max(0, radioLivePositionMs)
+    : Math.max(0, clampedPosMs + lyricsOffsetMs);
+
+  const hasKaraokeTarget = showingRadioInLeftCard
+    ? radioIsPlaying || radioIsBuffering || Boolean(radioNowPlaying?.title) || activeLyrics.lines.length > 0
+    : Boolean(media);
+
+  const canSeekKaraokeLine = showingRadioInLeftCard
+    ? Boolean(onSeekRadioLyricsMs)
+    : durationMs > 0;
+
+  const activeRetryHandler = showingRadioInLeftCard
+    ? onRetryRadioLyrics
+    : onRetryLyrics;
 
   const elapsedSec = Math.floor(clampedPosMs / 1000);
   const remainingSec =
@@ -244,34 +278,53 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
   const progressPct =
     durationMs > 0 ? Math.min(100, (clampedPosMs / durationMs) * 100) : 0;
 
-  const showingRadioInLeftCard = !media && radioActiveStation !== null;
+  const leftCardTitle = showingRadioInLeftCard
+    ? radioNowPlaying?.title || radioActiveStation?.name || "Web Radio"
+    : media
+    ? media.title
+    : "Nessun brano";
 
   const subtitleText = useMemo(() => {
-    if (!media) {
-      if (radioActiveStation) {
-        return radioIsBuffering
-          ? "Connessione diretta..."
-          : radioIsPlaying
-          ? "In diretta · Web Radio"
-          : "Web Radio in pausa";
+    if (showingRadioInLeftCard) {
+      if (radioError) return radioError;
+      if (radioNowPlaying?.title) {
+        const parts = [radioNowPlaying.artist, radioActiveStation?.name]
+          .map((s) => (s ?? "").trim())
+          .filter(Boolean);
+        return parts.join(" · ") || "In diretta · Web Radio";
       }
+      return radioIsBuffering
+        ? "Connessione diretta..."
+        : radioIsPlaying
+        ? "In diretta · Web Radio"
+        : "In pausa · Web Radio";
+    }
+    if (!media) {
       return "In attesa di riproduzione";
     }
     const parts = [media.artist, media.album]
       .map((s) => s.trim())
       .filter(Boolean);
     return parts.length > 0 ? parts.join(" · ") : media.appName || "Sconosciuto";
-  }, [media, radioActiveStation, radioIsBuffering, radioIsPlaying]);
+  }, [
+    showingRadioInLeftCard,
+    radioError,
+    radioNowPlaying,
+    radioActiveStation,
+    radioIsBuffering,
+    radioIsPlaying,
+    media,
+  ]);
 
   const { activeLineIndex, isInstrumentalBreak } = useMemo(() => {
-    if (!lyrics.lines.length) {
+    if (!activeLyrics.lines.length) {
       return { activeLineIndex: -1, isInstrumentalBreak: false };
     }
 
-    const firstLineMs = lyrics.lines[0].timeMs;
+    const firstLineMs = activeLyrics.lines[0].timeMs;
     if (
-      lyrics.status === "synced" &&
-      !lyrics.instrumental &&
+      activeLyrics.status === "synced" &&
+      !activeLyrics.instrumental &&
       firstLineMs > 4500 &&
       effectivePosMs + 300 < firstLineMs
     ) {
@@ -279,27 +332,27 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
     }
 
     let idx = 0;
-    for (let i = 0; i < lyrics.lines.length; i++) {
-      if (effectivePosMs + 140 >= lyrics.lines[i].timeMs) {
+    for (let i = 0; i < activeLyrics.lines.length; i++) {
+      if (effectivePosMs + 140 >= activeLyrics.lines[i].timeMs) {
         idx = i;
       } else {
         break;
       }
     }
 
-    const curLine = lyrics.lines[idx];
-    const nextLine = lyrics.lines[idx + 1];
+    const curLine = activeLyrics.lines[idx];
+    const nextLine = activeLyrics.lines[idx + 1];
     const gapToNext = nextLine ? nextLine.timeMs - curLine.timeMs : 0;
     const interlude =
-      lyrics.status === "synced" &&
-      !lyrics.instrumental &&
+      activeLyrics.status === "synced" &&
+      !activeLyrics.instrumental &&
       gapToNext > 9500 &&
       effectivePosMs > curLine.endTimeMs + 900 &&
       nextLine &&
       effectivePosMs + 700 < nextLine.timeMs;
 
     return { activeLineIndex: idx, isInstrumentalBreak: Boolean(interlude) };
-  }, [lyrics, effectivePosMs]);
+  }, [activeLyrics, effectivePosMs]);
 
   const handleTimelineClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!media || durationMs <= 0) return;
@@ -310,15 +363,20 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
   };
 
   const handleOpenManualSearch = () => {
-    setQueryTitle(media?.title ?? "");
-    setQueryArtist(media?.artist ?? "");
+    if (showingRadioInLeftCard) {
+      setQueryTitle(radioNowPlaying?.title ?? "");
+      setQueryArtist(radioNowPlaying?.artist ?? "");
+    } else {
+      setQueryTitle(media?.title ?? "");
+      setQueryArtist(media?.artist ?? "");
+    }
     setShowManualSearch((v) => !v);
   };
 
   const handleSubmitManualSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!onRetryLyrics) return;
-    onRetryLyrics(queryTitle, queryArtist);
+    if (!activeRetryHandler) return;
+    activeRetryHandler(queryTitle, queryArtist);
     setShowManualSearch(false);
   };
 
@@ -344,7 +402,7 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
     >
       {/* SEZIONE 1 (SINISTRA): Controlli Multimediali */}
       <div className="relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-emerald-500/15 bg-emerald-500/[0.06] p-2.5 dark:border-emerald-400/15 dark:bg-emerald-400/[0.08]">
-        {media?.thumbnail && (
+        {!showingRadioInLeftCard && media?.thumbnail && (
           <img
             src={media.thumbnail}
             alt=""
@@ -354,16 +412,22 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
         )}
 
         <div className="relative z-10 mb-1.5 flex items-center justify-between gap-1">
-          <span className="text-[8.5px] font-bold uppercase tracking-wider text-emerald-700/80 dark:text-emerald-300/80">
+          <span
+            className={`text-[8.5px] font-bold uppercase tracking-wider ${
+              showingRadioInLeftCard
+                ? "text-rose-700/85 dark:text-rose-300/85"
+                : "text-emerald-700/80 dark:text-emerald-300/80"
+            }`}
+          >
             Player
           </span>
-          {media?.appName ? (
+          {showingRadioInLeftCard ? (
+            <span className="rounded bg-rose-500/20 px-1.5 py-0.2 text-[7.5px] font-extrabold text-rose-600 dark:text-rose-300">
+              {radioIsBuffering ? "..." : radioIsPlaying ? "LIVE" : "PAUSA"}
+            </span>
+          ) : media?.appName ? (
             <span className="truncate max-w-[110px] rounded bg-black/[0.05] px-1.5 py-0.2 text-[8px] font-semibold opacity-70 dark:bg-white/[0.08]">
               {media.appName}
-            </span>
-          ) : radioActiveStation ? (
-            <span className="rounded bg-rose-500/20 px-1.5 py-0.2 text-[7.5px] font-extrabold text-rose-600 dark:text-rose-300">
-              LIVE
             </span>
           ) : null}
         </div>
@@ -402,69 +466,80 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
 
           <div className="min-w-0 flex-1">
             <div
-              title={
-                showingRadioInLeftCard
-                  ? radioActiveStation?.name
-                  : media?.title || "Nessun brano"
-              }
+              title={leftCardTitle}
               className="truncate text-[11.5px] font-bold leading-snug text-zinc-950 dark:text-white"
             >
-              {showingRadioInLeftCard
-                ? radioActiveStation?.name
-                : media
-                ? media.title
-                : "Nessun brano"}
+              {leftCardTitle}
             </div>
             <div
               title={subtitleText}
-              className="mt-0.5 truncate text-[9.5px] font-medium leading-tight text-zinc-600 dark:text-zinc-400"
+              className={`mt-0.5 truncate text-[9.5px] font-medium leading-tight ${
+                showingRadioInLeftCard && radioError
+                  ? "text-rose-600 dark:text-rose-300"
+                  : "text-zinc-600 dark:text-zinc-400"
+              }`}
             >
               {subtitleText}
             </div>
           </div>
         </div>
 
-        {/* Barra di avanzamento */}
-        <div className="relative z-10 my-2.5">
-          <div
-            onClick={handleTimelineClick}
-            title={durationMs > 0 ? "Clicca per spostarti nel brano" : undefined}
-            className={`group relative h-1.5 w-full overflow-hidden rounded-full bg-black/12 dark:bg-white/15 ${
-              durationMs > 0 ? "cursor-pointer" : ""
-            }`}
-          >
-            <div
-              className="h-full rounded-full transition-[width] duration-150"
-              style={{
-                width: `${
-                  showingRadioInLeftCard && (radioIsPlaying || radioIsBuffering)
-                    ? 100
-                    : progressPct
-                }%`,
-                backgroundColor: showingRadioInLeftCard
-                  ? "#f43f5e"
-                  : "var(--wdi-accent)",
-              }}
-            />
-          </div>
+        {/* Barra di avanzamento (SMTC) o controllo volume (Web Radio) */}
+        {showingRadioInLeftCard ? (
+          <div className="relative z-10 my-2.5">
+            <div className="flex h-1.5 w-full items-center">
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={radioVolumePercent}
+                onChange={(e) => onChangeRadioVolume(Number(e.target.value))}
+                aria-label="Volume Web Radio"
+                title={`Volume Web Radio: ${radioVolumePercent}%`}
+                style={{ accentColor: "#f43f5e" }}
+                className="h-1.5 w-full cursor-pointer"
+              />
+            </div>
 
-          <div className="mt-1 flex items-center justify-between text-[8.5px] font-medium tabular-nums text-zinc-500 dark:text-zinc-400">
-            <span>
-              {showingRadioInLeftCard
-                ? "DIRETTA"
-                : media
-                ? formatTime(elapsedSec)
-                : "0:00"}
-            </span>
-            <span>
-              {showingRadioInLeftCard
-                ? `${radioVolumePercent}%`
-                : media && durationMs > 0
-                ? `-${formatTime(remainingSec)}`
-                : "-0:00"}
-            </span>
+            <div className="mt-1 flex items-center justify-between text-[8.5px] font-medium tabular-nums text-zinc-500 dark:text-zinc-400">
+              <span>
+                {radioIsBuffering
+                  ? "CONNESSIONE..."
+                  : radioIsPlaying
+                  ? "DIRETTA"
+                  : "IN PAUSA"}
+              </span>
+              <span>Vol. {radioVolumePercent}%</span>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="relative z-10 my-2.5">
+            <div
+              onClick={handleTimelineClick}
+              title={durationMs > 0 ? "Clicca per spostarti nel brano" : undefined}
+              className={`group relative h-1.5 w-full overflow-hidden rounded-full bg-black/12 dark:bg-white/15 ${
+                durationMs > 0 ? "cursor-pointer" : ""
+              }`}
+            >
+              <div
+                className="h-full rounded-full transition-[width] duration-150"
+                style={{
+                  width: `${progressPct}%`,
+                  backgroundColor: "var(--wdi-accent)",
+                }}
+              />
+            </div>
+
+            <div className="mt-1 flex items-center justify-between text-[8.5px] font-medium tabular-nums text-zinc-500 dark:text-zinc-400">
+              <span>{media ? formatTime(elapsedSec) : "0:00"}</span>
+              <span>
+                {media && durationMs > 0
+                  ? `-${formatTime(remainingSec)}`
+                  : "-0:00"}
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* Comandi riproduzione + toggle Karaoke & Web Radio */}
         <div className="relative z-10 flex items-center justify-between gap-0.5">
@@ -506,11 +581,23 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
 
           <button
             type="button"
-            disabled={!media}
-            onClick={onPrev}
-            title="Riavvolgi / Precedente"
-            aria-label="Riavvolgi"
-            className="flex h-6.5 w-6.5 items-center justify-center rounded-full text-zinc-800 transition hover:bg-black/10 disabled:opacity-30 dark:text-zinc-200 dark:hover:bg-white/12 cursor-pointer"
+            disabled={showingRadioInLeftCard ? radioStations.length < 2 : !media}
+            onClick={() => {
+              if (showingRadioInLeftCard) {
+                onSkipRadioStation(-1);
+              } else {
+                onPrev();
+              }
+            }}
+            title={
+              showingRadioInLeftCard
+                ? "Stazione precedente"
+                : "Riavvolgi / Precedente"
+            }
+            aria-label={
+              showingRadioInLeftCard ? "Stazione precedente" : "Riavvolgi"
+            }
+            className="flex h-6 w-6 items-center justify-center rounded-full text-zinc-800 transition hover:bg-black/10 disabled:opacity-30 dark:text-zinc-200 dark:hover:bg-white/12 cursor-pointer"
           >
             <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
               <path d="M11 18V6l-8.5 6 8.5 6zm.5-6 8.5 6V6l-8.5 6z" />
@@ -519,34 +606,52 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
 
           <button
             type="button"
-            disabled={!media && !radioActiveStation}
+            disabled={!media && !showingRadioInLeftCard}
             onClick={() => {
               if (showingRadioInLeftCard) {
-                onStopRadio();
+                onToggleRadioPlayPause();
               } else {
                 onTogglePlayPause();
               }
             }}
             title={
               showingRadioInLeftCard
-                ? "Ferma Web Radio"
+                ? radioIsPlaying || radioIsBuffering
+                  ? "Metti in pausa radio"
+                  : "Riprendi radio"
                 : media?.isPlaying
                 ? "Pausa"
                 : "Riproduci"
             }
             aria-label={
               showingRadioInLeftCard
-                ? "Ferma Web Radio"
+                ? radioIsPlaying || radioIsBuffering
+                  ? "Metti in pausa radio"
+                  : "Riprendi radio"
                 : media?.isPlaying
                 ? "Pausa"
                 : "Riproduci"
             }
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-900 text-white shadow-sm transition hover:scale-105 disabled:opacity-30 dark:bg-white dark:text-zinc-950 cursor-pointer"
+            className={`flex h-8 w-8 items-center justify-center rounded-full text-white shadow-sm transition hover:scale-105 disabled:opacity-30 cursor-pointer ${
+              showingRadioInLeftCard
+                ? "bg-rose-500 hover:bg-rose-600"
+                : "bg-zinc-900 dark:bg-white dark:text-zinc-950"
+            }`}
           >
             {showingRadioInLeftCard ? (
-              <svg className="h-3 w-3" fill="currentColor" viewBox="0 0 24 24">
-                <rect x="6" y="6" width="12" height="12" rx="2" />
-              </svg>
+              radioIsPlaying || radioIsBuffering ? (
+                <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+                </svg>
+              ) : (
+                <svg
+                  className="h-3.5 w-3.5 translate-x-[0.5px]"
+                  fill="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+              )
             ) : media?.isPlaying ? (
               <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
@@ -562,13 +667,39 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
             )}
           </button>
 
+          {showingRadioInLeftCard && (
+            <button
+              type="button"
+              onClick={onStopRadio}
+              title="Interrompi Web Radio"
+              aria-label="Interrompi Web Radio"
+              className="flex h-7 w-7 items-center justify-center rounded-full bg-rose-500/15 text-rose-600 transition hover:bg-rose-500 hover:text-white dark:text-rose-300 dark:hover:bg-rose-500 dark:hover:text-white cursor-pointer"
+            >
+              <svg className="h-3 w-3" fill="currentColor" viewBox="0 0 24 24">
+                <rect x="6" y="6" width="12" height="12" rx="2" />
+              </svg>
+            </button>
+          )}
+
           <button
             type="button"
-            disabled={!media}
-            onClick={onNext}
-            title="Avanti veloce / Successivo"
-            aria-label="Avanti veloce"
-            className="flex h-6.5 w-6.5 items-center justify-center rounded-full text-zinc-800 transition hover:bg-black/10 disabled:opacity-30 dark:text-zinc-200 dark:hover:bg-white/12 cursor-pointer"
+            disabled={showingRadioInLeftCard ? radioStations.length < 2 : !media}
+            onClick={() => {
+              if (showingRadioInLeftCard) {
+                onSkipRadioStation(1);
+              } else {
+                onNext();
+              }
+            }}
+            title={
+              showingRadioInLeftCard
+                ? "Stazione successiva"
+                : "Avanti veloce / Successivo"
+            }
+            aria-label={
+              showingRadioInLeftCard ? "Stazione successiva" : "Avanti veloce"
+            }
+            className="flex h-6 w-6 items-center justify-center rounded-full text-zinc-800 transition hover:bg-black/10 disabled:opacity-30 dark:text-zinc-200 dark:hover:bg-white/12 cursor-pointer"
           >
             <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
               <path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z" />
@@ -621,12 +752,12 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
               <span className="text-[8.5px] font-bold uppercase tracking-wider text-emerald-700/80 dark:text-emerald-300/80">
                 Karaoke
               </span>
-              {media && lyrics.status === "synced" && !lyrics.instrumental && (
+              {hasKaraokeTarget && activeLyrics.status === "synced" && !activeLyrics.instrumental && (
                 <span className="rounded bg-emerald-500/20 px-1 py-0.2 text-[7.5px] font-extrabold text-emerald-700 dark:text-emerald-300">
                   SYNC
                 </span>
               )}
-              {media && lyrics.status === "plain" && (
+              {hasKaraokeTarget && activeLyrics.status === "plain" && (
                 <span
                   title="Testo non temporizzato: scorrimento stimato sulla durata del brano"
                   className="rounded bg-amber-500/20 px-1 py-0.2 text-[7.5px] font-extrabold text-amber-700 dark:text-amber-300"
@@ -636,11 +767,46 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
               )}
             </div>
 
-            {media && (
+            {hasKaraokeTarget && (
               <div className="flex items-center gap-1 shrink-0">
-                {onChangeOffsetMs &&
-                  (lyrics.status === "synced" || lyrics.status === "plain") &&
-                  !lyrics.instrumental && (
+                {showingRadioInLeftCard &&
+                  onSeekRadioLyricsMs &&
+                  (activeLyrics.status === "synced" || activeLyrics.status === "plain") &&
+                  !activeLyrics.instrumental && (
+                    <div
+                      title="Sincronizza la diretta radio: −1s / posizione / +1s (oppure clicca la strofa cantata)"
+                      className="flex items-center rounded-md bg-black/[0.05] px-0.5 py-0.2 text-[8px] font-bold tabular-nums dark:bg-white/[0.08]"
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSeekRadioLyricsMs(Math.max(0, radioLivePositionMs - 1000))
+                        }
+                        title="Indietro di 1s"
+                        className="px-1 opacity-70 hover:opacity-100 cursor-pointer"
+                      >
+                        −
+                      </button>
+                      <span className="px-0.5 opacity-70">
+                        {formatTime(radioLivePositionMs / 1000)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSeekRadioLyricsMs(radioLivePositionMs + 1000)
+                        }
+                        title="Avanti di 1s"
+                        className="px-1 opacity-70 hover:opacity-100 cursor-pointer"
+                      >
+                        +
+                      </button>
+                    </div>
+                  )}
+
+                {!showingRadioInLeftCard &&
+                  onChangeOffsetMs &&
+                  (activeLyrics.status === "synced" || activeLyrics.status === "plain") &&
+                  !activeLyrics.instrumental && (
                     <div
                       title="Regola anticipo o ritardo del testo rispetto all'audio"
                       className="flex items-center rounded-md bg-black/[0.05] px-0.5 py-0.2 text-[8px] font-bold tabular-nums dark:bg-white/[0.08]"
@@ -680,7 +846,7 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
                     </div>
                   )}
 
-                {onRetryLyrics && (
+                {activeRetryHandler && (
                   <button
                     type="button"
                     onClick={handleOpenManualSearch}
@@ -698,7 +864,7 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
             )}
           </div>
 
-          {showManualSearch && media ? (
+          {showManualSearch && hasKaraokeTarget ? (
             <form
               onSubmit={handleSubmitManualSearch}
               className="my-auto space-y-1.5 rounded-xl border border-black/10 bg-white/80 p-2 dark:border-white/15 dark:bg-zinc-900/90"
@@ -747,11 +913,11 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
               }}
               className="relative flex h-[132px] w-full flex-col items-center justify-center overflow-hidden px-1 text-center select-none"
             >
-              {!media ? (
+              {!hasKaraokeTarget ? (
                 <span className="text-[10.5px] font-medium text-zinc-500/75 dark:text-zinc-400/60">
-                  Avvia un brano per il Karaoke
+                  Avvia un brano o una radio per il Karaoke
                 </span>
-              ) : lyrics.status === "loading" ? (
+              ) : activeLyrics.status === "loading" ? (
                 <div className="flex flex-col items-center gap-1.5">
                   <div className="flex items-end gap-1 h-3">
                     {[0, 0.2, 0.4].map((d, i) => (
@@ -769,12 +935,29 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
                     Sincronizzazione testo...
                   </span>
                 </div>
-              ) : lyrics.lines.length === 0 ? (
+              ) : activeLyrics.lines.length === 0 ? (
                 <div className="flex flex-col items-center gap-1.5 px-2">
-                  <span className="text-[10px] font-medium text-zinc-500/80 dark:text-zinc-400/70">
-                    Testo non trovato
-                  </span>
-                  {onRetryLyrics && (
+                  {showingRadioInLeftCard && !radioNowPlaying?.title ? (
+                    <>
+                      <span className="text-[10px] font-bold text-rose-600 dark:text-rose-300">
+                        ♪ {radioActiveStation?.name}
+                      </span>
+                      <span className="text-[9.5px] font-medium text-zinc-500/80 dark:text-zinc-400/70">
+                        {radioIsBuffering
+                          ? "Connessione allo stream..."
+                          : radioNowPlaying && !radioNowPlaying.supportsIcy
+                          ? "Lo stream non invia titolo brano"
+                          : radioIsPlaying
+                          ? "In attesa del titolo brano in onda"
+                          : "Radio in pausa"}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-[10px] font-medium text-zinc-500/80 dark:text-zinc-400/70">
+                      Testo non trovato
+                    </span>
+                  )}
+                  {activeRetryHandler && (
                     <button
                       type="button"
                       onClick={handleOpenManualSearch}
@@ -804,8 +987,8 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
                   {[-2, -1, 0, 1, 2].map((offset) => {
                     const targetIdx = activeLineIndex + offset;
                     const line =
-                      targetIdx >= 0 && targetIdx < lyrics.lines.length
-                        ? lyrics.lines[targetIdx]
+                      targetIdx >= 0 && targetIdx < activeLyrics.lines.length
+                        ? activeLyrics.lines[targetIdx]
                         : null;
 
                     const isCurrent = offset === 0 && !isInstrumentalBreak;
@@ -839,17 +1022,22 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
                           ease: [0.22, 1, 0.36, 1],
                         }}
                         onClick={() => {
-                          if (line && durationMs > 0) {
+                          if (!line) return;
+                          if (showingRadioInLeftCard && onSeekRadioLyricsMs) {
+                            onSeekRadioLyricsMs(line.timeMs);
+                          } else if (durationMs > 0) {
                             onSeekMs(Math.max(0, line.timeMs - lyricsOffsetMs));
                           }
                         }}
                         title={
                           line
-                            ? `${line.text} (clicca per saltare a questo punto)`
+                            ? showingRadioInLeftCard
+                              ? `${line.text} (clicca per sincronizzare la diretta a questa strofa)`
+                              : `${line.text} (clicca per saltare a questo punto)`
                             : undefined
                         }
                         className={`w-full px-1 transition-colors ${
-                          line && durationMs > 0 ? "cursor-pointer" : ""
+                          line && canSeekKaraokeLine ? "cursor-pointer" : ""
                         } ${
                           isCurrent
                             ? "line-clamp-2"
@@ -914,15 +1102,6 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
             </div>
           </div>
 
-          {radioError && (
-            <div
-              title={radioError}
-              className="mb-1 truncate rounded-md bg-rose-500/15 px-1.5 py-0.5 text-[8.5px] font-semibold text-rose-700 dark:text-rose-300"
-            >
-              {radioError}
-            </div>
-          )}
-
           {radioStations.length === 0 ? (
             <div className="my-auto flex flex-col items-center gap-1.5 px-2 py-4 text-center">
               <span className="text-[10px] opacity-65">
@@ -941,19 +1120,22 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
               </button>
             </div>
           ) : (
-            <div className="max-h-[104px] flex-1 space-y-1 overflow-y-auto pr-0.5">
+            <div className="max-h-[144px] flex-1 space-y-1 overflow-y-auto pr-0.5">
               {radioStations.map((st) => {
                 const isSelected = radioActiveStation?.id === st.id;
                 const isLive = isSelected && radioIsPlaying;
                 const isWait = isSelected && radioIsBuffering;
+                const isPausedSel = isSelected && !radioIsPlaying && !radioIsBuffering;
                 return (
                   <button
                     key={st.id}
                     type="button"
-                    onClick={() => onToggleRadioStation(st)}
+                    onClick={() => onSelectRadioStation(st)}
                     title={
                       isLive
-                        ? `Ferma ${st.name}`
+                        ? `${st.name} in riproduzione (usa i controlli del Player a sinistra)`
+                        : isPausedSel
+                        ? `Riprendi ${st.name}`
                         : `Ascolta ${st.name}`
                     }
                     className={`flex w-full items-center gap-1.5 rounded-xl px-1.5 py-1 text-left transition cursor-pointer ${
@@ -991,6 +1173,14 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
                       <span className="shrink-0 text-[8.5px] font-bold opacity-60">
                         …
                       </span>
+                    ) : isPausedSel ? (
+                      <svg
+                        className="h-3 w-3 shrink-0 text-rose-500 dark:text-rose-300"
+                        fill="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+                      </svg>
                     ) : (
                       <svg
                         className="h-3 w-3 shrink-0 opacity-45"
@@ -1005,49 +1195,6 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
               })}
             </div>
           )}
-
-          {/* Controllo volume & stop rapido Web Radio */}
-          <div className="mt-1.5 flex items-center gap-1.5 border-t border-rose-500/15 pt-1.5">
-            {radioActiveStation && (radioIsPlaying || radioIsBuffering) ? (
-              <button
-                type="button"
-                onClick={onStopRadio}
-                title={`Ferma ${radioActiveStation.name}`}
-                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-rose-500 text-white transition hover:bg-rose-600 cursor-pointer"
-              >
-                <svg className="h-2.5 w-2.5" fill="currentColor" viewBox="0 0 24 24">
-                  <rect x="6" y="6" width="12" height="12" rx="2" />
-                </svg>
-              </button>
-            ) : (
-              <svg
-                className="h-3 w-3 shrink-0 opacity-55"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 0 1 0 7.07"
-                />
-              </svg>
-            )}
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={radioVolumePercent}
-              onChange={(e) => onChangeRadioVolume(Number(e.target.value))}
-              aria-label="Volume Web Radio"
-              style={{ accentColor: "#f43f5e" }}
-              className="h-1 min-w-0 flex-1 cursor-pointer"
-            />
-            <span className="w-6 shrink-0 text-right text-[8px] font-bold tabular-nums opacity-65">
-              {radioVolumePercent}%
-            </span>
-          </div>
         </div>
       )}
     </div>
