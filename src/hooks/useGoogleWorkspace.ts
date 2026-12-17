@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { CalendarEventItem, CreateCalendarEventInput, GoogleWorkspacePayload } from "../types/plugins";
@@ -20,6 +20,7 @@ const EMPTY_GOOGLE_STATE: GoogleWorkspacePayload = {
 export function useGoogleWorkspace() {
   const [google, setGoogle] = useState<GoogleWorkspacePayload>(EMPTY_GOOGLE_STATE);
   const [isSyncing, setIsSyncing] = useState(false);
+  const lastFocusRefreshRef = useRef<number>(Date.now());
 
   const refreshGoogle = useCallback(() => {
     setIsSyncing(true);
@@ -69,7 +70,11 @@ export function useGoogleWorkspace() {
 
     const onFocusOrVisible = () => {
       if (document.visibilityState === "visible") {
-        invoke("refresh_google").catch(() => {});
+        const now = Date.now();
+        if (now - lastFocusRefreshRef.current >= 30_000) {
+          lastFocusRefreshRef.current = now;
+          invoke("refresh_google").catch(() => {});
+        }
       }
     };
 

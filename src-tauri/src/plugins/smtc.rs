@@ -1,14 +1,27 @@
 use super::lyrics::{LyricsCoordinator, LyricsPayload};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
+use image::codecs::jpeg::JpegEncoder;
+use image::imageops::FilterType;
+use image::{ExtendedColorType, GenericImageView, ImageReader, Rgb, RgbImage};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fs;
+use std::io::Cursor;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager, State};
+use windows::core::PCWSTR;
+use windows::Media::Control::{
+    GlobalSystemMediaTransportControlsSession,
+    GlobalSystemMediaTransportControlsSessionManager,
+    GlobalSystemMediaTransportControlsSessionMediaProperties,
+    GlobalSystemMediaTransportControlsSessionPlaybackStatus,
+};
 
 static SMTC_LIVE_IN_ULTRA: AtomicBool = AtomicBool::new(true);
 static SMTC_LYRICS_IN_ULTRA: AtomicBool = AtomicBool::new(false);
@@ -17,14 +30,37 @@ pub fn set_smtc_live_in_ultra(enabled: bool, lyrics_enabled: bool) {
     SMTC_LIVE_IN_ULTRA.store(enabled, Ordering::SeqCst);
     SMTC_LYRICS_IN_ULTRA.store(enabled && lyrics_enabled, Ordering::SeqCst);
 }
-use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State};
-use windows::core::PCWSTR;
-use windows::Media::Control::{
-    GlobalSystemMediaTransportControlsSession,
-    GlobalSystemMediaTransportControlsSessionManager,
-    GlobalSystemMediaTransportControlsSessionPlaybackStatus,
-};
+
+fn should_emit_media_update(
+    prev: &Option<MediaPayload>,
+    next: &Option<MediaPayload>,
+    last_emit: Instant,
+) -> bool {
+    match (prev, next) {
+        (None, None) => false,
+        (Some(_), None) | (None, Some(_)) => true,
+        (Some(a), Some(b)) => {
+            if a.app_id != b.app_id
+                || a.title != b.title
+                || a.artist != b.artist
+                || a.album != b.album
+                || a.duration_ms != b.duration_ms
+                || a.is_playing != b.is_playing
+                || a.thumbnail != b.thumbnail
+            {
+                return true;
+            }
+            let elapsed_ms = last_emit.elapsed().as_millis() as u64;
+            if b.is_playing {
+                let expected_pos = a.position_ms.saturating_add(elapsed_ms);
+                let drift = b.position_ms.abs_diff(expected_pos);
+                drift > 2500 || elapsed_ms >= 10_000
+            } else {
+                b.position_ms.abs_diff(a.position_ms) > 1000
+            }
+        }
+    }
+}
 use windows::Storage::Streams::DataReader;
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
 use windows::Win32::System::Registry::{
@@ -490,24 +526,32 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
         let mut cached_track_key = String::new();
         let mut cached_thumbnail: Option<String> = None;
         let mut tick_counter: u32 = 0;
+        let mut last_emit = Instant::now() - Duration::from_secs(30);
+        let mut force_emit = false;
 
         loop {
             let paused = crate::is_widgets_paused();
             if paused && !SMTC_LIVE_IN_ULTRA.load(Ordering::SeqCst) {
                 cached_track_key.clear();
                 cached_thumbnail = None;
+                let mut did_clear = false;
                 {
                     let mut guard = current_clone.lock().unwrap();
                     if guard.is_some() {
                         *guard = None;
+                        did_clear = true;
                     }
                 }
+                if did_clear {
+                    let _ = app_handle.emit("smtc:update", &None::<MediaPayload>);
+                    last_emit = Instant::now();
+                }
                 lyrics_clone.request_track("", "", "", "", 0, &app_handle);
-                std::thread::sleep(Duration::from_millis(500));
+                std::thread::sleep(Duration::from_millis(600));
                 continue;
             }
 
-            let wait_ms = if paused { 1500 } else { 350 };
+            let wait_ms = if paused { 1500 } else { 1000 };
             if let Ok(cmd) = cmd_rx.recv_timeout(Duration::from_millis(wait_ms)) {
                 match cmd {
                     MediaCommand::RescanApps => {
@@ -543,6 +587,7 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
                                 }
                                 MediaCommand::RescanApps => {}
                             }
+                            force_emit = true;
                         }
                     }
                 }
@@ -550,7 +595,7 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
 
             if !paused {
                 tick_counter = tick_counter.wrapping_add(1);
-                if tick_counter.is_multiple_of(15) {
+                if tick_counter.is_multiple_of(45) {
                     let mut map_guard = allowed_clone.lock().unwrap();
                     let list = rebuild_detected_apps(Some(&manager), &mut map_guard);
                     let mut det_guard = detected_clone.lock().unwrap();
@@ -592,7 +637,9 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
             }
 
             let mut guard = current_clone.lock().unwrap();
-            if *guard != next_payload {
+            if force_emit || should_emit_media_update(&guard, &next_payload, last_emit) {
+                force_emit = false;
+                last_emit = Instant::now();
                 *guard = next_payload.clone();
                 let _ = app_handle.emit("smtc:update", &next_payload);
             }
@@ -637,7 +684,7 @@ fn read_filtered_session(
     let track_key = format!("{}::{}::{}", app_id, title, artist);
     if *cached_track_key != track_key {
         *cached_track_key = track_key;
-        *cached_thumbnail = extract_thumbnail_data_url(&session);
+        *cached_thumbnail = extract_thumbnail_data_url(&props);
     }
 
     let (position_sec, duration_sec, position_ms, duration_ms) = session
@@ -671,10 +718,53 @@ fn read_filtered_session(
     })
 }
 
+fn compress_thumbnail_to_jpeg(bytes: &[u8]) -> Option<String> {
+    let img = ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?
+        .decode()
+        .ok()?;
+    let (w, h) = img.dimensions();
+    let resized = if w > 160 || h > 160 {
+        img.resize(160, 160, FilterType::Triangle)
+    } else {
+        img
+    };
+
+    let rgb: RgbImage = if resized.color().has_alpha() {
+        let rgba = resized.to_rgba8();
+        let mut out = RgbImage::new(rgba.width(), rgba.height());
+        for (x, y, px) in rgba.enumerate_pixels() {
+            let a = (px[3] as f32) / 255.0;
+            let inv = 1.0 - a;
+            let r = (px[0] as f32 * a + 24.0 * inv).round().clamp(0.0, 255.0) as u8;
+            let g = (px[1] as f32 * a + 24.0 * inv).round().clamp(0.0, 255.0) as u8;
+            let b = (px[2] as f32 * a + 27.0 * inv).round().clamp(0.0, 255.0) as u8;
+            out.put_pixel(x, y, Rgb([r, g, b]));
+        }
+        out
+    } else {
+        resized.to_rgb8()
+    };
+
+    let mut jpeg_buf: Vec<u8> = Vec::new();
+    let mut encoder = JpegEncoder::new_with_quality(&mut jpeg_buf, 78);
+    encoder
+        .encode(
+            rgb.as_raw(),
+            rgb.width(),
+            rgb.height(),
+            ExtendedColorType::Rgb8,
+        )
+        .ok()?;
+
+    let encoded = BASE64.encode(&jpeg_buf);
+    Some(format!("data:image/jpeg;base64,{encoded}"))
+}
+
 fn extract_thumbnail_data_url(
-    session: &GlobalSystemMediaTransportControlsSession,
+    props: &GlobalSystemMediaTransportControlsSessionMediaProperties,
 ) -> Option<String> {
-    let props = session.TryGetMediaPropertiesAsync().ok()?.get().ok()?;
     let thumb_ref = props.Thumbnail().ok()?;
     let stream = thumb_ref.OpenReadAsync().ok()?.get().ok()?;
 
@@ -690,13 +780,21 @@ fn extract_thumbnail_data_url(
     let mut bytes = vec![0u8; size as usize];
     reader.ReadBytes(&mut bytes).ok()?;
 
-    let mime = stream
-        .ContentType()
-        .map(|ct| ct.to_string())
-        .unwrap_or_else(|_| "image/jpeg".to_string());
+    if let Some(compressed) = compress_thumbnail_to_jpeg(&bytes) {
+        return Some(compressed);
+    }
 
-    let encoded = BASE64.encode(&bytes);
-    Some(format!("data:{};base64,{}", mime, encoded))
+    // Fallback solo se l'immagine originale è già molto leggera (<= 64 KB)
+    if bytes.len() <= 64 * 1024 {
+        let mime = stream
+            .ContentType()
+            .map(|ct| ct.to_string())
+            .unwrap_or_else(|_| "image/jpeg".to_string());
+        let encoded = BASE64.encode(&bytes);
+        return Some(format!("data:{};base64,{}", mime, encoded));
+    }
+
+    None
 }
 
 #[tauri::command]

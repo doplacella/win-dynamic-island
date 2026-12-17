@@ -15,9 +15,11 @@ const EMPTY_LYRICS: LyricsPayload = {
 export function useSmtcMedia(options?: {
   positionTickMs?: number;
   skipApps?: boolean;
+  skipLyrics?: boolean;
 }) {
-  const positionTickMs = options?.positionTickMs ?? 50;
+  const positionTickMs = options?.positionTickMs ?? 0;
   const skipApps = options?.skipApps ?? false;
+  const skipLyrics = options?.skipLyrics ?? false;
   const [media, setMedia] = useState<MediaPayload | null>(null);
   const [lyrics, setLyrics] = useState<LyricsPayload>(EMPTY_LYRICS);
   const [detectedApps, setDetectedApps] = useState<DetectedMediaApp[]>([]);
@@ -79,9 +81,11 @@ export function useSmtcMedia(options?: {
       })
       .catch(console.error);
 
-    invoke<LyricsPayload>("get_media_lyrics")
-      .then(setLyrics)
-      .catch(console.error);
+    if (!skipLyrics) {
+      invoke<LyricsPayload>("get_media_lyrics")
+        .then(setLyrics)
+        .catch(console.error);
+    }
 
     if (!skipApps) {
       invoke<DetectedMediaApp[]>("get_detected_media_apps")
@@ -96,11 +100,13 @@ export function useSmtcMedia(options?: {
       unlistenMedia = fn;
     });
 
-    listen<LyricsPayload>("smtc:lyrics", (event) => {
-      setLyrics(event.payload);
-    }).then((fn) => {
-      unlistenLyrics = fn;
-    });
+    if (!skipLyrics) {
+      listen<LyricsPayload>("smtc:lyrics", (event) => {
+        setLyrics(event.payload);
+      }).then((fn) => {
+        unlistenLyrics = fn;
+      });
+    }
 
     if (!skipApps) {
       listen<DetectedMediaApp[]>("smtc:apps", (event) => {
@@ -115,20 +121,23 @@ export function useSmtcMedia(options?: {
       if (unlistenLyrics) unlistenLyrics();
       if (unlistenApps) unlistenApps();
     };
-  }, [syncAnchor, skipApps]);
+  }, [syncAnchor, skipApps, skipLyrics]);
 
-  // Avanzamento fluido solo durante riproduzione attiva e quando richiesto (disattivabile in Ultra-compatta)
+  // Avanzamento fluido solo durante riproduzione attiva e solo quando il pannello/pillola lo richiede
   useEffect(() => {
-    if (!media?.isPlaying || positionTickMs <= 0) return;
+    if (positionTickMs <= 0) return;
 
-    const timer = window.setInterval(() => {
+    const syncNow = () => {
       const { baseMs, anchorTime, isPlaying, durationMs } = anchorRef.current;
-      if (!isPlaying) return;
-      const elapsed = performance.now() - anchorTime;
+      const elapsed = isPlaying ? performance.now() - anchorTime : 0;
       const next = baseMs + elapsed;
       setLivePositionMs(durationMs > 0 ? Math.min(durationMs, next) : next);
-    }, positionTickMs);
+    };
 
+    syncNow();
+    if (!media?.isPlaying) return;
+
+    const timer = window.setInterval(syncNow, positionTickMs);
     return () => window.clearInterval(timer);
   }, [media?.isPlaying, media?.title, media?.artist, positionTickMs]);
 

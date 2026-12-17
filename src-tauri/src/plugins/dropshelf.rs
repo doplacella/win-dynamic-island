@@ -1,21 +1,18 @@
 use chrono::{Local, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::ffi::{c_void, OsStr};
+use std::ffi::OsStr;
 use std::fs;
 use std::mem::size_of;
 use std::os::windows::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
-
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x08000000;
 use tauri::{AppHandle, Emitter, Manager, State};
-use windows::core::{w, HSTRING, PCWSTR};
-use windows::Win32::Foundation::{HANDLE, HGLOBAL};
+use windows::core::{w, HSTRING};
+use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
 };
@@ -24,6 +21,8 @@ use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 const CF_HDROP_FORMAT: u32 = 15;
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 #[repr(C, packed(1))]
 struct Win32DropFilesHeader {
@@ -314,8 +313,8 @@ pub fn add_files_to_drop_shelf(
 }
 
 pub fn pick_files_with_dialog(title: &str, filter: &str, multiselect: bool) -> Vec<PathBuf> {
-    let safe_title = title.replace(''', "''");
-    let safe_filter = filter.replace(''', "''");
+    let safe_title = title.replace('\'', "''");
+    let safe_filter = filter.replace('\'', "''");
     let multi_str = if multiselect { "$true" } else { "$false" };
 
     // Imposta UTF-8 per preservare lettere accentate e usa un Form owner TopMost così la finestra

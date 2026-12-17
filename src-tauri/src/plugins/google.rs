@@ -322,6 +322,7 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                         );
 
                         let mut guard = payload_clone.lock().unwrap();
+                        let prev_snapshot = guard.clone();
                         guard.authenticated = true;
                         guard.email = tok.email.clone();
 
@@ -340,18 +341,23 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                             guard.shared_drives = shared_list;
                             guard.recent_files = fl;
                         }
-                        let _ = app_handle.emit("google:update", &*guard);
+                        if *guard != prev_snapshot {
+                            let _ = app_handle.emit("google:update", &*guard);
+                        }
                     }
                     Err(err) => {
                         let mut guard = payload_clone.lock().unwrap();
+                        let prev_snapshot = guard.clone();
                         guard.last_error = Some(err);
-                        let _ = app_handle.emit("google:update", &*guard);
+                        if *guard != prev_snapshot {
+                            let _ = app_handle.emit("google:update", &*guard);
+                        }
                     }
                 }
             }
 
             tokio::select! {
-                _ = tokio::time::sleep(Duration::from_secs(15)) => {}
+                _ = tokio::time::sleep(Duration::from_secs(90)) => {}
                 _ = notify_clone.notified() => {}
             }
         }

@@ -418,7 +418,7 @@ pub fn set_sysmon_detailed_active(active: bool) {
     if active {
         SYSMON_DETAILED_CONSUMERS.fetch_add(1, Ordering::SeqCst);
     } else {
-        let _ = SYSMON_DETAILED_CONSUMERS.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |v| {
+        let _ = SYSMON_DETAILED_CONSUMERS.try_update(Ordering::SeqCst, Ordering::SeqCst, |v| {
             Some(v.saturating_sub(1))
         });
     }

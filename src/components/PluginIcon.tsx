@@ -130,7 +130,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             />
           </svg>
           {playing && (
-            <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 animate-ping rounded-full bg-emerald-400" />
+            <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-emerald-400 ring-1 ring-emerald-500/40" />
           )}
         </div>
       );
@@ -590,7 +590,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             <path strokeLinecap="round" d="M12 9v4l2.5 2.5M9 2h6" />
           </svg>
           {running && (
-            <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 animate-ping rounded-full bg-rose-500" />
+            <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-rose-500 ring-1 ring-rose-500/40" />
           )}
         </div>
       );

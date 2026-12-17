@@ -412,7 +412,7 @@ export const SettingsWindow: React.FC = () => {
   const [editingOauth, setEditingOauth] = useState(false);
 
   const { media, detectedApps, refreshDetectedApps, toggleAppAllowed } =
-    useSmtcMedia();
+    useSmtcMedia({ positionTickMs: 0, skipLyrics: true });
   const { sysmon } = useSysMon();
   const { network, setPingTarget, resetSession: resetNetworkSession } =
     useNetwork(networkPrefs.pingHost);

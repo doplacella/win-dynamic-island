@@ -192,11 +192,29 @@ pub struct VolumeState {
     pub cmd_tx: Sender<VolumeCommand>,
 }
 
-unsafe fn get_default_endpoint_volume() -> windows::core::Result<IAudioEndpointVolume> {
-    let enumerator: IMMDeviceEnumerator =
+unsafe fn get_or_create_enumerator(
+    cached: &mut Option<IMMDeviceEnumerator>,
+) -> windows::core::Result<IMMDeviceEnumerator> {
+    if let Some(ref e) = cached {
+        return Ok(e.clone());
+    }
+    let created: IMMDeviceEnumerator =
         CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-    let device = enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia)?;
-    device.Activate(CLSCTX_ALL, None)
+    *cached = Some(created.clone());
+    Ok(created)
+}
+
+unsafe fn get_default_endpoint_volume_cached(
+    cached_enum: &mut Option<IMMDeviceEnumerator>,
+) -> windows::core::Result<IAudioEndpointVolume> {
+    let enumerator = get_or_create_enumerator(cached_enum)?;
+    match enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia) {
+        Ok(device) => device.Activate(CLSCTX_ALL, None),
+        Err(err) => {
+            *cached_enum = None;
+            Err(err)
+        }
+    }
 }
 
 unsafe fn get_default_meter_info() -> windows::core::Result<IAudioMeterInformation> {
@@ -490,28 +508,40 @@ unsafe fn toggle_session_mute_for_pid(target_pid: u32) {
 }
 
 unsafe fn read_volume_payload(
-    refresh_heavy: bool,
+    cached_enum: &mut Option<IMMDeviceEnumerator>,
+    refresh_devices: bool,
+    refresh_sessions: bool,
     cached_heavy: &mut (String, String, Vec<AudioOutputDevice>, Vec<AppAudioSessionItem>),
 ) -> Option<VolumePayload> {
-    let enumerator: IMMDeviceEnumerator =
-        CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
-    let device = enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia).ok()?;
-    let endpoint: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None).ok()?;
+    let enumerator = get_or_create_enumerator(cached_enum).ok()?;
+    let device = match enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia) {
+        Ok(d) => d,
+        Err(_) => {
+            *cached_enum = None;
+            return None;
+        }
+    };
+    let endpoint: IAudioEndpointVolume = match device.Activate(CLSCTX_ALL, None) {
+        Ok(ep) => ep,
+        Err(_) => {
+            *cached_enum = None;
+            return None;
+        }
+    };
 
     let scalar = endpoint.GetMasterVolumeLevelScalar().ok()?;
     let muted = endpoint.GetMute().ok().map(|b| b.as_bool()).unwrap_or(false);
     let percent = (scalar.clamp(0.0, 1.0) * 100.0).round() as u32;
 
-    if refresh_heavy {
+    if refresh_devices {
         let (active_device_id, active_device_name, output_devices) =
             enumerate_output_devices(&enumerator);
-        let app_sessions = enumerate_app_sessions(&device);
-        *cached_heavy = (
-            active_device_id,
-            active_device_name,
-            output_devices,
-            app_sessions,
-        );
+        cached_heavy.0 = active_device_id;
+        cached_heavy.1 = active_device_name;
+        cached_heavy.2 = output_devices;
+    }
+    if refresh_sessions {
+        cached_heavy.3 = enumerate_app_sessions(&device);
     }
 
     Some(VolumePayload {
@@ -750,9 +780,11 @@ pub fn init_volume(app: AppHandle) -> VolumeState {
         let mut ring: VecDeque<f32> = VecDeque::from(vec![0.0; FFT_WINDOW_SIZE]);
         let mut smoothed = [0.0f32; BAND_COUNT];
         let mut loopback: Option<LoopbackCapture> = None;
+        let mut cached_enum: Option<IMMDeviceEnumerator> = None;
         let mut last_reopen_attempt = Instant::now() - Duration::from_secs(5);
-        let mut last_vol_poll = Instant::now() - Duration::from_secs(1);
-        let mut last_heavy_poll = Instant::now() - Duration::from_secs(10);
+        let mut last_vol_poll = Instant::now() - Duration::from_secs(5);
+        let mut last_devices_poll = Instant::now() - Duration::from_secs(60);
+        let mut last_sessions_poll = Instant::now() - Duration::from_secs(10);
         let mut cached_heavy: (String, String, Vec<AudioOutputDevice>, Vec<AppAudioSessionItem>) =
             (String::new(), "Altoparlanti".to_string(), Vec::new(), Vec::new());
         let mut phase_acc = 0.0f32;
@@ -772,7 +804,7 @@ pub fn init_volume(app: AppHandle) -> VolumeState {
                         *spec_guard = VolumeSpectrumPayload::default();
                     }
                 }
-                std::thread::sleep(Duration::from_millis(500));
+                std::thread::sleep(Duration::from_millis(700));
                 continue;
             }
 
@@ -780,13 +812,13 @@ pub fn init_volume(app: AppHandle) -> VolumeState {
             let wait_timeout = if want_spectrum {
                 Duration::from_millis(42)
             } else {
-                Duration::from_millis(320)
+                Duration::from_millis(800)
             };
 
             if let Ok(cmd) = cmd_rx.recv_timeout(wait_timeout) {
                 match cmd {
                     VolumeCommand::SetLevel(percent) => {
-                        if let Ok(endpoint) = get_default_endpoint_volume() {
+                        if let Ok(endpoint) = get_default_endpoint_volume_cached(&mut cached_enum) {
                             let clamped = percent.min(100);
                             let scalar = (clamped as f32) / 100.0;
                             let _ = endpoint.SetMasterVolumeLevelScalar(scalar, std::ptr::null());
@@ -796,7 +828,7 @@ pub fn init_volume(app: AppHandle) -> VolumeState {
                         }
                     }
                     VolumeCommand::ToggleMute => {
-                        if let Ok(endpoint) = get_default_endpoint_volume() {
+                        if let Ok(endpoint) = get_default_endpoint_volume_cached(&mut cached_enum) {
                             if let Ok(muted) = endpoint.GetMute() {
                                 let _ = endpoint.SetMute(!muted.as_bool(), std::ptr::null());
                             }
@@ -804,30 +836,55 @@ pub fn init_volume(app: AppHandle) -> VolumeState {
                     }
                     VolumeCommand::SelectDevice(device_id) => {
                         if set_system_default_audio_device(&device_id).is_ok() {
-                            loopback = open_loopback_capture().ok();
-                            last_heavy_poll = Instant::now() - Duration::from_secs(10);
+                            if want_spectrum {
+                                loopback = open_loopback_capture().ok();
+                            } else {
+                                loopback = None;
+                            }
+                            last_devices_poll = Instant::now() - Duration::from_secs(60);
+                            last_sessions_poll = Instant::now() - Duration::from_secs(10);
                         }
                     }
                     VolumeCommand::SetAppVolume(pid, percent) => {
                         set_session_volume_for_pid(pid, percent);
-                        last_heavy_poll = Instant::now() - Duration::from_secs(10);
+                        last_sessions_poll = Instant::now() - Duration::from_secs(10);
                     }
                     VolumeCommand::ToggleAppMute(pid) => {
                         toggle_session_mute_for_pid(pid);
-                        last_heavy_poll = Instant::now() - Duration::from_secs(10);
+                        last_sessions_poll = Instant::now() - Duration::from_secs(10);
                     }
                 }
-                last_vol_poll = Instant::now() - Duration::from_secs(1);
+                last_vol_poll = Instant::now() - Duration::from_secs(5);
             }
 
-            // 1. Aggiorna livello volume master (~280ms) e dispositivi/sessioni (~2.5s)
-            if last_vol_poll.elapsed() >= Duration::from_millis(280) {
+            // 1. Aggiorna volume master (280ms aperto, 1s a riposo), dispositivi (2.5s/30s) e sessioni app solo se pannello aperto
+            let vol_interval = if want_spectrum {
+                Duration::from_millis(280)
+            } else {
+                Duration::from_millis(1000)
+            };
+            if last_vol_poll.elapsed() >= vol_interval {
                 last_vol_poll = Instant::now();
-                let refresh_heavy = last_heavy_poll.elapsed() >= Duration::from_millis(2500);
-                if refresh_heavy {
-                    last_heavy_poll = Instant::now();
+                let devices_interval = if want_spectrum {
+                    Duration::from_millis(2500)
+                } else {
+                    Duration::from_secs(30)
+                };
+                let refresh_devices = last_devices_poll.elapsed() >= devices_interval;
+                if refresh_devices {
+                    last_devices_poll = Instant::now();
                 }
-                let next_payload = read_volume_payload(refresh_heavy, &mut cached_heavy);
+                let refresh_sessions = want_spectrum
+                    && last_sessions_poll.elapsed() >= Duration::from_millis(2500);
+                if refresh_sessions {
+                    last_sessions_poll = Instant::now();
+                }
+                let next_payload = read_volume_payload(
+                    &mut cached_enum,
+                    refresh_devices,
+                    refresh_sessions,
+                    &mut cached_heavy,
+                );
                 let mut guard = current_clone.lock().unwrap();
                 if *guard != next_payload {
                     *guard = next_payload.clone();
@@ -914,7 +971,7 @@ pub fn set_volume_spectrum_active(active: bool) {
     if active {
         SPECTRUM_CONSUMERS.fetch_add(1, Ordering::SeqCst);
     } else {
-        let _ = SPECTRUM_CONSUMERS.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |v| {
+        let _ = SPECTRUM_CONSUMERS.try_update(Ordering::SeqCst, Ordering::SeqCst, |v| {
             Some(v.saturating_sub(1))
         });
     }

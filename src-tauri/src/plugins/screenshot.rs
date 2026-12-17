@@ -3,7 +3,7 @@ use chrono::{DateTime, Local};
 use image::imageops::FilterType;
 use image::{GenericImageView, ImageFormat, ImageReader};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Cursor;
 use std::mem::size_of;
@@ -165,9 +165,11 @@ fn scan_screenshots_dir(
     entries_with_time.truncate(max_items);
 
     let mut items = Vec::with_capacity(entries_with_time.len());
+    let mut active_keys: HashSet<String> = HashSet::with_capacity(entries_with_time.len());
 
     for (path, mtime, secs) in entries_with_time {
         let key = path.to_string_lossy().to_string();
+        active_keys.insert(key.clone());
         if let Some(cached) = cache.get(&key) {
             if cached.modified_secs == secs {
                 items.push(cached.item.clone());
@@ -186,6 +188,9 @@ fn scan_screenshots_dir(
             items.push(built);
         }
     }
+
+    // Libera dalla RAM le miniature di file eliminati o usciti dagli ultimi max_items
+    cache.retain(|k, _| active_keys.contains(k));
 
     ScreenshotStatePayload {
         folder_path: folder.to_string_lossy().to_string(),

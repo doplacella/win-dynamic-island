@@ -210,6 +210,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     loadSavedJson(WHATSAPP_PREFS_KEY, DEFAULT_WHATSAPP_PREFS)
   );
 
+  const activePlugin: PluginId | null =
+    hoveredPlugin ?? pinnedPlugin ?? liveActivityPlugin;
+
   const {
     media,
     lyrics,
@@ -219,7 +222,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     prevTrack,
     seekToMs,
     retryLyrics,
-  } = useSmtcMedia();
+  } = useSmtcMedia({
+    positionTickMs: activePlugin === "media" ? 100 : 0,
+    skipApps: true,
+  });
   const { sysmon, cpuHistory, ramHistory, killError, terminateProcess } = useSysMon();
   const { network, dlHistory, ulHistory, resetSession: resetNetworkSession } =
     useNetwork(networkPrefs.pingHost);
@@ -372,9 +378,6 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   } | null>(null);
   const dragOffsetXRef = useRef<number>(0);
   const suppressClickRef = useRef<boolean>(false);
-
-  const activePlugin: PluginId | null =
-    hoveredPlugin ?? pinnedPlugin ?? liveActivityPlugin;
 
   const clearLiveActivityTimer = useCallback(() => {
     if (liveActivityTimerRef.current !== null) {
@@ -871,6 +874,33 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     }
   }, [activePlugin]);
 
+  useEffect(() => {
+    if (activePlugin === "battery") {
+      invoke("set_battery_detailed_active", { active: true }).catch(() => {});
+      return () => {
+        invoke("set_battery_detailed_active", { active: false }).catch(() => {});
+      };
+    }
+  }, [activePlugin]);
+
+  useEffect(() => {
+    if (activePlugin === "meetings") {
+      invoke("set_meetings_detailed_active", { active: true }).catch(() => {});
+      return () => {
+        invoke("set_meetings_detailed_active", { active: false }).catch(() => {});
+      };
+    }
+  }, [activePlugin]);
+
+  useEffect(() => {
+    if (activePlugin === "network") {
+      invoke("set_network_detailed_active", { active: true }).catch(() => {});
+      return () => {
+        invoke("set_network_detailed_active", { active: false }).catch(() => {});
+      };
+    }
+  }, [activePlugin]);
+
   const lastSentBoundsRef = useRef<{
     x: number;
     width: number;
@@ -1104,7 +1134,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           height={svgH}
           viewBox={`0 0 ${svgW} ${svgH}`}
           style={{ left: -EAR_RADIUS, top: 0 }}
-          className="pointer-events-none absolute -z-10 overflow-visible drop-shadow-[0_12px_26px_rgba(0,0,0,0.34)]"
+          className="pointer-events-none absolute -z-10 overflow-visible drop-shadow-[0_4px_10px_rgba(0,0,0,0.22)]"
         >
           <defs>
             <linearGradient
@@ -1988,7 +2018,7 @@ const UltraCompactPill: React.FC<{
           height={pillH}
           viewBox={`0 0 ${svgW} ${pillH}`}
           style={{ left: -ear, top: 0 }}
-          className="pointer-events-none absolute -z-10 overflow-visible drop-shadow-[0_8px_18px_rgba(0,0,0,0.3)]"
+          className="pointer-events-none absolute -z-10 overflow-visible drop-shadow-[0_3px_8px_rgba(0,0,0,0.22)]"
         >
           <defs>
             <linearGradient

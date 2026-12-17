@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
@@ -87,11 +87,13 @@ impl LyricsCoordinator {
         tauri::async_runtime::spawn(async move {
             let client = reqwest::Client::builder()
                 .timeout(Duration::from_secs(9))
-                .user_agent("WinDynamicIsland/0.40.0 (https://github.com/doplacella/win-dynamic-island)")
+                .user_agent("WinDynamicIsland/0.41.0 (https://github.com/doplacella/win-dynamic-island)")
                 .build()
                 .unwrap_or_else(|_| reqwest::Client::new());
 
+            const MAX_LYRICS_CACHE: usize = 50;
             let mut cache: HashMap<String, LyricsPayload> = HashMap::new();
+            let mut cache_order: VecDeque<String> = VecDeque::new();
 
             loop {
                 notify.notified().await;
@@ -114,6 +116,7 @@ impl LyricsCoordinator {
 
                     if query.force_refresh {
                         cache.remove(&query.track_key);
+                        cache_order.retain(|k| k != &query.track_key);
                     } else if let Some(cached) = cache.get(&query.track_key) {
                         let mut guard = current.lock().unwrap();
                         if *guard != *cached {
@@ -138,6 +141,14 @@ impl LyricsCoordinator {
                     }
 
                     let fetched = fetch_lyrics_for_track(&client, &query).await;
+                    if !cache.contains_key(&query.track_key) {
+                        if cache_order.len() >= MAX_LYRICS_CACHE {
+                            if let Some(oldest) = cache_order.pop_front() {
+                                cache.remove(&oldest);
+                            }
+                        }
+                        cache_order.push_back(query.track_key.clone());
+                    }
                     cache.insert(query.track_key.clone(), fetched.clone());
 
                     let mut guard = current.lock().unwrap();

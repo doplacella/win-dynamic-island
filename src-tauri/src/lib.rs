@@ -14,8 +14,8 @@ use hotkeys::{
     spawn_global_hotkeys, HotkeyBindings,
 };
 use plugins::battery::{
-    get_battery_state, init_battery, restore_neutral_gamma, set_monitor_brightness,
-    set_power_profile,
+    get_battery_state, init_battery, restore_neutral_gamma, set_battery_detailed_active,
+    set_monitor_brightness, set_power_profile,
 };
 use plugins::clipboard::{
     clear_clipboard_history, delete_clipboard_item, get_clipboard_state, init_clipboard,
@@ -34,14 +34,16 @@ use plugins::filetools::{
 };
 use plugins::meetings::{
     get_meetings_state, init_meetings, launch_meeting_platform, refresh_meetings_state,
-    set_meetings_live_in_ultra, set_microphone_volume, toggle_microphone_mute,
+    set_meetings_detailed_active, set_meetings_live_in_ultra, set_microphone_volume,
+    toggle_microphone_mute,
 };
 use plugins::google::{
     create_google_calendar_event, get_google_state, google_logout, init_google, open_browser_url,
     refresh_google, save_google_credentials, set_google_shared_drive_filter, start_google_oauth,
 };
 use plugins::network::{
-    get_network_state, init_network, reset_network_session, set_network_ping_target,
+    get_network_state, init_network, reset_network_session, set_network_detailed_active,
+    set_network_ping_target,
 };
 use plugins::notes::{
     add_note_item, clear_completed_notes, delete_note_item, get_notes_state, init_notes,
@@ -579,12 +581,9 @@ pub fn show_settings_window(section: Option<String>, app: &AppHandle) -> Result<
         .build()
         .map_err(|e| format!("Impossibile aprire la finestra impostazioni: {e}"))?;
 
-    win.show()
-        .map_err(|e| format!("Impossibile mostrare la finestra impostazioni: {e}"))?;
     if let Err(err) = win.set_focus() {
         eprintln!("[Settings] set_focus fallito: {err}");
     }
-    let _ = app.emit("settings:select-section", &target_section);
     Ok(())
 }
 
@@ -655,9 +654,11 @@ pub fn run() {
             set_sysmon_detailed_active,
             kill_process,
             get_network_state,
+            set_network_detailed_active,
             set_network_ping_target,
             reset_network_session,
             get_battery_state,
+            set_battery_detailed_active,
             set_power_profile,
             set_monitor_brightness,
             get_quickactions_state,
@@ -688,6 +689,7 @@ pub fn run() {
             set_weather_city,
             refresh_weather,
             get_meetings_state,
+            set_meetings_detailed_active,
             refresh_meetings_state,
             toggle_microphone_mute,
             set_microphone_volume,
@@ -879,10 +881,6 @@ pub fn run() {
                     }
                     _ => {}
                 }
-            }
-            WindowEvent::CloseRequested { api, .. } if window.label() == "settings" => {
-                api.prevent_close();
-                let _ = window.hide();
             }
             _ => {}
         })

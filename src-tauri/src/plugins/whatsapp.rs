@@ -355,19 +355,19 @@ fn scan_wpndatabase_toasts(
         let Ok(meta) = fs::metadata(path) else {
             continue;
         };
-        // Evita letture eccessive su database molto grandi
-        if meta.len() > 24 * 1024 * 1024 {
+        // Limite prudenziale di 12 MB per evitare picchi di RAM nella lettura del DB notifiche
+        if meta.len() > 12 * 1024 * 1024 {
             continue;
         }
-        let Ok(bytes) = fs::read(path) else {
-            continue;
-        };
-        let file_mtime_unix = fs::metadata(path)
+        let file_mtime_unix = meta
+            .modified()
             .ok()
-            .and_then(|m| m.modified().ok())
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
             .map(|d| d.as_secs() as i64)
             .unwrap_or_else(|| Utc::now().timestamp());
+        let Ok(bytes) = fs::read(path) else {
+            continue;
+        };
 
         // Scansiona tutti i blocchi <toast ...>...</toast> UTF-8 presenti nelle pagine SQLite / WAL
         let mut idx = 0usize;
@@ -531,18 +531,27 @@ pub fn init_whatsapp(app: AppHandle) -> WhatsAppState {
 
     std::thread::spawn(move || {
         let mut last_sig = current_wpn_signature(1);
+        let mut last_rev: u64 = 1;
+        let mut last_db_scan = std::time::Instant::now();
         loop {
-            std::thread::sleep(Duration::from_millis(2500));
+            std::thread::sleep(Duration::from_millis(4000));
             if crate::is_widgets_paused() {
                 continue;
             }
 
             let rev_now = rev_clone.load(std::sync::atomic::Ordering::SeqCst);
+            let rev_changed = rev_now != last_rev;
             let sig_now = current_wpn_signature(rev_now);
             if sig_now == last_sig {
                 continue;
             }
+            // Limita la rilettura su disco del DB notifiche a max una volta ogni 10 secondi (immediata su azioni utente)
+            if !rev_changed && last_db_scan.elapsed() < Duration::from_secs(10) {
+                continue;
+            }
+            last_rev = rev_now;
             last_sig = sig_now;
+            last_db_scan = std::time::Instant::now();
 
             let next = {
                 let p_guard = persisted_clone.lock().unwrap();

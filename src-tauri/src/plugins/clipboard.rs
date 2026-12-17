@@ -332,7 +332,7 @@ pub fn init_clipboard(app: &AppHandle) -> ClipboardState {
         let mut tick: u32 = 0;
 
         loop {
-            std::thread::sleep(Duration::from_millis(280));
+            std::thread::sleep(Duration::from_millis(450));
             tick = tick.wrapping_add(1);
 
             // 1. Traccia l'ultima finestra esterna attiva (diversa dal nostro processo) per l'incolla rapido
@@ -371,7 +371,7 @@ pub fn init_clipboard(app: &AppHandle) -> ClipboardState {
                         }
                     }
                 }
-            } else if tick.is_multiple_of(85) {
+            } else if tick.is_multiple_of(55) {
                 // Aggiorna periodicamente le etichette relative ("2m fa", "1h fa")
                 let mut guard = data_clone.lock().unwrap();
                 if !guard.items.is_empty() {

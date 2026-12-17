@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { RecentFilesStatePayload } from "../types/plugins";
@@ -12,6 +12,7 @@ export function useRecentFiles() {
   const [recentFiles, setRecentFiles] =
     useState<RecentFilesStatePayload>(EMPTY_RECENT_FILES);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const lastFocusRefreshRef = useRef<number>(Date.now());
 
   const refreshRecentFiles = useCallback(() => {
     setIsRefreshing(true);
@@ -38,9 +39,13 @@ export function useRecentFiles() {
 
     const onFocusOrVisible = () => {
       if (document.visibilityState === "visible") {
-        invoke<RecentFilesStatePayload>("refresh_recent_files")
-          .then(setRecentFiles)
-          .catch(() => {});
+        const now = Date.now();
+        if (now - lastFocusRefreshRef.current >= 15_000) {
+          lastFocusRefreshRef.current = now;
+          invoke<RecentFilesStatePayload>("refresh_recent_files")
+            .then(setRecentFiles)
+            .catch(() => {});
+        }
       }
     };
 

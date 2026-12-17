@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { WhatsAppStatePayload } from "../types/plugins";
@@ -15,6 +15,7 @@ export function useWhatsApp() {
   const [whatsapp, setWhatsapp] =
     useState<WhatsAppStatePayload>(EMPTY_WHATSAPP_STATE);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const lastFocusRefreshRef = useRef<number>(Date.now());
 
   const refreshWhatsApp = useCallback(() => {
     setIsRefreshing(true);
@@ -41,9 +42,13 @@ export function useWhatsApp() {
 
     const onFocusOrVisible = () => {
       if (document.visibilityState === "visible") {
-        invoke<WhatsAppStatePayload>("refresh_whatsapp")
-          .then(setWhatsapp)
-          .catch(() => {});
+        const now = Date.now();
+        if (now - lastFocusRefreshRef.current >= 15_000) {
+          lastFocusRefreshRef.current = now;
+          invoke<WhatsAppStatePayload>("refresh_whatsapp")
+            .then(setWhatsapp)
+            .catch(() => {});
+        }
       }
     };
 

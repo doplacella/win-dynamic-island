@@ -7,7 +7,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 
+use std::sync::atomic::AtomicU32;
+
 static MEETINGS_LIVE_IN_ULTRA: AtomicBool = AtomicBool::new(true);
+static MEETINGS_DETAILED_CONSUMERS: AtomicU32 = AtomicU32::new(0);
 
 pub fn set_meetings_live_in_ultra(enabled: bool) {
     MEETINGS_LIVE_IN_ULTRA.store(enabled, Ordering::SeqCst);
@@ -204,22 +207,39 @@ fn scan_active_capability_apps(capability: &str) -> Vec<String> {
     apps
 }
 
-unsafe fn get_default_capture_endpoint() -> windows::core::Result<IAudioEndpointVolume> {
-    let enumerator: IMMDeviceEnumerator =
-        CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+unsafe fn get_default_capture_endpoint_cached(
+    cached_enum: &mut Option<IMMDeviceEnumerator>,
+) -> windows::core::Result<IAudioEndpointVolume> {
+    if cached_enum.is_none() {
+        *cached_enum = Some(CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?);
+    }
+    let enumerator = cached_enum.as_ref().unwrap();
     let device = enumerator
         .GetDefaultAudioEndpoint(eCapture, eCommunications)
         .or_else(|_| enumerator.GetDefaultAudioEndpoint(eCapture, eMultimedia))
-        .or_else(|_| enumerator.GetDefaultAudioEndpoint(eCapture, eConsole))?;
-    device.Activate(CLSCTX_ALL, None)
+        .or_else(|_| enumerator.GetDefaultAudioEndpoint(eCapture, eConsole));
+    let device = match device {
+        Ok(d) => d,
+        Err(err) => {
+            *cached_enum = None;
+            return Err(err);
+        }
+    };
+    match device.Activate(CLSCTX_ALL, None) {
+        Ok(ep) => Ok(ep),
+        Err(err) => {
+            *cached_enum = None;
+            Err(err)
+        }
+    }
 }
 
-unsafe fn read_meetings_payload() -> MeetingsStatePayload {
+unsafe fn read_meetings_payload(cached_enum: &mut Option<IMMDeviceEnumerator>) -> MeetingsStatePayload {
     let mic_apps = scan_active_capability_apps("microphone");
     let camera_apps = scan_active_capability_apps("webcam");
 
     let (mic_available, mic_muted, mic_volume_percent) =
-        if let Ok(ep) = get_default_capture_endpoint() {
+        if let Ok(ep) = get_default_capture_endpoint_cached(cached_enum) {
             let muted = ep.GetMute().ok().map(|b| b.as_bool()).unwrap_or(false);
             let scalar = ep.GetMasterVolumeLevelScalar().unwrap_or(1.0);
             let pct = (scalar.clamp(0.0, 1.0) * 100.0).round() as u32;
@@ -246,27 +266,35 @@ pub fn init_meetings(app: AppHandle) -> MeetingsState {
 
     std::thread::spawn(move || unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-        let mut last_poll = Instant::now() - Duration::from_secs(5);
+        let mut cached_enum: Option<IMMDeviceEnumerator> = None;
+        let mut last_poll = Instant::now() - Duration::from_secs(10);
 
         loop {
             let paused = crate::is_widgets_paused();
             if paused && !MEETINGS_LIVE_IN_ULTRA.load(Ordering::SeqCst) {
-                std::thread::sleep(Duration::from_millis(500));
+                std::thread::sleep(Duration::from_millis(700));
                 continue;
             }
 
-            let wait_ms = if paused { 250 } else { 120 };
+            let detailed = MEETINGS_DETAILED_CONSUMERS.load(Ordering::SeqCst) > 0;
+            let wait_ms = if paused {
+                350
+            } else if detailed {
+                120
+            } else {
+                250
+            };
             if let Ok(cmd) = cmd_rx.recv_timeout(Duration::from_millis(wait_ms)) {
                 match cmd {
                     MeetingsCommand::ToggleMicMute => {
-                        if let Ok(ep) = get_default_capture_endpoint() {
+                        if let Ok(ep) = get_default_capture_endpoint_cached(&mut cached_enum) {
                             if let Ok(muted) = ep.GetMute() {
                                 let _ = ep.SetMute(!muted.as_bool(), std::ptr::null());
                             }
                         }
                     }
                     MeetingsCommand::SetMicVolume(percent) => {
-                        if let Ok(ep) = get_default_capture_endpoint() {
+                        if let Ok(ep) = get_default_capture_endpoint_cached(&mut cached_enum) {
                             let clamped = percent.min(100);
                             let scalar = (clamped as f32) / 100.0;
                             let _ = ep.SetMasterVolumeLevelScalar(scalar, std::ptr::null());
@@ -277,17 +305,19 @@ pub fn init_meetings(app: AppHandle) -> MeetingsState {
                     }
                     MeetingsCommand::RefreshNow => {}
                 }
-                last_poll = Instant::now() - Duration::from_secs(5);
+                last_poll = Instant::now() - Duration::from_secs(10);
             }
 
             let poll_every = if paused {
-                Duration::from_millis(2500)
+                Duration::from_millis(3000)
+            } else if detailed {
+                Duration::from_millis(1000)
             } else {
-                Duration::from_millis(1100)
+                Duration::from_millis(2000)
             };
             if last_poll.elapsed() >= poll_every {
                 last_poll = Instant::now();
-                let next_payload = read_meetings_payload();
+                let next_payload = read_meetings_payload(&mut cached_enum);
                 let mut guard = current_clone.lock().unwrap();
                 if *guard != next_payload {
                     *guard = next_payload.clone();
@@ -352,6 +382,17 @@ fn focus_window_by_keywords(keywords: &'static [&'static str]) -> bool {
         }
     }
     false
+}
+
+#[tauri::command]
+pub fn set_meetings_detailed_active(active: bool) {
+    if active {
+        MEETINGS_DETAILED_CONSUMERS.fetch_add(1, Ordering::SeqCst);
+    } else {
+        let _ = MEETINGS_DETAILED_CONSUMERS.try_update(Ordering::SeqCst, Ordering::SeqCst, |v| {
+            Some(v.saturating_sub(1))
+        });
+    }
 }
 
 #[tauri::command]
