@@ -1081,9 +1081,9 @@ export const SettingsWindow: React.FC = () => {
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+    <div className="wdi-settings-root flex h-screen w-screen overflow-hidden text-zinc-900 dark:text-zinc-100">
       {/* MENU LATERALE SINISTRO RIORGANIZZATO PER CATEGORIE LOGICHE (ICONE STATICHE E MONOCROMATICHE) */}
-      <aside className="flex w-64 shrink-0 flex-col justify-between border-r border-zinc-200 bg-zinc-100/80 p-3 dark:border-zinc-800 dark:bg-zinc-900/75">
+      <aside className="wdi-settings-sidebar flex w-64 shrink-0 flex-col justify-between border-r p-3">
         <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
           {/* Intestazione App */}
           <div className="mb-2.5 flex items-center gap-2.5 px-2 pt-1">
@@ -1359,7 +1359,7 @@ export const SettingsWindow: React.FC = () => {
 
       {/* AREA CONTENUTO PRINCIPALE A DESTRA */}
 
-      <main className="flex-1 overflow-y-auto p-6">
+      <main className="wdi-settings-main flex-1 overflow-y-auto p-6">
         <BarSettingsSection ctx={sectionsCtx} />
         <PillsSettingsSection ctx={sectionsCtx} />
         <AppearanceSettingsSection ctx={sectionsCtx} />

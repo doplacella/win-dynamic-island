@@ -167,7 +167,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     summary:
       "Personalizza estetica, colore d'accento, fisica delle animazioni ed esporta le tue impostazioni.",
     steps: [
-      "In Aspetto & Motion scegli tra 6 stili di superficie (Adattivo, Notch OLED, Vetro Satinato, Titanio Grafite, Blu Notte, Argento Perla), 6 colori d'accento e la trasparenza esatta 0%–100% (Opaca, Leggera 25%, Media 50%, Alta 75%, Trasparente 100%).",
+      "In Aspetto & Motion scegli tra 6 stili di superficie con grana materica e riflesso cursore (disattivabili), trasparenza esatta 0%–100%, materiale nativo della finestra Impostazioni (Mica, Acrylic o Solido su Windows 11) e nuovi controlli Glass (slider e menu sfocati).",
       "Nel widget Meteo Locale trovi il meteo di oggi affiancato all'arco solare e il pulsante '7 giorni' per aprire le previsioni settimanali con barra termica; nelle impostazioni puoi scegliere tra le Icone Lineari Attuali e il set colorato Meteocons.",
       "In Avvio, Risparmio & Backup puoi attivare l'avvio automatico con Windows, nascondere la barra nelle app a schermo intero ed esportare/importare l'intera configurazione in JSON.",
     ],
@@ -187,7 +187,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onNavigateSection,
   onOpenExternalUrl,
 }) => {
-  const [appVersion, setAppVersion] = useState<string>("0.57.1");
+  const [appVersion, setAppVersion] = useState<string>("0.58.0");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
   const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");

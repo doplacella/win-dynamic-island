@@ -3,6 +3,7 @@ import {
   CalendarEventItem,
   MeetingsStatePayload,
 } from "../../types/plugins";
+import { GlassSlider } from "../ui/GlassSlider";
 
 interface MeetingsExpandedCardProps {
   meetings: MeetingsStatePayload;
@@ -167,14 +168,16 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
             <span>{meetings.micMuted ? "Riattiva Mic" : "Silenzia Mic"}</span>
           </button>
 
-          <input
-            type="range"
+          <GlassSlider
             min={0}
             max={100}
             value={meetings.micMuted ? 0 : meetings.micVolumePercent}
-            onChange={(e) => onSetMicVolume(Number(e.target.value))}
-            aria-label="Volume ingresso microfono"
-            className="h-1.5 flex-1 cursor-pointer accent-violet-500"
+            onChange={onSetMicVolume}
+            accentColor="#8b5cf6"
+            size="sm"
+            formatValue={(v) => `${v}%`}
+            ariaLabel="Volume ingresso microfono"
+            className="flex-1"
           />
 
           <span className="w-7 text-right text-[9px] font-bold tabular-nums opacity-75">

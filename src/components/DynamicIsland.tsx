@@ -84,6 +84,7 @@ import {
   getContentMotionProps,
 } from "../utils/motionPresets";
 import { getAccentMeta, opacityToTransparencyPercent, resolveScrollbarVars, resolveSurfaceVisuals } from "../utils/themeSkins";
+import { WDI_NOISE_DATA_URI } from "../utils/noiseTexture";
 import { PluginIcon } from "./PluginIcon";
 import { WeatherConditionGraphic } from "./WeatherConditionGraphic";
 import { useSmtcMedia } from "../hooks/useSmtcMedia";
@@ -419,6 +420,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const closeTimerRef = useRef<number | null>(null);
   const liveActivityTimerRef = useRef<number | null>(null);
   const isPointerInsideRef = useRef<boolean>(false);
+  const notchSpotlightRef = useRef<SVGCircleElement>(null);
+  const notchSpotlightRafRef = useRef<number | null>(null);
   const iconButtonRefs = useRef<Partial<Record<PluginId, HTMLButtonElement | null>>>({});
   const pluginsRef = useRef<PluginConfig[]>(plugins);
   pluginsRef.current = plugins;
@@ -1416,8 +1419,31 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           isPointerInsideRef.current = true;
           clearCloseTimer();
         }}
+        onPointerMove={(e) => {
+          if (!(appearancePrefs.glassEffects ?? true)) return;
+          const el = notchRef.current;
+          const circle = notchSpotlightRef.current;
+          if (!el || !circle) return;
+          const clientX = e.clientX;
+          const clientY = e.clientY;
+          if (notchSpotlightRafRef.current !== null) return;
+          notchSpotlightRafRef.current = window.requestAnimationFrame(() => {
+            notchSpotlightRafRef.current = null;
+            const rect = el.getBoundingClientRect();
+            const cx = clientX - rect.left + EAR_RADIUS;
+            const cy = clientY - rect.top;
+            circle.setAttribute("cx", cx.toFixed(1));
+            circle.setAttribute("cy", cy.toFixed(1));
+            circle.setAttribute("opacity", "1");
+          });
+        }}
         onMouseLeave={() => {
           isPointerInsideRef.current = false;
+          if (notchSpotlightRafRef.current !== null) {
+            window.cancelAnimationFrame(notchSpotlightRafRef.current);
+            notchSpotlightRafRef.current = null;
+          }
+          notchSpotlightRef.current?.setAttribute("opacity", "0");
           scheduleCloseExpanded();
         }}
         onWheel={(e) => {
@@ -1456,6 +1482,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           }`}
         >
           <defs>
+            <clipPath id="wdi-notch-clip">
+              <path d={notchFillPath} />
+            </clipPath>
             <linearGradient
               id="wdi-notch-rim-grad"
               x1="0%"
@@ -1469,6 +1498,22 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 stopColor={surfaceVisuals.innerRimBottomColor}
               />
             </linearGradient>
+            <linearGradient id="wdi-notch-sheen" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor={surfaceVisuals.topSheenColor} stopOpacity="1" />
+              <stop offset="55%" stopColor={surfaceVisuals.topSheenColor} stopOpacity="0" />
+            </linearGradient>
+            <radialGradient id="wdi-notch-cursor-glow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor={surfaceVisuals.spotlightColor} stopOpacity="1" />
+              <stop offset="100%" stopColor={surfaceVisuals.spotlightColor} stopOpacity="0" />
+            </radialGradient>
+            <pattern
+              id="wdi-notch-noise"
+              width="48"
+              height="48"
+              patternUnits="userSpaceOnUse"
+            >
+              <image href={WDI_NOISE_DATA_URI} width="48" height="48" />
+            </pattern>
           </defs>
           <path
             d={notchFillPath}
@@ -1476,6 +1521,28 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
             fillOpacity={surfaceVisuals.fillOpacity}
             className="transition-colors duration-200"
           />
+          {(appearancePrefs.glassEffects ?? true) && surfaceVisuals.fillOpacity > 0.04 && (
+            <g clipPath="url(#wdi-notch-clip)">
+              <rect x="0" y="0" width={svgW} height={svgH} fill="url(#wdi-notch-sheen)" />
+              <rect
+                x="0"
+                y="0"
+                width={svgW}
+                height={svgH}
+                fill="url(#wdi-notch-noise)"
+                opacity={surfaceVisuals.noiseOpacity}
+              />
+              <circle
+                ref={notchSpotlightRef}
+                cx={svgW / 2}
+                cy={16}
+                r="138"
+                fill="url(#wdi-notch-cursor-glow)"
+                opacity="0"
+                style={{ transition: "opacity 220ms ease" }}
+              />
+            </g>
+          )}
           {surfaceVisuals.specularColor && (
             <line
               x1={EAR_RADIUS + 4}
@@ -2625,6 +2692,7 @@ const UltraCompactPill: React.FC<{
 }) => {
   const pillRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const ultraSpotRef = useRef<SVGCircleElement>(null);
   const [measuredWidth, setMeasuredWidth] = useState<number>(74);
   const lastBoundsRef = useRef<{ x: number; width: number; height: number }>({
     x: -1,
@@ -2703,6 +2771,19 @@ const UltraCompactPill: React.FC<{
       <div
         ref={pillRef}
         onClick={onExitUltraCompact}
+        onPointerMove={(e) => {
+          if (!(appearancePrefs.glassEffects ?? true)) return;
+          const el = pillRef.current;
+          const circle = ultraSpotRef.current;
+          if (!el || !circle) return;
+          const rect = el.getBoundingClientRect();
+          circle.setAttribute("cx", (e.clientX - rect.left + ear).toFixed(1));
+          circle.setAttribute("cy", (e.clientY - rect.top).toFixed(1));
+          circle.setAttribute("opacity", "1");
+        }}
+        onPointerLeave={() => {
+          ultraSpotRef.current?.setAttribute("opacity", "0");
+        }}
         onWheel={(e) => {
           if (!(barBehaviorPrefs.wheelToggleUltraCompact ?? true)) return;
           if (e.deltaY > 10) {
@@ -2734,6 +2815,9 @@ const UltraCompactPill: React.FC<{
           }`}
         >
           <defs>
+            <clipPath id="wdi-ultra-clip">
+              <path d={fillD} />
+            </clipPath>
             <linearGradient
               id="wdi-ultra-rim-grad"
               x1="0%"
@@ -2747,6 +2831,22 @@ const UltraCompactPill: React.FC<{
                 stopColor={surfaceVisuals.innerRimBottomColor}
               />
             </linearGradient>
+            <linearGradient id="wdi-ultra-sheen" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor={surfaceVisuals.topSheenColor} stopOpacity="1" />
+              <stop offset="100%" stopColor={surfaceVisuals.topSheenColor} stopOpacity="0" />
+            </linearGradient>
+            <radialGradient id="wdi-ultra-cursor-glow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor={surfaceVisuals.spotlightColor} stopOpacity="1" />
+              <stop offset="100%" stopColor={surfaceVisuals.spotlightColor} stopOpacity="0" />
+            </radialGradient>
+            <pattern
+              id="wdi-ultra-noise"
+              width="48"
+              height="48"
+              patternUnits="userSpaceOnUse"
+            >
+              <image href={WDI_NOISE_DATA_URI} width="48" height="48" />
+            </pattern>
           </defs>
           <path
             d={fillD}
@@ -2754,6 +2854,28 @@ const UltraCompactPill: React.FC<{
             fillOpacity={surfaceVisuals.fillOpacity}
             className="transition-colors duration-200"
           />
+          {(appearancePrefs.glassEffects ?? true) && surfaceVisuals.fillOpacity > 0.04 && (
+            <g clipPath="url(#wdi-ultra-clip)">
+              <rect x="0" y="0" width={svgW} height={pillH} fill="url(#wdi-ultra-sheen)" />
+              <rect
+                x="0"
+                y="0"
+                width={svgW}
+                height={pillH}
+                fill="url(#wdi-ultra-noise)"
+                opacity={surfaceVisuals.noiseOpacity}
+              />
+              <circle
+                ref={ultraSpotRef}
+                cx={svgW / 2}
+                cy={pillH / 2}
+                r="72"
+                fill="url(#wdi-ultra-cursor-glow)"
+                opacity="0"
+                style={{ transition: "opacity 200ms ease" }}
+              />
+            </g>
+          )}
           <path
             d={strokeD}
             fill="none"

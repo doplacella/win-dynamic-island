@@ -1,5 +1,6 @@
 import React from "react";
 import { WebRadioSettingsCard } from "../WebRadioSettingsCard";
+import { GlassSlider } from "../ui/GlassSlider";
 import { ToggleSwitch } from "./shared";
 import type { SettingsSectionsContext } from "./context";
 
@@ -209,17 +210,15 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                   </div>
                 </div>
 
-                <input
-                  type="range"
+                <GlassSlider
                   min={-3000}
                   max={3000}
                   step={250}
                   value={mediaPrefs.lyricsOffsetMs ?? 0}
-                  onChange={(e) => {
-                    updateMediaPrefs({ lyricsOffsetMs: Number(e.target.value) });
-                  }}
-                  style={{ accentColor: "var(--wdi-accent)" }}
-                  className="h-2 w-full cursor-pointer"
+                  onChange={(val) => updateMediaPrefs({ lyricsOffsetMs: val })}
+                  size="md"
+                  formatValue={(v) => (v > 0 ? `+${(v / 1000).toFixed(2)}s` : `${(v / 1000).toFixed(2)}s`)}
+                  ariaLabel="Anticipo o ritardo testo Karaoke"
                 />
               </div>
             </section>
@@ -324,14 +323,17 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                   >
                     {volume?.isMuted ? "Riattiva" : "Muto"}
                   </button>
-                  <input
-                    type="range"
+                  <GlassSlider
                     min={0}
                     max={100}
                     disabled={!volume}
                     value={volume ? (volume.isMuted ? 0 : volume.volumePercent) : 0}
-                    onChange={(e) => setVolumePercent(Number(e.target.value))}
-                    className="h-2 w-full cursor-pointer accent-sky-500"
+                    onChange={setVolumePercent}
+                    accentColor="#0ea5e9"
+                    size="md"
+                    formatValue={(v) => `${v}%`}
+                    ariaLabel="Volume master Windows"
+                    className="flex-1"
                   />
                 </div>
               </div>
@@ -846,19 +848,15 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                     {fileToolsPrefs.defaultScalePercent}%
                   </span>
                 </div>
-                <input
-                  type="range"
+                <GlassSlider
                   min={10}
                   max={100}
                   step={5}
                   value={fileToolsPrefs.defaultScalePercent}
-                  onChange={(e) =>
-                    updateFileToolsPrefs({
-                      defaultScalePercent: Number(e.target.value),
-                    })
-                  }
-                  style={{ accentColor: "var(--wdi-accent)" }}
-                  className="h-2 w-full cursor-pointer"
+                  onChange={(val) => updateFileToolsPrefs({ defaultScalePercent: val })}
+                  size="md"
+                  formatValue={(v) => `${v}%`}
+                  ariaLabel="Percentuale ridimensionamento predefinita"
                 />
               </div>
 
@@ -869,19 +867,15 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                     {fileToolsPrefs.defaultQualityPercent}%
                   </span>
                 </div>
-                <input
-                  type="range"
+                <GlassSlider
                   min={15}
                   max={100}
                   step={5}
                   value={fileToolsPrefs.defaultQualityPercent}
-                  onChange={(e) =>
-                    updateFileToolsPrefs({
-                      defaultQualityPercent: Number(e.target.value),
-                    })
-                  }
-                  style={{ accentColor: "var(--wdi-accent)" }}
-                  className="h-2 w-full cursor-pointer"
+                  onChange={(val) => updateFileToolsPrefs({ defaultQualityPercent: val })}
+                  size="md"
+                  formatValue={(v) => `${v}%`}
+                  ariaLabel="Qualità JPEG predefinita"
                 />
               </div>
 

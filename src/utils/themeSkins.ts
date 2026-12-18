@@ -154,6 +154,9 @@ export interface ResolvedSurfaceVisuals {
   specularColor: string | null;
   innerRimTopColor: string;
   innerRimBottomColor: string;
+  spotlightColor: string;
+  topSheenColor: string;
+  noiseOpacity: number;
   scrollTrackColor: string;
   scrollTrackBorderColor: string;
 }
@@ -247,8 +250,11 @@ export function resolveSurfaceVisuals(
         strokeColor: "rgba(255, 255, 255, 0.28)",
         strokeOpacity,
         specularColor: showSpecular ? "rgba(255, 255, 255, 0.16)" : null,
-        innerRimTopColor: "rgba(255, 255, 255, 0.20)",
+        innerRimTopColor: "rgba(255, 255, 255, 0.24)",
         innerRimBottomColor: "rgba(255, 255, 255, 0.05)",
+        spotlightColor: "rgba(255, 255, 255, 0.11)",
+        topSheenColor: "rgba(255, 255, 255, 0.07)",
+        noiseOpacity: Number((fillOpacity * 0.045).toFixed(3)),
         scrollTrackColor: "rgba(255, 255, 255, 0.12)",
         scrollTrackBorderColor: "rgba(255, 255, 255, 0.16)",
       };
@@ -272,8 +278,15 @@ export function resolveSurfaceVisuals(
           ? "rgba(255, 255, 255, 0.26)"
           : "rgba(255, 255, 255, 0.95)",
         innerRimBottomColor: dark
-          ? "rgba(255, 255, 255, 0.06)"
-          : "rgba(148, 163, 184, 0.30)",
+          ? "rgba(255, 255, 255, 0.07)"
+          : "rgba(148, 163, 184, 0.32)",
+        spotlightColor: dark
+          ? "rgba(255, 255, 255, 0.16)"
+          : "rgba(255, 255, 255, 0.72)",
+        topSheenColor: dark
+          ? "rgba(255, 255, 255, 0.12)"
+          : "rgba(255, 255, 255, 0.52)",
+        noiseOpacity: Number((fillOpacity * 0.07).toFixed(3)),
         scrollTrackColor: dark
           ? "rgba(255, 255, 255, 0.12)"
           : "rgba(15, 23, 42, 0.10)",
@@ -291,8 +304,11 @@ export function resolveSurfaceVisuals(
         strokeColor: "rgba(212, 212, 216, 0.32)",
         strokeOpacity,
         specularColor: showSpecular ? "rgba(228, 228, 231, 0.20)" : null,
-        innerRimTopColor: "rgba(244, 244, 245, 0.20)",
-        innerRimBottomColor: "rgba(161, 161, 170, 0.06)",
+        innerRimTopColor: "rgba(244, 244, 245, 0.25)",
+        innerRimBottomColor: "rgba(161, 161, 170, 0.07)",
+        spotlightColor: "rgba(228, 228, 231, 0.14)",
+        topSheenColor: "rgba(255, 255, 255, 0.09)",
+        noiseOpacity: Number((fillOpacity * 0.068).toFixed(3)),
         scrollTrackColor: "rgba(212, 212, 216, 0.12)",
         scrollTrackBorderColor: "rgba(212, 212, 216, 0.18)",
       };
@@ -305,8 +321,11 @@ export function resolveSurfaceVisuals(
         strokeColor: "rgba(129, 140, 248, 0.38)",
         strokeOpacity,
         specularColor: showSpecular ? "rgba(165, 180, 252, 0.22)" : null,
-        innerRimTopColor: "rgba(165, 180, 252, 0.24)",
-        innerRimBottomColor: "rgba(99, 102, 241, 0.08)",
+        innerRimTopColor: "rgba(165, 180, 252, 0.28)",
+        innerRimBottomColor: "rgba(99, 102, 241, 0.09)",
+        spotlightColor: "rgba(165, 180, 252, 0.16)",
+        topSheenColor: "rgba(129, 140, 248, 0.10)",
+        noiseOpacity: Number((fillOpacity * 0.055).toFixed(3)),
         scrollTrackColor: "rgba(129, 140, 248, 0.16)",
         scrollTrackBorderColor: "rgba(129, 140, 248, 0.22)",
       };
@@ -319,8 +338,11 @@ export function resolveSurfaceVisuals(
         strokeColor: "rgba(100, 116, 139, 0.55)",
         strokeOpacity,
         specularColor: showSpecular ? "rgba(255, 255, 255, 0.88)" : null,
-        innerRimTopColor: "rgba(255, 255, 255, 0.92)",
-        innerRimBottomColor: "rgba(148, 163, 184, 0.24)",
+        innerRimTopColor: "rgba(255, 255, 255, 0.96)",
+        innerRimBottomColor: "rgba(148, 163, 184, 0.28)",
+        spotlightColor: "rgba(255, 255, 255, 0.85)",
+        topSheenColor: "rgba(255, 255, 255, 0.62)",
+        noiseOpacity: Number((fillOpacity * 0.06).toFixed(3)),
         scrollTrackColor: "rgba(100, 116, 139, 0.16)",
         scrollTrackBorderColor: "rgba(100, 116, 139, 0.20)",
       };
@@ -341,8 +363,15 @@ export function resolveSurfaceVisuals(
           ? "rgba(255, 255, 255, 0.14)"
           : "rgba(255, 255, 255, 0.88)",
         innerRimBottomColor: dark
-          ? "rgba(255, 255, 255, 0.04)"
-          : "rgba(212, 212, 216, 0.22)",
+          ? "rgba(255, 255, 255, 0.05)"
+          : "rgba(212, 212, 216, 0.24)",
+        spotlightColor: dark
+          ? "rgba(255, 255, 255, 0.12)"
+          : "rgba(255, 255, 255, 0.65)",
+        topSheenColor: dark
+          ? "rgba(255, 255, 255, 0.08)"
+          : "rgba(255, 255, 255, 0.45)",
+        noiseOpacity: Number((fillOpacity * 0.05).toFixed(3)),
         scrollTrackColor: dark
           ? "rgba(255, 255, 255, 0.12)"
           : "rgba(15, 23, 42, 0.09)",

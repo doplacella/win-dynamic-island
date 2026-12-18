@@ -79,7 +79,7 @@ export const SidebarStaticPluginIcon: React.FC<{
   switch (id) {
     case "media":
       return (
-        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
           <path
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -89,7 +89,7 @@ export const SidebarStaticPluginIcon: React.FC<{
       );
     case "volume":
       return (
-        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
           <path
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -99,25 +99,25 @@ export const SidebarStaticPluginIcon: React.FC<{
       );
     case "meetings":
       return (
-        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
           <path
             strokeLinecap="round"
             strokeLinejoin="round"
             d="M15 10l4.553-2.276A1 1 0 0 1 21 8.618v6.764a1 1 0 0 1-1.447.894L15 14v-4z"
           />
-          <rect x="3" y="6" width="12" height="12" rx="2.5" />
+          <rect x="3" y="6" width="12" height="12" rx="2.5" fill="currentColor" fillOpacity="0.14" />
         </svg>
       );
     case "calendar":
       return (
-        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-          <rect x="3" y="4" width="18" height="18" rx="3" />
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
+          <rect x="3" y="4" width="18" height="18" rx="3" fill="currentColor" fillOpacity="0.12" />
           <path strokeLinecap="round" d="M16 2v4M8 2v4M3 10h18" />
         </svg>
       );
     case "filetools":
       return (
-        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
           <rect x="3" y="3" width="8" height="8" rx="2" />
           <rect x="13" y="3" width="8" height="8" rx="2" />
           <rect x="3" y="13" width="8" height="8" rx="2" />
@@ -126,7 +126,7 @@ export const SidebarStaticPluginIcon: React.FC<{
       );
     case "drive":
       return (
-        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
           <path
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -136,30 +136,30 @@ export const SidebarStaticPluginIcon: React.FC<{
       );
     case "screenshot":
       return (
-        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
           <path
             strokeLinecap="round"
             strokeLinejoin="round"
             d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"
           />
-          <circle cx="12" cy="13" r="4" />
+          <circle cx="12" cy="13" r="4" fill="currentColor" fillOpacity="0.14" />
         </svg>
       );
     case "clipboard":
       return (
-        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
           <path
             strokeLinecap="round"
             strokeLinejoin="round"
             d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"
           />
-          <rect x="8" y="2" width="8" height="4" rx="1" />
+          <rect x="8" y="2" width="8" height="4" rx="1" fill="currentColor" fillOpacity="0.16" />
           <path strokeLinecap="round" d="M8 12h8M8 16h5" />
         </svg>
       );
     case "notes":
       return (
-        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" d="M9 11l3 3L22 4" />
           <path
             strokeLinecap="round"
@@ -170,7 +170,7 @@ export const SidebarStaticPluginIcon: React.FC<{
       );
     case "weather":
       return (
-        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
           <path
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -180,13 +180,13 @@ export const SidebarStaticPluginIcon: React.FC<{
       );
     case "whatsapp":
       return (
-        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
           <path
             strokeLinecap="round"
             strokeLinejoin="round"
             d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"
           />
-          <circle cx="9" cy="7" r="4" />
+          <circle cx="9" cy="7" r="4" fill="currentColor" fillOpacity="0.14" />
           <path
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -196,14 +196,14 @@ export const SidebarStaticPluginIcon: React.FC<{
       );
     case "spotlight":
       return (
-        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-          <circle cx="11" cy="11" r="7" />
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="7" fill="currentColor" fillOpacity="0.12" />
           <path strokeLinecap="round" d="M20 20l-3.5-3.5" />
         </svg>
       );
     case "quickactions":
       return (
-        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
           <path
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -213,9 +213,9 @@ export const SidebarStaticPluginIcon: React.FC<{
       );
     case "sysmon":
       return (
-        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
           <rect x="5" y="5" width="14" height="14" rx="2" />
-          <rect x="9" y="9" width="6" height="6" rx="1" />
+          <rect x="9" y="9" width="6" height="6" rx="1" fill="currentColor" fillOpacity="0.16" />
           <path
             strokeLinecap="round"
             d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"

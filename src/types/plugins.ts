@@ -76,6 +76,7 @@ export interface LiveActivityPreferences {
 }
 
 export type WeatherIconStyle = "classic" | "meteocons";
+export type SettingsVibrancyMode = "mica" | "acrylic" | "solid";
 
 export interface AppearancePreferences {
   themeMode: ThemeMode;
@@ -86,6 +87,8 @@ export interface AppearancePreferences {
   animationsEnabled: boolean;
   motionPreset: MotionPreset;
   barOpacity: number;
+  glassEffects?: boolean;
+  settingsVibrancy?: SettingsVibrancyMode;
 }
 
 export interface PluginConfig {

@@ -6,6 +6,7 @@ import {
   FileToolsPreferences,
   FileToolsPreset,
 } from "../../types/plugins";
+import { GlassSlider } from "../ui/GlassSlider";
 
 function baseName(filePath: string): string {
   return filePath.split(/[/\\]/).pop() || filePath;
@@ -574,15 +575,16 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
               <span className="tabular-nums opacity-80">{scalePct}%</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <input
-                type="range"
+              <GlassSlider
                 min={10}
                 max={100}
                 step={5}
                 value={scalePct}
-                onChange={(e) => setScalePct(Number(e.target.value))}
-                style={{ accentColor: "var(--wdi-accent)" }}
-                className="h-1.5 flex-1 cursor-pointer"
+                onChange={setScalePct}
+                size="sm"
+                formatValue={(v) => `${v}%`}
+                ariaLabel="Percentuale ridimensionamento"
+                className="flex-1"
               />
               {[25, 50, 75, 100].map((v) => (
                 <button
@@ -606,15 +608,15 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
               <span>Qualità / Compressione (JPEG)</span>
               <span className="tabular-nums opacity-80">{qualityPct}%</span>
             </div>
-            <input
-              type="range"
+            <GlassSlider
               min={15}
               max={100}
               step={5}
               value={qualityPct}
-              onChange={(e) => setQualityPct(Number(e.target.value))}
-              style={{ accentColor: "var(--wdi-accent)" }}
-              className="h-1.5 w-full cursor-pointer"
+              onChange={setQualityPct}
+              size="sm"
+              formatValue={(v) => `${v}%`}
+              ariaLabel="Qualità compressione JPEG"
             />
           </div>
 
@@ -666,15 +668,15 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
                 <span>Qualità JPEG</span>
                 <span className="tabular-nums opacity-80">{convertQuality}%</span>
               </div>
-              <input
-                type="range"
+              <GlassSlider
                 min={20}
                 max={100}
                 step={5}
                 value={convertQuality}
-                onChange={(e) => setConvertQuality(Number(e.target.value))}
-                style={{ accentColor: "var(--wdi-accent)" }}
-                className="h-1.5 w-full cursor-pointer"
+                onChange={setConvertQuality}
+                size="sm"
+                formatValue={(v) => `${v}%`}
+                ariaLabel="Qualità JPEG conversione"
               />
             </div>
           )}
@@ -722,15 +724,15 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
               <span>Qualità immagini nel PDF</span>
               <span className="tabular-nums opacity-80">{imgPdfQuality}%</span>
             </div>
-            <input
-              type="range"
+            <GlassSlider
               min={30}
               max={100}
               step={5}
               value={imgPdfQuality}
-              onChange={(e) => setImgPdfQuality(Number(e.target.value))}
-              style={{ accentColor: "var(--wdi-accent)" }}
-              className="h-1.5 w-full cursor-pointer"
+              onChange={setImgPdfQuality}
+              size="sm"
+              formatValue={(v) => `${v}%`}
+              ariaLabel="Qualità immagini nel PDF"
             />
           </div>
           <button

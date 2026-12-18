@@ -1,5 +1,7 @@
 import React from "react";
 import { VolumePayload, VolumeSpectrumPayload } from "../../types/plugins";
+import { GlassSelect } from "../ui/GlassSelect";
+import { GlassSlider } from "../ui/GlassSlider";
 
 const SpeakerIcon: React.FC<{
   percent: number;
@@ -139,18 +141,14 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
               d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"
             />
           </svg>
-          <select
+          <GlassSelect
             value={volume?.activeDeviceId ?? ""}
-            onChange={(e) => onSelectOutputDevice?.(e.target.value)}
-            aria-label="Dispositivo di uscita audio"
-            className="w-full truncate rounded-lg border border-sky-500/20 bg-white/80 px-2 py-1 text-[10px] font-semibold text-zinc-900 outline-none transition focus:border-sky-500 dark:border-white/10 dark:bg-zinc-900/85 dark:text-zinc-100 cursor-pointer"
-          >
-            {devices.map((dev) => (
-              <option key={dev.id} value={dev.id}>
-                {dev.name}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => onSelectOutputDevice?.(val)}
+            options={devices.map((dev) => ({ value: dev.id, label: dev.name }))}
+            ariaLabel="Dispositivo di uscita audio"
+            size="sm"
+            className="w-full"
+          />
         </div>
       )}
 
@@ -203,14 +201,17 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
           <SpeakerIcon percent={pct} muted={muted} className="h-3.5 w-3.5" />
         </button>
 
-        <input
-          type="range"
+        <GlassSlider
           min={0}
           max={100}
           disabled={!volume}
           value={muted ? 0 : pct}
-          onChange={(e) => onSetVolumePercent(Number(e.target.value))}
-          className="h-1.5 w-full cursor-pointer accent-sky-500"
+          onChange={onSetVolumePercent}
+          accentColor="#0ea5e9"
+          size="sm"
+          formatValue={(v) => `${v}%`}
+          ariaLabel="Volume master"
+          className="flex-1"
         />
       </div>
 
@@ -289,15 +290,16 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
                 >
                   {app.name}
                 </span>
-                <input
-                  type="range"
+                <GlassSlider
                   min={0}
                   max={100}
                   value={app.isMuted ? 0 : app.volumePercent}
-                  onChange={(e) =>
-                    onSetAppVolumePercent?.(app.pid, Number(e.target.value))
-                  }
-                  className="h-1 flex-1 cursor-pointer accent-sky-500"
+                  onChange={(val) => onSetAppVolumePercent?.(app.pid, val)}
+                  accentColor="#0ea5e9"
+                  size="xs"
+                  formatValue={(v) => `${v}%`}
+                  ariaLabel={`Volume ${app.name}`}
+                  className="flex-1"
                 />
                 <span className="w-7 text-right text-[9px] font-bold tabular-nums opacity-75">
                   {app.isMuted ? "0%" : `${app.volumePercent}%`}

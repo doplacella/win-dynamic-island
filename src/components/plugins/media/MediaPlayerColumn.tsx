@@ -6,6 +6,8 @@ import {
 } from "../../../types/plugins";
 import { StationIcon } from "../../StationIcon";
 import { formatTime, isHlsStreamUrl } from "./mediaUtils";
+import { GlassSelect } from "../../ui/GlassSelect";
+import { GlassSlider } from "../../ui/GlassSlider";
 
 interface MediaPlayerColumnProps {
   media: MediaPayload | null;
@@ -178,19 +180,17 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
       {/* Barra di avanzamento (SMTC) o controllo volume (Web Radio) */}
       {showingRadioInLeftCard ? (
         <div className="relative z-10 my-2">
-          <div className="flex h-1.5 w-full items-center">
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={radioVolumePercent}
-              onChange={(e) => onChangeRadioVolume(Number(e.target.value))}
-              aria-label="Volume Web Radio"
-              title={`Volume Web Radio: ${radioVolumePercent}%`}
-              style={{ accentColor: "#f43f5e" }}
-              className="h-1.5 w-full cursor-pointer"
-            />
-          </div>
+          <GlassSlider
+            min={0}
+            max={100}
+            value={radioVolumePercent}
+            onChange={onChangeRadioVolume}
+            accentColor="#f43f5e"
+            size="sm"
+            formatValue={(v) => `${v}%`}
+            ariaLabel="Volume Web Radio"
+            title={`Volume Web Radio: ${radioVolumePercent}%`}
+          />
 
           <div className="mt-1 flex items-center justify-between text-[8.5px] font-medium tabular-nums text-zinc-600 dark:text-zinc-300">
             <span>
@@ -249,18 +249,14 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
               d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"
             />
           </svg>
-          <select
+          <GlassSelect
             value={activeAudioDeviceId}
-            onChange={(e) => onSelectAudioOutputDevice(e.target.value)}
-            aria-label="Dispositivo di uscita audio"
-            className="min-w-0 flex-1 truncate rounded-lg border border-black/10 bg-white/75 px-1.5 py-0.5 text-[9px] font-semibold text-zinc-900 outline-none dark:border-white/10 dark:bg-zinc-900/80 dark:text-zinc-100 cursor-pointer"
-          >
-            {audioOutputDevices.map((dev) => (
-              <option key={dev.id} value={dev.id}>
-                {dev.name}
-              </option>
-            ))}
-          </select>
+            onChange={onSelectAudioOutputDevice}
+            options={audioOutputDevices.map((dev) => ({ value: dev.id, label: dev.name }))}
+            ariaLabel="Dispositivo di uscita audio"
+            size="xs"
+            className="min-w-0 flex-1"
+          />
         </div>
       )}
 

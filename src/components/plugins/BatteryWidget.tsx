@@ -1,5 +1,6 @@
 import React from "react";
 import { BatteryPayload, PowerProfileId } from "../../types/plugins";
+import { GlassSlider } from "../ui/GlassSlider";
 
 function formatRemaining(mins: number): string {
   const h = Math.floor(mins / 60);
@@ -130,15 +131,17 @@ export const BatteryExpandedCard: React.FC<BatteryExpandedCardProps> = ({
           </span>
         </div>
 
-        <div className="mt-1.5 flex items-center gap-2">
-          <input
-            type="range"
+        <div className="mt-1 flex items-center gap-2">
+          <GlassSlider
             min={0}
             max={100}
             value={brightness ?? 70}
-            onChange={(e) => onSetBrightness?.(Number(e.target.value))}
-            aria-label="Luminosità monitor"
-            className="h-1.5 w-full cursor-pointer accent-amber-500"
+            onChange={(val) => onSetBrightness?.(val)}
+            accentColor="#f59e0b"
+            size="sm"
+            formatValue={(v) => `${v}%`}
+            ariaLabel="Luminosità monitor"
+            className="flex-1"
           />
         </div>
 

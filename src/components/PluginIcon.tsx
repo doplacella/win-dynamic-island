@@ -72,10 +72,10 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="1.75"
             viewBox="0 0 24 24"
           >
-            <circle cx="11" cy="11" r="7" />
+            <circle cx="11" cy="11" r="7" fill="currentColor" fillOpacity={isHighlighted ? "0.20" : "0.08"} />
             <path strokeLinecap="round" d="M20 20l-3.5-3.5" />
           </svg>
         </div>
@@ -93,13 +93,13 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="1.75"
             viewBox="0 0 24 24"
           >
             <path
               strokeLinecap="round"
               strokeLinejoin="round"
-              d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"
+              fill="currentColor" fillOpacity={isHighlighted ? "0.26" : "0.10"} d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"
             />
           </svg>
         </div>
@@ -119,7 +119,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="1.75"
             viewBox="0 0 24 24"
           >
             <path
@@ -151,7 +151,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
               className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
               fill="none"
               stroke="currentColor"
-              strokeWidth="2"
+              strokeWidth="1.75"
               viewBox="0 0 24 24"
             >
               <path
@@ -165,7 +165,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
               className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
               fill="none"
               stroke="currentColor"
-              strokeWidth="2"
+              strokeWidth="1.75"
               viewBox="0 0 24 24"
             >
               <path
@@ -179,7 +179,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
               className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
               fill="none"
               stroke="currentColor"
-              strokeWidth="2"
+              strokeWidth="1.75"
               viewBox="0 0 24 24"
             >
               <path
@@ -209,7 +209,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="1.75"
             viewBox="0 0 24 24"
           >
             <path
@@ -217,7 +217,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
               strokeLinejoin="round"
               d="M15 10l4.553-2.276A1 1 0 0 1 21 8.618v6.764a1 1 0 0 1-1.447.894L15 14v-4z"
             />
-            <rect x="3" y="6" width="12" height="12" rx="2.5" />
+            <rect x="3" y="6" width="12" height="12" rx="2.5" fill="currentColor" fillOpacity={anyActive || isHighlighted ? "0.24" : "0.09"} />
           </svg>
           {cameraInUse && (
             <span
@@ -255,10 +255,10 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="1.75"
             viewBox="0 0 24 24"
           >
-            <rect x="3" y="4" width="18" height="18" rx="3" />
+            <rect x="3" y="4" width="18" height="18" rx="3" fill="currentColor" fillOpacity={calendarHasUpcoming || isHighlighted ? "0.22" : "0.08"} />
             <path strokeLinecap="round" d="M16 2v4M8 2v4M3 10h18" />
           </svg>
           {calendarHasUpcoming && (
@@ -279,12 +279,12 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="1.75"
             viewBox="0 0 24 24"
           >
-            <rect x="3" y="3" width="8" height="8" rx="2" />
-            <rect x="13" y="3" width="8" height="8" rx="2" />
-            <rect x="3" y="13" width="8" height="8" rx="2" />
+            <rect x="3" y="3" width="8" height="8" rx="2" fill="currentColor" fillOpacity={isHighlighted ? "0.24" : "0.10"} />
+            <rect x="13" y="3" width="8" height="8" rx="2" fill="currentColor" fillOpacity={isHighlighted ? "0.24" : "0.10"} />
+            <rect x="3" y="13" width="8" height="8" rx="2" fill="currentColor" fillOpacity={isHighlighted ? "0.24" : "0.10"} />
             <path strokeLinecap="round" strokeLinejoin="round" d="M17 13v8M13 17h8" />
           </svg>
         </div>
@@ -302,13 +302,13 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="1.75"
             viewBox="0 0 24 24"
           >
             <path
               strokeLinecap="round"
               strokeLinejoin="round"
-              d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"
+              fill="currentColor" fillOpacity={isHighlighted ? "0.22" : "0.09"} d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"
             />
           </svg>
         </div>
@@ -326,7 +326,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="1.75"
             viewBox="0 0 24 24"
           >
             <path
@@ -334,7 +334,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
               strokeLinejoin="round"
               d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"
             />
-            <circle cx="12" cy="13" r="4" />
+            <circle cx="12" cy="13" r="4" fill="currentColor" fillOpacity={isHighlighted ? "0.24" : "0.10"} />
           </svg>
           {screenshotCount > 0 && isHighlighted && (
             <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-cyan-400" />
@@ -359,7 +359,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="1.75"
             viewBox="0 0 24 24"
           >
             <path
@@ -367,7 +367,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
               strokeLinejoin="round"
               d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"
             />
-            <rect x="8" y="2" width="8" height="4" rx="1" />
+            <rect x="8" y="2" width="8" height="4" rx="1" fill="currentColor" fillOpacity={isHighlighted || hasShelfFiles ? "0.30" : "0.12"} />
             <path strokeLinecap="round" d="M8 12h8M8 16h5" />
           </svg>
           {(hasShelfFiles || isDropTargetOver) ? (
@@ -399,7 +399,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="1.75"
             viewBox="0 0 24 24"
           >
             <path
@@ -481,7 +481,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="1.75"
             viewBox="0 0 24 24"
           >
             <path
@@ -489,7 +489,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
               strokeLinejoin="round"
               d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"
             />
-            <circle cx="9" cy="7" r="4" />
+            <circle cx="9" cy="7" r="4" fill="currentColor" fillOpacity={hasUnread || isHighlighted ? "0.26" : "0.10"} />
             <path
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -525,11 +525,11 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="1.75"
             viewBox="0 0 24 24"
           >
             <rect x="5" y="5" width="14" height="14" rx="2" />
-            <rect x="9" y="9" width="6" height="6" rx="1" />
+            <rect x="9" y="9" width="6" height="6" rx="1" fill="currentColor" fillOpacity={isHighlighted || cpu >= 60 ? "0.28" : "0.12"} />
             <path
               strokeLinecap="round"
               d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"

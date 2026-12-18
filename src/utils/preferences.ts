@@ -103,6 +103,8 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePreferences = {
   animationsEnabled: true,
   motionPreset: "elastic",
   barOpacity: 100,
+  glassEffects: true,
+  settingsVibrancy: "mica",
 };
 
 export const DEFAULT_MEDIA_PREFS: MediaPreferences = {

@@ -1,6 +1,8 @@
 import React from "react";
 import { PowerProfileId } from "../../types/plugins";
 import { formatBytesTotal } from "../plugins/NetworkWidget";
+import { GlassSelect } from "../ui/GlassSelect";
+import { GlassSlider } from "../ui/GlassSlider";
 import { ToggleSwitch } from "./shared";
 import type { SettingsSectionsContext } from "./context";
 
@@ -300,13 +302,15 @@ export const TelemetrySettingsSection: React.FC<{ ctx: SettingsSectionsContext }
                       : "Auto"}
                   </span>
                 </div>
-                <input
-                  type="range"
+                <GlassSlider
                   min={0}
                   max={100}
                   value={battery?.brightnessPercent ?? 70}
-                  onChange={(e) => setBrightnessPercent(Number(e.target.value))}
-                  className="h-2 w-full cursor-pointer accent-amber-500"
+                  onChange={setBrightnessPercent}
+                  accentColor="#f59e0b"
+                  size="md"
+                  formatValue={(v) => `${v}%`}
+                  ariaLabel="Luminosità monitor"
                 />
                 {brightnessError && (
                   <div className="mt-1 text-xs text-rose-500">
@@ -344,37 +348,43 @@ export const TelemetrySettingsSection: React.FC<{ ctx: SettingsSectionsContext }
                       <div className="mb-1 text-[11px] font-semibold opacity-75">
                         Con alimentatore (CA)
                       </div>
-                      <select
+                      <GlassSelect
                         value={batteryPrefs.preferredAcProfile ?? "balanced"}
-                        onChange={(e) =>
+                        onChange={(val) =>
                           updateBatteryPrefs({
-                            preferredAcProfile: e.target.value as PowerProfileId,
+                            preferredAcProfile: val as PowerProfileId,
                           })
                         }
-                        className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-2.5 py-1.5 text-xs outline-none dark:border-zinc-700 dark:bg-zinc-950 cursor-pointer"
-                      >
-                        <option value="power-saver">Risparmio</option>
-                        <option value="balanced">Bilanciato</option>
-                        <option value="high-performance">Prestazioni</option>
-                      </select>
+                        options={[
+                          { value: "power-saver", label: "Risparmio" },
+                          { value: "balanced", label: "Bilanciato" },
+                          { value: "high-performance", label: "Prestazioni" },
+                        ]}
+                        ariaLabel="Profilo energetico con alimentatore"
+                        size="md"
+                        className="w-full"
+                      />
                     </div>
                     <div>
                       <div className="mb-1 text-[11px] font-semibold opacity-75">
                         A batteria
                       </div>
-                      <select
+                      <GlassSelect
                         value={batteryPrefs.preferredBatteryProfile ?? "power-saver"}
-                        onChange={(e) =>
+                        onChange={(val) =>
                           updateBatteryPrefs({
-                            preferredBatteryProfile: e.target.value as PowerProfileId,
+                            preferredBatteryProfile: val as PowerProfileId,
                           })
                         }
-                        className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-2.5 py-1.5 text-xs outline-none dark:border-zinc-700 dark:bg-zinc-950 cursor-pointer"
-                      >
-                        <option value="power-saver">Risparmio</option>
-                        <option value="balanced">Bilanciato</option>
-                        <option value="high-performance">Prestazioni</option>
-                      </select>
+                        options={[
+                          { value: "power-saver", label: "Risparmio" },
+                          { value: "balanced", label: "Bilanciato" },
+                          { value: "high-performance", label: "Prestazioni" },
+                        ]}
+                        ariaLabel="Profilo energetico a batteria"
+                        size="md"
+                        className="w-full"
+                      />
                     </div>
                   </div>
                 )}

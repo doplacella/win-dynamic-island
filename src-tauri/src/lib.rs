@@ -4,6 +4,7 @@ mod hotkeys;
 mod http_client;
 mod plugins;
 mod tray;
+mod vibrancy;
 
 use autostart::{is_autostart_enabled, set_autostart_enabled};
 use hit_test::{
@@ -101,6 +102,7 @@ use tauri::{
     State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 use tray::setup_system_tray;
+use vibrancy::{apply_settings_vibrancy_on_window, set_settings_window_vibrancy};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
     CallWindowProcW, DefWindowProcW, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos,
@@ -604,11 +606,14 @@ pub fn show_settings_window(section: Option<String>, app: &AppHandle) -> Result<
         .min_inner_size(660.0, 460.0)
         .resizable(true)
         .decorations(true)
+        .transparent(true)
         .disable_drag_drop_handler()
         .center()
         .visible(true)
         .build()
         .map_err(|e| format!("Impossibile aprire la finestra impostazioni: {e}"))?;
+
+    let _ = apply_settings_vibrancy_on_window(&win, true, "mica");
 
     if let Err(err) = win.set_focus() {
         eprintln!("[Settings] set_focus fallito: {err}");
@@ -659,6 +664,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             open_settings_window,
+            set_settings_window_vibrancy,
             update_interactive_bounds,
             quit_app,
             get_system_settings,

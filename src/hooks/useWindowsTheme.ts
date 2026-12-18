@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AppearancePreferences } from "../types/plugins";
@@ -82,6 +83,8 @@ export function useWindowsTheme() {
     html.classList.toggle("dark", effectiveTheme === "dark");
     html.classList.toggle("compact-typo", Boolean(appearance.compactTypography));
     html.classList.toggle("no-animations", !appearance.animationsEnabled);
+    html.classList.toggle("wdi-glass-enabled", appearance.glassEffects ?? true);
+    html.classList.toggle("wdi-no-glass-effects", !(appearance.glassEffects ?? true));
     html.style.colorScheme = effectiveTheme;
 
     const accent = getAccentMeta(appearance.accentColor);
@@ -106,6 +109,22 @@ export function useWindowsTheme() {
       appWindow
         .setTheme(appearance.themeMode === "system" ? null : appearance.themeMode)
         .catch(() => {});
+
+      const isSettingsWin =
+        appWindow.label === "settings" ||
+        window.location.search.includes("window=settings");
+      if (isSettingsWin) {
+        invoke<boolean>("set_settings_window_vibrancy", {
+          isDark: effectiveTheme === "dark",
+          mode: appearance.settingsVibrancy ?? "mica",
+        })
+          .then((applied) => {
+            html.classList.toggle("wdi-native-vibrancy", Boolean(applied));
+          })
+          .catch(() => {
+            html.classList.remove("wdi-native-vibrancy");
+          });
+      }
     } catch {
       // Ignora se non supportato
     }
@@ -116,6 +135,8 @@ export function useWindowsTheme() {
     appearance.accentColor,
     appearance.compactTypography,
     appearance.animationsEnabled,
+    appearance.glassEffects,
+    appearance.settingsVibrancy,
   ]);
 
   const updateAppearance = useCallback((patch: Partial<AppearancePreferences>) => {

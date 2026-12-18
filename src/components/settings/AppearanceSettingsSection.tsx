@@ -1,6 +1,8 @@
 import React from "react";
 import { motion } from "motion/react";
-import { MotionPreset, ThemeMode } from "../../types/plugins";
+import { MotionPreset, SettingsVibrancyMode, ThemeMode } from "../../types/plugins";
+import { WDI_NOISE_DATA_URI } from "../../utils/noiseTexture";
+import { GlassSlider } from "../ui/GlassSlider";
 import { MOTION_PRESETS, getContainerTransition } from "../../utils/motionPresets";
 import { WeatherConditionGraphic } from "../WeatherConditionGraphic";
 import {
@@ -266,22 +268,20 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                       <span className="shrink-0 text-[10.5px] font-semibold opacity-65">
                         Opaca (0%)
                       </span>
-                      <input
-                        type="range"
+                      <GlassSlider
                         min={0}
                         max={100}
                         step={1}
                         value={transparencyPercent}
-                        onChange={(e) =>
+                        onChange={(val) =>
                           updateAppearance({
-                            barOpacity: transparencyPercentToOpacity(
-                              Number(e.target.value)
-                            ),
+                            barOpacity: transparencyPercentToOpacity(val),
                           })
                         }
-                        style={{ accentColor: "var(--wdi-accent)" }}
-                        aria-label="Trasparenza della barra"
-                        className="h-2 w-full cursor-pointer"
+                        size="md"
+                        formatValue={(v) => `${v}%`}
+                        ariaLabel="Trasparenza della barra"
+                        className="flex-1"
                       />
                       <span className="shrink-0 text-[10.5px] font-semibold opacity-65">
                         Trasparente (100%)
@@ -348,6 +348,74 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                 >
                   <ToggleSwitch checked={appearance.compactTypography ?? true} />
                 </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Effetti vetro, grana materica e riflesso cursore
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Applica texture noise sottile, sfumatura superiore e luce speculare dinamica che segue il cursore sulla barra e sui pannelli.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateAppearance({
+                      glassEffects: !(appearance.glassEffects ?? true),
+                    })
+                  }
+                  className="shrink-0 cursor-pointer"
+                >
+                  <ToggleSwitch checked={appearance.glassEffects ?? true} />
+                </button>
+              </div>
+
+              <div className="space-y-2 border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Materiale finestra Impostazioni (Windows 11)
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Sfocatura nativa di sistema tramite DWM dietro le Impostazioni (fallback automatico solido su Windows 10).
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: "mica" as SettingsVibrancyMode, label: "Mica", desc: "Satinato elegante" },
+                      { id: "acrylic" as SettingsVibrancyMode, label: "Acrylic", desc: "Sfocatura intensa" },
+                      { id: "solid" as SettingsVibrancyMode, label: "Solido", desc: "Opaco classico" },
+                    ]
+                  ).map((opt) => {
+                    const active = (appearance.settingsVibrancy ?? "mica") === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => updateAppearance({ settingsVibrancy: opt.id })}
+                        style={
+                          active
+                            ? {
+                                backgroundColor: "var(--wdi-accent-soft)",
+                                borderColor: "var(--wdi-accent)",
+                                color: "var(--wdi-accent)",
+                              }
+                            : undefined
+                        }
+                        className={`rounded-xl border px-2.5 py-2 text-left transition cursor-pointer ${
+                          active
+                            ? ""
+                            : "border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-800/70"
+                        }`}
+                      >
+                        <div className="text-xs font-bold">{opt.label}</div>
+                        <div className="text-[10px] opacity-70">{opt.desc}</div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </section>
 
@@ -523,6 +591,38 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                                   stroke={prevVis.specularColor}
                                   strokeWidth="1"
                                 />
+                              )}
+                              {(appearance.glassEffects ?? true) && prevVis.fillOpacity > 0.05 && (
+                                <>
+                                  <defs>
+                                    <clipPath id="wdi-prev-clip">
+                                      <path d={fillD} />
+                                    </clipPath>
+                                    <pattern
+                                      id="wdi-prev-noise"
+                                      width="48"
+                                      height="48"
+                                      patternUnits="userSpaceOnUse"
+                                    >
+                                      <image href={WDI_NOISE_DATA_URI} width="48" height="48" />
+                                    </pattern>
+                                    <linearGradient id="wdi-prev-sheen" x1="0%" y1="0%" x2="0%" y2="100%">
+                                      <stop offset="0%" stopColor={prevVis.topSheenColor} stopOpacity="1" />
+                                      <stop offset="65%" stopColor={prevVis.topSheenColor} stopOpacity="0" />
+                                    </linearGradient>
+                                  </defs>
+                                  <g clipPath="url(#wdi-prev-clip)">
+                                    <rect x="0" y="0" width={svgW} height={pH} fill="url(#wdi-prev-sheen)" />
+                                    <rect
+                                      x="0"
+                                      y="0"
+                                      width={svgW}
+                                      height={pH}
+                                      fill="url(#wdi-prev-noise)"
+                                      opacity={prevVis.noiseOpacity}
+                                    />
+                                  </g>
+                                </>
                               )}
                               <path
                                 d={strokeD}
