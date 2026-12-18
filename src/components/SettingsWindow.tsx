@@ -125,6 +125,29 @@ const WIDGET_GROUPS: { title: string; ids: PluginId[] }[] = [
   },
 ];
 
+const GoogleBrandIcon: React.FC<{ className?: string }> = ({
+  className = "h-4 w-4 shrink-0",
+}) => (
+  <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
+    <path
+      fill="#4285F4"
+      d="M23.49 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.09 3.57-5.16 3.57-8.82z"
+    />
+    <path
+      fill="#34A853"
+      d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.13 0-5.78-2.11-6.73-4.95H1.27v3.1A12 12 0 0 0 12 24z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M5.27 14.29a7.2 7.2 0 0 1 0-4.58v-3.1H1.27a12 12 0 0 0 0 10.78l4-3.1z"
+    />
+    <path
+      fill="#EA4335"
+      d="M12 4.76c1.76 0 3.34.6 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.61l4 3.1c.95-2.84 3.6-4.95 6.73-4.95z"
+    />
+  </svg>
+);
+
 const ToggleSwitch: React.FC<{ checked: boolean; size?: "md" | "sm" }> = ({
   checked,
   size = "md",
@@ -440,6 +463,8 @@ export const SettingsWindow: React.FC = () => {
   const [oauthClientId, setOauthClientId] = useState("");
   const [oauthClientSecret, setOauthClientSecret] = useState("");
   const [editingOauth, setEditingOauth] = useState(false);
+  const [showGoogleModal, setShowGoogleModal] = useState(false);
+  const [profileImgFailed, setProfileImgFailed] = useState(false);
 
   const { media, detectedApps, refreshDetectedApps, toggleAppAllowed } =
     useSmtcMedia({ positionTickMs: 0, skipLyrics: true });
@@ -488,6 +513,10 @@ export const SettingsWindow: React.FC = () => {
     isRefreshingContacts,
     refreshContacts,
   } = useGoogleContacts();
+
+  useEffect(() => {
+    setProfileImgFailed(false);
+  }, [google.pictureUrl]);
   const { shelf: dropShelf, clearShelf: clearDropShelf } = useDropShelf();
   const {
     meetings,
@@ -1073,7 +1102,7 @@ export const SettingsWindow: React.FC = () => {
       <aside className="flex w-64 shrink-0 flex-col justify-between border-r border-zinc-200 bg-zinc-100/80 p-3 dark:border-zinc-800 dark:bg-zinc-900/75">
         <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
           {/* Intestazione App */}
-          <div className="mb-3 flex items-center gap-2.5 px-2 pt-1">
+          <div className="mb-2.5 flex items-center gap-2.5 px-2 pt-1">
             <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-zinc-900 text-white shadow-sm dark:bg-zinc-800">
               <span className="h-2.5 w-2.5 rounded-full bg-white" />
             </div>
@@ -1081,6 +1110,82 @@ export const SettingsWindow: React.FC = () => {
               <div className="text-xs font-bold leading-tight">Dynamic Island</div>
               <div className="text-[10.5px] opacity-60">Impostazioni</div>
             </div>
+          </div>
+
+          {/* Accesso globale centralizzato ai servizi Google */}
+          <div className="mb-3 px-1">
+            <button
+              type="button"
+              disabled={!google.authenticated && google.authInProgress}
+              onClick={() => {
+                if (google.authenticated) {
+                  setEditingOauth(false);
+                  setShowGoogleModal(true);
+                } else if (!google.hasClientCredentials || google.lastError) {
+                  setEditingOauth(!google.hasClientCredentials);
+                  setShowGoogleModal(true);
+                } else {
+                  connectGoogle();
+                }
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setEditingOauth(true);
+                setShowGoogleModal(true);
+              }}
+              title={
+                google.authenticated
+                  ? `Accesso eseguito${
+                      google.email ? ` (${google.email})` : ""
+                    } · Clicca per gestire o disconnettere`
+                  : google.lastError
+                  ? `${google.lastError} · Clicca per verificare`
+                  : "Accedi ai servizi Google (Calendar, Drive e Contatti) · Tasto destro per credenziali OAuth2"
+              }
+              className={`flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold shadow-2xs transition disabled:opacity-60 cursor-pointer ${
+                google.authenticated
+                  ? "border-emerald-500/30 bg-white text-zinc-900 hover:bg-zinc-50 dark:border-emerald-400/25 dark:bg-zinc-800/90 dark:text-zinc-100 dark:hover:bg-zinc-800"
+                  : google.lastError
+                  ? "border-rose-500/40 bg-rose-500/10 text-rose-700 hover:bg-rose-500/15 dark:text-rose-300"
+                  : "border-zinc-200 bg-white text-zinc-900 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+              }`}
+            >
+              {google.authenticated ? (
+                <>
+                  <span className="truncate">Accesso eseguito</span>
+                  {google.pictureUrl && !profileImgFailed ? (
+                    <img
+                      src={google.pictureUrl}
+                      alt={google.displayName ?? google.email ?? "Profilo Google"}
+                      referrerPolicy="no-referrer"
+                      onError={() => setProfileImgFailed(true)}
+                      className="h-5 w-5 shrink-0 rounded-full object-cover ring-1 ring-black/10 dark:ring-white/20"
+                    />
+                  ) : (
+                    <span
+                      style={{ backgroundColor: "var(--wdi-accent)" }}
+                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white"
+                    >
+                      {(
+                        google.displayName?.trim()[0] ||
+                        google.email?.trim()[0] ||
+                        "G"
+                      ).toUpperCase()}
+                    </span>
+                  )}
+                </>
+              ) : google.authInProgress ? (
+                <>
+                  <span className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-zinc-400 border-t-sky-500" />
+                  <span className="truncate">Attesa browser...</span>
+                </>
+              ) : (
+                <>
+                  <span className="truncate">Accedi a </span>
+                  <GoogleBrandIcon className="h-4 w-4 shrink-0" />
+                </>
+              )}
+            </button>
           </div>
 
           {/* GRUPPO 1: SISTEMA & BARRA */}
@@ -1193,10 +1298,6 @@ export const SettingsWindow: React.FC = () => {
                   const plugin = plugins.find((p) => p.id === wid);
                   if (!plugin) return null;
                   const isSelected = activeSection === plugin.id;
-                  const isGoogleConnectedWidget =
-                    google.authenticated &&
-                    (plugin.id === "calendar" || plugin.id === "drive" || plugin.id === "whatsapp");
-
                   return (
                     <button
                       key={plugin.id}
@@ -1222,14 +1323,6 @@ export const SettingsWindow: React.FC = () => {
                       </span>
 
                       <span className="flex shrink-0 items-center gap-1">
-                        {isGoogleConnectedWidget && (
-                          <span
-                            title={`Account Google collegato (${google.email ?? ""})`}
-                            className="rounded bg-emerald-500/15 px-1 py-0.2 text-[8.5px] font-bold text-emerald-700 dark:text-emerald-300"
-                          >
-                            G
-                          </span>
-                        )}
                         {plugin.enabled ? (
                           <span
                             title="Attivo nella barra"
@@ -2443,135 +2536,6 @@ export const SettingsWindow: React.FC = () => {
               </div>
             </section>
 
-            {/* Card Account Google Workspace Centralizzata */}
-            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
-                    Account Google Workspace
-                  </h2>
-                  <p className="text-[11px] opacity-60">
-                    Utilizzato contemporaneamente da Google Calendar e dal sottomenu Google Drive.
-                  </p>
-                </div>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
-                    google.authenticated
-                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                      : "bg-black/5 opacity-70 dark:bg-white/10"
-                  }`}
-                >
-                  {google.authenticated ? "Connesso" : "Non collegato"}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
-                <div className="text-xs opacity-80">
-                  {google.authenticated
-                    ? `Account: ${google.email ?? "Google Workspace"}`
-                    : google.configuredClientIdPreview
-                    ? `Client ID: ${google.configuredClientIdPreview}`
-                    : "Nessuna credenziale OAuth2 configurata"}
-                </div>
-                <div className="flex items-center gap-2">
-                  {google.authenticated && (
-                    <button
-                      type="button"
-                      onClick={refreshGoogle}
-                      className="rounded-xl bg-indigo-500/15 px-3 py-1.5 text-xs font-semibold text-indigo-600 hover:bg-indigo-500/25 dark:text-indigo-300 cursor-pointer"
-                    >
-                      Sincronizza
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      google.authenticated ? disconnectGoogle() : connectGoogle()
-                    }
-                    disabled={
-                      google.authInProgress ||
-                      (!google.authenticated && !google.hasClientCredentials)
-                    }
-                    className={`rounded-xl px-3 py-1.5 text-xs font-semibold text-white transition disabled:opacity-40 cursor-pointer ${
-                      google.authenticated
-                        ? "bg-rose-500 hover:bg-rose-600"
-                        : "bg-indigo-500 hover:bg-indigo-400"
-                    }`}
-                  >
-                    {google.authenticated
-                      ? "Disconnetti"
-                      : google.authInProgress
-                      ? "Attesa browser..."
-                      : "Connetti Google"}
-                  </button>
-                </div>
-              </div>
-
-              {google.lastError && (
-                <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-[11px] text-rose-600 dark:text-rose-300">
-                  {google.lastError}
-                </div>
-              )}
-
-              {!google.hasClientCredentials || editingOauth ? (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!oauthClientId.trim()) return;
-                    saveCredentialsAndConnect(
-                      oauthClientId.trim(),
-                      oauthClientSecret.trim()
-                    );
-                    setEditingOauth(false);
-                  }}
-                  className="space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-950"
-                >
-                  <div className="text-[11px] font-semibold">
-                    Credenziali OAuth2 (App desktop Google Cloud)
-                  </div>
-                  <input
-                    type="text"
-                    value={oauthClientId}
-                    onChange={(e) => setOauthClientId(e.target.value)}
-                    placeholder="Client ID (...apps.googleusercontent.com)"
-                    className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs outline-none dark:border-zinc-700 dark:bg-zinc-900"
-                  />
-                  <input
-                    type="password"
-                    value={oauthClientSecret}
-                    onChange={(e) => setOauthClientSecret(e.target.value)}
-                    placeholder="Client Secret (GOCSPX-...)"
-                    className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs outline-none dark:border-zinc-700 dark:bg-zinc-900"
-                  />
-                  <div className="flex justify-end gap-2">
-                    {google.hasClientCredentials && (
-                      <button
-                        type="button"
-                        onClick={() => setEditingOauth(false)}
-                        className="rounded-lg px-2.5 py-1 text-xs opacity-70 hover:opacity-100 cursor-pointer"
-                      >
-                        Annulla
-                      </button>
-                    )}
-                    <button
-                      type="submit"
-                      disabled={!oauthClientId.trim()}
-                      className="rounded-lg bg-indigo-500 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-400 disabled:opacity-40 cursor-pointer"
-                    >
-                      Salva e Connetti
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setEditingOauth(true)}
-                  className="text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400 cursor-pointer"
-                >
-                  Modifica Client ID / Secret OAuth2
-                </button>
-              )}
-            </section>
           </div>
         )}
 
@@ -3039,7 +3003,7 @@ export const SettingsWindow: React.FC = () => {
               <div>
                 <h1 className="text-lg font-bold">Google Calendar</h1>
                 <p className="text-xs opacity-65">
-                  Configura la visualizzazione degli eventi giornalieri e l'account Google collegato.
+                  Configura la visualizzazione degli eventi giornalieri e degli appuntamenti nella linguetta.
                 </p>
               </div>
               <button
@@ -3097,119 +3061,6 @@ export const SettingsWindow: React.FC = () => {
                 </div>
               </div>
 
-              <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
-                <div className="mb-2 flex items-center justify-between">
-                  <div>
-                    <div className="text-xs font-semibold">
-                      Account Google Workspace (condiviso con Drive)
-                    </div>
-                    <div className="text-[11px] opacity-65">
-                      {google.authenticated
-                        ? `Collegato come ${google.email ?? "Account Google"}`
-                        : google.configuredClientIdPreview
-                        ? `Client ID salvato: ${google.configuredClientIdPreview}`
-                        : "Nessun account collegato"}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {google.authenticated && (
-                      <button
-                        type="button"
-                        onClick={refreshGoogle}
-                        className="rounded-xl bg-indigo-500/15 px-3 py-1.5 text-xs font-semibold text-indigo-600 hover:bg-indigo-500/25 dark:text-indigo-300 cursor-pointer"
-                      >
-                        Sincronizza
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        google.authenticated ? disconnectGoogle() : connectGoogle()
-                      }
-                      disabled={
-                        google.authInProgress ||
-                        (!google.authenticated && !google.hasClientCredentials)
-                      }
-                      className={`rounded-xl px-3 py-1.5 text-xs font-semibold text-white transition disabled:opacity-40 cursor-pointer ${
-                        google.authenticated
-                          ? "bg-rose-500 hover:bg-rose-600"
-                          : "bg-indigo-500 hover:bg-indigo-400"
-                      }`}
-                    >
-                      {google.authenticated
-                        ? "Disconnetti"
-                        : google.authInProgress
-                        ? "Attesa browser..."
-                        : "Connetti Google"}
-                    </button>
-                  </div>
-                </div>
-
-                {google.lastError && (
-                  <div className="mt-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-[11px] text-rose-600 dark:text-rose-300">
-                    {google.lastError}
-                  </div>
-                )}
-
-                {!google.hasClientCredentials || editingOauth ? (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (!oauthClientId.trim()) return;
-                      saveCredentialsAndConnect(
-                        oauthClientId.trim(),
-                        oauthClientSecret.trim()
-                      );
-                      setEditingOauth(false);
-                    }}
-                    className="mt-3 space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-950"
-                  >
-                    <div className="text-[11px] font-semibold">
-                      Credenziali OAuth2 (App desktop Google Cloud)
-                    </div>
-                    <input
-                      type="text"
-                      value={oauthClientId}
-                      onChange={(e) => setOauthClientId(e.target.value)}
-                      placeholder="Client ID (...apps.googleusercontent.com)"
-                      className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs outline-none dark:border-zinc-700 dark:bg-zinc-900"
-                    />
-                    <input
-                      type="password"
-                      value={oauthClientSecret}
-                      onChange={(e) => setOauthClientSecret(e.target.value)}
-                      placeholder="Client Secret (GOCSPX-...)"
-                      className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs outline-none dark:border-zinc-700 dark:bg-zinc-900"
-                    />
-                    <div className="flex justify-end gap-2">
-                      {google.hasClientCredentials && (
-                        <button
-                          type="button"
-                          onClick={() => setEditingOauth(false)}
-                          className="rounded-lg px-2.5 py-1 text-xs opacity-70 hover:opacity-100 cursor-pointer"
-                        >
-                          Annulla
-                        </button>
-                      )}
-                      <button
-                        type="submit"
-                        disabled={!oauthClientId.trim()}
-                        className="rounded-lg bg-indigo-500 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-400 disabled:opacity-40 cursor-pointer"
-                      >
-                        Salva e Connetti
-                      </button>
-                    </div>
-                  </form>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setEditingOauth(true)}
-                    className="mt-2 text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400 cursor-pointer"
-                  >
-                    Modifica Client ID / Secret OAuth2
-                  </button>
-                )}
-              </div>
             </section>
           </div>
         )}
@@ -3461,40 +3312,14 @@ export const SettingsWindow: React.FC = () => {
                   </div>
                 )}
 
-                <div className="flex items-center justify-between gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
-                  <div className="text-xs opacity-75">
-                    {google.authenticated
-                      ? `Sincronizzato con ${google.email ?? "Google"}`
-                      : "Collega il tuo account Google nella scheda Avvio, Risparmio & Backup per sincronizzare Drive."}
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    {google.authenticated ? (
-                      <button
-                        type="button"
-                        onClick={refreshGoogle}
-                        className="rounded-xl bg-violet-500/15 px-3 py-1.5 text-xs font-semibold text-violet-600 transition hover:bg-violet-500/25 dark:text-violet-300 cursor-pointer"
-                      >
-                        {isGoogleSyncing ? "Sincronizzo..." : "Sincronizza"}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleSelectSection("system")}
-                        className="rounded-xl bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-400 cursor-pointer"
-                      >
-                        Configura Google
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => openUrl("https://drive.google.com")}
-                      className="rounded-xl bg-violet-500/15 px-3 py-1.5 text-xs font-semibold text-violet-600 transition hover:bg-violet-500/25 dark:text-violet-300 cursor-pointer"
-                    >
-                      Apri Drive
-                    </button>
-                  </div>
+                <div className="flex items-center justify-end border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                  <button
+                    type="button"
+                    onClick={() => openUrl("https://drive.google.com")}
+                    className="rounded-xl bg-violet-500/15 px-3 py-1.5 text-xs font-semibold text-violet-600 transition hover:bg-violet-500/25 dark:text-violet-300 cursor-pointer"
+                  >
+                    Apri Drive
+                  </button>
                 </div>
               </section>
             )}
@@ -4800,51 +4625,25 @@ export const SettingsWindow: React.FC = () => {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
-                    Google Contacts (Sezione Sinistra)
+                    Rubrica Preferiti (Sezione Sinistra)
                   </h2>
                   <p className="text-[11px] opacity-60">
-                    {!google.authenticated
-                      ? "Collega l'account Google per importare i contatti preferiti e cercare nella rubrica."
-                      : !googleContacts.hasContactsAccess
-                      ? "Permesso Contatti mancante nel token attuale: ricollega l'account Google."
-                      : `${googleContacts.items.length} contatti sincronizzati (${googleContacts.items.filter((c) => c.isStarred).length} preferiti su Google).`}
+                    {googleContacts.items.length === 0
+                      ? "Nessun contatto caricato nella rubrica."
+                      : `${googleContacts.items.length} contatti in rubrica (${googleContacts.items.filter((c) => c.isStarred).length} preferiti).`}
                   </p>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  {google.authenticated && googleContacts.hasContactsAccess && (
-                    <button
-                      type="button"
-                      onClick={refreshContacts}
-                      disabled={isRefreshingContacts}
-                      className="rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs font-semibold transition hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 cursor-pointer"
-                    >
-                      {isRefreshingContacts ? "Sincronizzo..." : "Sincronizza"}
-                    </button>
-                  )}
+                {google.authenticated && googleContacts.hasContactsAccess && (
                   <button
                     type="button"
-                    onClick={
-                      google.hasClientCredentials
-                        ? connectGoogle
-                        : () => handleSelectSection("calendar")
-                    }
-                    style={{ backgroundColor: "var(--wdi-accent)" }}
-                    className="rounded-xl px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:opacity-90 cursor-pointer"
+                    onClick={refreshContacts}
+                    disabled={isRefreshingContacts}
+                    className="rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs font-semibold transition hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 cursor-pointer"
                   >
-                    {!google.hasClientCredentials
-                      ? "Configura Google"
-                      : !google.authenticated
-                      ? "Collega Google"
-                      : "Ricollega Google"}
+                    {isRefreshingContacts ? "Aggiorno..." : "Aggiorna"}
                   </button>
-                </div>
+                )}
               </div>
-
-              {googleContacts.contactsError && (
-                <div className="rounded-xl bg-amber-500/15 px-3 py-2 text-[11px] font-medium text-amber-800 dark:text-amber-300">
-                  {googleContacts.contactsError}
-                </div>
-              )}
 
               <div className="grid grid-cols-1 gap-3 border-t border-zinc-200 pt-3 sm:grid-cols-2 dark:border-zinc-800">
                 <div>
@@ -4917,7 +4716,7 @@ export const SettingsWindow: React.FC = () => {
               <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
                 <div>
                   <div className="text-xs font-semibold">
-                    Mostra foto profilo Google
+                    Mostra foto profilo
                   </div>
                   <div className="text-[11px] opacity-60">
                     Disattiva per usare sempre avatar monogramma ad alto contrasto.
@@ -4934,11 +4733,7 @@ export const SettingsWindow: React.FC = () => {
                 </button>
               </div>
 
-              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
-                <div className="text-[11px] opacity-65">
-                  Nota: nel progetto Google Cloud deve essere abilitata la{" "}
-                  <span className="font-semibold">People API</span>.
-                </div>
+              <div className="flex items-center justify-end border-t border-zinc-200 pt-3 dark:border-zinc-800">
                 <button
                   type="button"
                   onClick={() =>
@@ -5302,6 +5097,206 @@ export const SettingsWindow: React.FC = () => {
           </div>
         )}
       </main>
+
+      {/* Modale centralizzato di gestione account / credenziali Google */}
+      {showGoogleModal && (
+        <div
+          onClick={() => setShowGoogleModal(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl dark:border-zinc-800 dark:bg-zinc-900"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                {google.authenticated ? (
+                  google.pictureUrl && !profileImgFailed ? (
+                    <img
+                      src={google.pictureUrl}
+                      alt={google.displayName ?? google.email ?? "Profilo Google"}
+                      referrerPolicy="no-referrer"
+                      onError={() => setProfileImgFailed(true)}
+                      className="h-11 w-11 shrink-0 rounded-full object-cover ring-2 ring-emerald-500/30"
+                    />
+                  ) : (
+                    <span
+                      style={{ backgroundColor: "var(--wdi-accent)" }}
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-base font-bold text-white"
+                    >
+                      {(
+                        google.displayName?.trim()[0] ||
+                        google.email?.trim()[0] ||
+                        "G"
+                      ).toUpperCase()}
+                    </span>
+                  )
+                ) : (
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800">
+                    <GoogleBrandIcon className="h-6 w-6" />
+                  </div>
+                )}
+
+                <div className="min-w-0">
+                  <h2 className="truncate text-sm font-bold">
+                    {google.authenticated
+                      ? google.displayName || "Account Google"
+                      : "Accesso servizi Google"}
+                  </h2>
+                  <p className="truncate text-[11px] opacity-65">
+                    {google.authenticated
+                      ? google.email || "Accesso eseguito"
+                      : "Condiviso per Calendar, Drive e Contatti"}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowGoogleModal(false)}
+                aria-label="Chiudi"
+                className="rounded-lg px-2 py-1 text-sm font-bold opacity-60 transition hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10 cursor-pointer"
+              >
+                ×
+              </button>
+            </div>
+
+            {google.lastError && (
+              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-[11px] text-rose-600 dark:text-rose-300">
+                {google.lastError}
+              </div>
+            )}
+
+            {google.authenticated && googleContacts.contactsError && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-800 dark:text-amber-300">
+                {googleContacts.contactsError}
+              </div>
+            )}
+
+            {google.authenticated && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    refreshGoogle();
+                    refreshContacts();
+                  }}
+                  style={{ backgroundColor: "var(--wdi-accent-soft)", color: "var(--wdi-accent)" }}
+                  className="rounded-xl px-3 py-1.5 text-xs font-semibold transition hover:opacity-85 cursor-pointer"
+                >
+                  {isGoogleSyncing || isRefreshingContacts
+                    ? "Sincronizzo..."
+                    : "Sincronizza tutto"}
+                </button>
+                <button
+                  type="button"
+                  disabled={google.authInProgress}
+                  onClick={() => {
+                    connectGoogle();
+                  }}
+                  className="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-semibold transition hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 cursor-pointer"
+                >
+                  Ricollega
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    disconnectGoogle();
+                    setShowGoogleModal(false);
+                  }}
+                  className="ml-auto rounded-xl bg-rose-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-600 cursor-pointer"
+                >
+                  Disconnetti
+                </button>
+              </div>
+            )}
+
+            {!google.authenticated && google.hasClientCredentials && !editingOauth && (
+              <div className="flex items-center justify-between gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <span className="truncate text-[11px] opacity-65">
+                  Client ID: {google.configuredClientIdPreview}
+                </span>
+                <button
+                  type="button"
+                  disabled={google.authInProgress}
+                  onClick={() => {
+                    connectGoogle();
+                    setShowGoogleModal(false);
+                  }}
+                  style={{ backgroundColor: "var(--wdi-accent)" }}
+                  className="shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-40 cursor-pointer"
+                >
+                  Accedi ora
+                </button>
+              </div>
+            )}
+
+            {!google.hasClientCredentials || editingOauth ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!oauthClientId.trim()) return;
+                  saveCredentialsAndConnect(
+                    oauthClientId.trim(),
+                    oauthClientSecret.trim()
+                  );
+                  setEditingOauth(false);
+                  setShowGoogleModal(false);
+                }}
+                className="space-y-2.5 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-950"
+              >
+                <div className="text-[11px] font-semibold">
+                  Credenziali OAuth2 (App desktop Google Cloud)
+                </div>
+                <p className="text-[10.5px] opacity-60">
+                  Abilita Google Calendar API, Google Drive API e People API nel progetto Google Cloud.
+                </p>
+                <input
+                  type="text"
+                  value={oauthClientId}
+                  onChange={(e) => setOauthClientId(e.target.value)}
+                  placeholder="Client ID (...apps.googleusercontent.com)"
+                  className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs outline-none dark:border-zinc-700 dark:bg-zinc-900"
+                />
+                <input
+                  type="password"
+                  value={oauthClientSecret}
+                  onChange={(e) => setOauthClientSecret(e.target.value)}
+                  placeholder="Client Secret (GOCSPX-...)"
+                  className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs outline-none dark:border-zinc-700 dark:bg-zinc-900"
+                />
+                <div className="flex justify-end gap-2">
+                  {google.hasClientCredentials && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingOauth(false)}
+                      className="rounded-lg px-2.5 py-1 text-xs opacity-70 hover:opacity-100 cursor-pointer"
+                    >
+                      Annulla
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={!oauthClientId.trim()}
+                    style={{ backgroundColor: "var(--wdi-accent)" }}
+                    className="rounded-lg px-3 py-1 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40 cursor-pointer"
+                  >
+                    Salva e accedi
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setEditingOauth(true)}
+                className="text-[11px] font-semibold opacity-70 hover:opacity-100 hover:underline cursor-pointer"
+              >
+                Modifica Client ID / Secret OAuth2
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

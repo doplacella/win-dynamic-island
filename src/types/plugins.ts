@@ -397,6 +397,8 @@ export interface GoogleWorkspacePayload {
   hasClientCredentials: boolean;
   configuredClientIdPreview: string | null;
   email: string | null;
+  pictureUrl: string | null;
+  displayName: string | null;
   authInProgress: boolean;
   lastError: string | null;
   events: CalendarEventItem[];

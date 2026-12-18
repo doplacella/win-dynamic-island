@@ -9,6 +9,8 @@ const EMPTY_GOOGLE_STATE: GoogleWorkspacePayload = {
   hasClientCredentials: false,
   configuredClientIdPreview: null,
   email: null,
+  pictureUrl: null,
+  displayName: null,
   authInProgress: false,
   lastError: null,
   events: [],

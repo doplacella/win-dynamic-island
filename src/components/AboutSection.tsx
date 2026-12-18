@@ -110,7 +110,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     summary:
       "Sincronizza appuntamenti, crea nuovi eventi con link Meet e consulta i file modificati su Drive.",
     steps: [
-      "Inserisci Client ID e Client Secret OAuth2 (app Desktop Google Cloud) nella sezione Google Calendar o Avvio, Risparmio & Backup, quindi premi Connetti Google.",
+      "L'accesso a Google è centralizzato in un unico pulsante sotto il nome dell'app nelle Impostazioni ('Accedi a' + icona Google / 'Accesso eseguito' + foto profilo): da lì puoi configurare Client ID/Secret OAuth2, sincronizzare, ricollegare o disconnettere.",
       "In Google Calendar puoi alternare vista Mese e Settimana e creare nuovi eventi cliccando '+ Nuovo' (con opzione Tutto il giorno e '+ Google Meet').",
       "In File Recenti & Drive visualizzi sia i file locali di Windows sia i file recenti su Il mio Drive e nei Drive condivisi, con il nome dell'ultimo autore.",
       "In Impostazioni → File Recenti & Drive → Google Drive puoi scegliere puntualmente quali singoli Drive condivisi monitorare.",
@@ -125,7 +125,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     summary:
       "Griglia a icone dei contatti preferiti Google con ricerca e ordinamento drag-and-drop a sinistra, notifiche WhatsApp a destra.",
     steps: [
-      "Collega (o ricollega) l'account Google abilitando il permesso Contatti e verifica che la 'Google People API' sia attiva nel progetto Google Cloud.",
+      "Usa il pulsante globale Google in alto a sinistra nelle Impostazioni per accedere con il permesso Contatti (verifica che la 'Google People API' sia attiva nel progetto Google Cloud).",
       "Nella sezione sinistra trovi i contatti preferiti di Google in griglia: trascinali per cambiare ordine, cercane altri dalla barra superiore e premi ☆ per fissarli nella griglia.",
       "Fai clic su un contatto per aprire azioni rapide (WhatsApp, Email o Tel); la sezione destra mostra in tempo reale le notifiche WhatsApp ricevute su Windows.",
     ],
@@ -187,7 +187,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onNavigateSection,
   onOpenExternalUrl,
 }) => {
-  const [appVersion, setAppVersion] = useState<string>("0.48.2");
+  const [appVersion, setAppVersion] = useState<string>("0.49.0");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
   const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");

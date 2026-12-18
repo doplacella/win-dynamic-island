@@ -38,6 +38,17 @@ struct StoredTokens {
     refresh_token: Option<String>,
     expires_at_unix: i64,
     email: Option<String>,
+    #[serde(default)]
+    picture_url: Option<String>,
+    #[serde(default)]
+    display_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+struct GoogleUserProfile {
+    email: Option<String>,
+    picture_url: Option<String>,
+    display_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -84,6 +95,8 @@ pub struct GoogleWorkspacePayload {
     pub has_client_credentials: bool,
     pub configured_client_id_preview: Option<String>,
     pub email: Option<String>,
+    pub picture_url: Option<String>,
+    pub display_name: Option<String>,
     pub auth_in_progress: bool,
     pub last_error: Option<String>,
     pub events: Vec<CalendarEventItem>,
@@ -100,6 +113,8 @@ impl Default for GoogleWorkspacePayload {
             has_client_credentials: false,
             configured_client_id_preview: None,
             email: None,
+            picture_url: None,
+            display_name: None,
             auth_in_progress: false,
             last_error: None,
             events: Vec::new(),
@@ -161,6 +176,35 @@ struct TokenEndpointResponse {
 #[derive(Deserialize)]
 struct UserInfoResponse {
     email: Option<String>,
+    picture: Option<String>,
+    name: Option<String>,
+}
+
+async fn fetch_google_userinfo(
+    client: &reqwest::Client,
+    access_token: &str,
+) -> Option<GoogleUserProfile> {
+    let resp = client
+        .get(GOOGLE_USERINFO_URL)
+        .bearer_auth(access_token)
+        .send()
+        .await
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let u = resp.json::<UserInfoResponse>().await.ok()?;
+    let email = u.email.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let picture_url = u
+        .picture
+        .map(|s| s.trim().to_string())
+        .filter(|s| s.starts_with("https://"));
+    let display_name = u.name.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    Some(GoogleUserProfile {
+        email,
+        picture_url,
+        display_name,
+    })
 }
 
 #[derive(Deserialize)]
@@ -335,16 +379,56 @@ fn read_drive_filter_snapshot(drive_filter: &Arc<Mutex<StoredDriveFilter>>) -> S
     drive_filter.lock().unwrap().clone()
 }
 
+fn save_userinfo_to_tokens(
+    tokens: &Arc<Mutex<Option<StoredTokens>>>,
+    token_path: &PathBuf,
+    profile: &GoogleUserProfile,
+) -> Option<GoogleUserProfile> {
+    let mut guard = tokens.lock().unwrap();
+    let tok = guard.as_mut()?;
+    let mut changed = false;
+    if let Some(ref em) = profile.email {
+        if tok.email.as_deref() != Some(em.as_str()) {
+            tok.email = Some(em.clone());
+            changed = true;
+        }
+    }
+    if let Some(ref pic) = profile.picture_url {
+        if tok.picture_url.as_deref() != Some(pic.as_str()) {
+            tok.picture_url = Some(pic.clone());
+            changed = true;
+        }
+    }
+    if let Some(ref dn) = profile.display_name {
+        if tok.display_name.as_deref() != Some(dn.as_str()) {
+            tok.display_name = Some(dn.clone());
+            changed = true;
+        }
+    }
+    if changed {
+        if let Ok(serialized) = serde_json::to_string_pretty(&*tok) {
+            let _ = fs::write(token_path, serialized);
+        }
+    }
+    Some(GoogleUserProfile {
+        email: tok.email.clone(),
+        picture_url: tok.picture_url.clone(),
+        display_name: tok.display_name.clone(),
+    })
+}
+
 fn apply_workspace_update(
     payload: &Arc<Mutex<GoogleWorkspacePayload>>,
-    email: Option<String>,
+    profile: GoogleUserProfile,
     events_res: Result<Vec<CalendarEventItem>, String>,
     files_res: Result<(Vec<DriveFileItem>, Vec<SharedDriveItem>), String>,
 ) -> Option<GoogleWorkspacePayload> {
     let mut guard = payload.lock().unwrap();
     let prev_snapshot = guard.clone();
     guard.authenticated = true;
-    guard.email = email;
+    guard.email = profile.email;
+    guard.picture_url = profile.picture_url;
+    guard.display_name = profile.display_name;
 
     match events_res {
         Ok(ev) => {
@@ -463,6 +547,8 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
         has_client_credentials: creds_preview.is_some(),
         configured_client_id_preview: creds_preview,
         email: initial_tokens.as_ref().and_then(|t| t.email.clone()),
+        picture_url: initial_tokens.as_ref().and_then(|t| t.picture_url.clone()),
+        display_name: initial_tokens.as_ref().and_then(|t| t.display_name.clone()),
         ..Default::default()
     };
 
@@ -492,6 +578,7 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
             .expect("Errore creazione client HTTP Google");
 
         let mut last_contacts_attempt: Option<Instant> = None;
+        let mut tried_profile_fetch = false;
 
         loop {
             if crate::is_widgets_paused() {
@@ -511,6 +598,30 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                 .await
                 {
                     Ok(access_token) => {
+                        let mut active_profile = GoogleUserProfile {
+                            email: tok.email.clone(),
+                            picture_url: tok.picture_url.clone(),
+                            display_name: tok.display_name.clone(),
+                        };
+
+                        if !tried_profile_fetch
+                            && (active_profile.picture_url.is_none()
+                                || active_profile.email.is_none())
+                        {
+                            tried_profile_fetch = true;
+                            if let Some(fetched_profile) =
+                                fetch_google_userinfo(&client, &access_token).await
+                            {
+                                if let Some(merged) = save_userinfo_to_tokens(
+                                    &tokens_clone,
+                                    &token_path_clone,
+                                    &fetched_profile,
+                                ) {
+                                    active_profile = merged;
+                                }
+                            }
+                        }
+
                         let filter_snapshot = read_drive_filter_snapshot(&filter_clone);
                         let (events_res, files_res) = tokio::join!(
                             fetch_calendar_events(&client, &access_token),
@@ -519,7 +630,7 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
 
                         if let Some(updated_payload) = apply_workspace_update(
                             &payload_clone,
-                            tok.email.clone(),
+                            active_profile,
                             events_res,
                             files_res,
                         ) {
@@ -1583,6 +1694,7 @@ pub async fn start_google_oauth(
         "https://www.googleapis.com/auth/drive.metadata.readonly",
         "https://www.googleapis.com/auth/contacts.readonly",
         "https://www.googleapis.com/auth/userinfo.email",
+        "https://www.googleapis.com/auth/userinfo.profile",
     ]
     .join(" ");
 
@@ -1639,6 +1751,8 @@ pub async fn start_google_oauth(
                     guard.can_write_calendar = true;
                     guard.auth_in_progress = false;
                     guard.email = stored.email;
+                    guard.picture_url = stored.picture_url;
+                    guard.display_name = stored.display_name;
                     guard.last_error = None;
                     let _ = app.emit("google:update", &*guard);
                 }
@@ -1749,24 +1863,16 @@ async fn handle_oauth_callback(
 
     let tok_data: TokenEndpointResponse = token_resp.json().await.map_err(|e| e.to_string())?;
 
-    let email = match client
-        .get(GOOGLE_USERINFO_URL)
-        .bearer_auth(&tok_data.access_token)
-        .send()
+    let profile = fetch_google_userinfo(&client, &tok_data.access_token)
         .await
-    {
-        Ok(resp) => resp
-            .json::<UserInfoResponse>()
-            .await
-            .ok()
-            .and_then(|u| u.email),
-        Err(_) => None,
-    };
+        .unwrap_or_default();
 
     Ok(StoredTokens {
         access_token: tok_data.access_token,
         refresh_token: tok_data.refresh_token,
         expires_at_unix: Utc::now().timestamp() + tok_data.expires_in,
-        email,
+        email: profile.email,
+        picture_url: profile.picture_url,
+        display_name: profile.display_name,
     })
 }
