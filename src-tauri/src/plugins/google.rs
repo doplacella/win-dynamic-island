@@ -44,6 +44,8 @@ struct StoredTokens {
     display_name: Option<String>,
     #[serde(default)]
     granted_scopes: Option<String>,
+    #[serde(default)]
+    client_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -96,6 +98,11 @@ pub struct GoogleWorkspacePayload {
     pub can_write_calendar: bool,
     pub has_client_credentials: bool,
     pub configured_client_id_preview: Option<String>,
+    pub configured_project_number: Option<String>,
+    pub credentials_source: Option<String>,
+    pub credentials_source_label: Option<String>,
+    pub has_local_override: bool,
+    pub token_project_number: Option<String>,
     pub email: Option<String>,
     pub picture_url: Option<String>,
     pub display_name: Option<String>,
@@ -114,6 +121,11 @@ impl Default for GoogleWorkspacePayload {
             can_write_calendar: true,
             has_client_credentials: false,
             configured_client_id_preview: None,
+            configured_project_number: None,
+            credentials_source: None,
+            credentials_source_label: None,
+            has_local_override: false,
+            token_project_number: None,
             email: None,
             picture_url: None,
             display_name: None,
@@ -349,7 +361,45 @@ fn preview_client_id(id: &str) -> String {
     }
 }
 
-fn resolve_oauth_credentials(creds_path: &PathBuf) -> Result<(String, Option<String>), String> {
+#[derive(Debug, Clone)]
+struct ResolvedOAuthCredentials {
+    client_id: String,
+    client_secret: Option<String>,
+    source: &'static str,
+    source_label: &'static str,
+}
+
+#[derive(Debug, Clone, Default)]
+struct CredentialsUiInfo {
+    has_client_credentials: bool,
+    configured_client_id_preview: Option<String>,
+    configured_project_number: Option<String>,
+    credentials_source: Option<String>,
+    credentials_source_label: Option<String>,
+    has_local_override: bool,
+}
+
+struct GooglePathsRef<'a> {
+    token_path: &'a PathBuf,
+    contacts_path: &'a PathBuf,
+    creds_path: &'a PathBuf,
+}
+
+enum ContactsFetchError {
+    ScopeMissing(String),
+    ProjectMismatch(String),
+    Other(String),
+}
+
+enum ContactsSyncOutcome {
+    Unchanged,
+    Updated(GoogleContactsPayload),
+    ProjectReset(GoogleWorkspacePayload, GoogleContactsPayload),
+}
+
+fn resolve_oauth_credentials_with_source(
+    creds_path: &PathBuf,
+) -> Result<ResolvedOAuthCredentials, String> {
     if let Ok(raw_json) = fs::read_to_string(creds_path) {
         if let Ok(saved) = serde_json::from_str::<StoredClientCredentials>(&raw_json) {
             let id = clean_credential(&saved.client_id);
@@ -358,7 +408,12 @@ fn resolve_oauth_credentials(creds_path: &PathBuf) -> Result<(String, Option<Str
                     .client_secret
                     .map(|s| clean_credential(&s))
                     .filter(|s| !s.is_empty());
-                return Ok((id, secret));
+                return Ok(ResolvedOAuthCredentials {
+                    client_id: id,
+                    client_secret: secret,
+                    source: "local_file",
+                    source_label: "File locale (google_client_config.json)",
+                });
             }
         }
     }
@@ -370,7 +425,12 @@ fn resolve_oauth_credentials(creds_path: &PathBuf) -> Result<(String, Option<Str
                 .ok()
                 .map(|s| clean_credential(&s))
                 .filter(|s| !s.is_empty());
-            return Ok((id, secret));
+            return Ok(ResolvedOAuthCredentials {
+                client_id: id,
+                client_secret: secret,
+                source: "env",
+                source_label: "Variabile d'ambiente (GOOGLE_CLIENT_ID)",
+            });
         }
     }
 
@@ -380,11 +440,118 @@ fn resolve_oauth_credentials(creds_path: &PathBuf) -> Result<(String, Option<Str
             let secret = option_env!("GOOGLE_CLIENT_SECRET")
                 .map(clean_credential)
                 .filter(|s| !s.is_empty());
-            return Ok((id, secret));
+            return Ok(ResolvedOAuthCredentials {
+                client_id: id,
+                client_secret: secret,
+                source: "build_secret",
+                source_label: "Build / GitHub Secret",
+            });
         }
     }
 
     Err("Inserisci Client ID e Client Secret di Google Cloud (App desktop).".to_string())
+}
+
+fn resolve_oauth_credentials(creds_path: &PathBuf) -> Result<(String, Option<String>), String> {
+    let resolved = resolve_oauth_credentials_with_source(creds_path)?;
+    Ok((resolved.client_id, resolved.client_secret))
+}
+
+fn build_credentials_info(creds_path: &PathBuf) -> CredentialsUiInfo {
+    match resolve_oauth_credentials_with_source(creds_path) {
+        Ok(creds) => CredentialsUiInfo {
+            has_client_credentials: true,
+            configured_client_id_preview: Some(preview_client_id(&creds.client_id)),
+            configured_project_number: extract_project_number_from_client_id(&creds.client_id),
+            credentials_source: Some(creds.source.to_string()),
+            credentials_source_label: Some(creds.source_label.to_string()),
+            has_local_override: creds.source == "local_file",
+        },
+        Err(_) => CredentialsUiInfo::default(),
+    }
+}
+
+fn apply_creds_info_to_payload(payload: &mut GoogleWorkspacePayload, info: CredentialsUiInfo) {
+    payload.has_client_credentials = info.has_client_credentials;
+    payload.configured_client_id_preview = info.configured_client_id_preview;
+    payload.configured_project_number = info.configured_project_number;
+    payload.credentials_source = info.credentials_source;
+    payload.credentials_source_label = info.credentials_source_label;
+    payload.has_local_override = info.has_local_override;
+}
+
+fn check_token_matches_credentials(
+    tok: &StoredTokens,
+    creds_path: &PathBuf,
+) -> Result<(), String> {
+    let Some(ref saved_cid) = tok.client_id else {
+        // Token legacy senza client_id registrato: non azzeriamo alla cieca; verrà verificato da refresh/People API
+        return Ok(());
+    };
+
+    let Ok(curr) = resolve_oauth_credentials_with_source(creds_path) else {
+        return Err(
+            "Nessun Client ID Google configurato: token locale azzerato. Inserisci le credenziali per accedere."
+                .to_string(),
+        );
+    };
+
+    let saved_proj = extract_project_number_from_client_id(saved_cid);
+    let curr_proj = extract_project_number_from_client_id(&curr.client_id);
+    let proj_diff = matches!(
+        (saved_proj.as_deref(), curr_proj.as_deref()),
+        (Some(sp), Some(cp)) if sp != cp
+    );
+
+    if proj_diff || saved_cid != &curr.client_id {
+        let old_lbl = saved_proj.as_deref().unwrap_or("precedente");
+        let new_lbl = curr_proj.as_deref().unwrap_or("nuovo");
+        return Err(format!(
+            "Progetto Google cambiato ({old_lbl} → {new_lbl}): token azzerato. Accedi di nuovo."
+        ));
+    }
+
+    Ok(())
+}
+
+fn clear_session_files_and_state(
+    tokens: &Arc<Mutex<Option<StoredTokens>>>,
+    payload: &Arc<Mutex<GoogleWorkspacePayload>>,
+    contacts: &Arc<Mutex<GoogleContactsPayload>>,
+    paths: GooglePathsRef<'_>,
+    contacts_dirty: &Arc<AtomicBool>,
+    notice: Option<String>,
+) -> (GoogleWorkspacePayload, GoogleContactsPayload) {
+    *tokens.lock().unwrap() = None;
+    let _ = fs::remove_file(paths.token_path);
+    let _ = fs::remove_file(paths.contacts_path);
+    contacts_dirty.store(false, Ordering::SeqCst);
+
+    let creds_info = build_credentials_info(paths.creds_path);
+    let ws_snapshot = {
+        let mut guard = payload.lock().unwrap();
+        let mut next = GoogleWorkspacePayload {
+            last_error: notice,
+            ..Default::default()
+        };
+        apply_creds_info_to_payload(&mut next, creds_info);
+        *guard = next;
+        guard.clone()
+    };
+
+    let c_snapshot = {
+        let mut cg = contacts.lock().unwrap();
+        *cg = GoogleContactsPayload {
+            authenticated: false,
+            has_contacts_access: true,
+            contacts_error: None,
+            last_sync_unix: 0,
+            items: Vec::new(),
+        };
+        cg.clone()
+    };
+
+    (ws_snapshot, c_snapshot)
 }
 
 fn read_tokens_snapshot(tokens: &Arc<Mutex<Option<StoredTokens>>>) -> Option<StoredTokens> {
@@ -436,6 +603,7 @@ fn save_userinfo_to_tokens(
 fn apply_workspace_update(
     payload: &Arc<Mutex<GoogleWorkspacePayload>>,
     profile: GoogleUserProfile,
+    token_project_number: Option<String>,
     events_res: Result<Vec<CalendarEventItem>, String>,
     files_res: Result<(Vec<DriveFileItem>, Vec<SharedDriveItem>), String>,
 ) -> Option<GoogleWorkspacePayload> {
@@ -445,6 +613,9 @@ fn apply_workspace_update(
     guard.email = profile.email;
     guard.picture_url = profile.picture_url;
     guard.display_name = profile.display_name;
+    if token_project_number.is_some() {
+        guard.token_project_number = token_project_number;
+    }
 
     match events_res {
         Ok(ev) => {
@@ -488,11 +659,26 @@ fn read_contacts_sync_flags(contacts: &Arc<Mutex<GoogleContactsPayload>>) -> (bo
     (cg.has_contacts_access, cg.contacts_error.is_some())
 }
 
-fn apply_contacts_update(
+fn process_contacts_fetch_result(
+    tokens: &Arc<Mutex<Option<StoredTokens>>>,
+    payload: &Arc<Mutex<GoogleWorkspacePayload>>,
     contacts: &Arc<Mutex<GoogleContactsPayload>>,
-    contacts_path: &PathBuf,
-    fetched: Result<Vec<GoogleContactItem>, (bool, String)>,
-) -> Option<GoogleContactsPayload> {
+    paths: GooglePathsRef<'_>,
+    contacts_dirty: &Arc<AtomicBool>,
+    fetched: Result<Vec<GoogleContactItem>, ContactsFetchError>,
+) -> ContactsSyncOutcome {
+    if let Err(ContactsFetchError::ProjectMismatch(msg)) = fetched {
+        let (ws_snap, c_snap) = clear_session_files_and_state(
+            tokens,
+            payload,
+            contacts,
+            paths,
+            contacts_dirty,
+            Some(msg),
+        );
+        return ContactsSyncOutcome::ProjectReset(ws_snap, c_snap);
+    }
+
     let mut cg = contacts.lock().unwrap();
     let prev_c = cg.clone();
     cg.authenticated = true;
@@ -503,18 +689,24 @@ fn apply_contacts_update(
             cg.last_sync_unix = Utc::now().timestamp();
             cg.items = items;
             if let Ok(json) = serde_json::to_string(&*cg) {
-                let _ = fs::write(contacts_path, json);
+                let _ = fs::write(paths.contacts_path, json);
             }
         }
-        Err((needs_reauth, msg)) => {
-            cg.has_contacts_access = !needs_reauth;
+        Err(ContactsFetchError::ScopeMissing(msg)) => {
+            cg.has_contacts_access = false;
             cg.contacts_error = Some(msg);
         }
+        Err(ContactsFetchError::Other(msg)) => {
+            cg.has_contacts_access = true;
+            cg.contacts_error = Some(msg);
+        }
+        Err(ContactsFetchError::ProjectMismatch(_)) => unreachable!(),
     }
+
     if *cg != prev_c {
-        Some(cg.clone())
+        ContactsSyncOutcome::Updated(cg.clone())
     } else {
-        None
+        ContactsSyncOutcome::Unchanged
     }
 }
 
@@ -529,9 +721,19 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
     let filter_path = data_dir.join("google_drive_filter.json");
     let contacts_path = data_dir.join("google_contacts_cache.json");
 
-    let initial_tokens: Option<StoredTokens> = fs::read_to_string(&token_path)
+    let mut initial_tokens: Option<StoredTokens> = fs::read_to_string(&token_path)
         .ok()
         .and_then(|raw| serde_json::from_str(&raw).ok());
+    let mut token_reset_notice: Option<String> = None;
+
+    if let Some(ref tok) = initial_tokens {
+        if let Err(reason) = check_token_matches_credentials(tok, &creds_path) {
+            let _ = fs::remove_file(&token_path);
+            let _ = fs::remove_file(&contacts_path);
+            token_reset_notice = Some(reason);
+            initial_tokens = None;
+        }
+    }
 
     let initial_filter: StoredDriveFilter = fs::read_to_string(&filter_path)
         .ok()
@@ -561,20 +763,23 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
         initial_contacts.last_sync_unix = 0;
     }
 
-    let creds_preview = resolve_oauth_credentials(&creds_path)
-        .ok()
-        .map(|(id, _)| preview_client_id(&id));
+    let creds_info = build_credentials_info(&creds_path);
+    let initial_token_proj = initial_tokens
+        .as_ref()
+        .and_then(|t| t.client_id.as_deref())
+        .and_then(extract_project_number_from_client_id);
 
-    let initial_payload = GoogleWorkspacePayload {
+    let mut initial_payload = GoogleWorkspacePayload {
         authenticated: initial_tokens.is_some(),
         can_write_calendar: true,
-        has_client_credentials: creds_preview.is_some(),
-        configured_client_id_preview: creds_preview,
+        token_project_number: initial_token_proj,
         email: initial_tokens.as_ref().and_then(|t| t.email.clone()),
         picture_url: initial_tokens.as_ref().and_then(|t| t.picture_url.clone()),
         display_name: initial_tokens.as_ref().and_then(|t| t.display_name.clone()),
+        last_error: token_reset_notice,
         ..Default::default()
     };
+    apply_creds_info_to_payload(&mut initial_payload, creds_info);
 
     let initial_contacts_stale = Utc::now().timestamp() - initial_contacts.last_sync_unix >= 600;
     let payload = Arc::new(Mutex::new(initial_payload));
@@ -612,6 +817,28 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
             let current_tokens = read_tokens_snapshot(&tokens_clone);
 
             if let Some(mut tok) = current_tokens {
+                if let Err(reason) = check_token_matches_credentials(&tok, &creds_path_clone) {
+                    let (ws_snap, c_snap) = clear_session_files_and_state(
+                        &tokens_clone,
+                        &payload_clone,
+                        &contacts_clone,
+                        GooglePathsRef {
+                            token_path: &token_path_clone,
+                            contacts_path: &contacts_path_clone,
+                            creds_path: &creds_path_clone,
+                        },
+                        &contacts_dirty_clone,
+                        Some(reason),
+                    );
+                    let _ = app_handle.emit("google:update", &ws_snap);
+                    let _ = app_handle.emit("google:contacts-update", &c_snap);
+                    tokio::select! {
+                        _ = tokio::time::sleep(Duration::from_secs(90)) => {}
+                        _ = notify_clone.notified() => {}
+                    }
+                    continue;
+                }
+
                 match ensure_valid_token(
                     &client,
                     &mut tok,
@@ -652,9 +879,14 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                             fetch_drive_files(&client, &access_token, &filter_snapshot)
                         );
 
+                        let token_proj_now = tok
+                            .client_id
+                            .as_deref()
+                            .and_then(extract_project_number_from_client_id);
                         if let Some(updated_payload) = apply_workspace_update(
                             &payload_clone,
                             active_profile,
+                            token_proj_now,
                             events_res,
                             files_res,
                         ) {
@@ -694,13 +926,27 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                                     project_hint.as_deref(),
                                 )
                                 .await;
-                                if let Some(updated_contacts) = apply_contacts_update(
+                                match process_contacts_fetch_result(
+                                    &tokens_clone,
+                                    &payload_clone,
                                     &contacts_clone,
-                                    &contacts_path_clone,
+                                    GooglePathsRef {
+                                        token_path: &token_path_clone,
+                                        contacts_path: &contacts_path_clone,
+                                        creds_path: &creds_path_clone,
+                                    },
+                                    &contacts_dirty_clone,
                                     fetched,
                                 ) {
-                                    let _ = app_handle
-                                        .emit("google:contacts-update", &updated_contacts);
+                                    ContactsSyncOutcome::Updated(updated_contacts) => {
+                                        let _ = app_handle
+                                            .emit("google:contacts-update", &updated_contacts);
+                                    }
+                                    ContactsSyncOutcome::ProjectReset(ws_snap, c_snap) => {
+                                        let _ = app_handle.emit("google:update", &ws_snap);
+                                        let _ = app_handle.emit("google:contacts-update", &c_snap);
+                                    }
+                                    ContactsSyncOutcome::Unchanged => {}
                                 }
                             }
                         }
@@ -752,9 +998,14 @@ async fn ensure_valid_token(
         .ok_or_else(|| "Sessione scaduta: ricollega l'account Google".to_string())?;
 
     let (client_id, client_secret) = resolve_oauth_credentials(creds_path)?;
+    if let Some(ref saved_cid) = tokens.client_id {
+        if saved_cid != &client_id {
+            return Err("Progetto Google cambiato: token azzerato. Accedi di nuovo.".to_string());
+        }
+    }
 
     let mut form = vec![
-        ("client_id", client_id),
+        ("client_id", client_id.clone()),
         ("refresh_token", refresh_tok),
         ("grant_type", "refresh_token".to_string()),
     ];
@@ -782,6 +1033,7 @@ async fn ensure_valid_token(
     if let Some(new_scope) = refreshed.scope.filter(|s| !s.trim().is_empty()) {
         tokens.granted_scopes = Some(new_scope);
     }
+    tokens.client_id = Some(client_id);
 
     if let Ok(serialized) = serde_json::to_string_pretty(&tokens) {
         let _ = fs::write(token_path, serialized);
@@ -1275,6 +1527,24 @@ pub async fn create_google_calendar_event(
         .clone()
         .ok_or_else(|| "Account Google non collegato.".to_string())?;
 
+    if let Err(reason) = check_token_matches_credentials(&tok, &state.creds_path) {
+        let (ws_snap, c_snap) = clear_session_files_and_state(
+            &state.tokens,
+            &state.payload,
+            &state.contacts,
+            GooglePathsRef {
+                token_path: &state.token_path,
+                contacts_path: &state.contacts_path,
+                creds_path: &state.creds_path,
+            },
+            &state.contacts_dirty,
+            Some(reason.clone()),
+        );
+        let _ = app.emit("google:update", &ws_snap);
+        let _ = app.emit("google:contacts-update", &c_snap);
+        return Err(reason);
+    }
+
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(12))
         .build()
@@ -1444,10 +1714,25 @@ pub fn save_google_credentials(
     let prev_client_id = resolve_oauth_credentials(&state.creds_path)
         .ok()
         .map(|(id, _)| id);
+    let prev_proj = prev_client_id
+        .as_deref()
+        .and_then(extract_project_number_from_client_id);
+    let new_proj = extract_project_number_from_client_id(&clean_id);
+    let tok_client_id = read_tokens_snapshot(&state.tokens).and_then(|t| t.client_id);
+    let tok_proj = tok_client_id
+        .as_deref()
+        .and_then(extract_project_number_from_client_id);
+
     let client_id_changed = prev_client_id
         .as_deref()
         .map(|old| old != clean_id.as_str())
-        .unwrap_or(false);
+        .unwrap_or(false)
+        || tok_client_id
+            .as_deref()
+            .map(|old| old != clean_id.as_str())
+            .unwrap_or(false)
+        || matches!((prev_proj.as_deref(), new_proj.as_deref()), (Some(a), Some(b)) if a != b)
+        || matches!((tok_proj.as_deref(), new_proj.as_deref()), (Some(a), Some(b)) if a != b);
 
     let clean_secret = client_secret
         .map(|s| clean_credential(&s))
@@ -1462,34 +1747,100 @@ pub fn save_google_credentials(
     fs::write(&state.creds_path, json)
         .map_err(|e| format!("Errore salvataggio credenziali: {e}"))?;
 
-    // Se è stato inserito un Client ID diverso, rimuove il vecchio token/cache così non resta agganciato al progetto precedente
+    // Se è stato inserito un Client ID/progetto diverso, rimuove subito token e cache contatti del progetto precedente
     if client_id_changed {
-        *state.tokens.lock().unwrap() = None;
-        let _ = fs::remove_file(&state.token_path);
-        let _ = fs::remove_file(&state.contacts_path);
-        state.contacts_dirty.store(false, Ordering::SeqCst);
-        let mut guard = state.payload.lock().unwrap();
-        *guard = GoogleWorkspacePayload {
-            has_client_credentials: true,
-            configured_client_id_preview: Some(preview_client_id(&clean_id)),
-            ..Default::default()
-        };
-        let _ = app.emit("google:update", &*guard);
-        drop(guard);
-
-        let mut cg = state.contacts.lock().unwrap();
-        *cg = GoogleContactsPayload {
-            authenticated: false,
-            has_contacts_access: true,
-            contacts_error: None,
-            last_sync_unix: 0,
-            items: Vec::new(),
-        };
-        let _ = app.emit("google:contacts-update", &*cg);
+        let old_lbl = tok_proj
+            .as_deref()
+            .or(prev_proj.as_deref())
+            .unwrap_or("precedente");
+        let new_lbl = new_proj.as_deref().unwrap_or("nuovo");
+        let notice = format!(
+            "Progetto Google cambiato ({old_lbl} → {new_lbl}): token azzerato. Accedi di nuovo."
+        );
+        let (ws_snap, c_snap) = clear_session_files_and_state(
+            &state.tokens,
+            &state.payload,
+            &state.contacts,
+            GooglePathsRef {
+                token_path: &state.token_path,
+                contacts_path: &state.contacts_path,
+                creds_path: &state.creds_path,
+            },
+            &state.contacts_dirty,
+            Some(notice),
+        );
+        let _ = app.emit("google:update", &ws_snap);
+        let _ = app.emit("google:contacts-update", &c_snap);
     } else {
+        let creds_info = build_credentials_info(&state.creds_path);
         let mut guard = state.payload.lock().unwrap();
-        guard.has_client_credentials = true;
-        guard.configured_client_id_preview = Some(preview_client_id(&clean_id));
+        apply_creds_info_to_payload(&mut guard, creds_info);
+        guard.last_error = None;
+        let _ = app.emit("google:update", &*guard);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn reset_google_local_credentials(
+    app: AppHandle,
+    state: State<'_, GoogleState>,
+) -> Result<(), String> {
+    let prev_cid = resolve_oauth_credentials(&state.creds_path)
+        .ok()
+        .map(|(id, _)| id);
+
+    if state.creds_path.exists() {
+        fs::remove_file(&state.creds_path)
+            .map_err(|e| format!("Impossibile rimuovere il file credenziali locale: {e}"))?;
+    }
+
+    let next_cid = resolve_oauth_credentials(&state.creds_path)
+        .ok()
+        .map(|(id, _)| id);
+    let tok_cid = read_tokens_snapshot(&state.tokens).and_then(|t| t.client_id);
+
+    let changed = match (tok_cid.as_deref(), next_cid.as_deref()) {
+        (Some(tc), Some(nc)) => tc != nc,
+        (Some(_), None) => true,
+        _ => prev_cid != next_cid,
+    };
+
+    if changed {
+        let old_p = prev_cid
+            .as_deref()
+            .and_then(extract_project_number_from_client_id);
+        let new_p = next_cid
+            .as_deref()
+            .and_then(extract_project_number_from_client_id);
+        let notice = match (old_p.as_deref(), new_p.as_deref()) {
+            (Some(o), Some(n)) if o != n => format!(
+                "Override locale rimosso ({o} → {n}): token azzerato. Accedi di nuovo."
+            ),
+            (_, Some(n)) => format!(
+                "Override locale rimosso (progetto attivo {n}): token azzerato. Accedi di nuovo."
+            ),
+            _ => "Override locale rimosso: token azzerato. Configura le credenziali per accedere."
+                .to_string(),
+        };
+        let (ws_snap, c_snap) = clear_session_files_and_state(
+            &state.tokens,
+            &state.payload,
+            &state.contacts,
+            GooglePathsRef {
+                token_path: &state.token_path,
+                contacts_path: &state.contacts_path,
+                creds_path: &state.creds_path,
+            },
+            &state.contacts_dirty,
+            Some(notice),
+        );
+        let _ = app.emit("google:update", &ws_snap);
+        let _ = app.emit("google:contacts-update", &c_snap);
+    } else {
+        let creds_info = build_credentials_info(&state.creds_path);
+        let mut guard = state.payload.lock().unwrap();
+        apply_creds_info_to_payload(&mut guard, creds_info);
         guard.last_error = None;
         let _ = app.emit("google:update", &*guard);
     }
@@ -1543,6 +1894,24 @@ pub async fn refresh_google_contacts(
         return Ok(empty);
     };
 
+    if let Err(reason) = check_token_matches_credentials(&tok, &state.creds_path) {
+        let (ws_snap, c_snap) = clear_session_files_and_state(
+            &state.tokens,
+            &state.payload,
+            &state.contacts,
+            GooglePathsRef {
+                token_path: &state.token_path,
+                contacts_path: &state.contacts_path,
+                creds_path: &state.creds_path,
+            },
+            &state.contacts_dirty,
+            Some(reason),
+        );
+        let _ = app.emit("google:update", &ws_snap);
+        let _ = app.emit("google:contacts-update", &c_snap);
+        return Ok(c_snap);
+    }
+
     if !token_grants_contacts_scope(tok.granted_scopes.as_deref()) {
         let payload = set_contacts_error_state(
             &state.contacts,
@@ -1582,11 +1951,29 @@ pub async fn refresh_google_contacts(
         .and_then(|(id, _)| extract_project_number_from_client_id(&id));
 
     let fetched = fetch_google_contacts(&client, &access_token, project_hint.as_deref()).await;
-    if let Some(updated) = apply_contacts_update(&state.contacts, &state.contacts_path, fetched) {
-        let _ = app.emit("google:contacts-update", &updated);
-        return Ok(updated);
+    match process_contacts_fetch_result(
+        &state.tokens,
+        &state.payload,
+        &state.contacts,
+        GooglePathsRef {
+            token_path: &state.token_path,
+            contacts_path: &state.contacts_path,
+            creds_path: &state.creds_path,
+        },
+        &state.contacts_dirty,
+        fetched,
+    ) {
+        ContactsSyncOutcome::Updated(updated) => {
+            let _ = app.emit("google:contacts-update", &updated);
+            Ok(updated)
+        }
+        ContactsSyncOutcome::ProjectReset(ws_snap, c_snap) => {
+            let _ = app.emit("google:update", &ws_snap);
+            let _ = app.emit("google:contacts-update", &c_snap);
+            Ok(c_snap)
+        }
+        ContactsSyncOutcome::Unchanged => Ok(state.contacts.lock().unwrap().clone()),
     }
-    Ok(state.contacts.lock().unwrap().clone())
 }
 
 fn extract_project_number_from_client_id(client_id: &str) -> Option<String> {
@@ -1665,12 +2052,11 @@ fn parse_google_api_error(body: &str) -> ParsedGoogleApiError {
     }
 }
 
-/// Ritorna Ok(items) oppure Err((scope_missing, messaggio_italiano))
 async fn fetch_google_contacts(
     client: &reqwest::Client,
     access_token: &str,
     configured_project_num: Option<&str>,
-) -> Result<Vec<GoogleContactItem>, (bool, String)> {
+) -> Result<Vec<GoogleContactItem>, ContactsFetchError> {
     let mut collected: Vec<GoogleContactItem> = Vec::new();
     let mut page_token: Option<String> = None;
 
@@ -1690,14 +2076,16 @@ async fn fetch_google_contacts(
         let resp = req
             .send()
             .await
-            .map_err(|e| (false, format!("Errore connessione Google Contacts: {e}")))?;
+            .map_err(|e| ContactsFetchError::Other(format!("Errore connessione Google Contacts: {e}")))?;
 
         if !resp.status().is_success() {
             let status = resp.status();
             let body = resp.text().await.unwrap_or_default();
             let low = body.to_lowercase();
             if status.as_u16() == 401 {
-                return Err((true, "Sessione scaduta: ricollega l'account Google.".to_string()));
+                return Err(ContactsFetchError::ScopeMissing(
+                    "Sessione scaduta: ricollega l'account Google.".to_string(),
+                ));
             }
             if status.as_u16() == 403 {
                 let parsed_err = parse_google_api_error(&body);
@@ -1711,8 +2099,7 @@ async fn fetch_google_contacts(
                     || reason_up == "INSUFFICIENTPERMISSIONS"
                     || low.contains("insufficient authentication scopes")
                 {
-                    return Err((
-                        true,
+                    return Err(ContactsFetchError::ScopeMissing(
                         "Permesso Contatti mancante: ricollega l'account Google per abilitarlo."
                             .to_string(),
                     ));
@@ -1730,19 +2117,23 @@ async fn fetch_google_contacts(
                         || low.contains("is disabled"))
                 {
                     let err_proj = parsed_err.consumer_project.as_deref();
-                    let detail = match (err_proj, configured_project_num) {
-                        (Some(ep), Some(cp)) if ep != cp => format!(
-                            "Google People API non attiva sul progetto del token ({ep}); l'app ha configurato il progetto {cp}. Ricollega l'account Google."
+                    if let (Some(ep), Some(cp)) = (err_proj, configured_project_num) {
+                        if ep != cp {
+                            return Err(ContactsFetchError::ProjectMismatch(format!(
+                                "Il token salvato apparteneva al progetto {ep}, mentre l'app è configurata sul progetto {cp}. Token azzerato: accedi di nuovo."
+                            )));
+                        }
+                    }
+                    let detail = match err_proj {
+                        Some(ep) => format!(
+                            "Google People API non attiva (o in propagazione) sul progetto {ep}. Verifica il progetto selezionato in Google Cloud Console e premi Aggiorna."
                         ),
-                        (Some(ep), _) => format!(
-                            "Google People API non attiva (o in propagazione) sul progetto {ep}. Verifica il progetto selezionato in Google Cloud Console e premi ↻."
-                        ),
-                        _ => format!(
+                        None => format!(
                             "Google People API non attiva (HTTP 403 · {}). Verifica il progetto associato al Client ID e riprova.",
                             parsed_err.reason.as_deref().unwrap_or("SERVICE_DISABLED")
                         ),
                     };
-                    return Err((false, detail));
+                    return Err(ContactsFetchError::Other(detail));
                 }
 
                 // Altri 403: mostra il motivo reale restituito da Google invece di un falso positivo generico
@@ -1752,10 +2143,9 @@ async fn fetch_google_contacts(
                     .as_deref()
                     .map(|m| m.chars().take(160).collect::<String>())
                     .unwrap_or_else(|| "Accesso negato da Google.".to_string());
-                return Err((
-                    false,
-                    format!("Google Contacts HTTP 403 ({real_reason}): {real_msg}"),
-                ));
+                return Err(ContactsFetchError::Other(format!(
+                    "Google Contacts HTTP 403 ({real_reason}): {real_msg}"
+                )));
             }
             let parsed_err = parse_google_api_error(&body);
             let extra = parsed_err
@@ -1763,16 +2153,15 @@ async fn fetch_google_contacts(
                 .as_deref()
                 .map(|m| format!(": {}", m.chars().take(120).collect::<String>()))
                 .unwrap_or_default();
-            return Err((
-                false,
-                format!("Impossibile scaricare Google Contacts (HTTP {status}){extra}"),
-            ));
+            return Err(ContactsFetchError::Other(format!(
+                "Impossibile scaricare Google Contacts (HTTP {status}){extra}"
+            )));
         }
 
         let parsed: PeopleConnectionsResponse = resp
             .json()
             .await
-            .map_err(|e| (false, format!("Errore lettura contatti Google: {e}")))?;
+            .map_err(|e| ContactsFetchError::Other(format!("Errore lettura contatti Google: {e}")))?;
 
         if let Some(connections) = parsed.connections {
             for person in connections {
@@ -1934,32 +2323,20 @@ pub fn open_browser_url(url: String) {
 
 #[tauri::command]
 pub fn google_logout(app: AppHandle, state: State<'_, GoogleState>) {
-    *state.tokens.lock().unwrap() = None;
-    let _ = fs::remove_file(&state.token_path);
-    let _ = fs::remove_file(&state.contacts_path);
-    state.contacts_dirty.store(false, Ordering::SeqCst);
-
-    let creds_preview = resolve_oauth_credentials(&state.creds_path)
-        .ok()
-        .map(|(id, _)| preview_client_id(&id));
-
-    let mut guard = state.payload.lock().unwrap();
-    *guard = GoogleWorkspacePayload {
-        has_client_credentials: creds_preview.is_some(),
-        configured_client_id_preview: creds_preview,
-        ..Default::default()
-    };
-    let _ = app.emit("google:update", &*guard);
-
-    let mut cg = state.contacts.lock().unwrap();
-    *cg = GoogleContactsPayload {
-        authenticated: false,
-        has_contacts_access: true,
-        contacts_error: None,
-        last_sync_unix: 0,
-        items: Vec::new(),
-    };
-    let _ = app.emit("google:contacts-update", &*cg);
+    let (ws_snap, c_snap) = clear_session_files_and_state(
+        &state.tokens,
+        &state.payload,
+        &state.contacts,
+        GooglePathsRef {
+            token_path: &state.token_path,
+            contacts_path: &state.contacts_path,
+            creds_path: &state.creds_path,
+        },
+        &state.contacts_dirty,
+        None,
+    );
+    let _ = app.emit("google:update", &ws_snap);
+    let _ = app.emit("google:contacts-update", &c_snap);
 }
 
 #[tauri::command]
@@ -2051,12 +2428,19 @@ pub async fn start_google_oauth(
                     token_grants_contacts_scope(stored.granted_scopes.as_deref());
                 let access_token_now = stored.access_token.clone();
 
+                let creds_info_now = build_credentials_info(&creds_path);
+                let token_proj_now = stored
+                    .client_id
+                    .as_deref()
+                    .and_then(extract_project_number_from_client_id);
                 let ws_snapshot = {
                     *tokens_arc.lock().unwrap() = Some(stored.clone());
                     let mut guard = payload_arc.lock().unwrap();
+                    apply_creds_info_to_payload(&mut guard, creds_info_now);
                     guard.authenticated = true;
                     guard.can_write_calendar = true;
                     guard.auth_in_progress = false;
+                    guard.token_project_number = token_proj_now;
                     guard.email = stored.email.clone();
                     guard.picture_url = stored.picture_url.clone();
                     guard.display_name = stored.display_name.clone();
@@ -2099,10 +2483,26 @@ pub async fn start_google_oauth(
                         project_hint.as_deref(),
                     )
                     .await;
-                    if let Some(updated_contacts) =
-                        apply_contacts_update(&contacts_arc, &contacts_path, fetched)
-                    {
-                        let _ = app.emit("google:contacts-update", &updated_contacts);
+                    match process_contacts_fetch_result(
+                        &tokens_arc,
+                        &payload_arc,
+                        &contacts_arc,
+                        GooglePathsRef {
+                            token_path: &token_path,
+                            contacts_path: &contacts_path,
+                            creds_path: &creds_path,
+                        },
+                        &contacts_dirty_arc,
+                        fetched,
+                    ) {
+                        ContactsSyncOutcome::Updated(updated_contacts) => {
+                            let _ = app.emit("google:contacts-update", &updated_contacts);
+                        }
+                        ContactsSyncOutcome::ProjectReset(ws_snap, c_snap) => {
+                            let _ = app.emit("google:update", &ws_snap);
+                            let _ = app.emit("google:contacts-update", &c_snap);
+                        }
+                        ContactsSyncOutcome::Unchanged => {}
                     }
                 }
                 refresh_notify.notify_one();
@@ -2216,5 +2616,6 @@ async fn handle_oauth_callback(
         picture_url: profile.picture_url,
         display_name: profile.display_name,
         granted_scopes: tok_data.scope.filter(|s| !s.trim().is_empty()),
+        client_id: Some(client_id.to_string()),
     })
 }

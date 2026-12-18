@@ -40,7 +40,8 @@ use plugins::meetings::{
 use plugins::google::{
     create_google_calendar_event, get_google_contacts_state, get_google_state, google_logout,
     init_google, open_browser_url, refresh_google, refresh_google_contacts,
-    save_google_credentials, set_google_shared_drive_filter, start_google_oauth,
+    reset_google_local_credentials, save_google_credentials, set_google_shared_drive_filter,
+    start_google_oauth,
 };
 use plugins::network::{
     get_network_state, init_network, reset_network_session, set_network_detailed_active,
@@ -716,6 +717,7 @@ pub fn run() {
             get_google_contacts_state,
             refresh_google_contacts,
             save_google_credentials,
+            reset_google_local_credentials,
             start_google_oauth,
             google_logout,
             refresh_google,

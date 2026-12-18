@@ -396,6 +396,11 @@ export interface GoogleWorkspacePayload {
   canWriteCalendar: boolean;
   hasClientCredentials: boolean;
   configuredClientIdPreview: string | null;
+  configuredProjectNumber: string | null;
+  credentialsSource: "local_file" | "env" | "build_secret" | null;
+  credentialsSourceLabel: string | null;
+  hasLocalOverride: boolean;
+  tokenProjectNumber: string | null;
   email: string | null;
   pictureUrl: string | null;
   displayName: string | null;

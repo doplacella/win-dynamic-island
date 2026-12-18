@@ -8,7 +8,7 @@ Barra superiore stile **Dynamic Island / Notch** integrata nella cornice alta de
 - **Barra a riposo pulita e pillole in Ultra-compatta:** la barra principale mostra solo le icone attive (con LED di stato integrati), mentre in modalità *Ultra-compatta* compaiono automaticamente solo le pillole in uso (Privacy microfono/fotocamera, Media/Karaoke in play, Timer Pomodoro attivo e Meteo se disponibile).
 - **Riordinamento rapido nella barra:** trascina le icone orizzontalmente lungo la barra per personalizzarne l'ordine e salva automaticamente la disposizione.
 - **Temi visivi e personalizzazione:** 6 finiture di superficie (*Adattivo*, *Notch OLED*, *Vetro Satinato*, *Titanio Grafite*, *Blu Notte*, *Argento Perla*), 6 colori d'accento, trasparenza reale `0%–100%` (preset *Opaca 0%*, *Leggera 25%*, *Media 50%*, *Alta 75%*, *Trasparente 100%*) con isolamento chiaro/scuro ad alta leggibilità e fisica delle animazioni *Motion*.
-- **Finestra Impostazioni, accesso Google unificato e About (`⚙`):** pannello nativo con un unico pulsante globale per l'accesso Google sotto il nome dell'app (con foto profilo quando connesso), gestione monitor, scorciatoie globali personalizzabili, backup JSON, configurazione dei 18 moduli e sezione **About & Guida**.
+- **Finestra Impostazioni, accesso Google unificato e About (`⚙`):** pannello nativo con un unico pulsante globale per l'accesso Google sotto il nome dell'app (con foto profilo quando connesso, diagnostica sempre visibile di progetto e sorgente Client ID e reset automatico del token al cambio progetto), gestione monitor, scorciatoie globali personalizzabili, backup JSON, configurazione dei 18 moduli e sezione **About & Guida**.
 
 ## Widget inclusi (18 moduli)
 

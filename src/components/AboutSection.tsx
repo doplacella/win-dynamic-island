@@ -110,7 +110,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     summary:
       "Sincronizza appuntamenti, crea nuovi eventi con link Meet e consulta i file modificati su Drive.",
     steps: [
-      "L'accesso a Google è centralizzato in un unico pulsante sotto il nome dell'app nelle Impostazioni ('Accedi a' + icona Google / 'Accesso eseguito' + foto profilo): da lì puoi configurare Client ID/Secret OAuth2, sincronizzare, ricollegare o disconnettere.",
+      "L'accesso a Google è centralizzato in un unico pulsante sotto il nome dell'app nelle Impostazioni ('Accedi a' + icona Google / 'Accesso eseguito' + foto profilo): il modale mostra sempre il numero di progetto e la sorgente del Client ID, e azzera automaticamente il token se cambia il progetto.",
       "In Google Calendar puoi alternare vista Mese e Settimana e creare nuovi eventi cliccando '+ Nuovo' (con opzione Tutto il giorno e '+ Google Meet').",
       "In File Recenti & Drive visualizzi sia i file locali di Windows sia i file recenti su Il mio Drive e nei Drive condivisi, con il nome dell'ultimo autore.",
       "In Impostazioni → File Recenti & Drive → Google Drive puoi scegliere puntualmente quali singoli Drive condivisi monitorare.",
@@ -187,7 +187,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onNavigateSection,
   onOpenExternalUrl,
 }) => {
-  const [appVersion, setAppVersion] = useState<string>("0.51.0");
+  const [appVersion, setAppVersion] = useState<string>("0.52.0");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
   const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");

@@ -8,6 +8,11 @@ const EMPTY_GOOGLE_STATE: GoogleWorkspacePayload = {
   canWriteCalendar: true,
   hasClientCredentials: false,
   configuredClientIdPreview: null,
+  configuredProjectNumber: null,
+  credentialsSource: null,
+  credentialsSourceLabel: null,
+  hasLocalOverride: false,
+  tokenProjectNumber: null,
   email: null,
   pictureUrl: null,
   displayName: null,
@@ -115,6 +120,14 @@ export function useGoogleWorkspace() {
     invoke("google_logout").catch(console.error);
   }, []);
 
+  const resetLocalCredentials = useCallback(async () => {
+    try {
+      await invoke("reset_google_local_credentials");
+    } catch (err) {
+      setGoogle((prev) => ({ ...prev, lastError: String(err) }));
+    }
+  }, []);
+
   const openUrl = useCallback((url: string | null) => {
     if (!url) return;
     invoke("open_browser_url", { url }).catch(console.error);
@@ -137,6 +150,7 @@ export function useGoogleWorkspace() {
     saveCredentialsAndConnect,
     connectGoogle,
     disconnectGoogle,
+    resetLocalCredentials,
     refreshGoogle,
     syncSharedDriveFilter,
     createCalendarEvent,

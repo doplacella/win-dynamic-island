@@ -507,6 +507,7 @@ export const SettingsWindow: React.FC = () => {
     saveCredentialsAndConnect,
     connectGoogle,
     disconnectGoogle,
+    resetLocalCredentials,
     refreshGoogle,
     syncSharedDriveFilter,
     openUrl,
@@ -5210,14 +5211,91 @@ export const SettingsWindow: React.FC = () => {
               </button>
             </div>
 
+            {/* Riepilogo sempre visibile di Progetto Google Cloud e Sorgente del Client ID */}
+            {(() => {
+              const hasProjectMismatch =
+                google.authenticated &&
+                Boolean(google.tokenProjectNumber) &&
+                Boolean(google.configuredProjectNumber) &&
+                google.tokenProjectNumber !== google.configuredProjectNumber;
+
+              return (
+                <div className="rounded-xl border border-zinc-200 bg-zinc-50/90 p-3 text-[11px] space-y-1.5 dark:border-zinc-800 dark:bg-zinc-950/70">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold opacity-70">Progetto Google</span>
+                    <span className="font-mono font-bold tabular-nums">
+                      {google.hasClientCredentials
+                        ? google.configuredProjectNumber ?? "Non rilevato"
+                        : "Non configurato"}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold opacity-70">Sorgente Client ID</span>
+                    <span
+                      className={`max-w-[230px] truncate rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                        google.credentialsSource === "local_file"
+                          ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                          : google.hasClientCredentials
+                          ? "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                          : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                      }`}
+                      title={google.credentialsSourceLabel ?? "Nessuna credenziale"}
+                    >
+                      {google.credentialsSourceLabel ?? "Nessuna credenziale"}
+                    </span>
+                  </div>
+
+                  {google.configuredClientIdPreview && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold opacity-70">Client ID</span>
+                      <span className="font-mono text-[10.5px] opacity-85">
+                        {google.configuredClientIdPreview}
+                      </span>
+                    </div>
+                  )}
+
+                  {google.authenticated && (
+                    <div className="flex items-center justify-between gap-2 border-t border-zinc-200/80 pt-1.5 dark:border-zinc-800">
+                      <span className="font-semibold opacity-70">Progetto token</span>
+                      <span
+                        className={`font-mono font-bold tabular-nums ${
+                          hasProjectMismatch
+                            ? "text-rose-600 dark:text-rose-400"
+                            : "opacity-90"
+                        }`}
+                      >
+                        {google.tokenProjectNumber ?? "Legacy (non registrato)"}
+                      </span>
+                    </div>
+                  )}
+
+                  {google.hasLocalOverride && (
+                    <div className="flex items-center justify-end border-t border-zinc-200/80 pt-1.5 dark:border-zinc-800">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          resetLocalCredentials();
+                          setEditingOauth(false);
+                        }}
+                        className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-800 transition hover:bg-amber-500/20 dark:text-amber-300 cursor-pointer"
+                      >
+                        Rimuovi file locale
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             {google.lastError && (
-              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-[11px] text-rose-600 dark:text-rose-300">
+              <div className="break-words rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-[11px] text-rose-600 dark:text-rose-300">
                 {google.lastError}
               </div>
             )}
 
             {google.authenticated && googleContacts.contactsError && (
-              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-800 dark:text-amber-300">
+              <div className="break-words rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-800 dark:text-amber-300">
                 {googleContacts.contactsError}
               </div>
             )}
@@ -5261,10 +5339,7 @@ export const SettingsWindow: React.FC = () => {
             )}
 
             {!google.authenticated && google.hasClientCredentials && !editingOauth && (
-              <div className="flex items-center justify-between gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
-                <span className="truncate text-[11px] opacity-65">
-                  Client ID: {google.configuredClientIdPreview}
-                </span>
+              <div className="flex items-center justify-end border-t border-zinc-200 pt-3 dark:border-zinc-800">
                 <button
                   type="button"
                   disabled={google.authInProgress}
