@@ -496,11 +496,19 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
               </div>
 
               {contacts.contactsError && (
-                <div
-                  title={contacts.contactsError}
-                  className="mt-1 truncate rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[8.5px] font-semibold text-amber-800 dark:text-amber-300"
-                >
-                  {contacts.contactsError}
+                <div className="mt-1 flex items-start justify-between gap-1.5 rounded-md border border-amber-500/25 bg-amber-500/15 px-1.5 py-1 text-[8.5px] font-semibold leading-snug text-amber-900 dark:text-amber-200">
+                  <span className="min-w-0 flex-1 break-words">
+                    {contacts.contactsError}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={isRefreshingContacts}
+                    onClick={onRefreshContacts}
+                    title="Riprova sincronizzazione Contatti"
+                    className="shrink-0 rounded bg-amber-500/25 px-1.5 py-0.5 text-[8px] font-bold hover:bg-amber-500/40 disabled:opacity-50 cursor-pointer"
+                  >
+                    {isRefreshingContacts ? "…" : "Riprova"}
+                  </button>
                 </div>
               )}
 

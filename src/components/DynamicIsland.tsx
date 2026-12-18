@@ -398,6 +398,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   } | null>(null);
   const dragOffsetXRef = useRef<number>(0);
   const suppressClickRef = useRef<boolean>(false);
+  const lastContactsRetryRef = useRef<number>(0);
   const suppressHoverUntilRef = useRef<number>(
     initialOpenPlugin ? Date.now() + 750 : 0
   );
@@ -831,13 +832,15 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     }
     if (activePlugin === "whatsapp") {
       refreshWhatsApp();
-      if (
-        google.authenticated &&
-        googleContacts.hasContactsAccess &&
-        googleContacts.lastSyncUnix === 0 &&
-        !googleContacts.contactsError
-      ) {
-        refreshContacts();
+      if (google.authenticated && googleContacts.hasContactsAccess) {
+        const needsInitial = googleContacts.lastSyncUnix === 0;
+        const canRetryError =
+          Boolean(googleContacts.contactsError) &&
+          Date.now() - lastContactsRetryRef.current >= 20_000;
+        if (needsInitial && (!googleContacts.contactsError || canRetryError)) {
+          lastContactsRetryRef.current = Date.now();
+          refreshContacts();
+        }
       }
     }
     if (activePlugin === "quickactions") {

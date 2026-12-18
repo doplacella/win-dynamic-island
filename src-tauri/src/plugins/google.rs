@@ -637,18 +637,30 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                             let _ = app_handle.emit("google:update", &updated_payload);
                         }
 
-                        // Sincronizza Google Contacts solo se richiesto o ogni 10 minuti (mai se manca lo scope)
+                        // Sincronizza Google Contacts su richiesta, ogni 10 min se OK, oppure ogni 2 min se errore API/propagazione
                         let dirty_now = contacts_dirty_clone.swap(false, Ordering::SeqCst);
                         let (has_access, has_err) = read_contacts_sync_flags(&contacts_clone);
+                        let retry_interval = if has_err {
+                            Duration::from_secs(120)
+                        } else {
+                            Duration::from_secs(600)
+                        };
                         let stale_by_time = has_access
-                            && !has_err
                             && last_contacts_attempt
-                                .map(|t| t.elapsed() >= Duration::from_secs(600))
+                                .map(|t| t.elapsed() >= retry_interval)
                                 .unwrap_or(false);
 
                         if dirty_now || stale_by_time {
                             last_contacts_attempt = Some(Instant::now());
-                            let fetched = fetch_google_contacts(&client, &access_token).await;
+                            let project_hint = resolve_oauth_credentials(&creds_path_clone)
+                                .ok()
+                                .and_then(|(id, _)| extract_project_number_from_client_id(&id));
+                            let fetched = fetch_google_contacts(
+                                &client,
+                                &access_token,
+                                project_hint.as_deref(),
+                            )
+                            .await;
                             if let Some(updated_contacts) = apply_contacts_update(
                                 &contacts_clone,
                                 &contacts_path_clone,
@@ -1429,10 +1441,87 @@ pub fn refresh_google_contacts(state: State<'_, GoogleState>) {
     state.refresh_notify.notify_one();
 }
 
+fn extract_project_number_from_client_id(client_id: &str) -> Option<String> {
+    let prefix = client_id.trim().split('-').next()?;
+    if prefix.len() >= 6 && prefix.chars().all(|c| c.is_ascii_digit()) {
+        Some(prefix.to_string())
+    } else {
+        None
+    }
+}
+
+struct ParsedGoogleApiError {
+    reason: Option<String>,
+    consumer_project: Option<String>,
+    message: Option<String>,
+}
+
+fn parse_google_api_error(body: &str) -> ParsedGoogleApiError {
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(body) else {
+        return ParsedGoogleApiError {
+            reason: None,
+            consumer_project: None,
+            message: None,
+        };
+    };
+
+    let err_obj = val.get("error");
+    let message = err_obj
+        .and_then(|e| e.get("message"))
+        .and_then(|m| m.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let mut reason: Option<String> = None;
+    let mut consumer_project: Option<String> = None;
+
+    if let Some(details) = err_obj.and_then(|e| e.get("details")).and_then(|d| d.as_array()) {
+        for detail in details {
+            if reason.is_none() {
+                if let Some(r) = detail.get("reason").and_then(|v| v.as_str()) {
+                    if !r.trim().is_empty() {
+                        reason = Some(r.trim().to_string());
+                    }
+                }
+            }
+            if consumer_project.is_none() {
+                if let Some(c) = detail
+                    .get("metadata")
+                    .and_then(|m| m.get("consumer"))
+                    .and_then(|v| v.as_str())
+                {
+                    let trimmed = c.trim().strip_prefix("projects/").unwrap_or(c.trim());
+                    if !trimmed.is_empty() {
+                        consumer_project = Some(trimmed.to_string());
+                    }
+                }
+            }
+        }
+    }
+
+    if reason.is_none() {
+        reason = err_obj
+            .and_then(|e| e.get("errors"))
+            .and_then(|arr| arr.as_array())
+            .and_then(|arr| arr.first())
+            .and_then(|first| first.get("reason"))
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+    }
+
+    ParsedGoogleApiError {
+        reason,
+        consumer_project,
+        message,
+    }
+}
+
 /// Ritorna Ok(items) oppure Err((scope_missing, messaggio_italiano))
 async fn fetch_google_contacts(
     client: &reqwest::Client,
     access_token: &str,
+    configured_project_num: Option<&str>,
 ) -> Result<Vec<GoogleContactItem>, (bool, String)> {
     let mut collected: Vec<GoogleContactItem> = Vec::new();
     let mut page_token: Option<String> = None;
@@ -1463,28 +1552,72 @@ async fn fetch_google_contacts(
                 return Err((true, "Sessione scaduta: ricollega l'account Google.".to_string()));
             }
             if status.as_u16() == 403 {
-                if low.contains("insufficient") || low.contains("scope") {
+                let parsed_err = parse_google_api_error(&body);
+                let reason_up = parsed_err
+                    .reason
+                    .as_deref()
+                    .unwrap_or("")
+                    .to_ascii_uppercase();
+
+                if reason_up == "ACCESS_TOKEN_SCOPE_INSUFFICIENT"
+                    || reason_up == "INSUFFICIENTPERMISSIONS"
+                    || low.contains("insufficient authentication scopes")
+                {
                     return Err((
                         true,
                         "Permesso Contatti mancante: ricollega l'account Google per abilitarlo."
                             .to_string(),
                     ));
                 }
-                if low.contains("not been used")
-                    || low.contains("disabled")
-                    || low.contains("service_disabled")
-                    || low.contains("accessnotconfigured")
+
+                let is_service_disabled = reason_up == "SERVICE_DISABLED"
+                    || reason_up == "ACCESSNOTCONFIGURED"
+                    || low.contains("people api has not been used")
+                    || low.contains("people.googleapis.com");
+
+                if is_service_disabled
+                    && (reason_up == "SERVICE_DISABLED"
+                        || reason_up == "ACCESSNOTCONFIGURED"
+                        || low.contains("has not been used in project")
+                        || low.contains("is disabled"))
                 {
-                    return Err((
-                        false,
-                        "Abilita 'Google People API' nella Google Cloud Console del tuo progetto."
-                            .to_string(),
-                    ));
+                    let err_proj = parsed_err.consumer_project.as_deref();
+                    let detail = match (err_proj, configured_project_num) {
+                        (Some(ep), Some(cp)) if ep != cp => format!(
+                            "Google People API non attiva sul progetto del token ({ep}); l'app ha configurato il progetto {cp}. Ricollega l'account Google."
+                        ),
+                        (Some(ep), _) => format!(
+                            "Google People API non attiva (o in propagazione) sul progetto {ep}. Verifica il progetto selezionato in Google Cloud Console e premi ↻."
+                        ),
+                        _ => format!(
+                            "Google People API non attiva (HTTP 403 · {}). Verifica il progetto associato al Client ID e riprova.",
+                            parsed_err.reason.as_deref().unwrap_or("SERVICE_DISABLED")
+                        ),
+                    };
+                    return Err((false, detail));
                 }
+
+                // Altri 403: mostra il motivo reale restituito da Google invece di un falso positivo generico
+                let real_reason = parsed_err.reason.as_deref().unwrap_or("PERMISSION_DENIED");
+                let real_msg = parsed_err
+                    .message
+                    .as_deref()
+                    .map(|m| m.chars().take(160).collect::<String>())
+                    .unwrap_or_else(|| "Accesso negato da Google.".to_string());
+                return Err((
+                    false,
+                    format!("Google Contacts HTTP 403 ({real_reason}): {real_msg}"),
+                ));
             }
+            let parsed_err = parse_google_api_error(&body);
+            let extra = parsed_err
+                .message
+                .as_deref()
+                .map(|m| format!(": {}", m.chars().take(120).collect::<String>()))
+                .unwrap_or_default();
             return Err((
                 false,
-                format!("Impossibile scaricare Google Contacts (HTTP {status})."),
+                format!("Impossibile scaricare Google Contacts (HTTP {status}){extra}"),
             ));
         }
 
