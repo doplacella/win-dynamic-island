@@ -134,7 +134,7 @@ fn normalize_match_token(raw: &str) -> String {
 fn build_http_client(timeout_secs: u64) -> reqwest::Client {
     reqwest::Client::builder()
         .timeout(Duration::from_secs(timeout_secs))
-        .user_agent("WinDynamicIsland/0.48.0 (https://github.com/doplacella/win-dynamic-island)")
+        .user_agent("WinDynamicIsland/0.48.2 (https://github.com/doplacella/win-dynamic-island)")
         .build()
         .unwrap_or_else(|_| reqwest::Client::new())
 }
@@ -221,7 +221,7 @@ pub async fn sync_tvitalia_icons(app: AppHandle) -> Result<TvItaliaIconsCache, S
         })
         .collect();
 
-    icons.sort_by(|a, b| a.path.to_lowercase().cmp(&b.path.to_lowercase()));
+    icons.sort_by_key(|a| a.path.to_lowercase());
 
     let cache = TvItaliaIconsCache {
         repo: TVITALIA_REPO.to_string(),
@@ -522,11 +522,7 @@ fn is_non_song_slogan(raw: &str, station_name: &str) -> bool {
         "musica senza interruzioni",
         "ascoltaci in diretta",
     ];
-    if slogan_markers.iter().any(|m| low.contains(m)) {
-        return true;
-    }
-
-    false
+    slogan_markers.iter().any(|m| low.contains(m))
 }
 
 fn maybe_soft_title_case(raw: &str) -> String {

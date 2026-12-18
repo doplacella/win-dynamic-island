@@ -75,7 +75,7 @@ fn prettify_consent_subkey(raw_key: &str) -> String {
         // Es. "MSTeams_8wekyb3d8bbwe" o "5319275A.WhatsAppDesktop_cv1g1gvanyjgm"
         pkg_prefix
             .split('.')
-            .last()
+            .next_back()
             .unwrap_or(pkg_prefix)
             .to_string()
     } else {

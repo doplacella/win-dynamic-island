@@ -228,8 +228,11 @@ fn resolve_lnk_target(lnk_path: &Path) -> Option<PathBuf> {
             let slice = buf.get(*cursor..*cursor + byte_len)?;
             *cursor += byte_len;
             let units: Vec<u16> = slice
-                .chunks_exact(2)
-                .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .copied()
+                .map(u16::from_le_bytes)
                 .collect();
             Some(String::from_utf16_lossy(&units))
         } else {

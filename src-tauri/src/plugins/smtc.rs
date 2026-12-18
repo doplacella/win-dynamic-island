@@ -12,7 +12,7 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 use windows::core::PCWSTR;
@@ -186,6 +186,71 @@ fn normalize_media_app(raw: &str) -> (String, String) {
         };
         (lower, clean)
     }
+}
+
+fn current_exe_stem() -> &'static str {
+    static STEM: OnceLock<String> = OnceLock::new();
+    STEM.get_or_init(|| {
+        std::env::current_exe()
+            .ok()
+            .and_then(|p| p.file_stem().map(|s| s.to_string_lossy().to_lowercase()))
+            .unwrap_or_default()
+    })
+    .as_str()
+}
+
+/// Esclude la sessione SMTC generata da WebView2 della nostra stessa app (es. Web Radio)
+fn is_self_aumid(raw_aumid: &str) -> bool {
+    let lower = raw_aumid.trim().to_lowercase();
+    if lower.contains("dynamicisland")
+        || lower.contains("win-dynamic-island")
+        || lower.contains("win_dynamic_island")
+        || lower.contains("com.architect.dynamicisland")
+        || lower.contains("webview2")
+    {
+        return true;
+    }
+    let exe_stem = current_exe_stem();
+    exe_stem.len() >= 5 && lower.contains(exe_stem)
+}
+
+fn is_self_media_props(app_id: &str, title: &str, artist: &str, album: &str) -> bool {
+    let is_dedicated_player = matches!(
+        app_id,
+        "spotify"
+            | "vlc"
+            | "applemusic"
+            | "itunes"
+            | "mediaplayer"
+            | "foobar2000"
+            | "aimp"
+            | "tidal"
+            | "deezer"
+            | "amazonmusic"
+            | "potplayer"
+            | "mpc"
+    );
+    if is_dedicated_player {
+        return false;
+    }
+
+    let t = title.trim();
+    let a = artist.trim();
+    let alb = album.trim();
+
+    if alb.eq_ignore_ascii_case("Win Dynamic Island") {
+        return true;
+    }
+
+    if t.eq_ignore_ascii_case("Dynamic Island")
+        && (a.is_empty()
+            || a.to_lowercase().contains("win dynamic island")
+            || a.eq_ignore_ascii_case("Web Radio"))
+    {
+        return true;
+    }
+
+    t.eq_ignore_ascii_case("Impostazioni · Dynamic Island")
 }
 
 fn detect_installed_players() -> Vec<(String, String, String)> {
@@ -389,7 +454,11 @@ fn rebuild_detected_apps(
             for i in 0..count {
                 if let Ok(sess) = sessions.GetAt(i) {
                     if let Ok(raw_aumid) = sess.SourceAppUserModelId() {
-                        let (id, display_name) = normalize_media_app(&raw_aumid.to_string());
+                        let raw_str = raw_aumid.to_string();
+                        if is_self_aumid(&raw_str) {
+                            continue;
+                        }
+                        let (id, display_name) = normalize_media_app(&raw_str);
                         let enabled = *allowed_map.entry(id.clone()).or_insert(true);
                         apps_by_id
                             .entry(id.clone())
@@ -422,14 +491,24 @@ fn rebuild_detected_apps(
 fn pick_allowed_session(
     manager: &GlobalSystemMediaTransportControlsSessionManager,
     allowed_map: &HashMap<String, bool>,
-) -> Option<(GlobalSystemMediaTransportControlsSession, String, String)> {
+) -> Option<(
+    GlobalSystemMediaTransportControlsSession,
+    String,
+    String,
+    Option<GlobalSystemMediaTransportControlsSessionMediaProperties>,
+)> {
     let sessions = manager.GetSessions().ok()?;
     let count = sessions.Size().ok()?;
     if count == 0 {
         return None;
     }
 
-    let mut fallback: Option<(GlobalSystemMediaTransportControlsSession, String, String)> = None;
+    let mut fallback: Option<(
+        GlobalSystemMediaTransportControlsSession,
+        String,
+        String,
+        Option<GlobalSystemMediaTransportControlsSessionMediaProperties>,
+    )> = None;
 
     for i in 0..count {
         let Ok(sess) = sessions.GetAt(i) else {
@@ -439,6 +518,9 @@ fn pick_allowed_session(
             .SourceAppUserModelId()
             .map(|s| s.to_string())
             .unwrap_or_default();
+        if is_self_aumid(&raw_aumid) {
+            continue;
+        }
         let (app_id, app_name) = normalize_media_app(&raw_aumid);
 
         let is_allowed = allowed_map.get(&app_id).copied().unwrap_or(true);
@@ -456,12 +538,42 @@ fn pick_allowed_session(
             continue;
         }
 
+        // Per browser o AUMID generici controlla i metadati per escludere WebView2 della nostra app
+        let maybe_props = if matches!(
+            app_id.as_str(),
+            "spotify"
+                | "vlc"
+                | "applemusic"
+                | "itunes"
+                | "mediaplayer"
+                | "foobar2000"
+                | "aimp"
+                | "tidal"
+                | "deezer"
+                | "amazonmusic"
+                | "potplayer"
+                | "mpc"
+        ) {
+            None
+        } else {
+            let p = sess.TryGetMediaPropertiesAsync().ok().and_then(|op| op.get().ok());
+            if let Some(ref mp) = p {
+                let title = mp.Title().map(|s| s.to_string()).unwrap_or_default();
+                let artist = mp.Artist().map(|s| s.to_string()).unwrap_or_default();
+                let album = mp.AlbumTitle().map(|s| s.to_string()).unwrap_or_default();
+                if is_self_media_props(&app_id, &title, &artist, &album) {
+                    continue;
+                }
+            }
+            p
+        };
+
         if status == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing {
-            return Some((sess, app_id, app_name));
+            return Some((sess, app_id, app_name, maybe_props));
         }
 
         if fallback.is_none() {
-            fallback = Some((sess, app_id, app_name));
+            fallback = Some((sess, app_id, app_name, maybe_props));
         }
     }
 
@@ -565,7 +677,7 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
                     }
                     other => {
                         let allowed_snapshot = allowed_clone.lock().unwrap().clone();
-                        if let Some((session, _, _)) =
+                        if let Some((session, _, _, _)) =
                             pick_allowed_session(&manager, &allowed_snapshot)
                         {
                             match other {
@@ -662,22 +774,29 @@ fn read_filtered_session(
     cached_track_key: &mut String,
     cached_thumbnail: &mut Option<String>,
 ) -> Option<MediaPayload> {
-    let (session, app_id, app_name) = pick_allowed_session(manager, allowed_map)?;
+    let (session, app_id, app_name, preloaded_props) =
+        pick_allowed_session(manager, allowed_map)?;
 
     let playback_info = session.GetPlaybackInfo().ok()?;
     let status = playback_info.PlaybackStatus().ok()?;
     let is_playing = status == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
 
-    let props = session
-        .TryGetMediaPropertiesAsync()
-        .ok()
-        .and_then(|op| op.get().ok())?;
+    let props = match preloaded_props {
+        Some(p) => p,
+        None => session
+            .TryGetMediaPropertiesAsync()
+            .ok()
+            .and_then(|op| op.get().ok())?,
+    };
 
     let title = props.Title().map(|s| s.to_string()).unwrap_or_default();
     let artist = props.Artist().map(|s| s.to_string()).unwrap_or_default();
     let album = props.AlbumTitle().map(|s| s.to_string()).unwrap_or_default();
 
     if title.is_empty() && artist.is_empty() {
+        return None;
+    }
+    if is_self_media_props(&app_id, &title, &artist, &album) {
         return None;
     }
 

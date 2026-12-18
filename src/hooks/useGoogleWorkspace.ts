@@ -122,14 +122,7 @@ export function useGoogleWorkspace() {
     async (input: CreateCalendarEventInput): Promise<CalendarEventItem> => {
       const created = await invoke<CalendarEventItem>(
         "create_google_calendar_event",
-        {
-          title: input.title,
-          dateIso: input.dateIso,
-          startTime: input.startTime,
-          durationMinutes: input.durationMinutes,
-          isAllDay: input.isAllDay,
-          addGoogleMeet: input.addGoogleMeet,
-        }
+        { input }
       );
       return created;
     },

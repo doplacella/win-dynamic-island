@@ -850,7 +850,7 @@ async fn fetch_shared_drives_list(
         }
     }
 
-    list.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    list.sort_by_key(|a| a.name.to_lowercase());
     list
 }
 
@@ -1027,7 +1027,7 @@ async fn fetch_drive_files(
 
     let now = Utc::now();
     let mut mapped = map_raw_drive_files(raw_collected, &shared_drives_map, now);
-    mapped.sort_by(|a, b| b.0.cmp(&a.0));
+    mapped.sort_by_key(|a| std::cmp::Reverse(a.0));
 
     let mut seen_ids = std::collections::HashSet::new();
     let mut files = Vec::new();
@@ -1078,17 +1078,31 @@ pub fn open_external_url(url: &str) {
     }
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateCalendarEventInput {
+    pub title: String,
+    pub date_iso: String,
+    pub start_time: Option<String>,
+    pub duration_minutes: u32,
+    pub is_all_day: bool,
+    pub add_google_meet: bool,
+}
+
 #[tauri::command]
 pub async fn create_google_calendar_event(
-    title: String,
-    date_iso: String,
-    start_time: Option<String>,
-    duration_minutes: u32,
-    is_all_day: bool,
-    add_google_meet: bool,
+    input: CreateCalendarEventInput,
     app: AppHandle,
     state: State<'_, GoogleState>,
 ) -> Result<CalendarEventItem, String> {
+    let CreateCalendarEventInput {
+        title,
+        date_iso,
+        start_time,
+        duration_minutes,
+        is_all_day,
+        add_google_meet,
+    } = input;
     let clean_title = title.trim().to_string();
     if clean_title.is_empty() {
         return Err("Inserisci il titolo dell'evento.".to_string());

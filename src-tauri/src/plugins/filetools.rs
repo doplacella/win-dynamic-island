@@ -702,8 +702,8 @@ fn write_images_as_pdf(entries: &[PdfImageEntry], page_mode: &str, out_path: &Pa
     let xref_offset = pdf_bytes.len();
     let xref_hdr = format!("xref\n0 {}\n0000000000 65535 f \n", total_objs + 1);
     pdf_bytes.extend_from_slice(xref_hdr.as_bytes());
-    for obj_idx in 1..=total_objs {
-        let line = format!("{:010} 00000 n \n", offsets[obj_idx]);
+    for offset in &offsets[1..=total_objs] {
+        let line = format!("{offset:010} 00000 n \n");
         pdf_bytes.extend_from_slice(line.as_bytes());
     }
 
@@ -1117,9 +1117,12 @@ pub async fn batch_rename_files(
     .map_err(|e| e.to_string())?
 }
 
-fn collect_inherited_page_props(doc: &Document, page_id: ObjectId) -> Vec<(Vec<u8>, Object)> {
+type PdfPageProps = Vec<(Vec<u8>, Object)>;
+type InheritedPagePropsEntry = (ObjectId, PdfPageProps);
+
+fn collect_inherited_page_props(doc: &Document, page_id: ObjectId) -> PdfPageProps {
     let keys: [&[u8]; 4] = [b"Resources", b"MediaBox", b"CropBox", b"Rotate"];
-    let mut found: Vec<(Vec<u8>, Object)> = Vec::new();
+    let mut found: PdfPageProps = Vec::new();
     let mut missing: Vec<&[u8]> = Vec::new();
 
     if let Some(page_dict) = doc.objects.get(&page_id).and_then(|o| o.as_dict().ok()) {
@@ -1252,7 +1255,7 @@ pub async fn merge_pdf_files(paths: Vec<String>) -> Result<FileToolResult, Strin
             max_id = doc.max_id.saturating_add(1);
 
             let pages_map = doc.get_pages();
-            let mut inherited_map: Vec<(ObjectId, Vec<(Vec<u8>, Object)>)> = Vec::new();
+            let mut inherited_map: Vec<InheritedPagePropsEntry> = Vec::new();
             for page_id in pages_map.values().copied() {
                 let props = collect_inherited_page_props(&doc, page_id);
                 inherited_map.push((page_id, props));
@@ -1411,8 +1414,7 @@ pub async fn extract_pdf_pages(
         let range_slug = page_range
             .trim()
             .replace(' ', "")
-            .replace(',', "_")
-            .replace(';', "_");
+            .replace([',', ';'], "_");
         let safe_slug = sanitize_windows_filename_part(&range_slug);
         let default_stem = format!("{stem}_pag_{safe_slug}");
         let Some((mut out_path, mut used_dialog)) = resolve_single_output_target(

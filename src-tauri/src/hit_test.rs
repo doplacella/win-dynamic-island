@@ -138,14 +138,10 @@ pub fn spawn_cursor_hit_tester(
                         )
                     };
 
-                if want_hide && !hidden_for_fullscreen {
-                    if window.hide().is_ok() {
-                        hidden_for_fullscreen = true;
-                    }
-                } else if !want_hide && hidden_for_fullscreen {
-                    if window.show().is_ok() {
-                        hidden_for_fullscreen = false;
-                    }
+                if want_hide && !hidden_for_fullscreen && window.hide().is_ok() {
+                    hidden_for_fullscreen = true;
+                } else if !want_hide && hidden_for_fullscreen && window.show().is_ok() {
+                    hidden_for_fullscreen = false;
                 }
             }
 

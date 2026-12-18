@@ -609,6 +609,98 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     [prefs.stations]
   );
 
+  // Aggiorna navigator.mediaSession così Windows e WebView2 mostrano stazione e brano reali (mai "Dynamic Island")
+  const radioActionsRef = useRef({
+    togglePlayPauseRadio,
+    pauseRadio,
+    stopRadio,
+    skipStation,
+  });
+  radioActionsRef.current = {
+    togglePlayPauseRadio,
+    pauseRadio,
+    stopRadio,
+    skipStation,
+  };
+
+  useEffect(() => {
+    if (!enableAudio || typeof navigator === "undefined" || !("mediaSession" in navigator)) {
+      return;
+    }
+    const ms = navigator.mediaSession;
+    if (!activeStation) {
+      try {
+        ms.metadata = null;
+        ms.playbackState = "none";
+      } catch {
+        // Ignora se non supportato
+      }
+      return;
+    }
+
+    const title = nowPlaying?.title?.trim() || activeStation.name;
+    const artist = nowPlaying?.title?.trim()
+      ? nowPlaying.artist?.trim()
+        ? `${nowPlaying.artist.trim()} · ${activeStation.name}`
+        : activeStation.name
+      : "Web Radio";
+    const artwork =
+      activeStation.iconUrl && activeStation.iconUrl.trim()
+        ? [{ src: activeStation.iconUrl.trim() }]
+        : [];
+
+    try {
+      ms.metadata = new MediaMetadata({
+        title,
+        artist,
+        album: "Win Dynamic Island",
+        artwork,
+      });
+      ms.playbackState = isPlaying || isBuffering ? "playing" : "paused";
+    } catch {
+      // Ignora eventuali restrizioni WebView2
+    }
+  }, [enableAudio, activeStation, nowPlaying, isPlaying, isBuffering]);
+
+  useEffect(() => {
+    if (!enableAudio || typeof navigator === "undefined" || !("mediaSession" in navigator)) {
+      return;
+    }
+    const ms = navigator.mediaSession;
+    if (!activeStationId) {
+      for (const action of ["play", "pause", "stop", "previoustrack", "nexttrack"] as const) {
+        try {
+          ms.setActionHandler(action, null);
+        } catch {
+          // Ignora azione non supportata
+        }
+      }
+      return;
+    }
+
+    const bind = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
+      try {
+        ms.setActionHandler(action, handler);
+      } catch {
+        // Ignora azione non supportata
+      }
+    };
+
+    bind("play", () => radioActionsRef.current.togglePlayPauseRadio());
+    bind("pause", () => radioActionsRef.current.pauseRadio());
+    bind("stop", () => radioActionsRef.current.stopRadio());
+    bind("previoustrack", () => radioActionsRef.current.skipStation(-1));
+    bind("nexttrack", () => radioActionsRef.current.skipStation(1));
+
+    return () => {
+      bind("play", null);
+      bind("pause", null);
+      bind("stop", null);
+      bind("previoustrack", null);
+      bind("nexttrack", null);
+    };
+  }, [enableAudio, activeStationId]);
+
   return {
     prefs,
     commitPrefs,

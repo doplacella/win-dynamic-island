@@ -427,7 +427,7 @@ fn scan_wpndatabase_toasts(
     }
 
     let mut list: Vec<WhatsAppMessageItem> = by_id.into_values().collect();
-    list.sort_by(|a, b| b.timestamp_unix.cmp(&a.timestamp_unix));
+    list.sort_by_key(|a| std::cmp::Reverse(a.timestamp_unix));
     list.truncate(25);
     list
 }

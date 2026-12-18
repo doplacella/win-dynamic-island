@@ -1905,11 +1905,11 @@ const UltraMediaPill: React.FC<{
   onWakeToMedia: () => void;
 }> = ({ mediaPrefs, radioName, radioPlaying, onWakeToMedia }) => {
   const { media, lyrics, livePositionMs } = useSmtcMedia({
-    positionTickMs: mediaPrefs.showCompactLyricLine ? 200 : 0,
+    positionTickMs: !radioPlaying && mediaPrefs.showCompactLyricLine ? 200 : 0,
     skipApps: true,
   });
 
-  if ((!media || !media.isPlaying) && radioPlaying && radioName) {
+  if (radioPlaying && radioName) {
     return (
       <button
         type="button"
@@ -1944,6 +1944,13 @@ const UltraMediaPill: React.FC<{
   }
 
   if (!media || !media.isPlaying) return null;
+  if (
+    media.title.trim().toLowerCase() === "dynamic island" &&
+    (!media.artist.trim() ||
+      media.artist.toLowerCase().includes("win dynamic island"))
+  ) {
+    return null;
+  }
 
   let activeCompactLyric: string | null = null;
   if (
