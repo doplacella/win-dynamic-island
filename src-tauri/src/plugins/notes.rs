@@ -5,8 +5,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
 fn default_note_tag() -> String {
     "none".to_string()
 }
@@ -20,6 +18,8 @@ fn normalize_note_tag(raw: Option<String>) -> String {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct NoteItem {
     pub id: String,
     pub text: String,
