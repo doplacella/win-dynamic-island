@@ -77,8 +77,11 @@ import { WeatherIconStyle } from "../types/plugins";
 import {
   ACCENT_COLOR_PRESETS,
   BAR_SURFACE_THEMES,
+  BAR_TRANSPARENCY_PRESETS,
   getAccentMeta,
+  opacityToTransparencyPercent,
   resolveSurfaceVisuals,
+  transparencyPercentToOpacity,
 } from "../utils/themeSkins";
 import { useWindowsTheme } from "../hooks/useWindowsTheme";
 import { useSmtcMedia } from "../hooks/useSmtcMedia";
@@ -1827,179 +1830,97 @@ export const SettingsWindow: React.FC = () => {
                 </div>
               </div>
 
-              <div className="space-y-3 border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
-                      Trasparenza Barra
-                    </h2>
-                    <p className="text-[11px] opacity-60">
-                      Regola l'opacità dello sfondo della Dynamic Island sul desktop.
-                    </p>
-                  </div>
-                  <span
-                    style={{
-                      backgroundColor: "var(--wdi-accent-soft)",
-                      color: "var(--wdi-accent)",
-                    }}
-                    className="rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums"
-                  >
-                    Opacità {appearance.barOpacity}%
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <span className="text-[10.5px] font-semibold opacity-60">
-                    Trasparente
-                  </span>
-                  <input
-                    type="range"
-                    min={35}
-                    max={100}
-                    step={1}
-                    value={appearance.barOpacity}
-                    onChange={(e) =>
-                      updateAppearance({ barOpacity: Number(e.target.value) })
-                    }
-                    style={{ accentColor: "var(--wdi-accent)" }}
-                    aria-label="Opacità della barra"
-                    className="h-2 w-full cursor-pointer"
-                  />
-                  <span className="text-[10.5px] font-semibold opacity-60">
-                    Opaca
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-4 gap-2">
-                  {[
-                    { label: "Opaca (100%)", value: 100 },
-                    { label: "Leggera (92%)", value: 92 },
-                    { label: "Vetro (75%)", value: 75 },
-                    { label: "Leggerissima (55%)", value: 55 },
-                  ].map((preset) => {
-                    const active = appearance.barOpacity === preset.value;
-                    return (
-                      <button
-                        key={preset.value}
-                        type="button"
-                        onClick={() =>
-                          updateAppearance({ barOpacity: preset.value })
-                        }
-                        style={
-                          active
-                            ? { backgroundColor: "var(--wdi-accent)" }
-                            : undefined
-                        }
-                        className={`rounded-xl py-1.5 text-[11px] font-semibold transition cursor-pointer ${
-                          active
-                            ? "text-white shadow-sm"
-                            : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
-                        }`}
+              {(() => {
+                const transparencyPercent = opacityToTransparencyPercent(
+                  appearance.barOpacity
+                );
+                return (
+                  <div className="space-y-3 border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                          Trasparenza Barra
+                        </h2>
+                        <p className="text-[11px] opacity-60">
+                          Regola esattamente la trasparenza dello sfondo della barra su tutti i temi di superficie.
+                        </p>
+                      </div>
+                      <span
+                        style={{
+                          backgroundColor: "var(--wdi-accent-soft)",
+                          color: "var(--wdi-accent)",
+                        }}
+                        className="shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums"
                       >
-                        {preset.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Selezione stile icone meteo: Attuali vs Meteocons */}
-              <div className="space-y-2.5 border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="text-xs font-semibold">
-                      Set Icone Condizioni Meteo
+                        Trasparenza {transparencyPercent}%
+                      </span>
                     </div>
-                    <div className="text-[11px] opacity-60">
-                      Scegli tra le icone lineari attuali e le icone meteo colorate con sfumature Meteocons.
+
+                    <div className="flex items-center gap-3">
+                      <span className="shrink-0 text-[10.5px] font-semibold opacity-65">
+                        Opaca (0%)
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={transparencyPercent}
+                        onChange={(e) =>
+                          updateAppearance({
+                            barOpacity: transparencyPercentToOpacity(
+                              Number(e.target.value)
+                            ),
+                          })
+                        }
+                        style={{ accentColor: "var(--wdi-accent)" }}
+                        aria-label="Trasparenza della barra"
+                        className="h-2 w-full cursor-pointer"
+                      />
+                      <span className="shrink-0 text-[10.5px] font-semibold opacity-65">
+                        Trasparente (100%)
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+                      {BAR_TRANSPARENCY_PRESETS.map((preset) => {
+                        const active = transparencyPercent === preset.transparency;
+                        return (
+                          <button
+                            key={preset.transparency}
+                            type="button"
+                            onClick={() =>
+                              updateAppearance({
+                                barOpacity: transparencyPercentToOpacity(
+                                  preset.transparency
+                                ),
+                              })
+                            }
+                            style={
+                              active
+                                ? { backgroundColor: "var(--wdi-accent)" }
+                                : undefined
+                            }
+                            aria-label={preset.label}
+                            className={`flex flex-col items-center justify-center rounded-xl px-1.5 py-1.5 text-center leading-tight transition cursor-pointer ${
+                              active
+                                ? "text-white shadow-sm"
+                                : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                            }`}
+                          >
+                            <span className="text-[10.5px] font-semibold">
+                              {preset.name}
+                            </span>
+                            <span className="mt-0.5 text-[9.5px] font-bold tabular-nums opacity-80">
+                              ({preset.transparency}%)
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
-                  <span className="text-[11px] font-semibold opacity-75">
-                    {(appearance.weatherIconStyle ?? "classic") === "meteocons"
-                      ? "Meteocons"
-                      : "Lineari Attuali"}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  {(
-                    [
-                      {
-                        id: "classic" as WeatherIconStyle,
-                        label: "Icone Lineari Attuali",
-                        desc: "Tracciato minimale coerente con la barra",
-                      },
-                      {
-                        id: "meteocons" as WeatherIconStyle,
-                        label: "Meteocons",
-                        desc: "Icone meteo colorate con sfumature giorno/notte",
-                      },
-                    ] as const
-                  ).map((opt) => {
-                    const selected =
-                      (appearance.weatherIconStyle ?? "classic") === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() =>
-                          updateAppearance({ weatherIconStyle: opt.id })
-                        }
-                        style={
-                          selected
-                            ? {
-                                borderColor: "var(--wdi-accent)",
-                                backgroundColor: "var(--wdi-accent-soft)",
-                              }
-                            : undefined
-                        }
-                        className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition cursor-pointer ${
-                          selected
-                            ? "ring-1 ring-current/30"
-                            : "border-zinc-200 bg-zinc-50/70 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950/60"
-                        }`}
-                      >
-                        <div className="mb-2 flex w-full items-center justify-around rounded-lg border border-zinc-200/80 bg-white/80 py-2 px-2 dark:border-zinc-800 dark:bg-zinc-900">
-                          <WeatherConditionGraphic
-                            condition="clear"
-                            isDay
-                            style={opt.id}
-                            className="h-5 w-5"
-                          />
-                          <WeatherConditionGraphic
-                            condition="partly-cloudy"
-                            isDay
-                            style={opt.id}
-                            className="h-5 w-5"
-                          />
-                          <WeatherConditionGraphic
-                            condition="rain"
-                            isDay
-                            style={opt.id}
-                            className="h-5 w-5"
-                          />
-                          <WeatherConditionGraphic
-                            condition="storm"
-                            isDay
-                            style={opt.id}
-                            className="h-5 w-5"
-                          />
-                          <WeatherConditionGraphic
-                            condition="clear"
-                            isDay={false}
-                            style={opt.id}
-                            className="h-5 w-5"
-                          />
-                        </div>
-                        <div className="text-xs font-bold">{opt.label}</div>
-                        <div className="text-[10.5px] opacity-60">
-                          {opt.desc}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                );
+              })()}
 
               <div className="flex items-center justify-between border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
                 <div>
@@ -2151,8 +2072,12 @@ export const SettingsWindow: React.FC = () => {
                         onClick={() => setPreviewExpanded((v) => !v)}
                         className={`relative z-10 flex flex-col items-center overflow-visible cursor-pointer ${
                           prevVis.isDarkSurface
-                            ? "dark text-zinc-50"
-                            : "text-zinc-900"
+                            ? "dark wdi-surface-dark text-zinc-50"
+                            : "wdi-surface-light text-zinc-900"
+                        } ${
+                          opacityToTransparencyPercent(appearance.barOpacity) >= 50
+                            ? "wdi-surface-high-transparency"
+                            : ""
                         }`}
                       >
                         {(() => {
@@ -2173,7 +2098,9 @@ export const SettingsWindow: React.FC = () => {
                               height={pH}
                               viewBox={`0 0 ${sW} ${pH}`}
                               style={{ left: -ear, top: 0 }}
-                              className="pointer-events-none absolute -z-10 overflow-visible drop-shadow-md"
+                              className={`pointer-events-none absolute -z-10 overflow-visible ${
+                                prevVis.fillOpacity >= 0.1 ? "drop-shadow-md" : ""
+                              }`}
                             >
                               <path
                                 d={fillD}
@@ -2212,11 +2139,7 @@ export const SettingsWindow: React.FC = () => {
                           />
                           <span className="truncate text-[11px] font-semibold">
                             {skinMeta.label} ·{" "}
-                            {appearance.animationsEnabled
-                              ? MOTION_PRESETS.find(
-                                  (m) => m.id === appearance.motionPreset
-                                )?.label ?? "Elastica"
-                              : "Senza motion"}
+                            {opacityToTransparencyPercent(appearance.barOpacity)}%
                           </span>
                         </div>
                         {previewExpanded && (
@@ -4131,7 +4054,7 @@ export const SettingsWindow: React.FC = () => {
               <div>
                 <h1 className="text-lg font-bold">Meteo Locale</h1>
                 <p className="text-xs opacity-65">
-                  Configura la località, l'unità di misura e le informazioni mostrati nella tendina Meteo.
+                  Configura la località, l'unità di misura, il set icone e le informazioni mostrati nella tendina Meteo.
                 </p>
               </div>
               <button
@@ -4259,6 +4182,105 @@ export const SettingsWindow: React.FC = () => {
                   </button>
                 </div>
               </div>
+
+              {/* Selezione stile icone meteo: Attuali vs Meteocons */}
+              <div className="space-y-2.5 border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-xs font-semibold">
+                      Set Icone Condizioni Meteo
+                    </div>
+                    <div className="text-[11px] opacity-60">
+                      Scegli tra le icone lineari attuali e le icone meteo colorate con sfumature Meteocons.
+                    </div>
+                  </div>
+                  <span className="text-[11px] font-semibold opacity-75">
+                    {(appearance.weatherIconStyle ?? "classic") === "meteocons"
+                      ? "Meteocons"
+                      : "Lineari Attuali"}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {(
+                    [
+                      {
+                        id: "classic" as WeatherIconStyle,
+                        label: "Icone Lineari Attuali",
+                        desc: "Tracciato minimale coerente con la barra",
+                      },
+                      {
+                        id: "meteocons" as WeatherIconStyle,
+                        label: "Meteocons",
+                        desc: "Icone meteo colorate con sfumature giorno/notte",
+                      },
+                    ] as const
+                  ).map((opt) => {
+                    const selected =
+                      (appearance.weatherIconStyle ?? "classic") === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          updateAppearance({ weatherIconStyle: opt.id })
+                        }
+                        style={
+                          selected
+                            ? {
+                                borderColor: "var(--wdi-accent)",
+                                backgroundColor: "var(--wdi-accent-soft)",
+                              }
+                            : undefined
+                        }
+                        className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition cursor-pointer ${
+                          selected
+                            ? "ring-1 ring-current/30"
+                            : "border-zinc-200 bg-zinc-50/70 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950/60"
+                        }`}
+                      >
+                        <div className="mb-2 flex w-full items-center justify-around rounded-lg border border-zinc-200/80 bg-white/80 py-2 px-2 dark:border-zinc-800 dark:bg-zinc-900">
+                          <WeatherConditionGraphic
+                            condition="clear"
+                            isDay
+                            style={opt.id}
+                            className="h-5 w-5"
+                          />
+                          <WeatherConditionGraphic
+                            condition="partly-cloudy"
+                            isDay
+                            style={opt.id}
+                            className="h-5 w-5"
+                          />
+                          <WeatherConditionGraphic
+                            condition="rain"
+                            isDay
+                            style={opt.id}
+                            className="h-5 w-5"
+                          />
+                          <WeatherConditionGraphic
+                            condition="storm"
+                            isDay
+                            style={opt.id}
+                            className="h-5 w-5"
+                          />
+                          <WeatherConditionGraphic
+                            condition="clear"
+                            isDay={false}
+                            style={opt.id}
+                            className="h-5 w-5"
+                          />
+                        </div>
+                        <div className="text-xs font-bold">{opt.label}</div>
+                        <div className="text-[10.5px] opacity-60">
+                          {opt.desc}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
             </section>
           </div>
         )}

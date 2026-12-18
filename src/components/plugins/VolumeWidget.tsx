@@ -185,7 +185,7 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
           })}
         </div>
 
-        <div className="mt-1 flex items-center justify-between text-[7.5px] font-semibold uppercase tracking-wider opacity-45">
+        <div className="mt-1 flex items-center justify-between text-[7.5px] font-semibold uppercase tracking-wider opacity-70">
           <span>Bassi</span>
           <span>Medi</span>
           <span>Acuti</span>

@@ -60,7 +60,7 @@ export function useWindowsTheme() {
 
     let unlisten: (() => void) | undefined;
     listen<{ key?: string }>("settings:prefs-updated", (event) => {
-      if (!event.payload?.key || event.payload.key === APPEARANCE_PREFS_KEY) {
+      if (!event.payload?.key || event.payload.key === APPEARANCE_PREFS_KEY || event.payload.key === "wdi_backup_restored") {
         reload();
       }
     }).then((fn) => {

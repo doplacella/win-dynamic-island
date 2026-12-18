@@ -446,7 +446,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
             >
               <div className="min-w-0 flex-1 truncate">
                 <span className="font-semibold">{baseName(fp)}</span>
-                <span className="ml-1.5 text-[8.5px] opacity-55">
+                <span className="ml-1.5 text-[8.5px] opacity-70">
                   ({parentFolderName(fp)})
                 </span>
               </div>
@@ -760,8 +760,8 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
             <div className="rounded-lg bg-black/[0.04] px-2 py-1 text-[8.5px] space-y-0.5 dark:bg-white/[0.05]">
               {renamePreviewList.map((row, i) => (
                 <div key={i} className="truncate">
-                  <span className="opacity-55">{row.oldName}</span>
-                  <span className="mx-1 opacity-40">→</span>
+                  <span className="opacity-70">{row.oldName}</span>
+                  <span className="mx-1 opacity-65">→</span>
                   <span className="font-bold text-amber-700 dark:text-amber-300">
                     {row.newName}
                   </span>

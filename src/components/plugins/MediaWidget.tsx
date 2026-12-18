@@ -150,7 +150,7 @@ const ActiveKaraokeLineContent: React.FC<{
                   : undefined
               }
               className={`transition-colors duration-100 ${
-                isSung ? "" : "opacity-45"
+                isSung ? "" : "opacity-55"
               }`}
             >
               {w.text}
@@ -174,7 +174,7 @@ const ActiveKaraokeLineContent: React.FC<{
         style={{
           backgroundImage: `linear-gradient(90deg, var(--wdi-accent) 0%, currentColor ${pct.toFixed(
             1
-          )}%, rgba(128,128,136,0.42) ${Math.min(100, pct + 4).toFixed(1)}%)`,
+          )}%, rgba(128,128,140,0.58) ${Math.min(100, pct + 4).toFixed(1)}%)`,
           WebkitBackgroundClip: "text",
           backgroundClip: "text",
           WebkitTextFillColor: "transparent",
@@ -501,7 +501,7 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
               />
             </div>
 
-            <div className="mt-1 flex items-center justify-between text-[8.5px] font-medium tabular-nums text-zinc-500 dark:text-zinc-400">
+            <div className="mt-1 flex items-center justify-between text-[8.5px] font-medium tabular-nums text-zinc-600 dark:text-zinc-300">
               <span>
                 {radioIsBuffering
                   ? "CONNESSIONE..."
@@ -530,7 +530,7 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
               />
             </div>
 
-            <div className="mt-1 flex items-center justify-between text-[8.5px] font-medium tabular-nums text-zinc-500 dark:text-zinc-400">
+            <div className="mt-1 flex items-center justify-between text-[8.5px] font-medium tabular-nums text-zinc-600 dark:text-zinc-300">
               <span>{media ? formatTime(elapsedSec) : "0:00"}</span>
               <span>
                 {media && durationMs > 0
@@ -914,7 +914,7 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
               className="relative flex h-[132px] w-full flex-col items-center justify-center overflow-hidden px-1 text-center select-none"
             >
               {!hasKaraokeTarget ? (
-                <span className="text-[10.5px] font-medium text-zinc-500/75 dark:text-zinc-400/60">
+                <span className="text-[10.5px] font-medium text-zinc-600 dark:text-zinc-300">
                   Avvia un brano o una radio per il Karaoke
                 </span>
               ) : activeLyrics.status === "loading" ? (
@@ -942,7 +942,7 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
                       <span className="text-[10px] font-bold text-rose-600 dark:text-rose-300">
                         ♪ {radioActiveStation?.name}
                       </span>
-                      <span className="text-[9.5px] font-medium text-zinc-500/80 dark:text-zinc-400/70">
+                      <span className="text-[9.5px] font-medium text-zinc-600 dark:text-zinc-300">
                         {radioIsBuffering
                           ? "Connessione allo stream..."
                           : radioNowPlaying && !radioNowPlaying.supportsIcy
@@ -953,7 +953,7 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
                       </span>
                     </>
                   ) : (
-                    <span className="text-[10px] font-medium text-zinc-500/80 dark:text-zinc-400/70">
+                    <span className="text-[10px] font-medium text-zinc-600 dark:text-zinc-300">
                       Testo non trovato
                     </span>
                   )}

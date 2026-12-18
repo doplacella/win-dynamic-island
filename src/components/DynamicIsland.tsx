@@ -77,7 +77,7 @@ import {
   getContainerTransition,
   getContentMotionProps,
 } from "../utils/motionPresets";
-import { getAccentMeta, resolveScrollbarVars, resolveSurfaceVisuals } from "../utils/themeSkins";
+import { getAccentMeta, opacityToTransparencyPercent, resolveScrollbarVars, resolveSurfaceVisuals } from "../utils/themeSkins";
 import { PluginIcon } from "./PluginIcon";
 import { WeatherConditionGraphic } from "./WeatherConditionGraphic";
 import { useSmtcMedia } from "../hooks/useSmtcMedia";
@@ -127,6 +127,7 @@ const BOTTOM_RADIUS = 20;
 const ULTRA_BOTTOM_RADIUS = 13;
 
 interface ActiveWorkspaceProps {
+  effectiveTheme: "light" | "dark";
   appearancePrefs: AppearancePreferences;
   mediaPrefs: MediaPreferences;
   onUpdateMediaPrefs: (next: MediaPreferences) => void;
@@ -143,6 +144,7 @@ interface ActiveWorkspaceProps {
 }
 
 const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
+  effectiveTheme,
   appearancePrefs,
   mediaPrefs,
   onUpdateMediaPrefs,
@@ -1159,18 +1161,17 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     `A ${innerEar} ${innerEar} 0 0 0 1 1`,
   ].join(" ");
 
-  const isDocDark =
-    typeof document !== "undefined" &&
-    document.documentElement.classList.contains("dark");
   const surfaceVisuals = resolveSurfaceVisuals(
     appearancePrefs.surfaceTheme,
-    isDocDark ? "dark" : "light",
+    effectiveTheme,
     appearancePrefs.barOpacity
   );
+  const isHighTransparency =
+    opacityToTransparencyPercent(appearancePrefs.barOpacity) >= 50;
   const accentMeta = getAccentMeta(appearancePrefs.accentColor);
   const notchScrollVars = resolveScrollbarVars(
     appearancePrefs.surfaceTheme,
-    isDocDark ? "dark" : "light",
+    effectiveTheme,
     appearancePrefs.accentColor,
     "surface"
   );
@@ -1224,16 +1225,20 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         onClick={(e) => e.stopPropagation()}
         className={`relative z-30 flex flex-col items-center overflow-visible ${
           surfaceVisuals.isDarkSurface
-            ? "dark text-zinc-50"
-            : "text-zinc-900"
-        }`}
+            ? "dark wdi-surface-dark text-zinc-50"
+            : "wdi-surface-light text-zinc-900"
+        } ${isHighTransparency ? "wdi-surface-high-transparency" : ""}`}
       >
         <svg
           width={svgW}
           height={svgH}
           viewBox={`0 0 ${svgW} ${svgH}`}
           style={{ left: -EAR_RADIUS, top: 0 }}
-          className="pointer-events-none absolute -z-10 overflow-visible drop-shadow-[0_4px_10px_rgba(0,0,0,0.22)]"
+          className={`pointer-events-none absolute -z-10 overflow-visible ${
+            surfaceVisuals.fillOpacity >= 0.1
+              ? "drop-shadow-[0_4px_10px_rgba(0,0,0,0.22)]"
+              : ""
+          }`}
         >
           <defs>
             <linearGradient
@@ -1271,6 +1276,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
             fill="none"
             strokeWidth="0.9"
             stroke="url(#wdi-notch-rim-grad)"
+            strokeOpacity={surfaceVisuals.fillOpacity}
           />
           <path
             d={notchStrokePath}
@@ -2112,6 +2118,7 @@ const UltraWeatherPill: React.FC<{
 
 // Modalità "Ultra-compatta": mostra solo le pillole attive/in uso (se abilitate) e il pulsante per riaprire la barra
 const UltraCompactPill: React.FC<{
+  effectiveTheme: "light" | "dark";
   appearancePrefs: AppearancePreferences;
   compactPrefs: CompactIndicatorsPreferences;
   mediaPrefs: MediaPreferences;
@@ -2122,6 +2129,7 @@ const UltraCompactPill: React.FC<{
   onExitUltraCompact: () => void;
   onWakeToPlugin: (pluginId: PluginId) => void;
 }> = ({
+  effectiveTheme,
   appearancePrefs,
   compactPrefs,
   mediaPrefs,
@@ -2199,14 +2207,13 @@ const UltraCompactPill: React.FC<{
     };
   }, [ear, pillW]);
 
-  const isDocDark =
-    typeof document !== "undefined" &&
-    document.documentElement.classList.contains("dark");
   const surfaceVisuals = resolveSurfaceVisuals(
     appearancePrefs.surfaceTheme,
-    isDocDark ? "dark" : "light",
+    effectiveTheme,
     appearancePrefs.barOpacity
   );
+  const isHighTransparency =
+    opacityToTransparencyPercent(appearancePrefs.barOpacity) >= 50;
 
   return (
     <div className="relative flex h-screen w-screen items-start justify-center pt-0 m-0">
@@ -2222,15 +2229,21 @@ const UltraCompactPill: React.FC<{
         title="Modalità Ultra-compatta attiva · Clicca per riaprire la barra completa"
         style={{ width: pillW, height: pillH }}
         className={`group relative z-30 flex items-center justify-center cursor-pointer ${
-          surfaceVisuals.isDarkSurface ? "dark text-zinc-50" : "text-zinc-900"
-        }`}
+          surfaceVisuals.isDarkSurface
+            ? "dark wdi-surface-dark text-zinc-50"
+            : "wdi-surface-light text-zinc-900"
+        } ${isHighTransparency ? "wdi-surface-high-transparency" : ""}`}
       >
         <svg
           width={svgW}
           height={pillH}
           viewBox={`0 0 ${svgW} ${pillH}`}
           style={{ left: -ear, top: 0 }}
-          className="pointer-events-none absolute -z-10 overflow-visible drop-shadow-[0_3px_8px_rgba(0,0,0,0.22)]"
+          className={`pointer-events-none absolute -z-10 overflow-visible ${
+            surfaceVisuals.fillOpacity >= 0.1
+              ? "drop-shadow-[0_3px_8px_rgba(0,0,0,0.22)]"
+              : ""
+          }`}
         >
           <defs>
             <linearGradient
@@ -2316,7 +2329,15 @@ const UltraCompactPill: React.FC<{
   );
 };
 
-export const DynamicIsland: React.FC = () => {
+export const DynamicIsland: React.FC<{
+  effectiveTheme?: "light" | "dark";
+}> = ({ effectiveTheme }) => {
+  const resolvedTheme: "light" | "dark" =
+    effectiveTheme ??
+    (typeof document !== "undefined" &&
+    document.documentElement.classList.contains("dark")
+      ? "dark"
+      : "light");
   const [ultraCompact, setUltraCompact] = useState<boolean>(false);
   const [pendingPluginAfterWake, setPendingPluginAfterWake] =
     useState<PluginId | null>(null);
@@ -2471,6 +2492,7 @@ export const DynamicIsland: React.FC = () => {
   if (ultraCompact) {
     return (
       <UltraCompactPill
+        effectiveTheme={resolvedTheme}
         appearancePrefs={appearancePrefs}
         compactPrefs={compactPrefs}
         mediaPrefs={mediaPrefs}
@@ -2492,6 +2514,7 @@ export const DynamicIsland: React.FC = () => {
 
   return (
     <DynamicIslandActiveWorkspace
+      effectiveTheme={resolvedTheme}
       appearancePrefs={appearancePrefs}
       mediaPrefs={mediaPrefs}
       onUpdateMediaPrefs={handleUpdateMediaPrefs}

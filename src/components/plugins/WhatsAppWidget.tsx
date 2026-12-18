@@ -467,7 +467,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
               {/* Barra ricerca altri contatti */}
               <div className="relative mt-1.5">
                 <svg
-                  className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 opacity-45"
+                  className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 opacity-65"
                   fill="none"
                   stroke="currentColor"
                   strokeWidth="2"
@@ -566,7 +566,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                               className={`rounded px-1 py-0.5 text-[11px] leading-none transition cursor-pointer ${
                                 fav
                                   ? "text-amber-500 hover:bg-amber-500/15"
-                                  : "opacity-40 hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
+                                  : "opacity-65 hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
                               }`}
                             >
                               {fav ? "★" : "☆"}

@@ -199,55 +199,87 @@ export function resolveScrollbarVars(
   };
 }
 
+export interface TransparencyPreset {
+  name: string;
+  label: string;
+  transparency: number;
+}
+
+export const BAR_TRANSPARENCY_PRESETS: TransparencyPreset[] = [
+  { name: "Opaca", label: "Opaca (0%)", transparency: 0 },
+  { name: "Leggera", label: "Leggera (25%)", transparency: 25 },
+  { name: "Media", label: "Media (50%)", transparency: 50 },
+  { name: "Alta", label: "Alta (75%)", transparency: 75 },
+  { name: "Trasparente", label: "Trasparente (100%)", transparency: 100 },
+];
+
+export function opacityToTransparencyPercent(barOpacity: number): number {
+  const safe = Number.isFinite(barOpacity) ? barOpacity : 100;
+  return Math.min(100, Math.max(0, Math.round(100 - safe)));
+}
+
+export function transparencyPercentToOpacity(transparencyPercent: number): number {
+  const safe = Number.isFinite(transparencyPercent) ? transparencyPercent : 0;
+  return Math.min(100, Math.max(0, Math.round(100 - safe)));
+}
+
 export function resolveSurfaceVisuals(
   surfaceTheme: BarSurfaceTheme | undefined,
   effectiveTheme: "light" | "dark",
   barOpacity: number
 ): ResolvedSurfaceVisuals {
   const skin = surfaceTheme ?? "adaptive";
-  const baseOpacity = Math.min(1, Math.max(0.25, barOpacity / 100));
+  const clampedOpacity = Number.isFinite(barOpacity)
+    ? Math.min(100, Math.max(0, Math.round(barOpacity)))
+    : 100;
+  // Rapporto 1:1 esatto: Trasparenza 0% -> fillOpacity 1.00, 25% -> 0.75, 50% -> 0.50, 75% -> 0.25, 100% -> 0.00
+  const fillOpacity = clampedOpacity / 100;
+  // Il bordo esterno resta leggermente visibile anche al 100% di trasparenza per individuare sempre la barra
+  const strokeOpacity = Number((0.4 + fillOpacity * 0.6).toFixed(2));
+  const showSpecular = fillOpacity >= 0.08;
 
   switch (skin) {
     case "notch-oled":
       return {
         isDarkSurface: true,
         fillColor: "#000000",
-        fillOpacity: Math.max(0.88, baseOpacity),
-        strokeColor: "rgba(255, 255, 255, 0.24)",
-        strokeOpacity: 1,
-        specularColor: "rgba(255, 255, 255, 0.16)",
-        innerRimTopColor: "rgba(255, 255, 255, 0.18)",
-        innerRimBottomColor: "rgba(255, 255, 255, 0.04)",
-        scrollTrackColor: "rgba(255, 255, 255, 0.10)",
-        scrollTrackBorderColor: "rgba(255, 255, 255, 0.14)",
+        fillOpacity,
+        strokeColor: "rgba(255, 255, 255, 0.28)",
+        strokeOpacity,
+        specularColor: showSpecular ? "rgba(255, 255, 255, 0.16)" : null,
+        innerRimTopColor: "rgba(255, 255, 255, 0.20)",
+        innerRimBottomColor: "rgba(255, 255, 255, 0.05)",
+        scrollTrackColor: "rgba(255, 255, 255, 0.12)",
+        scrollTrackBorderColor: "rgba(255, 255, 255, 0.16)",
       };
 
     case "frosted-glass": {
       const dark = effectiveTheme === "dark";
-      const glassOpacity = Math.min(0.88, Math.max(0.45, baseOpacity * 0.78));
       return {
         isDarkSurface: dark,
         fillColor: dark ? "#141821" : "#f8fafc",
-        fillOpacity: glassOpacity,
+        fillOpacity,
         strokeColor: dark
-          ? "rgba(255, 255, 255, 0.28)"
-          : "rgba(255, 255, 255, 0.85)",
-        strokeOpacity: 1,
-        specularColor: dark
-          ? "rgba(255, 255, 255, 0.24)"
-          : "rgba(255, 255, 255, 0.95)",
+          ? "rgba(255, 255, 255, 0.30)"
+          : "rgba(100, 116, 139, 0.45)",
+        strokeOpacity,
+        specularColor: showSpecular
+          ? dark
+            ? "rgba(255, 255, 255, 0.24)"
+            : "rgba(255, 255, 255, 0.92)"
+          : null,
         innerRimTopColor: dark
           ? "rgba(255, 255, 255, 0.26)"
           : "rgba(255, 255, 255, 0.95)",
         innerRimBottomColor: dark
           ? "rgba(255, 255, 255, 0.06)"
-          : "rgba(148, 163, 184, 0.28)",
+          : "rgba(148, 163, 184, 0.30)",
         scrollTrackColor: dark
           ? "rgba(255, 255, 255, 0.12)"
           : "rgba(15, 23, 42, 0.10)",
         scrollTrackBorderColor: dark
           ? "rgba(255, 255, 255, 0.16)"
-          : "rgba(15, 23, 42, 0.12)",
+          : "rgba(15, 23, 42, 0.14)",
       };
     }
 
@@ -255,26 +287,26 @@ export function resolveSurfaceVisuals(
       return {
         isDarkSurface: true,
         fillColor: "#1b1c20",
-        fillOpacity: Math.max(0.82, baseOpacity),
-        strokeColor: "rgba(212, 212, 216, 0.28)",
-        strokeOpacity: 1,
-        specularColor: "rgba(228, 228, 231, 0.20)",
+        fillOpacity,
+        strokeColor: "rgba(212, 212, 216, 0.32)",
+        strokeOpacity,
+        specularColor: showSpecular ? "rgba(228, 228, 231, 0.20)" : null,
         innerRimTopColor: "rgba(244, 244, 245, 0.20)",
-        innerRimBottomColor: "rgba(161, 161, 170, 0.05)",
+        innerRimBottomColor: "rgba(161, 161, 170, 0.06)",
         scrollTrackColor: "rgba(212, 212, 216, 0.12)",
-        scrollTrackBorderColor: "rgba(212, 212, 216, 0.16)",
+        scrollTrackBorderColor: "rgba(212, 212, 216, 0.18)",
       };
 
     case "midnight":
       return {
         isDarkSurface: true,
         fillColor: "#081022",
-        fillOpacity: Math.max(0.84, baseOpacity),
-        strokeColor: "rgba(129, 140, 248, 0.34)",
-        strokeOpacity: 1,
-        specularColor: "rgba(165, 180, 252, 0.22)",
+        fillOpacity,
+        strokeColor: "rgba(129, 140, 248, 0.38)",
+        strokeOpacity,
+        specularColor: showSpecular ? "rgba(165, 180, 252, 0.22)" : null,
         innerRimTopColor: "rgba(165, 180, 252, 0.24)",
-        innerRimBottomColor: "rgba(99, 102, 241, 0.06)",
+        innerRimBottomColor: "rgba(99, 102, 241, 0.08)",
         scrollTrackColor: "rgba(129, 140, 248, 0.16)",
         scrollTrackBorderColor: "rgba(129, 140, 248, 0.22)",
       };
@@ -283,14 +315,14 @@ export function resolveSurfaceVisuals(
       return {
         isDarkSurface: false,
         fillColor: "#eef2f6",
-        fillOpacity: Math.max(0.84, baseOpacity),
-        strokeColor: "rgba(148, 163, 184, 0.55)",
-        strokeOpacity: 1,
-        specularColor: "rgba(255, 255, 255, 0.88)",
+        fillOpacity,
+        strokeColor: "rgba(100, 116, 139, 0.55)",
+        strokeOpacity,
+        specularColor: showSpecular ? "rgba(255, 255, 255, 0.88)" : null,
         innerRimTopColor: "rgba(255, 255, 255, 0.92)",
-        innerRimBottomColor: "rgba(148, 163, 184, 0.22)",
+        innerRimBottomColor: "rgba(148, 163, 184, 0.24)",
         scrollTrackColor: "rgba(100, 116, 139, 0.16)",
-        scrollTrackBorderColor: "rgba(100, 116, 139, 0.18)",
+        scrollTrackBorderColor: "rgba(100, 116, 139, 0.20)",
       };
 
     case "adaptive":
@@ -299,24 +331,24 @@ export function resolveSurfaceVisuals(
       return {
         isDarkSurface: dark,
         fillColor: dark ? "#09090b" : "#ffffff",
-        fillOpacity: baseOpacity,
+        fillOpacity,
         strokeColor: dark
-          ? "rgba(255, 255, 255, 0.15)"
-          : "rgba(212, 212, 216, 0.90)",
-        strokeOpacity: Math.min(1, Math.max(0.35, baseOpacity)),
+          ? "rgba(255, 255, 255, 0.22)"
+          : "rgba(161, 161, 170, 0.85)",
+        strokeOpacity,
         specularColor: null,
         innerRimTopColor: dark
-          ? "rgba(255, 255, 255, 0.12)"
-          : "rgba(255, 255, 255, 0.85)",
+          ? "rgba(255, 255, 255, 0.14)"
+          : "rgba(255, 255, 255, 0.88)",
         innerRimBottomColor: dark
-          ? "rgba(255, 255, 255, 0.02)"
-          : "rgba(212, 212, 216, 0.18)",
+          ? "rgba(255, 255, 255, 0.04)"
+          : "rgba(212, 212, 216, 0.22)",
         scrollTrackColor: dark
-          ? "rgba(255, 255, 255, 0.10)"
+          ? "rgba(255, 255, 255, 0.12)"
           : "rgba(15, 23, 42, 0.09)",
         scrollTrackBorderColor: dark
-          ? "rgba(255, 255, 255, 0.10)"
-          : "rgba(15, 23, 42, 0.10)",
+          ? "rgba(255, 255, 255, 0.14)"
+          : "rgba(15, 23, 42, 0.12)",
       };
     }
   }

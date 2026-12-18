@@ -436,7 +436,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
 
           {calendarView === "month" ? (
             <div>
-              <div className="grid grid-cols-7 text-center text-[8.5px] font-bold opacity-50">
+              <div className="grid grid-cols-7 text-center text-[8.5px] font-bold opacity-70">
                 {WEEKDAY_SHORT.map((d, idx) => (
                   <span key={idx}>{d}</span>
                 ))}

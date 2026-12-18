@@ -127,7 +127,7 @@ export const WeatherCompact: React.FC<{
   prefs: WeatherPreferences;
 }> = ({ weather, prefs }) => {
   if (!weather) {
-    return <span className="text-[10.5px] opacity-60">--°</span>;
+    return <span className="text-[10.5px] opacity-75">--°</span>;
   }
 
   return (

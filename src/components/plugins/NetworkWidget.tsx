@@ -125,7 +125,7 @@ export const NetworkExpandedCard: React.FC<NetworkExpandedCardProps> = ({
               {network.pingMs} ms
             </span>
           ) : (
-            <span className="opacity-50">-- ms</span>
+            <span className="opacity-70">-- ms</span>
           )}
         </div>
       </div>

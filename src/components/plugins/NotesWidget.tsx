@@ -102,7 +102,7 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
           <div className="text-[11px] font-semibold opacity-80">
             Nessuna nota o attività
           </div>
-          <div className="mt-0.5 text-[9.5px] opacity-60">
+          <div className="mt-0.5 text-[9.5px] opacity-75">
             Scrivi sopra e premi Invio per salvare al volo.
           </div>
         </div>
@@ -147,7 +147,7 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
                   >
                     {item.text}
                   </div>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-[8.5px] opacity-55">
+                  <div className="mt-0.5 flex items-center gap-1.5 text-[8.5px] opacity-70">
                     {item.pinned && (
                       <span className="font-bold text-yellow-700 dark:text-yellow-300">
                         In evidenza
@@ -166,7 +166,7 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
                   className={`rounded p-1 transition cursor-pointer ${
                     item.pinned
                       ? "text-yellow-600 opacity-100 dark:text-yellow-300"
-                      : "opacity-40 hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
+                      : "opacity-65 hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
                   }`}
                 >
                   <svg
@@ -188,7 +188,7 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
                   type="button"
                   onClick={() => onDeleteItem(item.id)}
                   title="Elimina"
-                  className="rounded p-1 text-rose-500 opacity-40 transition hover:bg-rose-500/15 hover:opacity-100 cursor-pointer"
+                  className="rounded p-1 text-rose-500 opacity-65 transition hover:bg-rose-500/15 hover:opacity-100 cursor-pointer"
                 >
                   <svg
                     className="h-3 w-3"

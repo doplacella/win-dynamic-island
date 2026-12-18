@@ -246,7 +246,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
                         <div className="truncate text-[10.5px] font-medium leading-tight group-hover:text-sky-600 dark:group-hover:text-sky-300">
                           {file.name}
                         </div>
-                        <div className="truncate text-[8.5px] opacity-55">
+                        <div className="truncate text-[8.5px] opacity-70">
                           {file.folderName}
                         </div>
                       </div>

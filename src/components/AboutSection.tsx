@@ -163,12 +163,12 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
   {
     id: "themes-backup",
     category: "Sistema",
-    title: "Temi Visivi, Set Icone Meteo e Backup",
+    title: "Temi Visivi, Trasparenza Barra e Backup",
     summary:
       "Personalizza estetica, colore d'accento, fisica delle animazioni ed esporta le tue impostazioni.",
     steps: [
-      "In Aspetto & Motion scegli tra 6 stili di superficie (Adattivo, Notch OLED, Vetro Satinato, Titanio Grafite, Blu Notte, Argento Perla), 6 colori d'accento e regolazione continua della trasparenza.",
-      "Puoi scegliere tra le Icone Lineari Attuali e il set colorato Meteocons per le condizioni meteorologiche.",
+      "In Aspetto & Motion scegli tra 6 stili di superficie (Adattivo, Notch OLED, Vetro Satinato, Titanio Grafite, Blu Notte, Argento Perla), 6 colori d'accento e la trasparenza esatta 0%–100% (Opaca, Leggera 25%, Media 50%, Alta 75%, Trasparente 100%).",
+      "Nel widget Meteo Locale puoi scegliere tra le Icone Lineari Attuali e il set colorato Meteocons per le condizioni meteorologiche.",
       "In Avvio, Risparmio & Backup puoi attivare l'avvio automatico con Windows, nascondere la barra nelle app a schermo intero ed esportare/importare l'intera configurazione in JSON.",
     ],
     targetSection: "appearance",
@@ -187,7 +187,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onNavigateSection,
   onOpenExternalUrl,
 }) => {
-  const [appVersion, setAppVersion] = useState<string>("0.49.0");
+  const [appVersion, setAppVersion] = useState<string>("0.50.0");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
   const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");

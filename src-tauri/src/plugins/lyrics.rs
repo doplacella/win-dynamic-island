@@ -87,7 +87,7 @@ impl LyricsCoordinator {
         tauri::async_runtime::spawn(async move {
             let client = reqwest::Client::builder()
                 .timeout(Duration::from_secs(9))
-                .user_agent("WinDynamicIsland/0.49.0 (https://github.com/doplacella/win-dynamic-island)")
+                .user_agent("WinDynamicIsland/0.50.0 (https://github.com/doplacella/win-dynamic-island)")
                 .build()
                 .unwrap_or_else(|_| reqwest::Client::new());
 

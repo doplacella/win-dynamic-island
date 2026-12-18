@@ -93,7 +93,7 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePreferences = {
   compactTypography: true,
   animationsEnabled: true,
   motionPreset: "elastic",
-  barOpacity: 96,
+  barOpacity: 100,
 };
 
 export const DEFAULT_MEDIA_PREFS: MediaPreferences = {

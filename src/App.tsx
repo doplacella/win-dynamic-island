@@ -18,7 +18,7 @@ function resolveWindowRoute(): WindowRoute {
 }
 
 export function App() {
-  useWindowsTheme();
+  const { effectiveTheme } = useWindowsTheme();
   const [route] = useState<WindowRoute>(resolveWindowRoute);
 
   useEffect(() => {
@@ -31,7 +31,7 @@ export function App() {
     return <SettingsWindow />;
   }
 
-  return <DynamicIsland />;
+  return <DynamicIsland effectiveTheme={effectiveTheme} />;
 }
 
 export default App;

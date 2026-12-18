@@ -87,7 +87,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
               ? "Nessun risultato"
               : "Nessun testo negli appunti"}
           </div>
-          <div className="mt-0.5 text-[9.5px] opacity-60">
+          <div className="mt-0.5 text-[9.5px] opacity-75">
             {query.trim()
               ? "Prova con un altro termine di ricerca."
               : "Copia un testo con Ctrl + C per salvarlo qui automaticamente."}
@@ -118,7 +118,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                   <div className="line-clamp-2 break-all text-[10.5px] font-medium leading-snug">
                     {item.preview}
                   </div>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-[9px] opacity-60">
+                  <div className="mt-0.5 flex items-center gap-1.5 text-[9px] opacity-75">
                     {item.pinned && (
                       <span className="font-bold text-orange-600 dark:text-orange-300">
                         Fissato
@@ -151,7 +151,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                     className={`rounded p-1 text-[10px] transition cursor-pointer ${
                       item.pinned
                         ? "text-orange-600 opacity-100 dark:text-orange-300"
-                        : "opacity-45 hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
+                        : "opacity-65 hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
                     }`}
                   >
                     <svg
@@ -173,7 +173,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                     type="button"
                     onClick={() => onTriggerItem(item.id, false)}
                     title="Copia solo negli appunti"
-                    className="rounded p-1 opacity-50 transition hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10 cursor-pointer"
+                    className="rounded p-1 opacity-65 transition hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10 cursor-pointer"
                   >
                     <svg
                       className="h-3 w-3"
@@ -195,7 +195,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                     type="button"
                     onClick={() => onDeleteItem(item.id)}
                     title="Elimina voce"
-                    className="rounded p-1 text-rose-500 opacity-45 transition hover:bg-rose-500/15 hover:opacity-100 cursor-pointer"
+                    className="rounded p-1 text-rose-500 opacity-65 transition hover:bg-rose-500/15 hover:opacity-100 cursor-pointer"
                   >
                     <svg
                       className="h-3 w-3"

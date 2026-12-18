@@ -1,6 +1,25 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant dark (&:where(.dark, .dark *):not(:where(.wdi-surface-light, .wdi-surface-light *)));
+
+.wdi-surface-light {
+  color-scheme: light;
+  color: #09090b;
+}
+
+.wdi-surface-dark {
+  color-scheme: dark;
+  color: #fafafa;
+}
+
+/* Mantiene nitidi i testi secondari quando la trasparenza della barra è media o alta (>= 50%) */
+.wdi-surface-high-transparency :is(.opacity-50, .opacity-55, .opacity-60, .opacity-65):not(.pointer-events-none):not(img):not(button:disabled) {
+  opacity: 0.88 !important;
+}
+
+.wdi-surface-high-transparency .opacity-70:not(.pointer-events-none):not(img):not(button:disabled) {
+  opacity: 0.92 !important;
+}
 
 :root {
   --wdi-accent: #0ea5e9;
