@@ -42,6 +42,8 @@ struct StoredTokens {
     picture_url: Option<String>,
     #[serde(default)]
     display_name: Option<String>,
+    #[serde(default)]
+    granted_scopes: Option<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -171,6 +173,18 @@ struct TokenEndpointResponse {
     access_token: String,
     expires_in: i64,
     refresh_token: Option<String>,
+    #[serde(default)]
+    scope: Option<String>,
+}
+
+fn token_grants_contacts_scope(granted_scopes: Option<&str>) -> bool {
+    let Some(scopes) = granted_scopes.map(str::trim).filter(|s| !s.is_empty()) else {
+        // Token salvato da versioni precedenti senza campo `scope`: verifica via API
+        return true;
+    };
+    scopes
+        .split_whitespace()
+        .any(|s| s.to_ascii_lowercase().contains("auth/contacts"))
 }
 
 #[derive(Deserialize)]
@@ -288,6 +302,8 @@ struct RawPerson {
 #[serde(rename_all = "camelCase")]
 struct RawPersonName {
     display_name: Option<String>,
+    given_name: Option<String>,
+    family_name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -527,8 +543,16 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
         .and_then(|raw| serde_json::from_str(&raw).ok())
         .unwrap_or_default();
     initial_contacts.authenticated = initial_tokens.is_some();
-    if initial_tokens.is_some() && initial_contacts.last_sync_unix == 0 && initial_contacts.contacts_error.is_none() {
-        initial_contacts.has_contacts_access = true;
+    if let Some(ref tok) = initial_tokens {
+        if !token_grants_contacts_scope(tok.granted_scopes.as_deref()) {
+            initial_contacts.has_contacts_access = false;
+            initial_contacts.contacts_error = Some(
+                "Permesso Contatti non concesso nell'accesso Google: premi Ricollega e spunta la casella Contatti."
+                    .to_string(),
+            );
+        } else if initial_contacts.last_sync_unix == 0 && initial_contacts.contacts_error.is_none() {
+            initial_contacts.has_contacts_access = true;
+        }
     }
     if initial_tokens.is_none() {
         initial_contacts.has_contacts_access = true;
@@ -652,22 +676,32 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
 
                         if dirty_now || stale_by_time {
                             last_contacts_attempt = Some(Instant::now());
-                            let project_hint = resolve_oauth_credentials(&creds_path_clone)
-                                .ok()
-                                .and_then(|(id, _)| extract_project_number_from_client_id(&id));
-                            let fetched = fetch_google_contacts(
-                                &client,
-                                &access_token,
-                                project_hint.as_deref(),
-                            )
-                            .await;
-                            if let Some(updated_contacts) = apply_contacts_update(
-                                &contacts_clone,
-                                &contacts_path_clone,
-                                fetched,
-                            ) {
-                                let _ =
-                                    app_handle.emit("google:contacts-update", &updated_contacts);
+                            if !token_grants_contacts_scope(tok.granted_scopes.as_deref()) {
+                                let c_err = set_contacts_error_state(
+                                    &contacts_clone,
+                                    true,
+                                    "Permesso Contatti non concesso nell'accesso Google: premi Ricollega e spunta la casella Contatti."
+                                        .to_string(),
+                                );
+                                let _ = app_handle.emit("google:contacts-update", &c_err);
+                            } else {
+                                let project_hint = resolve_oauth_credentials(&creds_path_clone)
+                                    .ok()
+                                    .and_then(|(id, _)| extract_project_number_from_client_id(&id));
+                                let fetched = fetch_google_contacts(
+                                    &client,
+                                    &access_token,
+                                    project_hint.as_deref(),
+                                )
+                                .await;
+                                if let Some(updated_contacts) = apply_contacts_update(
+                                    &contacts_clone,
+                                    &contacts_path_clone,
+                                    fetched,
+                                ) {
+                                    let _ = app_handle
+                                        .emit("google:contacts-update", &updated_contacts);
+                                }
                             }
                         }
                     }
@@ -744,6 +778,9 @@ async fn ensure_valid_token(
     tokens.expires_at_unix = Utc::now().timestamp() + refreshed.expires_in;
     if let Some(new_rt) = refreshed.refresh_token {
         tokens.refresh_token = Some(new_rt);
+    }
+    if let Some(new_scope) = refreshed.scope.filter(|s| !s.trim().is_empty()) {
+        tokens.granted_scopes = Some(new_scope);
     }
 
     if let Ok(serialized) = serde_json::to_string_pretty(&tokens) {
@@ -1404,6 +1441,14 @@ pub fn save_google_credentials(
         );
     }
 
+    let prev_client_id = resolve_oauth_credentials(&state.creds_path)
+        .ok()
+        .map(|(id, _)| id);
+    let client_id_changed = prev_client_id
+        .as_deref()
+        .map(|old| old != clean_id.as_str())
+        .unwrap_or(false);
+
     let clean_secret = client_secret
         .map(|s| clean_credential(&s))
         .filter(|s| !s.is_empty());
@@ -1417,11 +1462,37 @@ pub fn save_google_credentials(
     fs::write(&state.creds_path, json)
         .map_err(|e| format!("Errore salvataggio credenziali: {e}"))?;
 
-    let mut guard = state.payload.lock().unwrap();
-    guard.has_client_credentials = true;
-    guard.configured_client_id_preview = Some(preview_client_id(&clean_id));
-    guard.last_error = None;
-    let _ = app.emit("google:update", &*guard);
+    // Se è stato inserito un Client ID diverso, rimuove il vecchio token/cache così non resta agganciato al progetto precedente
+    if client_id_changed {
+        *state.tokens.lock().unwrap() = None;
+        let _ = fs::remove_file(&state.token_path);
+        let _ = fs::remove_file(&state.contacts_path);
+        state.contacts_dirty.store(false, Ordering::SeqCst);
+        let mut guard = state.payload.lock().unwrap();
+        *guard = GoogleWorkspacePayload {
+            has_client_credentials: true,
+            configured_client_id_preview: Some(preview_client_id(&clean_id)),
+            ..Default::default()
+        };
+        let _ = app.emit("google:update", &*guard);
+        drop(guard);
+
+        let mut cg = state.contacts.lock().unwrap();
+        *cg = GoogleContactsPayload {
+            authenticated: false,
+            has_contacts_access: true,
+            contacts_error: None,
+            last_sync_unix: 0,
+            items: Vec::new(),
+        };
+        let _ = app.emit("google:contacts-update", &*cg);
+    } else {
+        let mut guard = state.payload.lock().unwrap();
+        guard.has_client_credentials = true;
+        guard.configured_client_id_preview = Some(preview_client_id(&clean_id));
+        guard.last_error = None;
+        let _ = app.emit("google:update", &*guard);
+    }
     Ok(())
 }
 
@@ -1435,10 +1506,87 @@ pub fn get_google_contacts_state(state: State<'_, GoogleState>) -> GoogleContact
     state.contacts.lock().unwrap().clone()
 }
 
+fn set_contacts_missing_auth(
+    contacts: &Arc<Mutex<GoogleContactsPayload>>,
+) -> GoogleContactsPayload {
+    let mut cg = contacts.lock().unwrap();
+    *cg = GoogleContactsPayload {
+        authenticated: false,
+        has_contacts_access: true,
+        contacts_error: None,
+        last_sync_unix: 0,
+        items: Vec::new(),
+    };
+    cg.clone()
+}
+
+fn set_contacts_error_state(
+    contacts: &Arc<Mutex<GoogleContactsPayload>>,
+    needs_reauth: bool,
+    msg: String,
+) -> GoogleContactsPayload {
+    let mut cg = contacts.lock().unwrap();
+    cg.authenticated = true;
+    cg.has_contacts_access = !needs_reauth;
+    cg.contacts_error = Some(msg);
+    cg.clone()
+}
+
 #[tauri::command]
-pub fn refresh_google_contacts(state: State<'_, GoogleState>) {
-    state.contacts_dirty.store(true, Ordering::SeqCst);
-    state.refresh_notify.notify_one();
+pub async fn refresh_google_contacts(
+    app: AppHandle,
+    state: State<'_, GoogleState>,
+) -> Result<GoogleContactsPayload, String> {
+    let Some(mut tok) = read_tokens_snapshot(&state.tokens) else {
+        let empty = set_contacts_missing_auth(&state.contacts);
+        let _ = app.emit("google:contacts-update", &empty);
+        return Ok(empty);
+    };
+
+    if !token_grants_contacts_scope(tok.granted_scopes.as_deref()) {
+        let payload = set_contacts_error_state(
+            &state.contacts,
+            true,
+            "Permesso Contatti non concesso nell'accesso Google: premi Ricollega e spunta la casella Contatti."
+                .to_string(),
+        );
+        let _ = app.emit("google:contacts-update", &payload);
+        return Ok(payload);
+    }
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(12))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let access_token = match ensure_valid_token(
+        &client,
+        &mut tok,
+        &state.token_path,
+        &state.creds_path,
+        &state.tokens,
+    )
+    .await
+    {
+        Ok(t) => t,
+        Err(err) => {
+            let payload = set_contacts_error_state(&state.contacts, true, err);
+            let _ = app.emit("google:contacts-update", &payload);
+            return Ok(payload);
+        }
+    };
+
+    state.contacts_dirty.store(false, Ordering::SeqCst);
+    let project_hint = resolve_oauth_credentials(&state.creds_path)
+        .ok()
+        .and_then(|(id, _)| extract_project_number_from_client_id(&id));
+
+    let fetched = fetch_google_contacts(&client, &access_token, project_hint.as_deref()).await;
+    if let Some(updated) = apply_contacts_update(&state.contacts, &state.contacts_path, fetched) {
+        let _ = app.emit("google:contacts-update", &updated);
+        return Ok(updated);
+    }
+    Ok(state.contacts.lock().unwrap().clone())
 }
 
 fn extract_project_number_from_client_id(client_id: &str) -> Option<String> {
@@ -1657,10 +1805,31 @@ async fn fetch_google_contacts(
                 let display_name = person
                     .names
                     .as_ref()
-                    .and_then(|list| list.iter().find_map(|n| n.display_name.as_deref()))
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(ToString::to_string)
+                    .and_then(|list| {
+                        list.iter().find_map(|n| {
+                            if let Some(dn) = n
+                                .display_name
+                                .as_deref()
+                                .map(str::trim)
+                                .filter(|s| !s.is_empty())
+                            {
+                                return Some(dn.to_string());
+                            }
+                            let joined = [
+                                n.given_name.as_deref().unwrap_or("").trim(),
+                                n.family_name.as_deref().unwrap_or("").trim(),
+                            ]
+                            .into_iter()
+                            .filter(|s| !s.is_empty())
+                            .collect::<Vec<_>>()
+                            .join(" ");
+                            if joined.is_empty() {
+                                None
+                            } else {
+                                Some(joined)
+                            }
+                        })
+                    })
                     .or_else(|| email.clone())
                     .or_else(|| phone.clone());
 
@@ -1856,6 +2025,8 @@ pub async fn start_google_oauth(
     let tokens_arc = state.tokens.clone();
     let payload_arc = state.payload.clone();
     let token_path = state.token_path.clone();
+    let creds_path = state.creds_path.clone();
+    let contacts_path = state.contacts_path.clone();
     let contacts_arc = state.contacts.clone();
     let contacts_dirty_arc = state.contacts_dirty.clone();
     let refresh_notify = state.refresh_notify.clone();
@@ -1876,27 +2047,64 @@ pub async fn start_google_oauth(
                 if let Ok(json) = serde_json::to_string_pretty(&stored) {
                     let _ = fs::write(&token_path, json);
                 }
-                *tokens_arc.lock().unwrap() = Some(stored.clone());
+                let has_contacts_scope =
+                    token_grants_contacts_scope(stored.granted_scopes.as_deref());
+                let access_token_now = stored.access_token.clone();
 
-                {
+                let ws_snapshot = {
+                    *tokens_arc.lock().unwrap() = Some(stored.clone());
                     let mut guard = payload_arc.lock().unwrap();
                     guard.authenticated = true;
                     guard.can_write_calendar = true;
                     guard.auth_in_progress = false;
-                    guard.email = stored.email;
-                    guard.picture_url = stored.picture_url;
-                    guard.display_name = stored.display_name;
+                    guard.email = stored.email.clone();
+                    guard.picture_url = stored.picture_url.clone();
+                    guard.display_name = stored.display_name.clone();
                     guard.last_error = None;
-                    let _ = app.emit("google:update", &*guard);
+                    guard.clone()
+                };
+                let _ = app.emit("google:update", &ws_snapshot);
+
+                if !has_contacts_scope {
+                    let c_err = set_contacts_error_state(
+                        &contacts_arc,
+                        true,
+                        "Permesso Contatti non concesso nell'accesso Google: premi Ricollega e spunta la casella Contatti."
+                            .to_string(),
+                    );
+                    let _ = app.emit("google:contacts-update", &c_err);
+                    contacts_dirty_arc.store(false, Ordering::SeqCst);
+                } else {
+                    let c_init = {
+                        let mut cg = contacts_arc.lock().unwrap();
+                        cg.authenticated = true;
+                        cg.has_contacts_access = true;
+                        cg.contacts_error = None;
+                        cg.clone()
+                    };
+                    let _ = app.emit("google:contacts-update", &c_init);
+                    contacts_dirty_arc.store(false, Ordering::SeqCst);
+
+                    // Carica subito i contatti anche se la barra principale è in modalità Ultra-compatta
+                    let http_client = reqwest::Client::builder()
+                        .timeout(Duration::from_secs(12))
+                        .build()
+                        .unwrap_or_else(|_| reqwest::Client::new());
+                    let project_hint = resolve_oauth_credentials(&creds_path)
+                        .ok()
+                        .and_then(|(id, _)| extract_project_number_from_client_id(&id));
+                    let fetched = fetch_google_contacts(
+                        &http_client,
+                        &access_token_now,
+                        project_hint.as_deref(),
+                    )
+                    .await;
+                    if let Some(updated_contacts) =
+                        apply_contacts_update(&contacts_arc, &contacts_path, fetched)
+                    {
+                        let _ = app.emit("google:contacts-update", &updated_contacts);
+                    }
                 }
-                {
-                    let mut cg = contacts_arc.lock().unwrap();
-                    cg.authenticated = true;
-                    cg.has_contacts_access = true;
-                    cg.contacts_error = None;
-                    let _ = app.emit("google:contacts-update", &*cg);
-                }
-                contacts_dirty_arc.store(true, Ordering::SeqCst);
                 refresh_notify.notify_one();
             }
             Err(err) => {
@@ -2007,5 +2215,6 @@ async fn handle_oauth_callback(
         email: profile.email,
         picture_url: profile.picture_url,
         display_name: profile.display_name,
+        granted_scopes: tok_data.scope.filter(|s| !s.trim().is_empty()),
     })
 }

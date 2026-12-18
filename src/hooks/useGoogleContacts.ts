@@ -14,21 +14,28 @@ const EMPTY_CONTACTS: GoogleContactsPayload = {
 export function useGoogleContacts() {
   const [contacts, setContacts] = useState<GoogleContactsPayload>(EMPTY_CONTACTS);
   const [isRefreshingContacts, setIsRefreshingContacts] = useState(false);
-  const timerRef = useRef<number | null>(null);
+  const inFlightRef = useRef(false);
 
-  const refreshContacts = useCallback(() => {
+  const refreshContacts = useCallback(async () => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setIsRefreshingContacts(true);
-    invoke("refresh_google_contacts")
-      .catch(console.error)
-      .finally(() => {
-        if (timerRef.current !== null) {
-          window.clearTimeout(timerRef.current);
-        }
-        timerRef.current = window.setTimeout(() => {
-          setIsRefreshingContacts(false);
-          timerRef.current = null;
-        }, 700);
-      });
+    try {
+      const updated = await invoke<GoogleContactsPayload>(
+        "refresh_google_contacts"
+      );
+      if (updated) {
+        setContacts(updated);
+      }
+    } catch (err) {
+      setContacts((prev) => ({
+        ...prev,
+        contactsError: String(err),
+      }));
+    } finally {
+      inFlightRef.current = false;
+      setIsRefreshingContacts(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -58,10 +65,6 @@ export function useGoogleContacts() {
     return () => {
       cancelled = true;
       if (unlisten) unlisten();
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
     };
   }, []);
 

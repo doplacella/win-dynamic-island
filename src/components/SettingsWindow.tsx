@@ -4650,15 +4650,21 @@ export const SettingsWindow: React.FC = () => {
                     Rubrica Preferiti (Sezione Sinistra)
                   </h2>
                   <p className="text-[11px] opacity-60">
-                    {googleContacts.items.length === 0
-                      ? "Nessun contatto caricato nella rubrica."
+                    {!google.authenticated
+                      ? "Accedi con il pulsante globale in alto a sinistra per sincronizzare la rubrica."
+                      : googleContacts.items.length === 0
+                      ? isRefreshingContacts
+                        ? "Sincronizzazione rubrica in corso..."
+                        : "Nessun contatto caricato nella rubrica."
                       : `${googleContacts.items.length} contatti in rubrica (${googleContacts.items.filter((c) => c.isStarred).length} preferiti).`}
                   </p>
                 </div>
-                {google.authenticated && googleContacts.hasContactsAccess && (
+                {google.authenticated && (
                   <button
                     type="button"
-                    onClick={refreshContacts}
+                    onClick={() => {
+                      refreshContacts();
+                    }}
                     disabled={isRefreshingContacts}
                     className="rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs font-semibold transition hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 cursor-pointer"
                   >
@@ -4666,6 +4672,27 @@ export const SettingsWindow: React.FC = () => {
                   </button>
                 )}
               </div>
+
+              {google.authenticated &&
+                (googleContacts.contactsError ||
+                  !googleContacts.hasContactsAccess) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] font-medium text-amber-900 dark:text-amber-200">
+                    <span className="min-w-0 flex-1 break-words">
+                      {googleContacts.contactsError ||
+                        "Permesso Contatti mancante: apri il pulsante account in alto a sinistra e premi Ricollega."}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingOauth(false);
+                        setShowGoogleModal(true);
+                      }}
+                      className="shrink-0 rounded-lg bg-amber-500/25 px-2 py-1 text-[10.5px] font-bold hover:bg-amber-500/40 cursor-pointer"
+                    >
+                      Apri account
+                    </button>
+                  </div>
+                )}
 
               <div className="grid grid-cols-1 gap-3 border-t border-zinc-200 pt-3 sm:grid-cols-2 dark:border-zinc-800">
                 <div>

@@ -451,8 +451,9 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
               <div className="text-[10px] font-bold text-amber-800 dark:text-amber-300">
                 Permesso Contatti richiesto
               </div>
-              <div className="mt-0.5 text-[9px] opacity-75">
-                Ricollega Google per autorizzare l'accesso in sola lettura ai tuoi contatti.
+              <div className="mt-0.5 break-words text-[9px] leading-snug opacity-80">
+                {contacts.contactsError ||
+                  "Ricollega Google e spunta la casella di lettura Contatti."}
               </div>
               <button
                 type="button"
@@ -594,11 +595,21 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                         : "Nessun contatto caricato"
                       : "Nessun contatto preferito"}
                   </div>
-                  <div className="mt-0.5 text-[8.5px] opacity-60">
+                  <div className="mt-0.5 text-[8.5px] opacity-65">
                     {contacts.items.length === 0
-                      ? "Premi ↻ per caricare i contatti da Google."
-                      : "Cerca un contatto sopra e premi ☆ per aggiungerlo qui."}
+                      ? "Premi Aggiorna per sincronizzare i contatti da Google."
+                      : `${contacts.items.length} contatti disponibili: cercali sopra e premi ☆ per fissarli qui.`}
                   </div>
+                  {contacts.items.length === 0 && !isRefreshingContacts && (
+                    <button
+                      type="button"
+                      onClick={onRefreshContacts}
+                      style={{ backgroundColor: "var(--wdi-accent)" }}
+                      className="mt-2 rounded-lg px-2.5 py-1 text-[9px] font-bold text-white shadow-2xs transition hover:opacity-90 cursor-pointer"
+                    >
+                      Aggiorna
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div
