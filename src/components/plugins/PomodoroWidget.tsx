@@ -34,6 +34,7 @@ export const PomodoroCompact: React.FC<{ pomodoro: PomodoroState }> = ({
 interface PomodoroExpandedCardProps {
   pomodoro: PomodoroState;
   prefs: PomodoroPreferences;
+  activeTaskTitle?: string | null;
   onToggleRunning: () => void;
   onReset: () => void;
   onSwitchPhase: (phase: PomodoroPhase) => void;
@@ -42,6 +43,7 @@ interface PomodoroExpandedCardProps {
 export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
   pomodoro,
   prefs,
+  activeTaskTitle = null,
   onToggleRunning,
   onReset,
   onSwitchPhase,
@@ -54,7 +56,7 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl bg-rose-500/[0.06] p-2.5 dark:bg-rose-400/[0.08]"
+      className="flex h-full min-w-0 flex-col justify-between rounded-2xl border border-rose-500/15 bg-rose-500/[0.06] p-2.5 dark:border-rose-400/15 dark:bg-rose-400/[0.08]"
     >
       <div className="flex items-center justify-between">
         <span className="text-[9px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-300">
@@ -114,6 +116,15 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
           </button>
         </div>
       </div>
+
+      {activeTaskTitle && (
+        <div
+          title={activeTaskTitle}
+          className="mt-1.5 truncate rounded-lg bg-white/60 px-2 py-1 text-[9.5px] font-medium opacity-85 dark:bg-white/[0.05]"
+        >
+          Focus: <span className="font-semibold">{activeTaskTitle}</span>
+        </div>
+      )}
 
       <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/15">
         <div

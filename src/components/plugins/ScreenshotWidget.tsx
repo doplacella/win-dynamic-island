@@ -14,6 +14,9 @@ interface ScreenshotExpandedCardProps {
   onRefresh: () => void;
   onOpenFolder: () => void;
   onOpenFile: (filePath: string) => void;
+  onDeleteFile?: (filePath: string) => void;
+  onSendToShelf?: (filePath: string) => void;
+  onSendToFileTools?: (filePath: string) => void;
   onCopyToClipboard: (id: string, filePath: string) => void;
 }
 
@@ -25,6 +28,9 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
   onRefresh,
   onOpenFolder,
   onOpenFile,
+  onDeleteFile,
+  onSendToShelf,
+  onSendToFileTools,
   onCopyToClipboard,
 }) => {
   const visibleItems: ScreenshotItem[] = screenshots.items.slice(
@@ -32,12 +38,37 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
     prefs.maxItems
   );
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [confirmDeletePath, setConfirmDeletePath] = useState<string | null>(null);
 
   useEffect(() => {
     if (selectedIndex >= visibleItems.length) {
       setSelectedIndex(Math.max(0, visibleItems.length - 1));
     }
   }, [visibleItems.length, selectedIndex]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (visibleItems.length === 0) return;
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        setSelectedIndex((prev) =>
+          prev - 1 < 0 ? visibleItems.length - 1 : prev - 1
+        );
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        setSelectedIndex((prev) =>
+          prev + 1 >= visibleItems.length ? 0 : prev + 1
+        );
+      } else if (e.key === "Delete" && onDeleteFile) {
+        const cur = visibleItems[selectedIndex];
+        if (!cur) return;
+        e.preventDefault();
+        setConfirmDeletePath(cur.filePath);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [visibleItems, selectedIndex, onDeleteFile]);
 
   const currentItem = visibleItems[selectedIndex] ?? null;
 
@@ -210,38 +241,85 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
 
             {/* Barra metadati + azioni rapide sullo screenshot selezionato */}
             {currentItem && (
-              <div className="mt-1.5 flex items-center justify-between gap-1.5 border-t border-cyan-500/20 pt-1.5">
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[10px] font-semibold leading-tight">
-                    {currentItem.fileName}
+              <div className="mt-1.5 space-y-1 border-t border-cyan-500/20 pt-1.5">
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[10px] font-semibold leading-tight">
+                      {currentItem.fileName}
+                    </div>
+                    <div className="text-[8.5px] tabular-nums opacity-65">
+                      {currentItem.timeLabel} · {currentItem.width}×{currentItem.height}
+                    </div>
                   </div>
-                  <div className="text-[9px] tabular-nums opacity-65">
-                    {currentItem.timeLabel} · {currentItem.width}×{currentItem.height}
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onCopyToClipboard(currentItem.id, currentItem.filePath)
+                      }
+                      className={`rounded-lg px-2 py-0.5 text-[9px] font-bold transition cursor-pointer ${
+                        copiedId === currentItem.id
+                          ? "bg-emerald-500 text-white"
+                          : "bg-cyan-500/15 text-cyan-700 hover:bg-cyan-500/25 dark:text-cyan-300"
+                      }`}
+                    >
+                      {copiedId === currentItem.id ? "Copiato!" : "Copia"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenFile(currentItem.filePath)}
+                      className="rounded-lg border border-black/15 px-1.5 py-0.5 text-[9px] font-semibold opacity-80 transition hover:opacity-100 dark:border-white/20 cursor-pointer"
+                    >
+                      Apri
+                    </button>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onCopyToClipboard(currentItem.id, currentItem.filePath)
-                    }
-                    className={`rounded-lg px-2 py-0.5 text-[9.5px] font-bold transition cursor-pointer ${
-                      copiedId === currentItem.id
-                        ? "bg-emerald-500 text-white"
-                        : "bg-cyan-500/15 text-cyan-700 hover:bg-cyan-500/25 dark:text-cyan-300"
-                    }`}
-                  >
-                    {copiedId === currentItem.id ? "Copiato!" : "Copia"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onOpenFile(currentItem.filePath)}
-                    className="rounded-lg border border-black/15 px-1.5 py-0.5 text-[9.5px] font-semibold opacity-80 transition hover:opacity-100 dark:border-white/20 cursor-pointer"
-                  >
-                    Apri
-                  </button>
-                </div>
+                {(onSendToShelf || onSendToFileTools || onDeleteFile) && (
+                  <div className="flex items-center gap-1">
+                    {onSendToShelf && (
+                      <button
+                        type="button"
+                        onClick={() => onSendToShelf(currentItem.filePath)}
+                        className="flex-1 rounded-md bg-cyan-500/12 px-1.5 py-0.5 text-[8px] font-bold text-cyan-800 transition hover:bg-cyan-500/25 dark:text-cyan-200 cursor-pointer"
+                      >
+                        → Mensola
+                      </button>
+                    )}
+                    {onSendToFileTools && (
+                      <button
+                        type="button"
+                        onClick={() => onSendToFileTools(currentItem.filePath)}
+                        className="flex-1 rounded-md bg-black/[0.06] px-1.5 py-0.5 text-[8px] font-bold opacity-85 transition hover:opacity-100 dark:bg-white/10 cursor-pointer"
+                      >
+                        → Strumenti
+                      </button>
+                    )}
+                    {onDeleteFile && (
+                      confirmDeletePath === currentItem.filePath ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onDeleteFile(currentItem.filePath);
+                            setConfirmDeletePath(null);
+                          }}
+                          className="rounded-md bg-rose-500 px-1.5 py-0.5 text-[8px] font-bold text-white cursor-pointer"
+                        >
+                          Conferma
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeletePath(currentItem.filePath)}
+                          title="Elimina screenshot (o tasto Canc)"
+                          className="rounded-md bg-rose-500/12 px-1.5 py-0.5 text-[8px] font-bold text-rose-600 hover:bg-rose-500/25 dark:text-rose-400 cursor-pointer"
+                        >
+                          Elimina
+                        </button>
+                      )
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>

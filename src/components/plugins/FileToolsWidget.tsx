@@ -4,6 +4,7 @@ import {
   FileToolId,
   FileToolResult,
   FileToolsPreferences,
+  FileToolsPreset,
 } from "../../types/plugins";
 
 function baseName(filePath: string): string {
@@ -155,6 +156,7 @@ const TOOL_CARDS: Array<{
 
 interface FileToolsExpandedCardProps {
   prefs: FileToolsPreferences;
+  onUpdatePrefs?: (patch: Partial<FileToolsPreferences>) => void;
   activeTool: FileToolId | null;
   filePaths: string[];
   isDragOver: boolean;
@@ -182,6 +184,7 @@ interface FileToolsExpandedCardProps {
 
 export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
   prefs,
+  onUpdatePrefs,
   activeTool,
   filePaths,
   isDragOver,
@@ -208,6 +211,8 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
   const [convertToJpeg, setConvertToJpeg] = useState<boolean>(
     prefs.defaultConvertToJpeg
   );
+  const [presetDraftName, setPresetDraftName] = useState("");
+  const resizePresets: FileToolsPreset[] = prefs.presets ?? [];
 
   // Opzioni Converti Formato
   const [targetFormat, setTargetFormat] = useState<"jpg" | "png" | "webp" | "bmp">(
@@ -487,6 +492,82 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
       {/* CONTROLLI SPECIFICI PER TOOL */}
       {activeTool === "resize" && (
         <div className="space-y-2 rounded-xl border border-black/8 bg-white/60 p-2 dark:border-white/10 dark:bg-white/[0.03]">
+          {(resizePresets.length > 0 || onUpdatePrefs) && (
+            <div className="flex flex-wrap items-center gap-1 border-b border-black/8 pb-1.5 dark:border-white/10">
+              {resizePresets.map((p) => (
+                <div
+                  key={p.id}
+                  className="flex items-center overflow-hidden rounded-md bg-black/[0.06] text-[8.5px] font-bold dark:bg-white/10"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setScalePct(p.scalePercent);
+                      setQualityPct(p.qualityPercent);
+                      setConvertToJpeg(p.convertToJpeg);
+                    }}
+                    title={`${p.scalePercent}% · Q${p.qualityPercent}%${p.convertToJpeg ? " · JPG" : ""}`}
+                    className="px-1.5 py-0.5 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                  >
+                    {p.label}
+                  </button>
+                  {onUpdatePrefs && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdatePrefs({
+                          presets: resizePresets.filter((x) => x.id !== p.id),
+                        })
+                      }
+                      title="Elimina preset"
+                      className="px-1 py-0.5 text-rose-500 hover:bg-rose-500/20 cursor-pointer"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              ))}
+              {onUpdatePrefs && resizePresets.length < 5 && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const clean = presetDraftName.trim();
+                    if (!clean) return;
+                    onUpdatePrefs({
+                      presets: [
+                        ...resizePresets,
+                        {
+                          id: `preset-${Date.now().toString(36)}`,
+                          label: clean,
+                          scalePercent: scalePct,
+                          qualityPercent: qualityPct,
+                          convertToJpeg,
+                        },
+                      ],
+                    });
+                    setPresetDraftName("");
+                  }}
+                  className="ml-auto flex items-center gap-1"
+                >
+                  <input
+                    type="text"
+                    value={presetDraftName}
+                    onChange={(e) => setPresetDraftName(e.target.value)}
+                    placeholder="Nuovo preset..."
+                    className="w-20 rounded border border-black/10 bg-white/80 px-1.5 py-0.5 text-[8.5px] outline-none dark:border-white/15 dark:bg-zinc-900"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!presetDraftName.trim()}
+                    className="rounded bg-black/10 px-1.5 py-0.5 text-[8.5px] font-bold disabled:opacity-35 dark:bg-white/15 cursor-pointer"
+                  >
+                    +Salva
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+
           <div className="space-y-1">
             <div className="flex items-center justify-between text-[9.5px] font-bold">
               <span>Ridimensionamento</span>

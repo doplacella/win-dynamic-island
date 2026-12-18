@@ -9,7 +9,10 @@ use std::os::windows::ffi::OsStrExt;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+
+static CLEAR_ON_EXIT: AtomicBool = AtomicBool::new(false);
 use tauri::{AppHandle, Emitter, Manager, State};
 use windows::core::{w, HSTRING};
 use windows::Win32::Foundation::HANDLE;
@@ -522,6 +525,23 @@ pub fn remove_drop_shelf_item(
     let payload = build_payload(&guard);
     let _ = app.emit("dropshelf:update", &payload);
     payload
+}
+
+#[tauri::command]
+pub fn set_dropshelf_clear_on_exit(enabled: bool) {
+    CLEAR_ON_EXIT.store(enabled, Ordering::SeqCst);
+}
+
+pub fn clear_dropshelf_on_exit(app: &AppHandle) {
+    if !CLEAR_ON_EXIT.load(Ordering::SeqCst) {
+        return;
+    }
+    let state = app.state::<DropShelfState>();
+    let mut guard = state.items.lock().unwrap();
+    if !guard.is_empty() {
+        guard.clear();
+        persist_items(&state.storage_path, &guard);
+    }
 }
 
 #[tauri::command]

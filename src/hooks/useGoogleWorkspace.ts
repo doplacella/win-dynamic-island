@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { CalendarEventItem, CreateCalendarEventInput, GoogleWorkspacePayload } from "../types/plugins";
+import { CalendarEventItem, CreateCalendarEventInput, GoogleWorkspacePayload, UpdateCalendarEventInput } from "../types/plugins";
 
 const EMPTY_GOOGLE_STATE: GoogleWorkspacePayload = {
   authenticated: false,
@@ -144,6 +144,21 @@ export function useGoogleWorkspace() {
     []
   );
 
+  const updateCalendarEvent = useCallback(
+    async (input: UpdateCalendarEventInput): Promise<CalendarEventItem> => {
+      const updated = await invoke<CalendarEventItem>(
+        "update_google_calendar_event",
+        { input }
+      );
+      return updated;
+    },
+    []
+  );
+
+  const deleteCalendarEvent = useCallback(async (eventId: string): Promise<void> => {
+    await invoke("delete_google_calendar_event", { eventId });
+  }, []);
+
   return {
     google,
     isSyncing,
@@ -154,6 +169,8 @@ export function useGoogleWorkspace() {
     refreshGoogle,
     syncSharedDriveFilter,
     createCalendarEvent,
+    updateCalendarEvent,
+    deleteCalendarEvent,
     openUrl,
   };
 }

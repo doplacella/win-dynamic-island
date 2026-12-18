@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   AppearancePreferences,
+  BarBehaviorPreferences,
   BatteryPreferences,
   CalendarPreferences,
   ClipboardPreferences,
@@ -20,6 +21,7 @@ import {
   PluginId,
   PomodoroPreferences,
   PomodoroState,
+  QuickActionsPreferences,
   RecentFilesPreferences,
   ScreenshotPreferences,
   SysMonPreferences,
@@ -29,6 +31,8 @@ import {
 } from "../types/plugins";
 import {
   APPEARANCE_PREFS_KEY,
+  BAR_BEHAVIOR_PREFS_KEY,
+  DEFAULT_BAR_BEHAVIOR_PREFS,
   BATTERY_PREFS_KEY,
   CALENDAR_PREFS_KEY,
   CLIPBOARD_PREFS_KEY,
@@ -48,6 +52,7 @@ import {
   DEFAULT_NETWORK_PREFS,
   DEFAULT_NOTES_PREFS,
   DEFAULT_POMODORO_PREFS,
+  DEFAULT_QUICKACTIONS_PREFS,
   DEFAULT_RECENT_FILES_PREFS,
   DEFAULT_SCREENSHOT_PREFS,
   DEFAULT_SYSMON_PREFS,
@@ -63,6 +68,7 @@ import {
   NETWORK_PREFS_KEY,
   NOTES_PREFS_KEY,
   POMODORO_PREFS_KEY,
+  QUICKACTIONS_PREFS_KEY,
   RECENT_FILES_PREFS_KEY,
   savePluginsList,
   savePrefJson,
@@ -101,23 +107,19 @@ import { useQuickActions } from "../hooks/useQuickActions";
 import { useNotes } from "../hooks/useNotes";
 import { SystemSettingsPayload } from "../hooks/useSystemSettings";
 import { MediaExpandedCard } from "./plugins/MediaWidget";
-import { SysMonExpandedCard } from "./plugins/SysMonWidget";
+import { SystemTelemetryExpandedCard, TelemetryTab } from "./plugins/SystemTelemetryWidget";
 import { VolumeExpandedCard } from "./plugins/VolumeWidget";
-import { PomodoroExpandedCard } from "./plugins/PomodoroWidget";
 import { WeatherExpandedCard } from "./plugins/WeatherWidget";
 import { MeetingsExpandedCard } from "./plugins/MeetingsWidget";
 import { ContactsExpandedCard } from "./plugins/WhatsAppWidget";
 import { CalendarExpandedCard } from "./plugins/CalendarWidget";
 import { DriveExpandedCard } from "./plugins/DriveWidget";
-import { DropShelfExpandedCard } from "./plugins/DropShelfWidget";
 import { FileToolsExpandedCard } from "./plugins/FileToolsWidget";
 import { ScreenshotExpandedCard } from "./plugins/ScreenshotWidget";
-import { ClipboardExpandedCard } from "./plugins/ClipboardWidget";
-import { NetworkExpandedCard } from "./plugins/NetworkWidget";
-import { BatteryExpandedCard } from "./plugins/BatteryWidget";
+import { ClipboardDropShelfExpandedCard } from "./plugins/ClipboardDropShelfWidget";
 import { QuickActionsExpandedCard } from "./plugins/QuickActionsWidget";
 import { SpotlightExpandedCard } from "./plugins/SpotlightWidget";
-import { NotesExpandedCard } from "./plugins/NotesWidget";
+import { FocusExpandedCard } from "./plugins/FocusWidget";
 
 const COLLAPSED_HEIGHT = 36;
 const ULTRA_COMPACT_HEIGHT = 26;
@@ -132,6 +134,7 @@ interface ActiveWorkspaceProps {
   mediaPrefs: MediaPreferences;
   onUpdateMediaPrefs: (next: MediaPreferences) => void;
   weatherPrefs: WeatherPreferences;
+  onUpdateWeatherPrefs: (next: WeatherPreferences) => void;
   pomodoroPrefs: PomodoroPreferences;
   pomodoro: PomodoroState;
   onPomodoroToggleRunning: () => void;
@@ -149,6 +152,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   mediaPrefs,
   onUpdateMediaPrefs,
   weatherPrefs,
+  onUpdateWeatherPrefs,
   pomodoroPrefs,
   pomodoro,
   onPomodoroToggleRunning,
@@ -172,9 +176,16 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   );
   const [dragOffsetX, setDragOffsetX] = useState<number>(0);
 
-  const [iconsRowWidth, setIconsRowWidth] = useState<number>(460);
+  const [iconsRowWidth, setIconsRowWidth] = useState<number>(420);
+  const [liveWidth, setLiveWidth] = useState<number>(420);
   const [contentHeight, setContentHeight] = useState<number>(0);
   const [liveHeight, setLiveHeight] = useState<number>(COLLAPSED_HEIGHT);
+  const [overflowOpen, setOverflowOpen] = useState<boolean>(false);
+  const [telemetryTab, setTelemetryTab] = useState<TelemetryTab>("sysmon");
+  const [barBehaviorPrefs, setBarBehaviorPrefs] =
+    useState<BarBehaviorPreferences>(() =>
+      loadSavedJson(BAR_BEHAVIOR_PREFS_KEY, DEFAULT_BAR_BEHAVIOR_PREFS)
+    );
 
   const [liveActivityPrefs, setLiveActivityPrefs] =
     useState<LiveActivityPreferences>(() =>
@@ -223,6 +234,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const [contactsPrefs, setContactsPrefs] = useState<ContactsPreferences>(() =>
     loadSavedJson(CONTACTS_PREFS_KEY, DEFAULT_CONTACTS_PREFS)
   );
+  const [quickActionsPrefs, setQuickActionsPrefs] =
+    useState<QuickActionsPreferences>(() =>
+      loadSavedJson(QUICKACTIONS_PREFS_KEY, DEFAULT_QUICKACTIONS_PREFS)
+    );
 
   const activePlugin: PluginId | null =
     hoveredPlugin ?? pinnedPlugin ?? liveActivityPlugin;
@@ -264,6 +279,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     addItem: addNoteItem,
     toggleDone: toggleNoteDone,
     togglePin: toggleNotePin,
+    setItemTag: setNoteTag,
     deleteItem: deleteNoteItem,
     clearCompleted: clearCompletedNotes,
   } = useNotes();
@@ -277,7 +293,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     toggleAppMute,
   } = useVolume();
 
-  const { weather, refresh } = useWeather(weatherPrefs.city);
+  const { weather, setCity, refresh } = useWeather(weatherPrefs.city);
   const {
     meetings,
     refreshMeetings,
@@ -307,6 +323,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     connectGoogle,
     refreshGoogle,
     createCalendarEvent,
+    updateCalendarEvent,
+    deleteCalendarEvent,
     openUrl,
   } = useGoogleWorkspace();
   const {
@@ -316,13 +334,18 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     openFile: openRecentLocalFile,
     openFileLocation: openRecentLocalFileLocation,
   } = useRecentFiles();
+  const isClipboardEnabledRef = useRef<boolean>(true);
+  isClipboardEnabledRef.current = plugins.some(
+    (p) => p.id === "clipboard" && p.enabled
+  );
+
   const handleDropDragEnterBar = useCallback(() => {
     if (closeTimerRef.current !== null) {
       window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
     }
-    if (dropShelfPrefs.autoOpenOnDrag) {
-      setHoveredPlugin("dropshelf");
+    if (dropShelfPrefs.autoOpenOnDrag && isClipboardEnabledRef.current) {
+      setHoveredPlugin("clipboard");
     }
   }, [dropShelfPrefs.autoOpenOnDrag]);
   const handleDropFilesDropped = useCallback(() => {
@@ -330,8 +353,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
     }
-    setPinnedPlugin("dropshelf");
-    setHoveredPlugin("dropshelf");
+    if (isClipboardEnabledRef.current) {
+      setPinnedPlugin("clipboard");
+      setHoveredPlugin("clipboard");
+    }
   }, []);
   const handleFileToolsDropped = useCallback(() => {
     if (closeTimerRef.current !== null) {
@@ -348,12 +373,14 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     feedbackMsg: dropShelfFeedback,
     errorMsg: dropShelfError,
     pickFiles: pickFilesForDropShelf,
+    addPaths: addPathsToDropShelf,
     removeItem: removeDropShelfItem,
     clearShelf: clearDropShelf,
     openItem: openDropShelfItem,
     revealItem: revealDropShelfItem,
     copyFilesToClipboard: copyDropShelfToClipboard,
     createZipArchive: createDropShelfZip,
+    setClearOnExit: setDropShelfClearOnExit,
   } = useDropShelf({
     onDragEnterBar: handleDropDragEnterBar,
     onFilesDropped: handleDropFilesDropped,
@@ -367,6 +394,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     refreshScreenshots,
     captureNow,
     openFile: openScreenshotFile,
+    deleteFile: deleteScreenshotFile,
     openFolder: openScreenshotsFolder,
     copyToClipboard: copyScreenshotToClipboard,
   } = useScreenshots();
@@ -454,8 +482,21 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     listen<string>("hotkey:open-plugin", (event) => {
-      const target = event.payload as PluginId;
+      const raw = event.payload;
+      const target = (
+        raw === "dropshelf"
+          ? "clipboard"
+          : raw === "pomodoro"
+          ? "notes"
+          : raw === "network" || raw === "battery"
+          ? "sysmon"
+          : raw
+      ) as PluginId;
+      if (raw === "network" || raw === "battery") {
+        setTelemetryTab(raw);
+      }
       if (target) {
+        setOverflowOpen(false);
         clearLiveActivityTimer();
         setLiveActivityPlugin(null);
         setPinnedPlugin((prev) => (prev === target ? null : target));
@@ -502,6 +543,12 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       setSysMonPrefs(loadSavedJson(SYSMON_PREFS_KEY, DEFAULT_SYSMON_PREFS));
       setWhatsappPrefs(loadSavedJson(WHATSAPP_PREFS_KEY, DEFAULT_WHATSAPP_PREFS));
       setContactsPrefs(loadSavedJson(CONTACTS_PREFS_KEY, DEFAULT_CONTACTS_PREFS));
+      setBarBehaviorPrefs(
+        loadSavedJson(BAR_BEHAVIOR_PREFS_KEY, DEFAULT_BAR_BEHAVIOR_PREFS)
+      );
+      setQuickActionsPrefs(
+        loadSavedJson(QUICKACTIONS_PREFS_KEY, DEFAULT_QUICKACTIONS_PREFS)
+      );
     };
 
     let unlisten: (() => void) | undefined;
@@ -553,7 +600,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     prevPomodoroSessionsRef.current = pomodoro.completedSessions;
 
     if ((justFinished || sessionsIncreased) && liveActivityPrefs.pomodoroComplete) {
-      triggerLiveActivity("pomodoro");
+      triggerLiveActivity("notes");
     }
   }, [
     pomodoro.isRunning,
@@ -564,17 +611,18 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     triggerLiveActivity,
   ]);
 
-  // 3. Riunione/Evento Google Calendar imminente (entro 2 minuti)
+  // 3. Riunione/Evento Google Calendar imminente (anticipo configurabile 2/5/10/15 min)
   const alertedEventsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!google.authenticated || !liveActivityPrefs.calendarAlert) return;
+    const leadMins = calendarPrefs.reminderMinutes ?? 2;
     for (const ev of google.events) {
       if (
         !ev.isPast &&
         !ev.isAllDay &&
         ev.startsInMinutes !== null &&
         ev.startsInMinutes >= 0 &&
-        ev.startsInMinutes <= 2 &&
+        ev.startsInMinutes <= leadMins &&
         !alertedEventsRef.current.has(ev.id)
       ) {
         alertedEventsRef.current.add(ev.id);
@@ -585,6 +633,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   }, [
     google.authenticated,
     google.events,
+    calendarPrefs.reminderMinutes,
     liveActivityPrefs.calendarAlert,
     triggerLiveActivity,
   ]);
@@ -603,6 +652,34 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     }
   }, [whatsapp.unreadCount, liveActivityPrefs.whatsappAlert, triggerLiveActivity]);
 
+  // 4B. Switch automatico profilo energetico al cambio alimentazione CA / Batteria
+  const lastPluggedStateRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!battery || !battery.hasBattery) return;
+    const isPlugged = Boolean(battery.isPluggedIn || battery.isCharging);
+    if (lastPluggedStateRef.current === null) {
+      lastPluggedStateRef.current = isPlugged;
+      return;
+    }
+    if (lastPluggedStateRef.current !== isPlugged) {
+      lastPluggedStateRef.current = isPlugged;
+      if (batteryPrefs.autoSwitchProfiles) {
+        const desired = isPlugged
+          ? batteryPrefs.preferredAcProfile
+          : batteryPrefs.preferredBatteryProfile;
+        if (desired && desired !== battery.powerProfile) {
+          selectPowerProfile(desired);
+        }
+      }
+    }
+  }, [
+    battery,
+    batteryPrefs.autoSwitchProfiles,
+    batteryPrefs.preferredAcProfile,
+    batteryPrefs.preferredBatteryProfile,
+    selectPowerProfile,
+  ]);
+
   // 5. Batteria scarica sotto la soglia configurata
   const lowBatteryAlertedRef = useRef<boolean>(false);
   useEffect(() => {
@@ -617,7 +694,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       liveActivityPrefs.batteryLow
     ) {
       lowBatteryAlertedRef.current = true;
-      triggerLiveActivity("battery");
+      setTelemetryTab("battery");
+      triggerLiveActivity("sysmon");
     }
   }, [
     battery,
@@ -639,6 +717,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     closeTimerRef.current = window.setTimeout(() => {
       setHoveredPlugin(null);
       setLiveActivityPlugin(null);
+      setOverflowOpen(false);
     }, 180);
   };
 
@@ -818,7 +897,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     if (expandedInnerEl) ro.observe(expandedInnerEl);
 
     return () => ro.disconnect();
-  }, [activePlugin, expandedInnerEl, plugins]);
+  }, [activePlugin, isOverflowDrawerVisible, expandedInnerEl, plugins]);
 
   useEffect(() => {
     if (activePlugin === "calendar" && google.authenticated) {
@@ -864,44 +943,76 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   ]);
 
   const enabledPlugins = plugins.filter((p) => p.enabled);
+  const visibleEnabledPlugins = enabledPlugins.filter((p) => {
+    if (
+      p.id === "meetings" &&
+      barBehaviorPrefs.autoHideMeetingsWhenIdle &&
+      !meetings.micInUse &&
+      !meetings.cameraInUse &&
+      activePlugin !== "meetings"
+    ) {
+      return false;
+    }
+    return true;
+  });
 
-  // Calcola una larghezza fissa unica basata sulla linguetta più larga tra i plugin abilitati
-  // (e sulla riga icone), così chiusa e aperta hanno sempre la stessa identica larghezza senza artefatti
-  const maxEnabledTabWidth = enabledPlugins.reduce((maxW, p) => {
-    switch (p.id) {
+  const maxVisibleIcons = barBehaviorPrefs.maxVisibleBarIcons;
+  const hasOverflowIcons =
+    maxVisibleIcons > 0 && visibleEnabledPlugins.length > maxVisibleIcons;
+  const primaryBarPlugins = hasOverflowIcons
+    ? visibleEnabledPlugins.slice(0, maxVisibleIcons)
+    : visibleEnabledPlugins;
+  const overflowBarPlugins = hasOverflowIcons
+    ? visibleEnabledPlugins.slice(maxVisibleIcons)
+    : [];
+
+  const getTabWidth = (pluginId: PluginId): number => {
+    switch (pluginId) {
       case "drive":
-        return Math.max(maxW, 496);
-      case "dropshelf":
-        return Math.max(maxW, 430);
+        return 496;
+      case "clipboard":
+        return 520;
+      case "notes":
+        return 520;
       case "filetools":
-        return Math.max(maxW, 504);
+        return 504;
       case "meetings":
-        return Math.max(maxW, 436);
+        return 436;
       case "calendar":
-        return Math.max(maxW, 496);
+        return 496;
       case "weather":
-        return Math.max(maxW, 480);
+        return 480;
       case "screenshot":
-        return Math.max(maxW, 496);
+        return 496;
       case "media": {
         const showR = mediaPrefs.showRadio ?? true;
         const showL = mediaPrefs.showLyrics;
-        if (showL && showR) return Math.max(maxW, 708);
-        if (showL || showR) return Math.max(maxW, 496);
-        return Math.max(maxW, 340);
+        if (showL && showR) return 708;
+        if (showL || showR) return 496;
+        return 340;
       }
       case "whatsapp":
-        return Math.max(maxW, 520);
+        return 520;
       case "spotlight":
-        return Math.max(maxW, 476);
+        return 476;
+      case "sysmon":
+        return 432;
       default:
-        return Math.max(maxW, 340);
+        return 360;
     }
-  }, 340);
+  };
 
-  const fixedBarWidth = Math.max(96, iconsRowWidth, maxEnabledTabWidth);
+  // Larghezza adattiva: da chiusa occupa solo la riga icone reale, espandendosi orizzontalmente solo quando serve
+  const collapsedWidth = Math.max(96, iconsRowWidth);
+  const isOverflowDrawerVisible =
+    hasOverflowIcons && overflowOpen && !activePlugin;
+  const targetWidth = activePlugin
+    ? Math.max(collapsedWidth, getTabWidth(activePlugin))
+    : isOverflowDrawerVisible
+    ? Math.max(collapsedWidth, 300)
+    : collapsedWidth;
   const targetHeight =
-    activePlugin && contentHeight > 0
+    (activePlugin || isOverflowDrawerVisible) && contentHeight > 0
       ? COLLAPSED_HEIGHT + contentHeight
       : COLLAPSED_HEIGHT;
 
@@ -922,19 +1033,50 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   }, [activePlugin]);
 
   useEffect(() => {
-    if (activePlugin === "sysmon") {
+    setDropShelfClearOnExit(Boolean(dropShelfPrefs.clearOnExit));
+  }, [dropShelfPrefs.clearOnExit, setDropShelfClearOnExit]);
+
+  useEffect(() => {
+    if (activePlugin === "sysmon" && telemetryTab === "sysmon") {
       invoke("set_sysmon_detailed_active", { active: true }).catch(() => {});
       return () => {
         invoke("set_sysmon_detailed_active", { active: false }).catch(() => {});
       };
     }
-  }, [activePlugin]);
+  }, [activePlugin, telemetryTab]);
 
   useEffect(() => {
-    if (activePlugin === "battery") {
+    if (activePlugin === "sysmon" && telemetryTab === "battery") {
       invoke("set_battery_detailed_active", { active: true }).catch(() => {});
       return () => {
         invoke("set_battery_detailed_active", { active: false }).catch(() => {});
+      };
+    }
+  }, [activePlugin, telemetryTab]);
+
+  useEffect(() => {
+    if (activePlugin === "screenshot") {
+      invoke("set_screenshot_detailed_active", { active: true }).catch(() => {});
+      return () => {
+        invoke("set_screenshot_detailed_active", { active: false }).catch(() => {});
+      };
+    }
+  }, [activePlugin]);
+
+  useEffect(() => {
+    if (activePlugin === "drive") {
+      invoke("set_recent_files_detailed_active", { active: true }).catch(() => {});
+      return () => {
+        invoke("set_recent_files_detailed_active", { active: false }).catch(() => {});
+      };
+    }
+  }, [activePlugin]);
+
+  useEffect(() => {
+    if (activePlugin === "whatsapp") {
+      invoke("set_whatsapp_detailed_active", { active: true }).catch(() => {});
+      return () => {
+        invoke("set_whatsapp_detailed_active", { active: false }).catch(() => {});
       };
     }
   }, [activePlugin]);
@@ -981,13 +1123,13 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   ]);
 
   useEffect(() => {
-    if (activePlugin === "network") {
+    if (activePlugin === "sysmon" && telemetryTab === "network") {
       invoke("set_network_detailed_active", { active: true }).catch(() => {});
       return () => {
         invoke("set_network_detailed_active", { active: false }).catch(() => {});
       };
     }
-  }, [activePlugin]);
+  }, [activePlugin, telemetryTab]);
 
   const lastSentBoundsRef = useRef<{
     x: number;
@@ -1004,14 +1146,18 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       if (cancelled) return;
       if (notchRef.current) {
         const rect = notchRef.current.getBoundingClientRect();
-        if (rect.height > 0) {
+        if (rect.height > 0 && rect.width > 0) {
           const roundedH = Math.round(rect.height * 2) / 2;
+          const roundedInnerW = Math.round(rect.width * 2) / 2;
           setLiveHeight((prev) =>
             Math.abs(prev - roundedH) > 0.25 ? roundedH : prev
           );
+          setLiveWidth((prev) =>
+            Math.abs(prev - roundedInnerW) > 0.5 ? roundedInnerW : prev
+          );
 
           const nextX = Math.round((rect.left - EAR_RADIUS) * 2) / 2;
-          const nextW = Math.round((fixedBarWidth + EAR_RADIUS * 2) * 2) / 2;
+          const nextW = Math.round((roundedInnerW + EAR_RADIUS * 2) * 2) / 2;
           const prevB = lastSentBoundsRef.current;
 
           if (
@@ -1034,7 +1180,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
             }).catch(() => {});
           }
 
-          if (Math.abs(rect.height - targetHeight) < 0.35) {
+          if (
+            Math.abs(rect.height - targetHeight) < 0.35 &&
+            Math.abs(rect.width - targetWidth) < 0.5
+          ) {
             framesAtTarget += 1;
           } else {
             framesAtTarget = 0;
@@ -1061,7 +1210,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", handleResize);
     };
-  }, [fixedBarWidth, targetHeight]);
+  }, [targetWidth, targetHeight]);
 
   const todayIsoStr = (() => {
     const d = new Date();
@@ -1083,11 +1232,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
 
   const upcomingMeetEvent = google.authenticated
     ? google.events.find(
-        (e) =>
-          !e.isPast &&
-          Boolean(e.meetLink) &&
-          e.dateIso >= todayIsoStr
-      ) ?? null
+        (e) => !e.isPast && Boolean(e.meetLink) && e.dateIso >= todayIsoStr
+      ) ??
+      google.events.find((e) => !e.isPast && e.dateIso === todayIsoStr) ??
+      null
     : null;
 
   const pendingNotesCount = notes.items.filter(
@@ -1104,7 +1252,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     appearancePrefs.motionPreset
   );
 
-  const safeW = Math.max(80, fixedBarWidth);
+  const safeW = Math.max(80, liveWidth);
   const safeH = Math.max(COLLAPSED_HEIGHT, liveHeight);
   const svgW = safeW + EAR_RADIUS * 2;
   const svgH = safeH;
@@ -1186,6 +1334,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         suppressHoverUntilRef.current = 0;
         if (pinnedPlugin) setPinnedPlugin(null);
         if (liveActivityPlugin) setLiveActivityPlugin(null);
+        if (overflowOpen) setOverflowOpen(false);
       }}
     >
       <motion.div
@@ -1193,7 +1342,6 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         initial={false}
         style={
           {
-            width: fixedBarWidth,
             "--wdi-scroll-track": notchScrollVars.track,
             "--wdi-scroll-track-border": notchScrollVars.trackBorder,
             "--wdi-scroll-thumb": notchScrollVars.thumb,
@@ -1202,6 +1350,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           } as React.CSSProperties
         }
         animate={{
+          width: targetWidth,
           height: targetHeight,
         }}
         transition={containerTransition}
@@ -1297,12 +1446,12 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           style={{ height: COLLAPSED_HEIGHT }}
           className="flex shrink-0 items-center justify-center gap-1 px-4"
         >
-          {enabledPlugins.length === 0 ? (
+          {primaryBarPlugins.length === 0 ? (
             <span className="px-1.5 text-[11px] font-semibold opacity-70">
               Dynamic Island
             </span>
           ) : (
-            enabledPlugins.map((plugin) => {
+            primaryBarPlugins.map((plugin) => {
               const isActive = activePlugin === plugin.id;
               const isPinned = pinnedPlugin === plugin.id;
               const isDraggingThis = draggingPluginId === plugin.id;
@@ -1315,12 +1464,12 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                   }}
                   type="button"
                   title={
-                    plugin.id === "battery" && battery
+                    plugin.id === "sysmon" && battery
                       ? battery.hasBattery
-                        ? `Batteria: ${battery.percent}%${
-                            battery.isCharging ? " (In carica)" : ""
-                          } · ${battery.powerProfileLabel} (trascina per riordinare)`
-                        : `Alimentazione CA · ${battery.powerProfileLabel} (trascina per riordinare)`
+                        ? `${plugin.label} · Bat ${battery.percent}%${
+                            battery.isCharging ? "⚡" : ""
+                          } (trascina per riordinare)`
+                        : `${plugin.label} · CA (trascina per riordinare)`
                       : `${plugin.label} (trascina per riordinare)`
                   }
                   aria-label={plugin.label}
@@ -1426,6 +1575,34 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
             })
           )}
 
+          {/* Pulsante Overflow `⋯` per icone secondarie */}
+          {hasOverflowIcons && (
+            <button
+              type="button"
+              title={`Altri ${overflowBarPlugins.length} widget`}
+              aria-label="Altri widget"
+              onMouseEnter={() => {
+                clearCloseTimer();
+                setHoveredPlugin(null);
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                clearLiveActivityTimer();
+                setLiveActivityPlugin(null);
+                setHoveredPlugin(null);
+                setPinnedPlugin(null);
+                setOverflowOpen((v) => !v);
+              }}
+              className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-extrabold transition cursor-pointer ${
+                isOverflowDrawerVisible
+                  ? "bg-black/12 dark:bg-white/18"
+                  : "text-zinc-900 hover:bg-black/10 dark:text-white dark:hover:bg-white/15"
+              }`}
+            >
+              ⋯
+            </button>
+          )}
+
           {/* Separatore verticale */}
           <div className="mx-0.5 h-4 w-px bg-black/15 dark:bg-white/15" />
 
@@ -1503,6 +1680,60 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           }}
           className="w-full overflow-hidden rounded-b-[20px]"
         >
+          {isOverflowDrawerVisible && (
+            <motion.div
+              key="wdi-overflow-drawer"
+              ref={setExpandedInnerEl}
+              initial={contentMotion.initial}
+              animate={contentMotion.animate}
+              transition={contentMotion.transition}
+              className="px-3.5 pb-3 pt-1"
+            >
+              <div className="mb-2 h-px w-full bg-black/10 dark:bg-white/10" />
+              <div className="grid grid-cols-4 gap-1.5">
+                {overflowBarPlugins.map((plugin) => (
+                  <button
+                    key={plugin.id}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setOverflowOpen(false);
+                      clearLiveActivityTimer();
+                      setLiveActivityPlugin(null);
+                      setPinnedPlugin(plugin.id);
+                    }}
+                    className="group flex flex-col items-center justify-center gap-1 rounded-xl border border-black/8 bg-black/[0.03] px-1.5 py-2 text-center transition hover:bg-black/[0.08] dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.1] cursor-pointer"
+                  >
+                    <PluginIcon
+                      id={plugin.id}
+                      media={media}
+                      volume={volume}
+                      pomodoro={pomodoro}
+                      weather={weather}
+                      sysmon={sysmon}
+                      network={network}
+                      battery={battery}
+                      calendarHasUpcoming={calendarHasUpcoming}
+                      isHighlighted={false}
+                      screenshotCount={screenshots.items.length}
+                      clipboardCount={clipboard.items.length}
+                      pendingNotesCount={pendingNotesCount}
+                      whatsappUnreadCount={whatsapp.unreadCount}
+                      dropshelfCount={dropShelf.items.length}
+                      isDropTargetOver={isDragOverBar}
+                      micInUse={meetings.micInUse}
+                      cameraInUse={meetings.cameraInUse}
+                      micMuted={meetings.micMuted}
+                      weatherIconStyle={appearancePrefs.weatherIconStyle}
+                    />
+                    <span className="line-clamp-1 w-full text-[8.5px] font-semibold leading-tight opacity-85">
+                      {plugin.label}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </motion.div>
+          )}
           {activePlugin && (
             <motion.div
               key={activePlugin}
@@ -1524,6 +1755,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     karaokeHighlightMode={mediaPrefs.karaokeHighlightMode}
                     karaokeFontSize={mediaPrefs.karaokeFontSize}
                     lyricsOffsetMs={mediaPrefs.lyricsOffsetMs}
+                    audioOutputDevices={volume?.outputDevices ?? []}
+                    activeAudioDeviceId={volume?.activeDeviceId ?? ""}
+                    onSelectAudioOutputDevice={selectOutputDevice}
                     onToggleLyrics={() => {
                       onUpdateMediaPrefs({
                         ...mediaPrefs,
@@ -1635,6 +1869,12 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                   <MeetingsExpandedCard
                     meetings={meetings}
                     upcomingMeetEvent={upcomingMeetEvent}
+                    onOpenCalendar={() => {
+                      clearLiveActivityTimer();
+                      setLiveActivityPlugin(null);
+                      setPinnedPlugin("calendar");
+                      setHoveredPlugin("calendar");
+                    }}
                     onToggleMicMute={toggleMicMute}
                     onSetMicVolume={setMicVolume}
                     onLaunchPlatform={launchMeetingPlatform}
@@ -1651,37 +1891,22 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     onRefresh={refreshGoogle}
                     onSaveCredentialsAndConnect={saveCredentialsAndConnect}
                     onCreateEvent={createCalendarEvent}
+                    onUpdateEvent={updateCalendarEvent}
+                    onDeleteEvent={deleteCalendarEvent}
                     onOpenUrl={openUrl}
-                  />
-                )}
-
-                {activePlugin === "dropshelf" && (
-                  <DropShelfExpandedCard
-                    shelf={dropShelf}
-                    isDragOverBar={isDragOverBar}
-                    isBusy={isDropShelfBusy}
-                    feedbackMsg={dropShelfFeedback}
-                    errorMsg={dropShelfError}
-                    onPickFiles={pickFilesForDropShelf}
-                    onRemoveItem={removeDropShelfItem}
-                    onClearShelf={clearDropShelf}
-                    onOpenItem={openDropShelfItem}
-                    onRevealItem={revealDropShelfItem}
-                    onCopyFilesToClipboard={copyDropShelfToClipboard}
-                    onCreateZipArchive={createDropShelfZip}
-                    onSendToFileTools={(paths) => {
-                      if (paths.length > 0) {
-                        fileTools.loadFilesFromExternal(paths);
-                        setPinnedPlugin("filetools");
-                        setHoveredPlugin("filetools");
-                      }
-                    }}
                   />
                 )}
 
                 {activePlugin === "filetools" && (
                   <FileToolsExpandedCard
                     prefs={fileToolsPrefs}
+                    onUpdatePrefs={(patch) => {
+                      setFileToolsPrefs((prev) => {
+                        const next = { ...prev, ...patch };
+                        savePrefJson(FILETOOLS_PREFS_KEY, next);
+                        return next;
+                      });
+                    }}
                     activeTool={fileTools.activeTool}
                     filePaths={fileTools.filePaths}
                     isDragOver={fileTools.isDragOver}
@@ -1712,6 +1937,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     onRefreshRecent={refreshRecentFiles}
                     onOpenRecentFile={openRecentLocalFile}
                     onOpenRecentLocation={openRecentLocalFileLocation}
+                    onAddToShelf={(fp) => {
+                      addPathsToDropShelf([fp]);
+                    }}
                     google={google}
                     drivePrefs={drivePrefs}
                     isSyncingGoogle={isGoogleSyncing}
@@ -1731,31 +1959,72 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     onRefresh={refreshScreenshots}
                     onOpenFolder={openScreenshotsFolder}
                     onOpenFile={openScreenshotFile}
+                    onDeleteFile={deleteScreenshotFile}
+                    onSendToShelf={(fp) => {
+                      addPathsToDropShelf([fp]);
+                      setPinnedPlugin("clipboard");
+                      setHoveredPlugin("clipboard");
+                    }}
+                    onSendToFileTools={(fp) => {
+                      fileTools.loadFilesFromExternal([fp]);
+                      setPinnedPlugin("filetools");
+                      setHoveredPlugin("filetools");
+                    }}
                     onCopyToClipboard={copyScreenshotToClipboard}
                   />
                 )}
 
                 {activePlugin === "clipboard" && (
-                  <ClipboardExpandedCard
+                  <ClipboardDropShelfExpandedCard
                     clipboard={clipboard}
-                    prefs={clipboardPrefs}
-                    feedbackId={clipboardFeedbackId}
-                    onTriggerItem={handleTriggerClipboard}
-                    onTogglePin={togglePinClipboardItem}
-                    onDeleteItem={deleteClipboardItem}
-                    onClearHistory={() => clearClipboardHistory(false)}
+                    clipboardPrefs={clipboardPrefs}
+                    clipboardFeedbackId={clipboardFeedbackId}
+                    onTriggerClipboardItem={handleTriggerClipboard}
+                    onTogglePinClipboard={togglePinClipboardItem}
+                    onDeleteClipboardItem={deleteClipboardItem}
+                    onClearClipboardHistory={() => clearClipboardHistory(false)}
+                    onSendClipboardToNotes={(text) => {
+                      addNoteItem(text, true);
+                      setPinnedPlugin("notes");
+                      setHoveredPlugin("notes");
+                    }}
+                    shelf={dropShelf}
+                    isDragOverBar={isDragOverBar}
+                    isDropShelfBusy={isDropShelfBusy}
+                    dropShelfFeedbackMsg={dropShelfFeedback}
+                    dropShelfErrorMsg={dropShelfError}
+                    onPickFiles={pickFilesForDropShelf}
+                    onRemoveShelfItem={removeDropShelfItem}
+                    onClearShelf={clearDropShelf}
+                    onOpenShelfItem={openDropShelfItem}
+                    onRevealShelfItem={revealDropShelfItem}
+                    onCopyFilesToClipboard={copyDropShelfToClipboard}
+                    onCreateZipArchive={createDropShelfZip}
+                    onSendToFileTools={(paths) => {
+                      if (paths.length > 0) {
+                        fileTools.loadFilesFromExternal(paths);
+                        setPinnedPlugin("filetools");
+                        setHoveredPlugin("filetools");
+                      }
+                    }}
                   />
                 )}
 
                 {activePlugin === "notes" && (
-                  <NotesExpandedCard
+                  <FocusExpandedCard
                     notes={notes}
-                    prefs={notesPrefs}
-                    onAddItem={addNoteItem}
-                    onToggleDone={toggleNoteDone}
-                    onTogglePin={toggleNotePin}
-                    onDeleteItem={deleteNoteItem}
-                    onClearCompleted={clearCompletedNotes}
+                    notesPrefs={notesPrefs}
+                    onAddNote={addNoteItem}
+                    onToggleNoteDone={toggleNoteDone}
+                    onToggleNotePin={toggleNotePin}
+                    onSetNoteTag={setNoteTag}
+                    onDeleteNote={deleteNoteItem}
+                    onClearCompletedNotes={clearCompletedNotes}
+                    pomodoro={pomodoro}
+                    pomodoroPrefs={pomodoroPrefs}
+                    onPomodoroToggleRunning={onPomodoroToggleRunning}
+                    onPomodoroReset={onPomodoroReset}
+                    onPomodoroSwitchPhase={onPomodoroSwitchPhase}
                   />
                 )}
 
@@ -1765,36 +2034,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     prefs={weatherPrefs}
                     iconStyle={appearancePrefs.weatherIconStyle}
                     onRefresh={refresh}
-                  />
-                )}
-
-                {activePlugin === "pomodoro" && (
-                  <PomodoroExpandedCard
-                    pomodoro={pomodoro}
-                    prefs={pomodoroPrefs}
-                    onToggleRunning={onPomodoroToggleRunning}
-                    onReset={onPomodoroReset}
-                    onSwitchPhase={onPomodoroSwitchPhase}
-                  />
-                )}
-
-                {activePlugin === "network" && (
-                  <NetworkExpandedCard
-                    network={network}
-                    dlHistory={dlHistory}
-                    ulHistory={ulHistory}
-                    prefs={networkPrefs}
-                    onResetSession={resetNetworkSession}
-                  />
-                )}
-
-                {activePlugin === "battery" && (
-                  <BatteryExpandedCard
-                    battery={battery}
-                    profileError={profileError}
-                    brightnessError={brightnessError}
-                    onSelectProfile={selectPowerProfile}
-                    onSetBrightness={setBrightnessPercent}
+                    onSelectCity={(cityName) => {
+                      setCity(cityName);
+                      onUpdateWeatherPrefs({ ...weatherPrefs, city: cityName });
+                    }}
                   />
                 )}
 
@@ -1838,6 +2081,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 {activePlugin === "quickactions" && (
                   <QuickActionsExpandedCard
                     quickActions={quickActions}
+                    enabledActions={quickActionsPrefs.enabledActions}
                     actionError={quickActionError}
                     busyAction={quickBusyAction}
                     onToggleBluetooth={toggleBluetooth}
@@ -1847,13 +2091,25 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 )}
 
                 {activePlugin === "sysmon" && (
-                  <SysMonExpandedCard
+                  <SystemTelemetryExpandedCard
+                    activeTab={telemetryTab}
+                    onSelectTab={setTelemetryTab}
                     sysmon={sysmon}
-                    prefs={sysMonPrefs}
+                    sysMonPrefs={sysMonPrefs}
                     cpuHistory={cpuHistory}
                     ramHistory={ramHistory}
                     killError={killError}
                     onTerminateProcess={terminateProcess}
+                    network={network}
+                    networkPrefs={networkPrefs}
+                    dlHistory={dlHistory}
+                    ulHistory={ulHistory}
+                    onResetNetworkSession={resetNetworkSession}
+                    battery={battery}
+                    profileError={profileError}
+                    brightnessError={brightnessError}
+                    onSelectPowerProfile={selectPowerProfile}
+                    onSetBrightness={setBrightnessPercent}
                   />
                 )}
             </motion.div>
@@ -2416,7 +2672,16 @@ export const DynamicIsland: React.FC<{
     });
 
     listen<string>("hotkey:open-plugin", (event) => {
-      const target = event.payload as PluginId;
+      const raw = event.payload;
+      const target = (
+        raw === "dropshelf"
+          ? "clipboard"
+          : raw === "pomodoro"
+          ? "notes"
+          : raw === "network" || raw === "battery"
+          ? "sysmon"
+          : raw
+      ) as PluginId;
       if (!target) return;
       setUltraCompact((wasUltra) => {
         if (wasUltra) {
@@ -2472,6 +2737,11 @@ export const DynamicIsland: React.FC<{
     savePrefJson(MEDIA_PREFS_KEY, next);
   }, []);
 
+  const handleUpdateWeatherPrefs = useCallback((next: WeatherPreferences) => {
+    setWeatherPrefs(next);
+    savePrefJson(WEATHER_PREFS_KEY, next);
+  }, []);
+
   const handleEnterUltraCompact = useCallback(() => {
     setUltraCompact(true);
     invoke("set_ultra_compact_mode", { enabled: true }).catch(console.error);
@@ -2522,6 +2792,7 @@ export const DynamicIsland: React.FC<{
       mediaPrefs={mediaPrefs}
       onUpdateMediaPrefs={handleUpdateMediaPrefs}
       weatherPrefs={weatherPrefs}
+      onUpdateWeatherPrefs={handleUpdateWeatherPrefs}
       pomodoroPrefs={pomodoroPrefs}
       pomodoro={pomodoro}
       onPomodoroToggleRunning={toggleRunning}

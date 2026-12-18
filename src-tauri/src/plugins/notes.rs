@@ -7,12 +7,27 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+fn default_note_tag() -> String {
+    "none".to_string()
+}
+
+fn normalize_note_tag(raw: Option<String>) -> String {
+    match raw.as_deref().map(str::trim).map(str::to_ascii_lowercase).as_deref() {
+        Some("lavoro") => "lavoro".to_string(),
+        Some("personale") => "personale".to_string(),
+        Some("urgente") => "urgente".to_string(),
+        _ => "none".to_string(),
+    }
+}
+
 pub struct NoteItem {
     pub id: String,
     pub text: String,
     pub is_todo: bool,
     pub done: bool,
     pub pinned: bool,
+    #[serde(default = "default_note_tag")]
+    pub tag: String,
     pub created_at_unix: i64,
     pub time_label: String,
 }
@@ -106,10 +121,12 @@ pub fn get_notes_state(state: State<'_, NotesState>) -> NotesStatePayload {
 pub fn add_note_item(
     text: String,
     is_todo: bool,
+    tag: Option<String>,
     app: AppHandle,
     state: State<'_, NotesState>,
 ) -> NotesStatePayload {
     let clean = text.trim().to_string();
+    let normalized_tag = normalize_note_tag(tag);
     let mut guard = state.data.lock().unwrap();
     if !clean.is_empty() {
         let now_ts = Utc::now().timestamp();
@@ -121,6 +138,7 @@ pub fn add_note_item(
                 is_todo,
                 done: false,
                 pinned: false,
+                tag: normalized_tag,
                 created_at_unix: now_ts,
                 time_label: "Adesso".to_string(),
             },
@@ -161,6 +179,26 @@ pub fn toggle_note_pin(
     let mut guard = state.data.lock().unwrap();
     if let Some(item) = guard.items.iter_mut().find(|i| i.id == id) {
         item.pinned = !item.pinned;
+    }
+    sort_and_refresh(&mut guard.items);
+    persist_notes(&state.storage_path, &guard);
+
+    let payload = build_payload(&guard);
+    let _ = app.emit("notes:update", &payload);
+    payload
+}
+
+#[tauri::command]
+pub fn set_note_tag(
+    id: String,
+    tag: String,
+    app: AppHandle,
+    state: State<'_, NotesState>,
+) -> NotesStatePayload {
+    let normalized = normalize_note_tag(Some(tag));
+    let mut guard = state.data.lock().unwrap();
+    if let Some(item) = guard.items.iter_mut().find(|i| i.id == id) {
+        item.tag = normalized;
     }
     sort_and_refresh(&mut guard.items);
     persist_notes(&state.storage_path, &guard);

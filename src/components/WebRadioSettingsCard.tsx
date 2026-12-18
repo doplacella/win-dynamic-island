@@ -588,7 +588,7 @@ export const WebRadioSettingsCard: React.FC<WebRadioSettingsCardProps> = ({
                 <div className="space-y-2 border-t border-zinc-200/80 bg-white/80 p-3 dark:border-zinc-800 dark:bg-zinc-900/70">
                   <div className="space-y-1.5">
                     <label className="block text-[10px] font-semibold opacity-70">
-                      URL Flusso Audio (MP3/AAC diretto)
+                      URL Flusso Audio (MP3/AAC/OGG diretto — non HLS .m3u8)
                     </label>
                     <input
                       type="text"

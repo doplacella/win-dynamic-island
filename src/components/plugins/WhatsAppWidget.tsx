@@ -134,6 +134,8 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
   onClearAll,
 }) => {
   const [searchQuery, setSearchQuery] = useState("");
+  const [channelFilter, setChannelFilter] = useState<"all" | "phone" | "email">("all");
+  const [copiedContactVal, setCopiedContactVal] = useState<string | null>(null);
   const [selectedContactId, setSelectedContactId] = useState<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
 
@@ -154,8 +156,29 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
     return c.isStarred && !contactsPrefs.removedStarredIds.includes(c.resourceName);
   };
 
+  const matchesChannel = (c: GoogleContactItem) => {
+    if (channelFilter === "phone") return Boolean(c.phone);
+    if (channelFilter === "email") return Boolean(c.email);
+    return true;
+  };
+
+  const recentContacts = useMemo(() => {
+    const ids = contactsPrefs.recentIds ?? [];
+    const byId = new Map(contacts.items.map((c) => [c.resourceName, c]));
+    return ids
+      .map((id) => byId.get(id))
+      .filter((c): c is GoogleContactItem => Boolean(c))
+      .slice(0, 4);
+  }, [contacts.items, contactsPrefs.recentIds]);
+
+  const recordRecentContact = (id: string) => {
+    const prev = contactsPrefs.recentIds ?? [];
+    const next = [id, ...prev.filter((x) => x !== id)].slice(0, 4);
+    onUpdateContactsPrefs({ recentIds: next });
+  };
+
   const favorites = useMemo(() => {
-    const favs = contacts.items.filter(isFavoriteContact);
+    const favs = contacts.items.filter((c) => isFavoriteContact(c) && matchesChannel(c));
     const orderMap = new Map<string, number>();
     contactsPrefs.orderedFavoriteIds.forEach((id, idx) => orderMap.set(id, idx));
 
@@ -167,7 +190,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
       if (ib !== undefined) return 1;
       return a.displayName.toLowerCase().localeCompare(b.displayName.toLowerCase(), "it");
     });
-  }, [contacts.items, contactsPrefs.addedFavoriteIds, contactsPrefs.removedStarredIds, contactsPrefs.orderedFavoriteIds]);
+  }, [contacts.items, contactsPrefs.addedFavoriteIds, contactsPrefs.removedStarredIds, contactsPrefs.orderedFavoriteIds, channelFilter]);
 
   const favoritesRef = useRef<GoogleContactItem[]>(favorites);
   favoritesRef.current = favorites;
@@ -205,10 +228,10 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
         const n = normalizeSearch(c.displayName);
         const e = normalizeSearch(c.email ?? "");
         const p = normalizeSearch(c.phone ?? "");
-        return n.includes(q) || e.includes(q) || p.includes(q);
+        return (n.includes(q) || e.includes(q) || p.includes(q)) && matchesChannel(c);
       })
       .slice(0, 40);
-  }, [contacts.items, searchQuery]);
+  }, [contacts.items, searchQuery, channelFilter]);
 
   const selectedContact = useMemo(
     () => contacts.items.find((c) => c.resourceName === selectedContactId) ?? null,
@@ -343,6 +366,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
       suppressClickRef.current = false;
       return;
     }
+    recordRecentContact(c.resourceName);
     if (contactsPrefs.defaultClickAction === "whatsapp" && c.phone) {
       onContactAction("whatsapp", c.phone);
       return;
@@ -493,6 +517,46 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                   >
                     ×
                   </button>
+                )}
+              </div>
+
+              <div className="mt-1 flex items-center justify-between gap-1">
+                <div className="flex items-center gap-0.5">
+                  {(
+                    [
+                      { id: "all", label: "Tutti" },
+                      { id: "phone", label: "Tel" },
+                      { id: "email", label: "Email" },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setChannelFilter(f.id)}
+                      className={`rounded px-1.5 py-0.2 text-[8px] font-bold transition cursor-pointer ${
+                        channelFilter === f.id
+                          ? "bg-sky-500 text-white"
+                          : "bg-black/[0.05] opacity-75 hover:opacity-100 dark:bg-white/10"
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+                {recentContacts.length > 0 && !isSearching && (
+                  <div className="flex items-center gap-0.5 min-w-0">
+                    {recentContacts.map((rc) => (
+                      <button
+                        key={rc.resourceName}
+                        type="button"
+                        title={`Recente: ${rc.displayName}`}
+                        onClick={() => setSelectedContactId(rc.resourceName)}
+                        className="rounded-full bg-sky-500/15 px-1.5 py-0.2 text-[7.5px] font-bold text-sky-700 hover:bg-sky-500/25 dark:text-sky-300 cursor-pointer"
+                      >
+                        {shortFirstName(rc.displayName).slice(0, 6)}
+                      </button>
+                    ))}
+                  </div>
                 )}
               </div>
 
@@ -659,17 +723,6 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                             : "border-black/5 bg-white/65 hover:bg-white/95 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.1] cursor-grab"
                         }`}
                       >
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleFavorite(c);
-                          }}
-                          title="Rimuovi dai Preferiti"
-                          className="absolute right-0.5 top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/15 text-[8.5px] font-bold leading-none opacity-0 transition hover:bg-rose-500 hover:text-white group-hover:opacity-100 dark:bg-white/15 cursor-pointer"
-                        >
-                          ×
-                        </button>
                         <ContactAvatar
                           name={c.displayName}
                           photoUrl={c.photoUrl}
@@ -743,6 +796,21 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                   className="rounded-lg border border-black/10 bg-black/[0.04] px-1.5 py-0.5 text-[8.5px] font-bold transition hover:bg-black/10 dark:border-white/15 dark:bg-white/[0.06] cursor-pointer"
                 >
                   Tel
+                </button>
+              )}
+              {(selectedContact.phone || selectedContact.email) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const val = selectedContact.phone || selectedContact.email || "";
+                    navigator.clipboard?.writeText(val).catch(() => {});
+                    setCopiedContactVal(selectedContact.resourceName);
+                    window.setTimeout(() => setCopiedContactVal(null), 1400);
+                  }}
+                  title="Copia numero o email negli appunti"
+                  className="rounded-lg border border-black/10 bg-black/[0.04] px-1.5 py-0.5 text-[8.5px] font-bold transition hover:bg-black/10 dark:border-white/15 dark:bg-white/[0.06] cursor-pointer"
+                >
+                  {copiedContactVal === selectedContact.resourceName ? "OK!" : "Copia"}
                 </button>
               )}
             </div>

@@ -801,10 +801,7 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
     let notify_clone = refresh_notify.clone();
 
     tauri::async_runtime::spawn(async move {
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(12))
-            .build()
-            .expect("Errore creazione client HTTP Google");
+        let client = crate::http_client::shared_http_client().clone();
 
         let mut last_contacts_attempt: Option<Instant> = None;
         let mut tried_profile_fetch = false;
@@ -1545,10 +1542,7 @@ pub async fn create_google_calendar_event(
         return Err(reason);
     }
 
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(12))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = crate::http_client::shared_http_client().clone();
 
     let access_token = ensure_valid_token(
         &client,
@@ -1687,6 +1681,270 @@ pub async fn create_google_calendar_event(
 
     state.refresh_notify.notify_one();
     Ok(created_item)
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateCalendarEventInput {
+    pub event_id: String,
+    pub title: String,
+    pub date_iso: String,
+    pub start_time: Option<String>,
+    pub duration_minutes: u32,
+    pub is_all_day: bool,
+}
+
+fn validate_calendar_event_id(raw: &str) -> Result<String, String> {
+    let clean = raw.trim();
+    if clean.is_empty()
+        || clean.contains('/')
+        || clean.contains('\\')
+        || clean.contains('?')
+        || clean.contains('#')
+        || clean.contains("..")
+    {
+        return Err("ID evento Google Calendar non valido.".to_string());
+    }
+    Ok(clean.to_string())
+}
+
+#[tauri::command]
+pub async fn update_google_calendar_event(
+    input: UpdateCalendarEventInput,
+    app: AppHandle,
+    state: State<'_, GoogleState>,
+) -> Result<CalendarEventItem, String> {
+    let UpdateCalendarEventInput {
+        event_id,
+        title,
+        date_iso,
+        start_time,
+        duration_minutes,
+        is_all_day,
+    } = input;
+    let clean_id = validate_calendar_event_id(&event_id)?;
+    let clean_title = title.trim().to_string();
+    if clean_title.is_empty() {
+        return Err("Inserisci il titolo dell'evento.".to_string());
+    }
+
+    let mut tok = read_tokens_snapshot(&state.tokens)
+        .ok_or_else(|| "Account Google non collegato.".to_string())?;
+
+    if let Err(reason) = check_token_matches_credentials(&tok, &state.creds_path) {
+        let (ws_snap, c_snap) = clear_session_files_and_state(
+            &state.tokens,
+            &state.payload,
+            &state.contacts,
+            GooglePathsRef {
+                token_path: &state.token_path,
+                contacts_path: &state.contacts_path,
+                creds_path: &state.creds_path,
+            },
+            &state.contacts_dirty,
+            Some(reason.clone()),
+        );
+        let _ = app.emit("google:update", &ws_snap);
+        let _ = app.emit("google:contacts-update", &c_snap);
+        return Err(reason);
+    }
+
+    let client = crate::http_client::shared_http_client().clone();
+    let access_token = ensure_valid_token(
+        &client,
+        &mut tok,
+        &state.token_path,
+        &state.creds_path,
+        &state.tokens,
+    )
+    .await?;
+
+    let parsed_date = NaiveDate::parse_from_str(date_iso.trim(), "%Y-%m-%d")
+        .map_err(|_| "Data non valida (formato richiesto YYYY-MM-DD).".to_string())?;
+
+    let (start_obj, end_obj, end_date_iso_out, time_range_out) = if is_all_day {
+        let next_day = parsed_date.succ_opt().unwrap_or(parsed_date);
+        let start_str = parsed_date.format("%Y-%m-%d").to_string();
+        let end_str = next_day.format("%Y-%m-%d").to_string();
+        (
+            serde_json::json!({ "date": start_str }),
+            serde_json::json!({ "date": end_str }),
+            start_str,
+            "Tutto il giorno".to_string(),
+        )
+    } else {
+        let raw_time = start_time
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("09:00");
+        let parsed_time = NaiveTime::parse_from_str(raw_time, "%H:%M")
+            .or_else(|_| NaiveTime::parse_from_str(raw_time, "%H:%M:%S"))
+            .map_err(|_| "Ora di inizio non valida (es. 14:30).".to_string())?;
+
+        let naive_start = NaiveDateTime::new(parsed_date, parsed_time);
+        let local_start = Local
+            .from_local_datetime(&naive_start)
+            .earliest()
+            .ok_or_else(|| "Impossibile convertire l'orario locale.".to_string())?;
+
+        let dur_mins = duration_minutes.clamp(15, 24 * 60) as i64;
+        let local_end = local_start + chrono::Duration::minutes(dur_mins);
+
+        let range_label = format!(
+            "{} - {}",
+            local_start.format("%H:%M"),
+            local_end.format("%H:%M")
+        );
+        let end_iso = local_end.date_naive().format("%Y-%m-%d").to_string();
+        (
+            serde_json::json!({ "dateTime": local_start.to_rfc3339() }),
+            serde_json::json!({ "dateTime": local_end.to_rfc3339() }),
+            end_iso,
+            range_label,
+        )
+    };
+
+    let body = serde_json::json!({
+        "summary": clean_title,
+        "start": start_obj,
+        "end": end_obj,
+    });
+    let url = format!("{CALENDAR_EVENTS_URL}/{clean_id}");
+    let resp = client
+        .patch(&url)
+        .bearer_auth(&access_token)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    let status = resp.status();
+
+    if !status.is_success() {
+        let err_body = resp.text().await.unwrap_or_default();
+        if status.as_u16() == 403 {
+            let ws_snap = {
+                let mut guard = state.payload.lock().unwrap();
+                guard.can_write_calendar = false;
+                guard.clone()
+            };
+            let _ = app.emit("google:update", &ws_snap);
+            return Err(
+                "Permessi di scrittura calendario mancanti: ricollega l'account Google per abilitare la modifica eventi."
+                    .to_string(),
+            );
+        }
+        return Err(format!("Errore modifica evento ({status}): {err_body}"));
+    }
+
+    let updated_raw: RawCalendarEvent = resp.json().await.map_err(|e| e.to_string())?;
+    let updated_item = CalendarEventItem {
+        id: updated_raw.id,
+        title: updated_raw.summary.unwrap_or(clean_title),
+        date_iso: parsed_date.format("%Y-%m-%d").to_string(),
+        end_date_iso: end_date_iso_out,
+        time_range: time_range_out,
+        starts_in_minutes: None,
+        is_all_day,
+        is_past: false,
+        meet_link: updated_raw.hangout_link,
+        html_link: updated_raw.html_link,
+    };
+
+    let ws_snap = {
+        let mut guard = state.payload.lock().unwrap();
+        guard.can_write_calendar = true;
+        guard.last_error = None;
+        if let Some(slot) = guard.events.iter_mut().find(|e| e.id == updated_item.id) {
+            *slot = updated_item.clone();
+        } else {
+            guard.events.push(updated_item.clone());
+        }
+        guard.events.sort_by(|a, b| {
+            a.date_iso
+                .cmp(&b.date_iso)
+                .then_with(|| a.time_range.cmp(&b.time_range))
+        });
+        guard.clone()
+    };
+    let _ = app.emit("google:update", &ws_snap);
+    state.refresh_notify.notify_one();
+    Ok(updated_item)
+}
+
+#[tauri::command]
+pub async fn delete_google_calendar_event(
+    event_id: String,
+    app: AppHandle,
+    state: State<'_, GoogleState>,
+) -> Result<(), String> {
+    let clean_id = validate_calendar_event_id(&event_id)?;
+    let mut tok = read_tokens_snapshot(&state.tokens)
+        .ok_or_else(|| "Account Google non collegato.".to_string())?;
+
+    if let Err(reason) = check_token_matches_credentials(&tok, &state.creds_path) {
+        let (ws_snap, c_snap) = clear_session_files_and_state(
+            &state.tokens,
+            &state.payload,
+            &state.contacts,
+            GooglePathsRef {
+                token_path: &state.token_path,
+                contacts_path: &state.contacts_path,
+                creds_path: &state.creds_path,
+            },
+            &state.contacts_dirty,
+            Some(reason.clone()),
+        );
+        let _ = app.emit("google:update", &ws_snap);
+        let _ = app.emit("google:contacts-update", &c_snap);
+        return Err(reason);
+    }
+
+    let client = crate::http_client::shared_http_client().clone();
+    let access_token = ensure_valid_token(
+        &client,
+        &mut tok,
+        &state.token_path,
+        &state.creds_path,
+        &state.tokens,
+    )
+    .await?;
+
+    let url = format!("{CALENDAR_EVENTS_URL}/{clean_id}");
+    let resp = client
+        .delete(&url)
+        .bearer_auth(&access_token)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    let status = resp.status();
+
+    if !status.is_success() && status.as_u16() != 404 && status.as_u16() != 410 {
+        let err_body = resp.text().await.unwrap_or_default();
+        if status.as_u16() == 403 {
+            let ws_snap = {
+                let mut guard = state.payload.lock().unwrap();
+                guard.can_write_calendar = false;
+                guard.clone()
+            };
+            let _ = app.emit("google:update", &ws_snap);
+            return Err(
+                "Permessi di scrittura calendario mancanti: ricollega l'account Google per eliminare eventi."
+                    .to_string(),
+            );
+        }
+        return Err(format!("Errore eliminazione evento ({status}): {err_body}"));
+    }
+
+    let ws_snap = {
+        let mut guard = state.payload.lock().unwrap();
+        guard.events.retain(|e| e.id != clean_id);
+        guard.last_error = None;
+        guard.clone()
+    };
+    let _ = app.emit("google:update", &ws_snap);
+    state.refresh_notify.notify_one();
+    Ok(())
 }
 
 #[tauri::command]
@@ -1923,10 +2181,7 @@ pub async fn refresh_google_contacts(
         return Ok(payload);
     }
 
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(12))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = crate::http_client::shared_http_client().clone();
 
     let access_token = match ensure_valid_token(
         &client,
@@ -2470,10 +2725,7 @@ pub async fn start_google_oauth(
                     contacts_dirty_arc.store(false, Ordering::SeqCst);
 
                     // Carica subito i contatti anche se la barra principale è in modalità Ultra-compatta
-                    let http_client = reqwest::Client::builder()
-                        .timeout(Duration::from_secs(12))
-                        .build()
-                        .unwrap_or_else(|_| reqwest::Client::new());
+                    let http_client = crate::http_client::shared_http_client().clone();
                     let project_hint = resolve_oauth_credentials(&creds_path)
                         .ok()
                         .and_then(|(id, _)| extract_project_number_from_client_id(&id));
@@ -2578,7 +2830,7 @@ async fn handle_oauth_callback(
 
     let auth_code = code.ok_or_else(|| "Codice OAuth mancante nella risposta".to_string())?;
 
-    let client = reqwest::Client::new();
+    let client = crate::http_client::shared_http_client().clone();
     let mut form = vec![
         ("client_id", client_id.to_string()),
         ("code", auth_code),

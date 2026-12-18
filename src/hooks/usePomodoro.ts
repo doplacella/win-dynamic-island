@@ -1,6 +1,40 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PomodoroPhase, PomodoroPreferences, PomodoroState } from "../types/plugins";
 
+const POMODORO_DAILY_KEY = "wdi_pomodoro_daily_v1";
+
+function todayIsoKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+    d.getDate()
+  ).padStart(2, "0")}`;
+}
+
+function loadDailyCompletedSessions(): number {
+  try {
+    const raw = localStorage.getItem(POMODORO_DAILY_KEY);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw) as { date?: string; completed?: number };
+    if (parsed.date === todayIsoKey() && typeof parsed.completed === "number") {
+      return Math.max(0, Math.floor(parsed.completed));
+    }
+    return 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveDailyCompletedSessions(completed: number): void {
+  try {
+    localStorage.setItem(
+      POMODORO_DAILY_KEY,
+      JSON.stringify({ date: todayIsoKey(), completed })
+    );
+  } catch {
+    // Ignora errori storage
+  }
+}
+
 function playCompletionChime() {
   try {
     const AudioCtx =
@@ -42,7 +76,7 @@ export function usePomodoro(prefs: PomodoroPreferences) {
     secondsLeft: prefs.focusMinutes * 60,
     totalSeconds: prefs.focusMinutes * 60,
     isRunning: false,
-    completedSessions: 0,
+    completedSessions: loadDailyCompletedSessions(),
   }));
 
   const intervalRef = useRef<number | null>(null);
@@ -58,6 +92,10 @@ export function usePomodoro(prefs: PomodoroPreferences) {
       };
     });
   }, [getPhaseSec]);
+
+  useEffect(() => {
+    saveDailyCompletedSessions(state.completedSessions);
+  }, [state.completedSessions]);
 
   useEffect(() => {
     if (!state.isRunning) {

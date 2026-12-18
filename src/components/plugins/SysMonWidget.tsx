@@ -217,7 +217,7 @@ export const SysMonExpandedCard: React.FC<{
                   className="flex items-center justify-between gap-1.5 rounded-lg bg-white/55 px-2 py-0.5 text-[9.5px] dark:bg-white/[0.04]"
                 >
                   <span
-                    title={`${proc.name} (PID ${proc.pid})`}
+                    title={`${proc.name} · PID ${proc.pid} · CPU ${proc.cpuPercent.toFixed(1)}% · RAM ${proc.ramMb >= 1024 ? `${(proc.ramMb / 1024).toFixed(2)} GB` : `${Math.round(proc.ramMb)} MB`}`}
                     className="min-w-0 flex-1 truncate font-semibold"
                   >
                     {proc.name}

@@ -7,6 +7,7 @@ import {
 interface MeetingsExpandedCardProps {
   meetings: MeetingsStatePayload;
   upcomingMeetEvent: CalendarEventItem | null;
+  onOpenCalendar?: () => void;
   onToggleMicMute: () => void;
   onSetMicVolume: (percent: number) => void;
   onLaunchPlatform: (
@@ -19,6 +20,7 @@ interface MeetingsExpandedCardProps {
 export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
   meetings,
   upcomingMeetEvent,
+  onOpenCalendar,
   onToggleMicMute,
   onSetMicVolume,
   onLaunchPlatform,
@@ -181,26 +183,53 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
         </div>
       )}
 
-      {/* EVENTO GOOGLE MEET IMMINENTE DAL CALENDARIO */}
-      {upcomingMeetEvent && upcomingMeetEvent.meetLink && (
-        <div className="mt-1.5 flex items-center justify-between gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-1.5">
+      {/* PROSSIMO EVENTO / CALL DAL CALENDARIO */}
+      {upcomingMeetEvent && (
+        <div
+          className={`mt-1.5 flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 ${
+            upcomingMeetEvent.meetLink
+              ? "border-emerald-500/35 bg-emerald-500/12"
+              : "border-indigo-500/30 bg-indigo-500/10"
+          }`}
+        >
           <div className="min-w-0 flex-1">
-            <div className="text-[8.5px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-              Prossima Call · {upcomingMeetEvent.timeRange.split(" - ")[0]}
+            <div
+              className={`text-[8.5px] font-bold uppercase tracking-wider ${
+                upcomingMeetEvent.meetLink
+                  ? "text-emerald-700 dark:text-emerald-300"
+                  : "text-indigo-700 dark:text-indigo-300"
+              }`}
+            >
+              {upcomingMeetEvent.meetLink ? "Prossima Call" : "Prossimo Evento"} ·{" "}
+              {upcomingMeetEvent.isAllDay
+                ? "Tutto il giorno"
+                : upcomingMeetEvent.timeRange.split(" - ")[0]}
             </div>
             <div className="truncate text-[10.5px] font-semibold">
               {upcomingMeetEvent.title}
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() =>
-              onLaunchPlatform("meet", upcomingMeetEvent.meetLink)
-            }
-            className="shrink-0 rounded-lg bg-emerald-600 px-2.5 py-1 text-[9.5px] font-bold text-white shadow-xs transition hover:bg-emerald-500 cursor-pointer"
-          >
-            Partecipa
-          </button>
+          {upcomingMeetEvent.meetLink ? (
+            <button
+              type="button"
+              onClick={() =>
+                onLaunchPlatform("meet", upcomingMeetEvent.meetLink)
+              }
+              className="shrink-0 rounded-lg bg-emerald-600 px-2.5 py-1 text-[9.5px] font-bold text-white shadow-xs transition hover:bg-emerald-500 cursor-pointer"
+            >
+              Partecipa
+            </button>
+          ) : (
+            onOpenCalendar && (
+              <button
+                type="button"
+                onClick={onOpenCalendar}
+                className="shrink-0 rounded-lg bg-indigo-500 px-2.5 py-1 text-[9.5px] font-bold text-white shadow-xs transition hover:bg-indigo-400 cursor-pointer"
+              >
+                Apri Calendar
+              </button>
+            )
+          )}
         </div>
       )}
 

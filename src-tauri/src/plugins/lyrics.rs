@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::Notify;
 
@@ -85,11 +84,7 @@ impl LyricsCoordinator {
         });
 
         tauri::async_runtime::spawn(async move {
-            let client = reqwest::Client::builder()
-                .timeout(Duration::from_secs(9))
-                .user_agent("WinDynamicIsland/0.52.0 (https://github.com/doplacella/win-dynamic-island)")
-                .build()
-                .unwrap_or_else(|_| reqwest::Client::new());
+            let client = crate::http_client::shared_http_client().clone();
 
             const MAX_LYRICS_CACHE: usize = 50;
             let mut cache: HashMap<String, LyricsPayload> = HashMap::new();

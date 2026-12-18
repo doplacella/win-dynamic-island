@@ -3,7 +3,10 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
+
+static RECENT_FILES_DETAILED_CONSUMERS: AtomicU32 = AtomicU32::new(0);
 use std::time::{Duration, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, State};
 use windows::core::{w, HSTRING};
@@ -411,7 +414,8 @@ pub fn init_recent_files(app: AppHandle) -> RecentFilesState {
         let mut last_dir_mtime: u128 = 0;
         let mut last_forced = std::time::Instant::now();
         loop {
-            std::thread::sleep(Duration::from_secs(4));
+            let detailed = RECENT_FILES_DETAILED_CONSUMERS.load(Ordering::SeqCst) > 0;
+            std::thread::sleep(Duration::from_secs(if detailed { 4 } else { 20 }));
             if crate::is_widgets_paused() {
                 continue;
             }
@@ -423,9 +427,14 @@ pub fn init_recent_files(app: AppHandle) -> RecentFilesState {
                 .map(|d| d.as_nanos())
                 .unwrap_or(0);
 
+            let force_interval = if detailed {
+                Duration::from_secs(25)
+            } else {
+                Duration::from_secs(90)
+            };
             if dir_mtime != 0
                 && dir_mtime == last_dir_mtime
-                && last_forced.elapsed() < Duration::from_secs(25)
+                && last_forced.elapsed() < force_interval
             {
                 continue;
             }
@@ -442,6 +451,26 @@ pub fn init_recent_files(app: AppHandle) -> RecentFilesState {
     });
 
     RecentFilesState { payload }
+}
+
+#[tauri::command]
+pub fn set_recent_files_detailed_active(active: bool) {
+    if active {
+        RECENT_FILES_DETAILED_CONSUMERS.fetch_add(1, Ordering::SeqCst);
+    } else {
+        let mut cur = RECENT_FILES_DETAILED_CONSUMERS.load(Ordering::SeqCst);
+        while cur > 0 {
+            match RECENT_FILES_DETAILED_CONSUMERS.compare_exchange_weak(
+                cur,
+                cur - 1,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            ) {
+                Ok(_) => break,
+                Err(next) => cur = next,
+            }
+        }
+    }
 }
 
 #[tauri::command]

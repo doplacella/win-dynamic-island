@@ -38,7 +38,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     summary:
       "Come aprire, bloccare e riordinare i widget direttamente dalla Dynamic Island.",
     steps: [
-      "Passa il cursore su un'icona per espandere temporaneamente la tendina del widget.",
+      "La barra si adatta dinamicamente al solo ingombro delle icone da chiusa; passa il cursore su un'icona per espandere il pannello (o apri ⋯ se attivi il limite icone).",
       "Fai clic sinistro su un'icona per bloccare aperta la scheda; fai di nuovo clic (oppure clicca fuori dalla barra) per chiuderla.",
       "Fai clic destro su qualsiasi icona (o sulla tendina) per aprire direttamente la relativa scheda nelle Impostazioni.",
       "Trascina un'icona in orizzontale lungo la barra per cambiarne l'ordine; l'allineamento viene salvato automaticamente.",
@@ -69,7 +69,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
       "Cerca file, appunti, note, eventi, messaggi e comandi rapidi da un'unica barra.",
     steps: [
       "Apri Spotlight con la scorciatoia globale (predefinita Alt + Space) oppure cliccando sulla lente nella barra.",
-      "Digita per filtrare simultaneamente Appunti, Note, File nella mensola Drop Shelf, File recenti del PC, file Google Drive (e Drive condivisi), eventi Calendar, messaggi WhatsApp e azioni di sistema.",
+      "Digita per filtrare simultaneamente Appunti, Note, File, Drive, Calendar, WhatsApp e azioni di sistema. Supporta anche i prefissi note:, appunti:, file:, cal: e calc: (calcolatrice e convertitore unità inline).",
       "Usa le frecce Su/Giù e premi Invio per eseguire subito il risultato selezionato.",
     ],
     targetSection: "spotlight",
@@ -111,7 +111,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
       "Sincronizza appuntamenti, crea nuovi eventi con link Meet e consulta i file modificati su Drive.",
     steps: [
       "L'accesso a Google è centralizzato in un unico pulsante sotto il nome dell'app nelle Impostazioni ('Accedi a' + icona Google / 'Accesso eseguito' + foto profilo): il modale mostra sempre il numero di progetto e la sorgente del Client ID, e azzera automaticamente il token se cambia il progetto.",
-      "In Google Calendar puoi alternare vista Mese e Settimana e creare nuovi eventi cliccando '+ Nuovo' (con opzione Tutto il giorno e '+ Google Meet').",
+      "In Google Calendar puoi alternare vista Mese e Settimana, creare nuovi eventi ('+ Nuovo'), modificarli inline (✎), eliminarli con conferma rapida e personalizzare l'anticipo avviso Live Activity (2/5/10/15 min).",
       "In File Recenti & Drive visualizzi sia i file locali di Windows sia i file recenti su Il mio Drive e nei Drive condivisi, con il nome dell'ultimo autore.",
       "In Impostazioni → File Recenti & Drive → Google Drive puoi scegliere puntualmente quali singoli Drive condivisi monitorare.",
     ],
@@ -135,16 +135,16 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
   {
     id: "dropshelf-capture",
     category: "Workspace & Cloud",
-    title: "Area di Appoggio File (Drop Shelf), Screenshot e Appunti",
+    title: "Appunti & Area di Appoggio e Screenshot",
     summary:
-      "Raccogli file da cartelle diverse, gestisci gli screenshot e incolla testi al volo.",
+      "Incolla testi copiati a sinistra, parcheggia file trascinati a destra e gestisci gli screenshot in un colpo d'occhio.",
     steps: [
-      "Trascina uno o più file o cartelle da Esplora Risorse verso il bordo superiore dello schermo: la mensola Drop Shelf si apre automaticamente per parcheggiarli.",
-      "Dalla mensola puoi copiare tutti i file negli appunti di Windows ('Copia tutti · Ctrl+V') per incollarli in email o chat, oppure creare un archivio .zip sul Desktop.",
-      "Screenshot divide il pannello in due sezioni simmetriche: galleria Cover-Flow 3D con metadati e azioni Copia/Apri a sinistra e tile rapidi Cattura, Cartella e Aggiorna a destra; Cronologia Appunti salva i testi copiati con possibilità di fissarli in alto.",
+      "Appunti & Area di Appoggio unisce due sezioni simmetriche in un'unica icona (Ctrl + Shift + V): Cronologia Appunti a sinistra (testi fissabili e incolla rapido) e Area di Appoggio File a destra.",
+      "Trascina file o cartelle verso il bordo superiore dello schermo per parcheggiarli automaticamente: poi copiali insieme ('Copia (N)'), comprimili in .zip sul Desktop o inviali a Strumenti File.",
+      "Screenshot divide il pannello in due sezioni simmetriche (tasti ←/→/Canc): Cover-Flow 3D con Copia, Apri, → Mensola, → Strumenti ed Elimina a sinistra e tile rapidi a destra.",
     ],
-    targetSection: "dropshelf",
-    targetLabel: "Apri Area di Appoggio File",
+    targetSection: "clipboard",
+    targetLabel: "Apri Appunti & Area di Appoggio",
   },
   {
     id: "file-tools",
@@ -187,7 +187,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onNavigateSection,
   onOpenExternalUrl,
 }) => {
-  const [appVersion, setAppVersion] = useState<string>("0.52.0");
+  const [appVersion, setAppVersion] = useState<string>("0.55.0");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
   const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");
@@ -475,7 +475,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
         <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
           {[
             { label: "Ricerca rapida Spotlight", combo: hotkeyBindings.spotlight },
-            { label: "Cronologia Appunti", combo: hotkeyBindings.clipboard },
+            { label: "Appunti & Area di Appoggio", combo: hotkeyBindings.clipboard },
             { label: "Note Rapide / To-Do", combo: hotkeyBindings.notes },
             { label: "Cattura Screenshot", combo: hotkeyBindings.screenshot },
             {

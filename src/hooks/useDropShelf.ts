@@ -164,6 +164,33 @@ export function useDropShelf(options?: {
     }
   }, [showTempFeedback]);
 
+  const addPaths = useCallback(
+    async (paths: string[]) => {
+      const valid = paths.map((p) => p.trim()).filter(Boolean);
+      if (valid.length === 0) return;
+      try {
+        setErrorMsg(null);
+        const next = await invoke<DropShelfStatePayload>(
+          "add_files_to_drop_shelf",
+          { paths: valid }
+        );
+        setShelf(next);
+        showTempFeedback(
+          valid.length === 1
+            ? "File aggiunto alla mensola"
+            : `${valid.length} file aggiunti alla mensola`
+        );
+      } catch (err) {
+        setErrorMsg(String(err));
+      }
+    },
+    [showTempFeedback]
+  );
+
+  const setClearOnExit = useCallback((enabled: boolean) => {
+    invoke("set_dropshelf_clear_on_exit", { enabled }).catch(() => {});
+  }, []);
+
   return {
     shelf,
     isDragOverBar,
@@ -171,11 +198,13 @@ export function useDropShelf(options?: {
     feedbackMsg,
     errorMsg,
     pickFiles,
+    addPaths,
     removeItem,
     clearShelf,
     openItem,
     revealItem,
     copyFilesToClipboard,
     createZipArchive,
+    setClearOnExit,
   };
 }

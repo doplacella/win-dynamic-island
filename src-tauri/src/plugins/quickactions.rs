@@ -228,6 +228,34 @@ pub fn trigger_quick_system_action(action: String) -> Result<(), String> {
             }
             Ok(())
         }
+        "settings_sound" => {
+            let wide = w!("ms-settings:sound");
+            unsafe {
+                windows::Win32::UI::Shell::ShellExecuteW(
+                    None,
+                    w!("open"),
+                    wide,
+                    None,
+                    None,
+                    windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL,
+                );
+            }
+            Ok(())
+        }
+        "settings_focus" => {
+            let wide = w!("ms-settings:quiethours");
+            unsafe {
+                windows::Win32::UI::Shell::ShellExecuteW(
+                    None,
+                    w!("open"),
+                    wide,
+                    None,
+                    None,
+                    windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL,
+                );
+            }
+            Ok(())
+        }
         _ => Err("Azione di sistema non riconosciuta".to_string()),
     }
 }

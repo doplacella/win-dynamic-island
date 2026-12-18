@@ -46,6 +46,10 @@ impl Default for TvItaliaIconsCache {
 pub struct RadioStreamQuery {
     pub id: String,
     pub name: String,
+    #[serde(default)]
+    pub aliases: Vec<String>,
+    #[serde(default)]
+    pub exclude_urls: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -54,6 +58,7 @@ pub struct RadioStreamMatch {
     pub station_id: String,
     pub name: String,
     pub url_resolved: String,
+    pub fallback_urls: Vec<String>,
     pub codec: String,
     pub bitrate: u32,
 }
@@ -84,6 +89,8 @@ struct RadioBrowserStation {
     bitrate: Option<u32>,
     hls: Option<serde_json::Value>,
     votes: Option<i64>,
+    lastcheckok: Option<serde_json::Value>,
+    clickcount: Option<i64>,
 }
 
 fn cache_file_path(app: &AppHandle) -> PathBuf {
@@ -131,12 +138,8 @@ fn normalize_match_token(raw: &str) -> String {
         .collect()
 }
 
-fn build_http_client(timeout_secs: u64) -> reqwest::Client {
-    reqwest::Client::builder()
-        .timeout(Duration::from_secs(timeout_secs))
-        .user_agent("WinDynamicIsland/0.52.0 (https://github.com/doplacella/win-dynamic-island)")
-        .build()
-        .unwrap_or_else(|_| reqwest::Client::new())
+fn build_http_client(_timeout_secs: u64) -> reqwest::Client {
+    crate::http_client::shared_http_client().clone()
 }
 
 #[tauri::command]
@@ -252,79 +255,265 @@ fn is_hls_flag(hls: &Option<serde_json::Value>, url: &str) -> bool {
     }
 }
 
-fn score_radio_match(target_norm: &str, target_raw: &str, candidate: &RadioBrowserStation) -> i32 {
-    let Some(raw_name) = candidate.name.as_deref() else {
-        return -1000;
-    };
-    let stream = candidate
-        .url_resolved
-        .as_deref()
-        .filter(|s| !s.trim().is_empty())
-        .or(candidate.url.as_deref())
-        .unwrap_or("")
-        .trim();
-    if !stream.starts_with("http://") && !stream.starts_with("https://") {
-        return -1000;
+fn parse_optional_bool_flag(flag: &Option<serde_json::Value>) -> Option<bool> {
+    match flag {
+        Some(serde_json::Value::Number(n)) => Some(n.as_u64() == Some(1)),
+        Some(serde_json::Value::String(s)) => {
+            let t = s.trim();
+            if t == "1" || t.eq_ignore_ascii_case("true") {
+                Some(true)
+            } else if t == "0" || t.eq_ignore_ascii_case("false") {
+                Some(false)
+            } else {
+                None
+            }
+        }
+        Some(serde_json::Value::Bool(b)) => Some(*b),
+        _ => None,
     }
-    if is_hls_flag(&candidate.hls, stream) {
-        return -1000;
+}
+
+fn push_unique_string(vec: &mut Vec<String>, val: String) {
+    if !val.is_empty() && !vec.iter().any(|existing| existing == &val) {
+        vec.push(val);
+    }
+}
+
+fn expand_query_norms(name: &str, aliases: &[String]) -> Vec<String> {
+    let mut norms = Vec::new();
+    let mut seed = vec![normalize_match_token(name)];
+    for alias in aliases {
+        seed.push(normalize_match_token(alias));
     }
 
+    for token in seed {
+        if token.is_empty() {
+            continue;
+        }
+        push_unique_string(&mut norms, token.clone());
+        // Tolleranza errore di battitura frequente "Radio M20" (zero) <-> "m2o" (lettera o)
+        if token.contains("m20") {
+            let fixed = token.replace("m20", "m2o");
+            push_unique_string(&mut norms, fixed.clone());
+            if let Some(stripped) = fixed.strip_prefix("radio").filter(|s| s.len() >= 3) {
+                push_unique_string(&mut norms, stripped.to_string());
+            }
+        } else if token.contains("m2o") {
+            let no_radio = token.replace("radio", "");
+            if no_radio.len() >= 3 {
+                push_unique_string(&mut norms, no_radio.clone());
+                push_unique_string(&mut norms, format!("radio{no_radio}"));
+            }
+        }
+    }
+    norms
+}
+
+fn build_targeted_search_terms(name: &str, aliases: &[String]) -> Vec<String> {
+    let mut terms: Vec<String> = Vec::new();
+    let norm_name = normalize_match_token(name);
+    if norm_name.contains("m20") {
+        push_unique_string(&mut terms, "m2o".to_string());
+    }
+    let trimmed_name = name.trim();
+    if !trimmed_name.is_empty() {
+        push_unique_string(&mut terms, trimmed_name.to_string());
+    }
+    if let Some(first_alias) = aliases
+        .iter()
+        .map(|a| a.trim())
+        .find(|a| a.len() >= 3 && !a.eq_ignore_ascii_case(trimmed_name))
+    {
+        let clean = if normalize_match_token(first_alias).contains("m20") {
+            "m2o".to_string()
+        } else {
+            first_alias.to_string()
+        };
+        push_unique_string(&mut terms, clean);
+    }
+    terms.truncate(2);
+    terms
+}
+
+struct ScoredCandidateUrl {
+    score: i32,
+    name: String,
+    url: String,
+    codec: String,
+    bitrate: u32,
+}
+
+fn score_name_against_terms(terms: &[String], target_raw: &str, raw_name: &str) -> i32 {
     let cand_norm = normalize_match_token(raw_name);
     if cand_norm.is_empty() {
         return -1000;
     }
 
-    let mut score: i32 = 0;
-    if cand_norm == target_norm {
-        score += 300;
-    } else if cand_norm.starts_with(target_norm) {
-        let extra = (cand_norm.len().saturating_sub(target_norm.len()) as i32).min(40);
-        score += 190 - extra * 2;
-    } else if cand_norm.contains(target_norm) {
-        let extra = (cand_norm.len().saturating_sub(target_norm.len()) as i32).min(50);
-        score += 130 - extra;
-    } else {
-        // Confronto token base senza "radio"
-        let t_no_radio = target_norm.replace("radio", "");
-        let c_no_radio = cand_norm.replace("radio", "");
-        if t_no_radio.len() >= 3 && c_no_radio == t_no_radio {
-            score += 220;
-        } else if t_no_radio.len() >= 3 && c_no_radio.contains(&t_no_radio) {
-            score += 90;
+    let mut best_name_score = -1000i32;
+    for target_norm in terms {
+        let s = if cand_norm == *target_norm {
+            300
+        } else if cand_norm.starts_with(target_norm) {
+            let extra = (cand_norm.len().saturating_sub(target_norm.len()) as i32).min(40);
+            190 - extra * 2
+        } else if cand_norm.contains(target_norm) {
+            let extra = (cand_norm.len().saturating_sub(target_norm.len()) as i32).min(50);
+            130 - extra
         } else {
-            return -1000;
+            let t_no_radio = target_norm.replace("radio", "");
+            let c_no_radio = cand_norm.replace("radio", "");
+            if t_no_radio.len() >= 3 && c_no_radio == t_no_radio {
+                220
+            } else if t_no_radio.len() >= 3 && c_no_radio.contains(&t_no_radio) {
+                90
+            } else {
+                -1000
+            }
+        };
+        if s > best_name_score {
+            best_name_score = s;
         }
     }
 
-    // Evita di confondere "RAI 1" TV o "Radio 1" esteri quando si cerca "RAI Radio 1"
+    if best_name_score < 0 {
+        return -1000;
+    }
+
     let t_low = target_raw.to_ascii_lowercase();
     let c_low = raw_name.to_ascii_lowercase();
     if t_low.contains("rai") && !c_low.contains("rai") {
-        score -= 120;
+        best_name_score -= 120;
     }
 
-    // Preferisci flussi HTTPS e codec MP3/AAC ampiamente supportati da Chromium/WebView2
-    if stream.starts_with("https://") {
-        score += 20;
+    best_name_score
+}
+
+fn collect_candidate_urls(
+    list: &[RadioBrowserStation],
+    terms: &[String],
+    target_raw: &str,
+    min_score: i32,
+    exclude_lower: &[String],
+    out: &mut Vec<ScoredCandidateUrl>,
+) {
+    for cand in list {
+        let Some(raw_name) = cand.name.as_deref() else {
+            continue;
+        };
+        let name_score = score_name_against_terms(terms, target_raw, raw_name);
+        if name_score < 0 {
+            continue;
+        }
+
+        let mut base_score = name_score;
+        let codec = cand.codec.as_deref().unwrap_or("").to_ascii_uppercase();
+        if codec.contains("MP3") {
+            base_score += 25;
+        } else if codec.contains("AAC") {
+            base_score += 20;
+        } else if codec.contains("OGG") {
+            base_score += 10;
+        }
+
+        match parse_optional_bool_flag(&cand.lastcheckok) {
+            Some(true) => base_score += 45,
+            Some(false) => base_score -= 100,
+            None => {}
+        }
+
+        let votes = cand.votes.unwrap_or(0).clamp(0, 500) as i32;
+        base_score += (votes / 10).min(35);
+
+        let clicks = cand.clickcount.unwrap_or(0).clamp(0, 1000) as i32;
+        base_score += (clicks / 50).min(20);
+
+        let bitrate = cand.bitrate.unwrap_or(0);
+        if (64..=320).contains(&bitrate) {
+            base_score += 10;
+        }
+
+        let mut raw_urls: Vec<(String, i32)> = Vec::new();
+        if let Some(u) = cand
+            .url_resolved
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+        {
+            raw_urls.push((u.to_string(), 0));
+        }
+        if let Some(u) = cand
+            .url
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+            .filter(|s| !raw_urls.iter().any(|(ex, _)| ex.eq_ignore_ascii_case(s)))
+        {
+            raw_urls.push((u.to_string(), -15));
+        }
+
+        for (stream, url_penalty) in raw_urls {
+            if is_hls_flag(&cand.hls, &stream) {
+                continue;
+            }
+            let low_stream = stream.to_ascii_lowercase();
+            if exclude_lower.iter().any(|ex| ex == &low_stream) {
+                continue;
+            }
+
+            let mut score = base_score + url_penalty;
+            if stream.starts_with("https://") {
+                score += 20;
+            }
+
+            if score >= min_score {
+                out.push(ScoredCandidateUrl {
+                    score,
+                    name: raw_name.to_string(),
+                    url: stream,
+                    codec: cand.codec.clone().unwrap_or_default(),
+                    bitrate,
+                });
+            }
+        }
     }
-    let codec = candidate
-        .codec
-        .as_deref()
-        .unwrap_or("")
-        .to_ascii_uppercase();
-    if codec.contains("MP3") {
-        score += 25;
-    } else if codec.contains("AAC") {
-        score += 20;
-    } else if codec.contains("OGG") {
-        score += 10;
+}
+
+async fn query_radio_browser_by_name(
+    client: &reqwest::Client,
+    mirror: &str,
+    search_term: &str,
+    italy_only: bool,
+) -> Vec<RadioBrowserStation> {
+    let url = format!("{mirror}/json/stations/search");
+    let mut params: Vec<(&str, &str)> = vec![
+        ("name", search_term),
+        ("hidebroken", "true"),
+        ("order", "votes"),
+        ("reverse", "true"),
+        ("limit", "25"),
+    ];
+    if italy_only {
+        params.push(("countrycode", "IT"));
     }
 
-    let votes = candidate.votes.unwrap_or(0).clamp(0, 500) as i32;
-    score += (votes / 10).min(35);
+    match client.get(&url).query(&params).send().await {
+        Ok(resp) if resp.status().is_success() => resp
+            .json::<Vec<RadioBrowserStation>>()
+            .await
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    }
+}
 
-    score
+fn count_unique_urls(candidates: &[ScoredCandidateUrl]) -> usize {
+    let mut seen: Vec<String> = Vec::new();
+    for c in candidates {
+        let low = c.url.to_ascii_lowercase();
+        if !seen.iter().any(|s| s == &low) {
+            seen.push(low);
+        }
+    }
+    seen.len()
 }
 
 #[tauri::command]
@@ -342,17 +531,19 @@ pub async fn lookup_italian_radio_streams(
         "https://at1.api.radio-browser.info",
     ];
 
+    let mut active_mirror: Option<&str> = None;
     let mut catalog: Option<Vec<RadioBrowserStation>> = None;
     let mut last_err = String::new();
 
     for mirror in mirrors {
         let url = format!(
-            "{mirror}/json/stations/search?countrycode=IT&hidebroken=true&order=votes&reverse=true&limit=300"
+            "{mirror}/json/stations/search?countrycode=IT&hidebroken=true&order=votes&reverse=true&limit=500"
         );
         match client.get(&url).send().await {
             Ok(resp) if resp.status().is_success() => {
                 match resp.json::<Vec<RadioBrowserStation>>().await {
                     Ok(list) if !list.is_empty() => {
+                        active_mirror = Some(mirror);
                         catalog = Some(list);
                         break;
                     }
@@ -368,40 +559,80 @@ pub async fn lookup_italian_radio_streams(
     let list = catalog.ok_or_else(|| {
         format!("Impossibile recuperare i flussi radio italiani ({last_err})")
     })?;
+    let mirror = active_mirror.unwrap_or(mirrors[0]);
 
     let mut matches: Vec<RadioStreamMatch> = Vec::new();
     for query in stations {
-        let norm = normalize_match_token(&query.name);
-        if norm.is_empty() {
+        let terms = expand_query_norms(&query.name, &query.aliases);
+        if terms.is_empty() {
             continue;
         }
+        let exclude_lower: Vec<String> = query
+            .exclude_urls
+            .iter()
+            .map(|u| u.trim().to_ascii_lowercase())
+            .filter(|u| !u.is_empty())
+            .collect();
 
-        let mut best: Option<(i32, &RadioBrowserStation)> = None;
-        for cand in &list {
-            let s = score_radio_match(&norm, &query.name, cand);
-            if s >= 90 && best.map(|(bs, _)| s > bs).unwrap_or(true) {
-                best = Some((s, cand));
+        let mut candidates: Vec<ScoredCandidateUrl> = Vec::new();
+        collect_candidate_urls(&list, &terms, &query.name, 90, &exclude_lower, &mut candidates);
+
+        // Se nel catalogo top-500 mancano flussi diretti (o ce ne sono pochi), cerca miratamente per nome/alias
+        if count_unique_urls(&candidates) < 3 {
+            let search_terms = build_targeted_search_terms(&query.name, &query.aliases);
+            for term in &search_terms {
+                let extra = query_radio_browser_by_name(&client, mirror, term, true).await;
+                collect_candidate_urls(
+                    &extra,
+                    &terms,
+                    &query.name,
+                    90,
+                    &exclude_lower,
+                    &mut candidates,
+                );
+            }
+            if candidates.is_empty() {
+                for term in &search_terms {
+                    let extra = query_radio_browser_by_name(&client, mirror, term, false).await;
+                    collect_candidate_urls(
+                        &extra,
+                        &terms,
+                        &query.name,
+                        180,
+                        &exclude_lower,
+                        &mut candidates,
+                    );
+                }
             }
         }
 
-        if let Some((_, win)) = best {
-            let resolved = win
-                .url_resolved
-                .as_deref()
-                .filter(|u| !u.trim().is_empty())
-                .or(win.url.as_deref())
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            if !resolved.is_empty() {
-                matches.push(RadioStreamMatch {
-                    station_id: query.id,
-                    name: win.name.clone().unwrap_or(query.name),
-                    url_resolved: resolved,
-                    codec: win.codec.clone().unwrap_or_default(),
-                    bitrate: win.bitrate.unwrap_or(0),
-                });
+        candidates.sort_by_key(|c| std::cmp::Reverse(c.score));
+
+        let mut deduped: Vec<ScoredCandidateUrl> = Vec::new();
+        for c in candidates {
+            let low = c.url.to_ascii_lowercase();
+            if !deduped.iter().any(|ex| ex.url.eq_ignore_ascii_case(&low)) {
+                deduped.push(c);
+                if deduped.len() >= 6 {
+                    break;
+                }
             }
+        }
+
+        if let Some(first) = deduped.first() {
+            let fallback_urls: Vec<String> = deduped
+                .iter()
+                .skip(1)
+                .map(|c| c.url.clone())
+                .collect();
+            matches.push(RadioStreamMatch {
+                station_id: query.id,
+                name: first.name.clone(),
+                url_resolved: first.url.clone(),
+                fallback_urls,
+                codec: first.codec.clone(),
+                bitrate: first.bitrate,
+            });
         }
     }
 
@@ -634,6 +865,7 @@ pub async fn fetch_radio_now_playing(
     let client = build_http_client(5);
     let mut resp = client
         .get(&url)
+        .timeout(Duration::from_secs(5))
         .header("Icy-MetaData", "1")
         .header("Accept", "*/*")
         .header("Connection", "close")

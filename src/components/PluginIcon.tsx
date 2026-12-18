@@ -59,7 +59,6 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
   micMuted = false,
   weatherIconStyle = "classic",
 }) => {
-  const uid = React.useId();
 
   switch (id) {
     case "spotlight": {
@@ -292,35 +291,6 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       );
     }
 
-    case "dropshelf": {
-      const hasFiles = dropshelfCount > 0 || isDropTargetOver;
-      const colorClass =
-        hasFiles || isHighlighted
-          ? "text-cyan-500 dark:text-cyan-400"
-          : `${MONO_BASE} group-hover:text-cyan-500 dark:group-hover:text-cyan-400`;
-
-      return (
-        <div className="relative flex items-center justify-center">
-          <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"
-            />
-          </svg>
-          {dropshelfCount > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-cyan-400" />
-          )}
-        </div>
-      );
-    }
-
     case "drive": {
       const colorClass = isHighlighted
         ? "text-violet-500 dark:text-violet-400"
@@ -374,8 +344,13 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
     }
 
     case "clipboard": {
-      const colorClass = isHighlighted
+      const hasShelfFiles = dropshelfCount > 0;
+      const colorClass = isDropTargetOver
+        ? "text-cyan-500 dark:text-cyan-400"
+        : isHighlighted
         ? "text-orange-500 dark:text-orange-400"
+        : hasShelfFiles
+        ? "text-cyan-500 dark:text-cyan-400"
         : `${MONO_BASE} group-hover:text-orange-500 dark:group-hover:text-orange-400`;
 
       return (
@@ -395,8 +370,12 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             <rect x="8" y="2" width="8" height="4" rx="1" />
             <path strokeLinecap="round" d="M8 12h8M8 16h5" />
           </svg>
-          {clipboardCount > 0 && isHighlighted && (
-            <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-orange-400" />
+          {(hasShelfFiles || isDropTargetOver) ? (
+            <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-cyan-400" />
+          ) : (
+            clipboardCount > 0 && isHighlighted && (
+              <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-orange-400" />
+            )
           )}
         </div>
       );
@@ -404,10 +383,15 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
 
     case "notes": {
       const hasPending = pendingNotesCount > 0;
-      const colorClass =
-        hasPending || isHighlighted
-          ? "text-yellow-600 dark:text-yellow-400"
-          : `${MONO_BASE} group-hover:text-yellow-600 dark:group-hover:text-yellow-400`;
+      const running = pomodoro.isRunning;
+      const isBreak = running && pomodoro.phase !== "focus";
+      const colorClass = running
+        ? isBreak
+          ? "text-emerald-500 dark:text-emerald-400"
+          : "text-rose-500 dark:text-rose-400"
+        : hasPending || isHighlighted
+        ? "text-yellow-600 dark:text-yellow-400"
+        : `${MONO_BASE} group-hover:text-yellow-600 dark:group-hover:text-yellow-400`;
 
       return (
         <div className="relative flex items-center justify-center">
@@ -429,104 +413,17 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
               d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"
             />
           </svg>
-          {hasPending && (
-            <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-yellow-400" />
-          )}
-        </div>
-      );
-    }
-
-    case "network": {
-      const offline = network ? !network.isConnected : false;
-      const colorClass = offline
-        ? "text-rose-500"
-        : isHighlighted
-        ? "text-blue-500 dark:text-blue-400"
-        : `${MONO_BASE} group-hover:text-blue-500 dark:group-hover:text-blue-400`;
-
-      return (
-        <div className="relative flex items-center justify-center">
-          <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"
+          {running ? (
+            <span
+              className={`absolute -top-0.5 -right-0.5 h-1.5 w-1.5 animate-pulse rounded-full ${
+                isBreak ? "bg-emerald-500" : "bg-rose-500"
+              }`}
             />
-          </svg>
-        </div>
-      );
-    }
-
-    case "battery": {
-      const hasBat = battery ? battery.hasBattery : true;
-      const pct = battery ? Math.max(0, Math.min(100, battery.percent)) : 100;
-      const charging = Boolean(battery?.isCharging);
-      const lowBattery = Boolean(battery && battery.hasBattery && pct <= 20);
-      const colorClass = charging
-        ? "text-emerald-500 dark:text-emerald-400"
-        : lowBattery
-        ? "text-rose-500"
-        : isHighlighted
-        ? "text-lime-600 dark:text-lime-400"
-        : `${MONO_BASE} group-hover:text-lime-600 dark:group-hover:text-lime-400`;
-
-      const maxInnerWidth = 13.8;
-      const fillWidth = !hasBat
-        ? maxInnerWidth
-        : pct > 0
-        ? Math.max(1.5, (pct / 100) * maxInnerWidth)
-        : 0;
-      const maskId = `battery-bolt-${uid.replace(/:/g, "")}`;
-      const boltPath = "M11.6 8.3L9.1 12.1h2.2l-.7 3.6 2.5-3.8h-2.2l.7-3.6z";
-
-      return (
-        <div className="relative flex items-center justify-center">
-          <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            viewBox="0 0 24 24"
-          >
-            {charging && (
-              <defs>
-                <mask id={maskId}>
-                  <rect x="0" y="0" width="24" height="24" fill="white" />
-                  <path d={boltPath} fill="black" />
-                </mask>
-              </defs>
-            )}
-
-            {/* Corpo batteria */}
-            <rect x="1.5" y="6.5" width="18.5" height="11" rx="2.4" />
-            {/* Polo positivo */}
-            <path strokeLinecap="round" strokeWidth="2" d="M22 10v4" />
-
-            {/* Livello reale di carica */}
-            {fillWidth > 0 && (
-              <rect
-                x="3.85"
-                y="8.85"
-                width={fillWidth}
-                height="6.3"
-                rx="1.1"
-                stroke="none"
-                fill="currentColor"
-                mask={charging ? `url(#${maskId})` : undefined}
-              />
-            )}
-
-            {/* Fulmine di ricarica visibile anche quando la carica è bassa */}
-            {charging && pct < 55 && (
-              <path d={boltPath} stroke="none" fill="currentColor" />
-            )}
-          </svg>
+          ) : (
+            hasPending && (
+              <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-yellow-400" />
+            )
+          )}
         </div>
       );
     }
@@ -570,32 +467,6 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       );
     }
 
-    case "pomodoro": {
-      const running = pomodoro.isRunning;
-      const colorClass =
-        running || isHighlighted
-          ? "text-rose-500 dark:text-rose-400"
-          : `${MONO_BASE} group-hover:text-rose-500 dark:group-hover:text-rose-400`;
-
-      return (
-        <div className="relative flex items-center justify-center">
-          <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-          >
-            <circle cx="12" cy="13" r="8" />
-            <path strokeLinecap="round" d="M12 9v4l2.5 2.5M9 2h6" />
-          </svg>
-          {running && (
-            <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-rose-500 ring-1 ring-rose-500/40" />
-          )}
-        </div>
-      );
-    }
-
     case "whatsapp": {
       const hasUnread = whatsappUnreadCount > 0;
       const colorClass = hasUnread
@@ -634,11 +505,16 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
 
     case "sysmon": {
       const cpu = sysmon?.cpuPercent ?? 0;
+      const offline = network ? !network.isConnected : false;
+      const lowBat = Boolean(battery && battery.hasBattery && battery.percent <= 20 && !battery.isCharging);
+      const charging = Boolean(battery?.isCharging);
       const colorClass =
-        cpu >= 85
+        cpu >= 85 || offline || lowBat
           ? "text-rose-500"
           : cpu >= 60
           ? "text-amber-500 dark:text-amber-400"
+          : charging
+          ? "text-emerald-500 dark:text-emerald-400"
           : isHighlighted
           ? "text-teal-500 dark:text-teal-400"
           : `${MONO_BASE} group-hover:text-teal-500 dark:group-hover:text-teal-400`;
@@ -659,6 +535,11 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
               d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"
             />
           </svg>
+          {(offline || lowBat) ? (
+            <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-rose-500" />
+          ) : charging ? (
+            <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-emerald-500" />
+          ) : null}
         </div>
       );
     }

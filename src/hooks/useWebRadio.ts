@@ -48,6 +48,15 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
   const didAutoSyncIconsRef = useRef(false);
+  const attemptTokenRef = useRef(0);
+  const pendingUrlsRef = useRef<string[]>([]);
+  const triedUrlsRef = useRef<Set<string>>(new Set());
+  const didAutoLookupRef = useRef(false);
+  const currentAttemptUrlRef = useRef<string>("");
+  const switchingCandidateRef = useRef(false);
+  const connectTimerRef = useRef<number | null>(null);
+  const commitPrefsRef = useRef<(next: WebRadioPreferences) => void>(() => {});
+  const onAttemptFailureRef = useRef<(failedUrl: string) => void>(() => {});
   const lyricsReqIdRef = useRef(0);
   const manualOverrideRef = useRef(false);
   const lastTrackKeyRef = useRef<string>("");
@@ -73,6 +82,14 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     prefsRef.current = next;
     setPrefs(next);
     saveWebRadioPrefs(next);
+  }, []);
+  commitPrefsRef.current = commitPrefs;
+
+  const clearConnectTimer = useCallback(() => {
+    if (connectTimerRef.current !== null) {
+      window.clearTimeout(connectTimerRef.current);
+      connectTimerRef.current = null;
+    }
   }, []);
 
   const resetRadioMetadata = useCallback(() => {
@@ -204,6 +221,8 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
   useEffect(() => {
     if (!enableAudio) return;
     return () => {
+      attemptTokenRef.current += 1;
+      clearConnectTimer();
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current.removeAttribute("src");
@@ -211,7 +230,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
         audioRef.current = null;
       }
     };
-  }, [enableAudio]);
+  }, [enableAudio, clearConnectTimer]);
 
   // Sincronizza stato play/pause sull'ancora del timer Karaoke radio
   useEffect(() => {
@@ -320,37 +339,57 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     audio.volume = Math.max(0, Math.min(1, prefsRef.current.volumePercent / 100));
 
     audio.addEventListener("playing", () => {
+      clearConnectTimer();
+      switchingCandidateRef.current = false;
       setIsBuffering(false);
       setIsPlaying(true);
       setErrorMsg(null);
+
+      // Persiste lo streamUrl solo dopo la conferma reale di riproduzione
+      const activeId = activeStationIdRef.current;
+      const workingUrl = currentAttemptUrlRef.current.trim();
+      if (activeId && workingUrl) {
+        const curStation = prefsRef.current.stations.find((s) => s.id === activeId);
+        if (curStation && curStation.streamUrl.trim() !== workingUrl) {
+          const nextStations = prefsRef.current.stations.map((s) =>
+            s.id === activeId ? { ...s, streamUrl: workingUrl } : s
+          );
+          commitPrefsRef.current({ ...prefsRef.current, stations: nextStations });
+        }
+      }
     });
     audio.addEventListener("waiting", () => {
       setIsBuffering(true);
     });
     audio.addEventListener("pause", () => {
+      if (switchingCandidateRef.current) return;
       setIsPlaying(false);
       setIsBuffering(false);
     });
     audio.addEventListener("error", () => {
       if (!audio.getAttribute("src")) return;
-      setIsPlaying(false);
-      setIsBuffering(false);
-      setErrorMsg("Flusso non raggiungibile: verifica URL nelle Impostazioni.");
+      const failedUrl = currentAttemptUrlRef.current;
+      onAttemptFailureRef.current(failedUrl);
     });
 
     audioRef.current = audio;
     return audio;
-  }, []);
+  }, [clearConnectTimer]);
 
   const releaseStreamBuffer = useCallback(() => {
+    clearConnectTimer();
+    switchingCandidateRef.current = false;
+    currentAttemptUrlRef.current = "";
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.removeAttribute("src");
       audioRef.current.load();
     }
-  }, []);
+  }, [clearConnectTimer]);
 
   const pauseRadio = useCallback(() => {
+    attemptTokenRef.current += 1;
+    pendingUrlsRef.current = [];
     releaseStreamBuffer();
     setIsPlaying(false);
     setIsBuffering(false);
@@ -358,6 +397,8 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
   }, [releaseStreamBuffer]);
 
   const stopRadio = useCallback(() => {
+    attemptTokenRef.current += 1;
+    pendingUrlsRef.current = [];
     releaseStreamBuffer();
     setActiveStationId(null);
     setIsPlaying(false);
@@ -366,27 +407,127 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     resetRadioMetadata();
   }, [releaseStreamBuffer, resetRadioMetadata]);
 
-  const startStreamOnAudio = useCallback(
-    (stationId: string, streamUrl: string) => {
+  const startCandidateOnAudio = useCallback(
+    (stationId: string, streamUrl: string, token: number) => {
+      if (token !== attemptTokenRef.current) return;
       const audio = ensureAudioElement();
+      clearConnectTimer();
       setErrorMsg(null);
       if (activeStationIdRef.current !== stationId) {
         resetRadioMetadata();
       }
       setActiveStationId(stationId);
       setIsBuffering(true);
+      triedUrlsRef.current.add(streamUrl.toLowerCase());
+      currentAttemptUrlRef.current = streamUrl;
+      switchingCandidateRef.current = true;
       audio.pause();
       audio.src = streamUrl;
       audio.volume = Math.max(0, Math.min(1, prefsRef.current.volumePercent / 100));
+
+      connectTimerRef.current = window.setTimeout(() => {
+        if (token !== attemptTokenRef.current) return;
+        if (currentAttemptUrlRef.current === streamUrl) {
+          onAttemptFailureRef.current(streamUrl);
+        }
+      }, 9500);
+
       audio.play().catch(() => {
-        if (!audio.getAttribute("src")) return;
-        setIsPlaying(false);
-        setIsBuffering(false);
-        setErrorMsg("Impossibile avviare lo stream (formato o rete non validi).");
+        if (token !== attemptTokenRef.current) return;
+        if (!audio.getAttribute("src") || currentAttemptUrlRef.current !== streamUrl) {
+          return;
+        }
+        onAttemptFailureRef.current(streamUrl);
       });
     },
-    [ensureAudioElement, resetRadioMetadata]
+    [clearConnectTimer, ensureAudioElement, resetRadioMetadata]
   );
+
+  const lookupCandidatesAndPlay = useCallback(
+    async (station: WebRadioStation, token: number) => {
+      didAutoLookupRef.current = true;
+      setIsBuffering(true);
+      setIsPlaying(false);
+      setErrorMsg(null);
+      try {
+        const matches = await invoke<RadioStreamMatch[]>(
+          "lookup_italian_radio_streams",
+          {
+            stations: [
+              {
+                id: station.id,
+                name: station.name,
+                aliases: station.aliases ?? [],
+                excludeUrls: Array.from(triedUrlsRef.current),
+              },
+            ],
+          }
+        );
+        if (token !== attemptTokenRef.current) return;
+        const found = matches.find((m) => m.stationId === station.id);
+        const candidates = found
+          ? [found.urlResolved, ...(found.fallbackUrls ?? [])]
+              .map((u) => u.trim())
+              .filter(
+                (u) => u && !triedUrlsRef.current.has(u.toLowerCase())
+              )
+          : [];
+
+        if (candidates.length > 0) {
+          const [first, ...rest] = candidates;
+          pendingUrlsRef.current = rest;
+          startCandidateOnAudio(station.id, first, token);
+        } else {
+          releaseStreamBuffer();
+          setIsPlaying(false);
+          setIsBuffering(false);
+          setErrorMsg(
+            `Nessun flusso MP3/AAC diretto trovato per ${station.name}: impostalo in Impostazioni (✎).`
+          );
+        }
+      } catch (err) {
+        if (token !== attemptTokenRef.current) return;
+        releaseStreamBuffer();
+        setIsPlaying(false);
+        setIsBuffering(false);
+        setErrorMsg(String(err));
+      }
+    },
+    [releaseStreamBuffer, startCandidateOnAudio]
+  );
+
+  onAttemptFailureRef.current = (failedUrl: string) => {
+    const token = attemptTokenRef.current;
+    const activeId = activeStationIdRef.current;
+    if (!activeId) return;
+    if (failedUrl) {
+      triedUrlsRef.current.add(failedUrl.toLowerCase());
+    }
+    clearConnectTimer();
+
+    while (pendingUrlsRef.current.length > 0) {
+      const nextUrl = pendingUrlsRef.current.shift()!;
+      if (!triedUrlsRef.current.has(nextUrl.toLowerCase())) {
+        startCandidateOnAudio(activeId, nextUrl, token);
+        return;
+      }
+    }
+
+    const station = prefsRef.current.stations.find((s) => s.id === activeId);
+    if (station && !didAutoLookupRef.current) {
+      lookupCandidatesAndPlay(station, token);
+      return;
+    }
+
+    releaseStreamBuffer();
+    setIsPlaying(false);
+    setIsBuffering(false);
+    setErrorMsg(
+      station
+        ? `Flusso non raggiungibile per ${station.name}: verifica URL MP3/AAC nelle Impostazioni (✎).`
+        : "Flusso non raggiungibile: verifica URL nelle Impostazioni."
+    );
+  };
 
   const selectStation = useCallback(
     async (station: WebRadioStation) => {
@@ -396,51 +537,37 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
         return;
       }
 
-      let urlToPlay = station.streamUrl.trim();
-      if (!urlToPlay) {
-        if (activeStationIdRef.current !== station.id) {
-          resetRadioMetadata();
-        }
-        setActiveStationId(station.id);
-        setIsBuffering(true);
-        setIsPlaying(false);
-        setErrorMsg(null);
-        try {
-          const matches = await invoke<RadioStreamMatch[]>(
-            "lookup_italian_radio_streams",
-            {
-              stations: [{ id: station.id, name: station.name }],
-            }
-          );
-          const found = matches.find((m) => m.stationId === station.id);
-          if (found && found.urlResolved) {
-            urlToPlay = found.urlResolved;
-            const nextStations = prefsRef.current.stations.map((s) =>
-              s.id === station.id ? { ...s, streamUrl: urlToPlay } : s
-            );
-            commitPrefs({ ...prefsRef.current, stations: nextStations });
-          } else {
-            setIsBuffering(false);
-            setErrorMsg(`Flusso non trovato per ${station.name}: impostalo in Impostazioni.`);
-            return;
-          }
-        } catch (err) {
-          setIsBuffering(false);
-          setErrorMsg(String(err));
-          return;
-        }
+      const token = ++attemptTokenRef.current;
+      clearConnectTimer();
+      pendingUrlsRef.current = [];
+      triedUrlsRef.current = new Set();
+      didAutoLookupRef.current = false;
+
+      if (activeStationIdRef.current !== station.id) {
+        resetRadioMetadata();
+      }
+      setActiveStationId(station.id);
+      setIsBuffering(true);
+      setIsPlaying(false);
+      setErrorMsg(null);
+
+      const savedUrl = station.streamUrl.trim();
+      if (!savedUrl) {
+        await lookupCandidatesAndPlay(station, token);
+        return;
       }
 
-      startStreamOnAudio(station.id, urlToPlay);
+      startCandidateOnAudio(station.id, savedUrl, token);
     },
     [
       activeStationId,
-      commitPrefs,
+      clearConnectTimer,
       enableAudio,
       isBuffering,
       isPlaying,
+      lookupCandidatesAndPlay,
       resetRadioMetadata,
-      startStreamOnAudio,
+      startCandidateOnAudio,
     ]
   );
 
@@ -563,7 +690,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     async (onlyMissing = false) => {
       const targets = prefsRef.current.stations
         .filter((s) => !onlyMissing || !s.streamUrl.trim())
-        .map((s) => ({ id: s.id, name: s.name }));
+        .map((s) => ({ id: s.id, name: s.name, aliases: s.aliases ?? [] }));
       if (targets.length === 0) {
         setSyncMessage("Tutte le stazioni hanno già un URL stream configurato.");
         return;

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { NotesStatePayload } from "../types/plugins";
+import { NoteTag, NotesStatePayload } from "../types/plugins";
 
 const EMPTY_NOTES: NotesStatePayload = {
   items: [],
@@ -28,9 +28,13 @@ export function useNotes() {
     };
   }, []);
 
-  const addItem = useCallback((text: string, isTodo: boolean) => {
+  const addItem = useCallback((text: string, isTodo: boolean, tag: NoteTag = "none") => {
     if (!text.trim()) return;
-    invoke<NotesStatePayload>("add_note_item", { text: text.trim(), isTodo })
+    invoke<NotesStatePayload>("add_note_item", {
+      text: text.trim(),
+      isTodo,
+      tag: tag === "none" ? null : tag,
+    })
       .then(setNotes)
       .catch(console.error);
   }, []);
@@ -43,6 +47,12 @@ export function useNotes() {
 
   const togglePin = useCallback((id: string) => {
     invoke<NotesStatePayload>("toggle_note_pin", { id })
+      .then(setNotes)
+      .catch(console.error);
+  }, []);
+
+  const setItemTag = useCallback((id: string, tag: NoteTag) => {
+    invoke<NotesStatePayload>("set_note_tag", { id, tag })
       .then(setNotes)
       .catch(console.error);
   }, []);
@@ -64,6 +74,7 @@ export function useNotes() {
     addItem,
     toggleDone,
     togglePin,
+    setItemTag,
     deleteItem,
     clearCompleted,
   };

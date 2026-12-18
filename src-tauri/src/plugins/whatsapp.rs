@@ -5,7 +5,10 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
+
+static WHATSAPP_DETAILED_CONSUMERS: AtomicU32 = AtomicU32::new(0);
 use std::time::{Duration, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, State};
 use windows::core::{w, HSTRING};
@@ -534,19 +537,24 @@ pub fn init_whatsapp(app: AppHandle) -> WhatsAppState {
         let mut last_rev: u64 = 1;
         let mut last_db_scan = std::time::Instant::now();
         loop {
-            std::thread::sleep(Duration::from_millis(4000));
+            let detailed = WHATSAPP_DETAILED_CONSUMERS.load(Ordering::SeqCst) > 0;
+            std::thread::sleep(Duration::from_secs(if detailed { 4 } else { 12 }));
             if crate::is_widgets_paused() {
                 continue;
             }
 
-            let rev_now = rev_clone.load(std::sync::atomic::Ordering::SeqCst);
+            let rev_now = rev_clone.load(Ordering::SeqCst);
             let rev_changed = rev_now != last_rev;
             let sig_now = current_wpn_signature(rev_now);
             if sig_now == last_sig {
                 continue;
             }
-            // Limita la rilettura su disco del DB notifiche a max una volta ogni 10 secondi (immediata su azioni utente)
-            if !rev_changed && last_db_scan.elapsed() < Duration::from_secs(10) {
+            let min_db_interval = if detailed {
+                Duration::from_secs(10)
+            } else {
+                Duration::from_secs(30)
+            };
+            if !rev_changed && last_db_scan.elapsed() < min_db_interval {
                 continue;
             }
             last_rev = rev_now;
@@ -571,6 +579,26 @@ pub fn init_whatsapp(app: AppHandle) -> WhatsAppState {
         persisted,
         persisted_rev,
         state_path,
+    }
+}
+
+#[tauri::command]
+pub fn set_whatsapp_detailed_active(active: bool) {
+    if active {
+        WHATSAPP_DETAILED_CONSUMERS.fetch_add(1, Ordering::SeqCst);
+    } else {
+        let mut cur = WHATSAPP_DETAILED_CONSUMERS.load(Ordering::SeqCst);
+        while cur > 0 {
+            match WHATSAPP_DETAILED_CONSUMERS.compare_exchange_weak(
+                cur,
+                cur - 1,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            ) {
+                Ok(_) => break,
+                Err(next) => cur = next,
+            }
+        }
     }
 }
 

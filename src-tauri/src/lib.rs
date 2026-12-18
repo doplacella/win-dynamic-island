@@ -1,6 +1,7 @@
 mod autostart;
 mod hit_test;
 mod hotkeys;
+mod http_client;
 mod plugins;
 mod tray;
 
@@ -23,10 +24,10 @@ use plugins::clipboard::{
     toggle_pin_clipboard_item,
 };
 use plugins::dropshelf::{
-    add_files_to_drop_shelf, append_paths_internal, clear_drop_shelf,
+    add_files_to_drop_shelf, append_paths_internal, clear_drop_shelf, clear_dropshelf_on_exit,
     copy_drop_shelf_to_clipboard, get_drop_shelf_state, init_dropshelf, open_drop_shelf_item,
     pick_files_for_drop_shelf, remove_drop_shelf_item, reveal_drop_shelf_item,
-    zip_drop_shelf_items,
+    set_dropshelf_clear_on_exit, zip_drop_shelf_items,
 };
 use plugins::filetools::{
     batch_rename_files, convert_images_format, extract_pdf_pages, images_to_pdf, inspect_pdf_info,
@@ -38,10 +39,10 @@ use plugins::meetings::{
     toggle_microphone_mute,
 };
 use plugins::google::{
-    create_google_calendar_event, get_google_contacts_state, get_google_state, google_logout,
-    init_google, open_browser_url, refresh_google, refresh_google_contacts,
-    reset_google_local_credentials, save_google_credentials, set_google_shared_drive_filter,
-    start_google_oauth,
+    create_google_calendar_event, delete_google_calendar_event, get_google_contacts_state,
+    get_google_state, google_logout, init_google, open_browser_url, refresh_google,
+    refresh_google_contacts, reset_google_local_credentials, save_google_credentials,
+    set_google_shared_drive_filter, start_google_oauth, update_google_calendar_event,
 };
 use plugins::network::{
     get_network_state, init_network, reset_network_session, set_network_detailed_active,
@@ -49,7 +50,7 @@ use plugins::network::{
 };
 use plugins::notes::{
     add_note_item, clear_completed_notes, delete_note_item, get_notes_state, init_notes,
-    toggle_note_done, toggle_note_pin,
+    set_note_tag, toggle_note_done, toggle_note_pin,
 };
 use plugins::quickactions::{
     empty_system_recycle_bin, get_quickactions_state, init_quickactions, refresh_quickactions,
@@ -57,12 +58,12 @@ use plugins::quickactions::{
 };
 use plugins::recent_files::{
     get_recent_files_state, init_recent_files, open_recent_file, open_recent_file_location,
-    open_windows_recent_folder, refresh_recent_files,
+    open_windows_recent_folder, refresh_recent_files, set_recent_files_detailed_active,
 };
 use plugins::screenshot::{
-    copy_screenshot_to_clipboard, get_screenshot_state, init_screenshot, open_screenshot_file,
-    open_screenshots_folder, refresh_screenshots, set_screenshot_folder,
-    trigger_screenshot_capture,
+    copy_screenshot_to_clipboard, delete_screenshot_file, get_screenshot_state, init_screenshot,
+    open_screenshot_file, open_screenshots_folder, refresh_screenshots,
+    set_screenshot_detailed_active, set_screenshot_folder, trigger_screenshot_capture,
 };
 use plugins::smtc::{
     get_detected_media_apps, get_media_lyrics, get_media_state, init_smtc, media_next_track,
@@ -84,7 +85,7 @@ use plugins::webradio::{
 };
 use plugins::whatsapp::{
     get_whatsapp_state, init_whatsapp, open_contact_action, open_whatsapp_app, refresh_whatsapp,
-    whatsapp_clear_all, whatsapp_mark_all_read, whatsapp_mark_read,
+    set_whatsapp_detailed_active, whatsapp_clear_all, whatsapp_mark_all_read, whatsapp_mark_read,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde::{Deserialize, Serialize};
@@ -682,9 +683,11 @@ pub fn run() {
             add_note_item,
             toggle_note_done,
             toggle_note_pin,
+            set_note_tag,
             delete_note_item,
             clear_completed_notes,
             get_recent_files_state,
+            set_recent_files_detailed_active,
             refresh_recent_files,
             open_recent_file,
             open_recent_file_location,
@@ -707,6 +710,7 @@ pub fn run() {
             set_microphone_volume,
             launch_meeting_platform,
             get_whatsapp_state,
+            set_whatsapp_detailed_active,
             refresh_whatsapp,
             whatsapp_mark_read,
             whatsapp_mark_all_read,
@@ -723,6 +727,8 @@ pub fn run() {
             refresh_google,
             set_google_shared_drive_filter,
             create_google_calendar_event,
+            update_google_calendar_event,
+            delete_google_calendar_event,
             open_browser_url,
             get_drop_shelf_state,
             add_files_to_drop_shelf,
@@ -733,6 +739,7 @@ pub fn run() {
             reveal_drop_shelf_item,
             copy_drop_shelf_to_clipboard,
             zip_drop_shelf_items,
+            set_dropshelf_clear_on_exit,
             set_active_drop_target,
             set_ultra_compact_live_pills,
             pick_files_for_tool,
@@ -750,6 +757,8 @@ pub fn run() {
             trigger_screenshot_capture,
             open_screenshot_file,
             open_screenshots_folder,
+            set_screenshot_detailed_active,
+            delete_screenshot_file,
             copy_screenshot_to_clipboard,
             get_clipboard_state,
             paste_clipboard_item,
@@ -903,9 +912,10 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("Errore durante la build dell'applicazione Tauri");
 
-    app.run(|_app_handle, event| {
+    app.run(|app_handle, event| {
         if let RunEvent::Exit = event {
             LOCK_ACTIVE.store(false, Ordering::SeqCst);
+            clear_dropshelf_on_exit(app_handle);
             restore_neutral_gamma();
         }
     });

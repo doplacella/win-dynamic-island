@@ -1,9 +1,20 @@
-use chrono::Timelike;
+use chrono::{Datelike, NaiveDate, Timelike, Weekday};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 use tokio::sync::Notify;
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DailyForecastItem {
+    pub date_iso: String,
+    pub day_label: String,
+    pub min_temp_c: f64,
+    pub max_temp_c: f64,
+    pub condition: String,
+    pub condition_label: String,
+}
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -24,6 +35,7 @@ pub struct WeatherPayload {
     pub sunrise_minutes: u32,
     pub sunset_minutes: u32,
     pub city_time_minutes: u32,
+    pub daily: Vec<DailyForecastItem>,
 }
 
 pub struct WeatherState {
@@ -70,10 +82,34 @@ struct OpenMeteoCurrent {
 
 #[derive(Deserialize)]
 struct OpenMeteoDaily {
+    time: Option<Vec<String>>,
     temperature_2m_max: Vec<f64>,
     temperature_2m_min: Vec<f64>,
+    weather_code: Option<Vec<u8>>,
     sunrise: Option<Vec<String>>,
     sunset: Option<Vec<String>>,
+}
+
+fn short_italian_weekday(date_iso: &str, idx: usize) -> String {
+    if idx == 0 {
+        return "Oggi".to_string();
+    }
+    if idx == 1 {
+        return "Domani".to_string();
+    }
+    if let Ok(d) = NaiveDate::parse_from_str(date_iso, "%Y-%m-%d") {
+        let lbl = match d.weekday() {
+            Weekday::Mon => "Lun",
+            Weekday::Tue => "Mar",
+            Weekday::Wed => "Mer",
+            Weekday::Thu => "Gio",
+            Weekday::Fri => "Ven",
+            Weekday::Sat => "Sab",
+            Weekday::Sun => "Dom",
+        };
+        return lbl.to_string();
+    }
+    date_iso.to_string()
 }
 
 fn parse_iso_hhmm(iso_dt: &str, fallback_hhmm: &str, fallback_mins: u32) -> (String, u32) {
@@ -99,11 +135,7 @@ pub fn init_weather(app: AppHandle) -> WeatherState {
     let notify_clone = refresh_notify.clone();
 
     tauri::async_runtime::spawn(async move {
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(10))
-            .user_agent("WinDynamicIsland/0.18.0")
-            .build()
-            .expect("Errore creazione client HTTP reqwest");
+        let client = crate::http_client::shared_http_client().clone();
 
         loop {
             if crate::is_widgets_paused() {
@@ -199,10 +231,10 @@ async fn fetch_weather(
             ),
             (
                 "daily",
-                "temperature_2m_max,temperature_2m_min,sunrise,sunset".to_string(),
+                "temperature_2m_max,temperature_2m_min,weather_code,sunrise,sunset".to_string(),
             ),
             ("timezone", "auto".to_string()),
-            ("forecast_days", "1".to_string()),
+            ("forecast_days", "3".to_string()),
         ])
         .send()
         .await
@@ -238,6 +270,39 @@ async fn fetch_weather(
         .map(|s| parse_iso_hhmm(s, "18:30", 18 * 60 + 30))
         .unwrap_or_else(|| ("18:30".to_string(), 18 * 60 + 30));
 
+    let daily_count = forecast
+        .daily
+        .temperature_2m_max
+        .len()
+        .min(forecast.daily.temperature_2m_min.len())
+        .min(3);
+    let mut daily_items: Vec<DailyForecastItem> = Vec::with_capacity(daily_count);
+    for idx in 0..daily_count {
+        let date_iso = forecast
+            .daily
+            .time
+            .as_ref()
+            .and_then(|v| v.get(idx))
+            .cloned()
+            .unwrap_or_else(|| (now_local.date_naive() + chrono::Duration::days(idx as i64)).format("%Y-%m-%d").to_string());
+        let day_code = forecast
+            .daily
+            .weather_code
+            .as_ref()
+            .and_then(|v| v.get(idx))
+            .copied()
+            .unwrap_or(forecast.current.weather_code);
+        let (d_cond, d_lbl) = map_wmo_code(day_code);
+        daily_items.push(DailyForecastItem {
+            day_label: short_italian_weekday(&date_iso, idx),
+            date_iso,
+            min_temp_c: forecast.daily.temperature_2m_min[idx],
+            max_temp_c: forecast.daily.temperature_2m_max[idx],
+            condition: d_cond.to_string(),
+            condition_label: d_lbl.to_string(),
+        });
+    }
+
     Ok(WeatherPayload {
         city: city_name,
         temp_c: forecast.current.temperature_2m,
@@ -265,6 +330,7 @@ async fn fetch_weather(
         sunrise_minutes,
         sunset_minutes,
         city_time_minutes,
+        daily: daily_items,
     })
 }
 

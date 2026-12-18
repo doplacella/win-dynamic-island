@@ -3,20 +3,21 @@ export type PluginId =
   | "media"
   | "sysmon"
   | "volume"
-  | "pomodoro"
   | "weather"
   | "meetings"
   | "calendar"
   | "drive"
-  | "dropshelf"
   | "filetools"
   | "screenshot"
   | "clipboard"
-  | "network"
-  | "battery"
   | "quickactions"
   | "notes"
   | "whatsapp";
+
+export interface BarBehaviorPreferences {
+  maxVisibleBarIcons: 0 | 6 | 7 | 8 | 10;
+  autoHideMeetingsWhenIdle: boolean;
+}
 
 export type ThemeMode = "light" | "dark" | "system";
 
@@ -178,6 +179,7 @@ export interface RadioStreamMatch {
   stationId: string;
   name: string;
   urlResolved: string;
+  fallbackUrls?: string[];
   codec: string;
   bitrate: number;
 }
@@ -286,10 +288,20 @@ export type WeatherCondition =
 
 export interface WeatherPreferences {
   city: string;
+  savedCities?: string[];
   unit: "C" | "F";
   showMinMax: boolean;
   showHumidity: boolean;
   showWind: boolean;
+}
+
+export interface DailyForecastItem {
+  dateIso: string;
+  dayLabel: string;
+  minTempC: number;
+  maxTempC: number;
+  condition: WeatherCondition;
+  conditionLabel: string;
 }
 
 export interface WeatherPayload {
@@ -309,6 +321,7 @@ export interface WeatherPayload {
   sunriseMinutes: number;
   sunsetMinutes: number;
   cityTimeMinutes: number;
+  daily?: DailyForecastItem[];
 }
 
 export interface CalendarEventItem {
@@ -327,6 +340,7 @@ export interface CalendarEventItem {
 export interface CalendarPreferences {
   showPastEvents: boolean;
   maxItems: number;
+  reminderMinutes?: 2 | 5 | 10 | 15;
 }
 
 export interface SharedDriveItem {
@@ -389,6 +403,15 @@ export interface CreateCalendarEventInput {
   durationMinutes: number;
   isAllDay: boolean;
   addGoogleMeet: boolean;
+}
+
+export interface UpdateCalendarEventInput {
+  eventId: string;
+  title: string;
+  dateIso: string;
+  startTime: string | null;
+  durationMinutes: number;
+  isAllDay: boolean;
 }
 
 export interface GoogleWorkspacePayload {
@@ -488,6 +511,23 @@ export interface BatteryPayload {
 
 export interface BatteryPreferences {
   lowBatteryThreshold: number;
+  autoSwitchProfiles?: boolean;
+  preferredAcProfile?: PowerProfileId | null;
+  preferredBatteryProfile?: PowerProfileId | null;
+}
+
+export type QuickActionTileId =
+  | "bluetooth"
+  | "display_off"
+  | "lock"
+  | "recycle"
+  | "sleep"
+  | "restart"
+  | "settings_sound"
+  | "settings_focus";
+
+export interface QuickActionsPreferences {
+  enabledActions: QuickActionTileId[];
 }
 
 export interface QuickActionsPayload {
@@ -497,12 +537,15 @@ export interface QuickActionsPayload {
   recycleBinSizeMb: number;
 }
 
+export type NoteTag = "none" | "lavoro" | "personale" | "urgente";
+
 export interface NoteItem {
   id: string;
   text: string;
   isTodo: boolean;
   done: boolean;
   pinned: boolean;
+  tag?: NoteTag;
   createdAtUnix: number;
   timeLabel: string;
 }
@@ -563,6 +606,7 @@ export interface ContactsPreferences {
   orderedFavoriteIds: string[];
   addedFavoriteIds: string[];
   removedStarredIds: string[];
+  recentIds?: string[];
   gridColumns: 3 | 4;
   defaultClickAction: ContactDefaultClickAction;
   showPhotos: boolean;
@@ -600,6 +644,7 @@ export interface DropShelfStatePayload {
 
 export interface DropShelfPreferences {
   autoOpenOnDrag: boolean;
+  clearOnExit?: boolean;
 }
 
 export interface MeetingsStatePayload {
@@ -642,9 +687,18 @@ export interface BatchRenameOptions {
   keepOriginalName: boolean;
 }
 
+export interface FileToolsPreset {
+  id: string;
+  label: string;
+  scalePercent: number;
+  qualityPercent: number;
+  convertToJpeg: boolean;
+}
+
 export interface FileToolsPreferences {
   defaultScalePercent: number;
   defaultQualityPercent: number;
   defaultConvertToJpeg: boolean;
   defaultPdfPageMode: "a4" | "fit";
+  presets?: FileToolsPreset[];
 }

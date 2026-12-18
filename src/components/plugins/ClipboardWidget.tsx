@@ -12,6 +12,7 @@ interface ClipboardExpandedCardProps {
   onTogglePin: (id: string) => void;
   onDeleteItem: (id: string) => void;
   onClearHistory: () => void;
+  onSendToNotes?: (text: string) => void;
 }
 
 export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
@@ -22,6 +23,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
   onTogglePin,
   onDeleteItem,
   onClearHistory,
+  onSendToNotes,
 }) => {
   const [query, setQuery] = useState("");
 
@@ -34,12 +36,12 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl bg-orange-500/[0.06] p-2.5 dark:bg-orange-400/[0.08]"
+      className="flex h-full min-w-0 flex-col justify-between rounded-2xl border border-orange-500/15 bg-orange-500/[0.06] p-2.5 dark:border-orange-400/15 dark:bg-orange-400/[0.08]"
     >
       {/* Intestazione */}
       <div className="flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5">
-          <span className="text-[9px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-300">
+          <span className="truncate text-[9px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-300">
             Appunti
           </span>
           <span className="rounded bg-orange-500/15 px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums text-orange-700 dark:text-orange-300">
@@ -81,7 +83,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
 
       {/* Elenco testi salvati */}
       {filteredItems.length === 0 ? (
-        <div className="my-2.5 flex flex-col items-center justify-center rounded-xl border border-dashed border-orange-500/35 bg-orange-500/[0.04] px-3 py-4 text-center">
+        <div className="my-1.5 flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-orange-500/35 bg-orange-500/[0.04] px-3 py-4 text-center">
           <div className="text-[11px] font-semibold opacity-80">
             {query.trim()
               ? "Nessun risultato"
@@ -94,7 +96,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
           </div>
         </div>
       ) : (
-        <div className="mt-1.5 max-h-[215px] space-y-1 overflow-y-auto pr-0.5">
+        <div className="mt-1.5 max-h-[168px] flex-1 space-y-1 overflow-y-auto pr-0.5">
           {filteredItems.map((item) => {
             const isFeedback = feedbackId === item.id;
             return (
@@ -190,6 +192,17 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                       />
                     </svg>
                   </button>
+
+                  {onSendToNotes && (
+                    <button
+                      type="button"
+                      onClick={() => onSendToNotes(item.text)}
+                      title="Invia testo come nota in Focus"
+                      className="rounded px-1 py-0.5 text-[8px] font-bold text-yellow-700 opacity-70 transition hover:bg-yellow-500/20 hover:opacity-100 dark:text-yellow-300 cursor-pointer"
+                    >
+                      →Note
+                    </button>
+                  )}
 
                   <button
                     type="button"

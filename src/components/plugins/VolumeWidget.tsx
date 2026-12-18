@@ -219,7 +219,7 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
         {[
           { label: "Muto", action: onToggleMute, active: muted },
           {
-            label: "25%",
+            label: "Notte 25%",
             action: () => onSetVolumePercent(25),
             active: !muted && pct === 25,
           },
@@ -227,6 +227,11 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
             label: "50%",
             action: () => onSetVolumePercent(50),
             active: !muted && pct === 50,
+          },
+          {
+            label: "Call 70%",
+            action: () => onSetVolumePercent(70),
+            active: !muted && pct === 70,
           },
           {
             label: "100%",

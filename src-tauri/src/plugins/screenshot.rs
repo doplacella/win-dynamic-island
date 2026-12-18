@@ -8,7 +8,10 @@ use std::fs;
 use std::io::Cursor;
 use std::mem::size_of;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
+
+static SCREENSHOT_DETAILED_CONSUMERS: AtomicU32 = AtomicU32::new(0);
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, State};
 use windows::core::{w, HSTRING};
@@ -233,7 +236,8 @@ pub fn init_screenshot(app: &AppHandle) -> ScreenshotState {
         let mut last_forced = std::time::Instant::now();
 
         loop {
-            std::thread::sleep(Duration::from_millis(2000));
+            let detailed = SCREENSHOT_DETAILED_CONSUMERS.load(Ordering::SeqCst) > 0;
+            std::thread::sleep(Duration::from_secs(if detailed { 2 } else { 15 }));
             if crate::is_widgets_paused() {
                 continue;
             }
@@ -248,10 +252,15 @@ pub fn init_screenshot(app: &AppHandle) -> ScreenshotState {
                 .map(|d| d.as_nanos())
                 .unwrap_or(0);
 
+            let force_interval = if detailed {
+                Duration::from_secs(15)
+            } else {
+                Duration::from_secs(60)
+            };
             if folder_str == last_folder_str
                 && dir_mtime != 0
                 && dir_mtime == last_dir_mtime
-                && last_forced.elapsed() < Duration::from_secs(15)
+                && last_forced.elapsed() < force_interval
             {
                 continue;
             }
@@ -350,6 +359,56 @@ pub fn open_screenshot_file(file_path: String) {
             ShellExecuteW(None, w!("open"), &wide, None, None, SW_SHOWNORMAL);
         }
     }
+}
+
+#[tauri::command]
+pub fn set_screenshot_detailed_active(active: bool) {
+    if active {
+        SCREENSHOT_DETAILED_CONSUMERS.fetch_add(1, Ordering::SeqCst);
+    } else {
+        let mut cur = SCREENSHOT_DETAILED_CONSUMERS.load(Ordering::SeqCst);
+        while cur > 0 {
+            match SCREENSHOT_DETAILED_CONSUMERS.compare_exchange_weak(
+                cur,
+                cur - 1,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            ) {
+                Ok(_) => break,
+                Err(next) => cur = next,
+            }
+        }
+    }
+}
+
+#[tauri::command]
+pub fn delete_screenshot_file(
+    file_path: String,
+    app: AppHandle,
+    state: State<'_, ScreenshotState>,
+) -> Result<ScreenshotStatePayload, String> {
+    let custom = state.custom_folder.lock().unwrap().clone();
+    let folder = resolve_screenshots_folder(custom.as_deref());
+    let canon_folder = fs::canonicalize(&folder)
+        .map_err(|_| "Cartella Screenshot non accessibile.".to_string())?;
+    let canon_target = fs::canonicalize(&file_path)
+        .map_err(|_| "File screenshot non trovato.".to_string())?;
+
+    if !canon_target.is_file() || !canon_target.starts_with(&canon_folder) {
+        return Err("Operazione consentita solo sui file nella cartella Screenshot attiva.".to_string());
+    }
+
+    fs::remove_file(&canon_target)
+        .map_err(|e| format!("Impossibile eliminare lo screenshot: {e}"))?;
+
+    let next_state = {
+        let mut cache_guard = state.cache.lock().unwrap();
+        cache_guard.remove(&file_path);
+        scan_screenshots_dir(&folder, &mut cache_guard, 12)
+    };
+    *state.payload.lock().unwrap() = next_state.clone();
+    let _ = app.emit("screenshot:update", &next_state);
+    Ok(next_state)
 }
 
 #[tauri::command]

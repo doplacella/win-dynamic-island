@@ -60,6 +60,18 @@ export function useScreenshots() {
     invoke("open_screenshot_file", { filePath }).catch(console.error);
   }, []);
 
+  const deleteFile = useCallback(async (filePath: string) => {
+    try {
+      const updated = await invoke<ScreenshotStatePayload>(
+        "delete_screenshot_file",
+        { filePath }
+      );
+      setScreenshots(updated);
+    } catch (err) {
+      setFolderError(String(err));
+    }
+  }, []);
+
   const openFolder = useCallback(() => {
     invoke("open_screenshots_folder").catch(console.error);
   }, []);
@@ -84,6 +96,7 @@ export function useScreenshots() {
     setCustomFolder,
     captureNow,
     openFile,
+    deleteFile,
     openFolder,
     copyToClipboard,
   };

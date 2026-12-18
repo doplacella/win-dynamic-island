@@ -1,0 +1,572 @@
+import React from "react";
+import { motion } from "motion/react";
+import { MotionPreset, ThemeMode } from "../../types/plugins";
+import { MOTION_PRESETS, getContainerTransition } from "../../utils/motionPresets";
+import { WeatherConditionGraphic } from "../WeatherConditionGraphic";
+import {
+  ACCENT_COLOR_PRESETS,
+  BAR_SURFACE_THEMES,
+  BAR_TRANSPARENCY_PRESETS,
+  getAccentMeta,
+  opacityToTransparencyPercent,
+  resolveSurfaceVisuals,
+  transparencyPercentToOpacity,
+} from "../../utils/themeSkins";
+import { ToggleSwitch } from "./shared";
+import type { SettingsSectionsContext } from "./context";
+
+export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = ({ ctx }) => {
+  const {
+    activeSection,
+    appearance,
+    updateAppearance,
+    effectiveTheme,
+    osTheme,
+    previewExpanded,
+    setPreviewExpanded
+  } = ctx;
+
+  return (
+    <>
+        {/* 2. SEZIONE: ASPETTO & MOTION */}
+        {activeSection === "appearance" && (
+          <div className="mx-auto max-w-xl space-y-5">
+            <div>
+              <h1 className="text-lg font-bold">Aspetto & Motion</h1>
+              <p className="text-xs opacity-65">
+                Personalizza tema cromatico, trasparenza dello sfondo e fisica dell'animazione della linguetta.
+              </p>
+            </div>
+
+            {/* Card Tema Interfaccia */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                    Tema Interfaccia
+                  </h2>
+                  <p className="text-[11px] opacity-60">
+                    Applicato istantaneamente alla barra superiore e al pannello impostazioni.
+                  </p>
+                </div>
+                <span className="rounded-full bg-black/5 px-2.5 py-0.5 text-[10.5px] font-semibold dark:bg-white/10">
+                  Attivo: {effectiveTheme === "dark" ? "Scuro" : "Chiaro"}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                {(
+                  [
+                    {
+                      id: "light" as ThemeMode,
+                      label: "Chiaro",
+                      desc: "Superficie luminosa",
+                      previewClass:
+                        "bg-zinc-200/80 border-zinc-300 text-zinc-900",
+                    },
+                    {
+                      id: "dark" as ThemeMode,
+                      label: "Scuro",
+                      desc: "Contrasto cornice OLED",
+                      previewClass:
+                        "bg-zinc-900 border-zinc-700 text-zinc-100",
+                    },
+                    {
+                      id: "system" as ThemeMode,
+                      label: "Segui dispositivo",
+                      desc: `Windows (${osTheme === "dark" ? "Scuro" : "Chiaro"})`,
+                      previewClass:
+                        "bg-gradient-to-r from-zinc-200 via-zinc-200 to-zinc-900 border-zinc-400 text-zinc-800",
+                    },
+                  ] as const
+                ).map((item) => {
+                  const selected = appearance.themeMode === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => updateAppearance({ themeMode: item.id })}
+                      className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition cursor-pointer ${
+                        selected
+                          ? "border-sky-500 bg-sky-500/[0.06] ring-1 ring-sky-500"
+                          : "border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/60"
+                      }`}
+                    >
+                      <div
+                        className={`mb-2 flex h-10 w-full items-start justify-center rounded-lg border pt-0 ${item.previewClass}`}
+                      >
+                        <div className="h-3 w-14 rounded-b-lg border-x border-b border-current/25 bg-current/20" />
+                      </div>
+                      <div className="text-xs font-bold">{item.label}</div>
+                      <div className="text-[10.5px] opacity-60">{item.desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Card Stile Superficie Barra (Temi Visivi) */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3.5 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                    Stile Superficie Barra
+                  </h2>
+                  <p className="text-[11px] opacity-60">
+                    Scegli la finitura visiva della linguetta superiore.
+                  </p>
+                </div>
+                <span
+                  style={{
+                    backgroundColor: "var(--wdi-accent-soft)",
+                    color: "var(--wdi-accent)",
+                  }}
+                  className="rounded-full px-2.5 py-0.5 text-[10.5px] font-bold"
+                >
+                  {BAR_SURFACE_THEMES.find(
+                    (s) => s.id === (appearance.surfaceTheme ?? "adaptive")
+                  )?.label ?? "Adattivo"}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                {BAR_SURFACE_THEMES.map((skin) => {
+                  const selected =
+                    (appearance.surfaceTheme ?? "adaptive") === skin.id;
+                  return (
+                    <button
+                      key={skin.id}
+                      type="button"
+                      onClick={() => updateAppearance({ surfaceTheme: skin.id })}
+                      style={
+                        selected
+                          ? {
+                              borderColor: "var(--wdi-accent)",
+                              backgroundColor: "var(--wdi-accent-soft)",
+                            }
+                          : undefined
+                      }
+                      className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition cursor-pointer ${
+                        selected
+                          ? "ring-1 ring-current/30"
+                          : "border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/60"
+                      }`}
+                    >
+                      <div
+                        style={{
+                          backgroundImage:
+                            "repeating-linear-gradient(45deg, rgba(120,120,128,0.12) 0px, rgba(120,120,128,0.12) 6px, transparent 6px, transparent 12px)",
+                        }}
+                        className="mb-2 flex h-10 w-full items-start justify-center rounded-lg border border-zinc-300/60 bg-zinc-200/60 pt-0 dark:border-zinc-700/70 dark:bg-zinc-900"
+                      >
+                        <div
+                          style={{
+                            background: skin.swatchBackground,
+                            borderColor: skin.swatchBorder,
+                            color: skin.swatchText,
+                          }}
+                          className="flex h-3.5 w-16 items-center justify-center gap-1 rounded-b-lg border-x border-b shadow-2xs"
+                        >
+                          <span className="h-1 w-1 rounded-full bg-current opacity-80" />
+                          <span className="h-1 w-1 rounded-full bg-current opacity-60" />
+                          <span className="h-1 w-1 rounded-full bg-current opacity-80" />
+                        </div>
+                      </div>
+                      <div className="text-xs font-bold">{skin.label}</div>
+                      <div className="text-[10px] opacity-60">
+                        {skin.description}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Card Colore d'Accento, Trasparenza & Tipografia */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                      Colore d'Accento
+                    </h2>
+                    <p className="text-[11px] opacity-60">
+                      Personalizza il colore principale di interruttori, cursori e indicatori attivi.
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-semibold opacity-75">
+                    {getAccentMeta(appearance.accentColor).label}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                  {ACCENT_COLOR_PRESETS.map((acc) => {
+                    const active = (appearance.accentColor ?? "sky") === acc.id;
+                    return (
+                      <button
+                        key={acc.id}
+                        type="button"
+                        onClick={() => updateAppearance({ accentColor: acc.id })}
+                        style={
+                          active
+                            ? {
+                                borderColor: acc.hex,
+                                backgroundColor: acc.softHex,
+                              }
+                            : undefined
+                        }
+                        className={`flex flex-col items-center gap-1.5 rounded-xl border py-2 px-1.5 text-[10.5px] font-semibold transition cursor-pointer ${
+                          active
+                            ? "font-bold shadow-2xs"
+                            : "border-zinc-200 bg-zinc-50/70 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950/60"
+                        }`}
+                      >
+                        <span
+                          style={{ backgroundColor: acc.hex }}
+                          className={`h-4 w-4 rounded-full shadow-xs ${
+                            active
+                              ? "ring-2 ring-offset-2 ring-offset-white dark:ring-offset-zinc-900"
+                              : ""
+                          }`}
+                        />
+                        <span className="truncate">{acc.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {(() => {
+                const transparencyPercent = opacityToTransparencyPercent(
+                  appearance.barOpacity
+                );
+                return (
+                  <div className="space-y-3 border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                          Trasparenza Barra
+                        </h2>
+                        <p className="text-[11px] opacity-60">
+                          Regola esattamente la trasparenza dello sfondo della barra su tutti i temi di superficie.
+                        </p>
+                      </div>
+                      <span
+                        style={{
+                          backgroundColor: "var(--wdi-accent-soft)",
+                          color: "var(--wdi-accent)",
+                        }}
+                        className="shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums"
+                      >
+                        Trasparenza {transparencyPercent}%
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <span className="shrink-0 text-[10.5px] font-semibold opacity-65">
+                        Opaca (0%)
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={transparencyPercent}
+                        onChange={(e) =>
+                          updateAppearance({
+                            barOpacity: transparencyPercentToOpacity(
+                              Number(e.target.value)
+                            ),
+                          })
+                        }
+                        style={{ accentColor: "var(--wdi-accent)" }}
+                        aria-label="Trasparenza della barra"
+                        className="h-2 w-full cursor-pointer"
+                      />
+                      <span className="shrink-0 text-[10.5px] font-semibold opacity-65">
+                        Trasparente (100%)
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+                      {BAR_TRANSPARENCY_PRESETS.map((preset) => {
+                        const active = transparencyPercent === preset.transparency;
+                        return (
+                          <button
+                            key={preset.transparency}
+                            type="button"
+                            onClick={() =>
+                              updateAppearance({
+                                barOpacity: transparencyPercentToOpacity(
+                                  preset.transparency
+                                ),
+                              })
+                            }
+                            style={
+                              active
+                                ? { backgroundColor: "var(--wdi-accent)" }
+                                : undefined
+                            }
+                            aria-label={preset.label}
+                            className={`flex flex-col items-center justify-center rounded-xl px-1.5 py-1.5 text-center leading-tight transition cursor-pointer ${
+                              active
+                                ? "text-white shadow-sm"
+                                : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                            }`}
+                          >
+                            <span className="text-[10.5px] font-semibold">
+                              {preset.name}
+                            </span>
+                            <span className="mt-0.5 text-[9.5px] font-bold tabular-nums opacity-80">
+                              ({preset.transparency}%)
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Tipografia compatta ad alta leggibilità
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Ottimizza spaziatura dei caratteri e numeri tabellari su barra, tendine e widget.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateAppearance({
+                      compactTypography: !appearance.compactTypography,
+                    })
+                  }
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={appearance.compactTypography ?? true} />
+                </button>
+              </div>
+            </section>
+
+            {/* Card Animazioni & Tipologia Motion */}
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                    Animazione Espansione (Motion)
+                  </h2>
+                  <p className="text-[11px] opacity-60">
+                    Attiva o disattiva l'animazione verticale e scegli la fisica del movimento.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateAppearance({
+                      animationsEnabled: !appearance.animationsEnabled,
+                    })
+                  }
+                  aria-label="Attiva o disattiva animazioni motion"
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={appearance.animationsEnabled} />
+                </button>
+              </div>
+
+              <div
+                className={`space-y-2 border-t border-zinc-200 pt-3 transition-opacity dark:border-zinc-800 ${
+                  appearance.animationsEnabled
+                    ? "opacity-100"
+                    : "opacity-45 pointer-events-none"
+                }`}
+              >
+                <div className="text-xs font-semibold">Tipologia di Motion</div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {MOTION_PRESETS.map((preset) => {
+                    const isSelected = appearance.motionPreset === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          updateAppearance({
+                            motionPreset: preset.id as MotionPreset,
+                          });
+                          setPreviewExpanded(true);
+                          window.setTimeout(
+                            () => setPreviewExpanded(false),
+                            900
+                          );
+                        }}
+                        className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition cursor-pointer ${
+                          isSelected
+                            ? "border-sky-500 bg-sky-500/[0.07] ring-1 ring-sky-500"
+                            : "border-zinc-200 bg-zinc-50/70 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950/60 dark:hover:bg-zinc-800/70"
+                        }`}
+                      >
+                        <div className="flex w-full items-center justify-between gap-2">
+                          <span className="text-xs font-bold">
+                            {preset.label}
+                          </span>
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 text-[9.5px] font-bold ${
+                              isSelected
+                                ? "bg-sky-500 text-white"
+                                : "bg-black/5 opacity-70 dark:bg-white/10"
+                            }`}
+                          >
+                            {preset.badge}
+                          </span>
+                        </div>
+                        <div className="mt-1 text-[10.5px] opacity-65">
+                          {preset.description}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Anteprima interattiva */}
+              <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-[11px] font-semibold opacity-65">
+                    Anteprima linguetta fluida & test Motion
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewExpanded((v) => !v)}
+                    className="rounded-lg bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-700 transition hover:bg-sky-500/25 dark:text-sky-300 cursor-pointer"
+                  >
+                    {previewExpanded ? "Comprimi" : "Testa apertura"}
+                  </button>
+                </div>
+
+                <div
+                  style={{
+                    backgroundImage:
+                      "radial-gradient(circle at 22% 35%, rgba(14,165,233,0.28), transparent 48%), radial-gradient(circle at 78% 65%, rgba(16,185,129,0.24), transparent 50%), repeating-linear-gradient(45deg, rgba(120,120,128,0.09) 0px, rgba(120,120,128,0.09) 8px, transparent 8px, transparent 16px)",
+                  }}
+                  className="flex h-28 items-start justify-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-200/70 pt-0 dark:border-zinc-800 dark:bg-zinc-900/90"
+                >
+                  {(() => {
+                    const prevVis = resolveSurfaceVisuals(
+                      appearance.surfaceTheme,
+                      effectiveTheme,
+                      appearance.barOpacity
+                    );
+                    const prevAcc = getAccentMeta(appearance.accentColor);
+                    const skinMeta =
+                      BAR_SURFACE_THEMES.find(
+                        (s) => s.id === (appearance.surfaceTheme ?? "adaptive")
+                      ) ?? BAR_SURFACE_THEMES[0];
+
+                    return (
+                      <motion.div
+                        initial={false}
+                        style={{ width: 236 }}
+                        animate={{
+                          height: previewExpanded ? 88 : 34,
+                        }}
+                        transition={getContainerTransition(
+                          appearance.animationsEnabled,
+                          appearance.motionPreset
+                        )}
+                        onClick={() => setPreviewExpanded((v) => !v)}
+                        className={`relative z-10 flex flex-col items-center overflow-visible cursor-pointer ${
+                          prevVis.isDarkSurface
+                            ? "dark wdi-surface-dark text-zinc-50"
+                            : "wdi-surface-light text-zinc-900"
+                        } ${
+                          opacityToTransparencyPercent(appearance.barOpacity) >= 50
+                            ? "wdi-surface-high-transparency"
+                            : ""
+                        }`}
+                      >
+                        {(() => {
+                          const pW = 236;
+                          const pH = previewExpanded ? 88 : 34;
+                          const ear = 14;
+                          const bot = 20;
+                          const sW = pW + ear * 2;
+                          const rIn = pW + ear;
+                          const vEnd = Math.max(ear, pH - bot);
+                          const rBot = rIn - bot;
+                          const lBot = ear + bot;
+                          const fillD = `M 0 0 L ${sW} 0 A ${ear} ${ear} 0 0 0 ${rIn} ${ear} L ${rIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pH} L ${lBot} ${pH} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0 Z`;
+                          const strokeD = `M ${sW} 0 A ${ear} ${ear} 0 0 0 ${rIn} ${ear} L ${rIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pH - 0.5} L ${lBot} ${pH - 0.5} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0`;
+                          return (
+                            <svg
+                              width={sW}
+                              height={pH}
+                              viewBox={`0 0 ${sW} ${pH}`}
+                              style={{ left: -ear, top: 0 }}
+                              className={`pointer-events-none absolute -z-10 overflow-visible ${
+                                prevVis.fillOpacity >= 0.1 ? "drop-shadow-md" : ""
+                              }`}
+                            >
+                              <path
+                                d={fillD}
+                                fill={prevVis.fillColor}
+                                fillOpacity={prevVis.fillOpacity}
+                                className="transition-colors duration-200"
+                              />
+                              {prevVis.specularColor && (
+                                <line
+                                  x1={ear + 4}
+                                  y1="0.75"
+                                  x2={rIn - 4}
+                                  y2="0.75"
+                                  stroke={prevVis.specularColor}
+                                  strokeWidth="1"
+                                />
+                              )}
+                              <path
+                                d={strokeD}
+                                fill="none"
+                                strokeWidth="1.25"
+                                stroke={prevVis.strokeColor}
+                                strokeOpacity={prevVis.strokeOpacity}
+                                className="transition-colors duration-200"
+                              />
+                            </svg>
+                          );
+                        })()}
+
+                        <div className="flex h-[34px] w-full shrink-0 items-center justify-center gap-2 px-4">
+                          <WeatherConditionGraphic
+                            condition="partly-cloudy"
+                            isDay
+                            style={appearance.weatherIconStyle ?? "classic"}
+                            className="h-4 w-4 shrink-0"
+                          />
+                          <span className="truncate text-[11px] font-semibold">
+                            {skinMeta.label} ·{" "}
+                            {opacityToTransparencyPercent(appearance.barOpacity)}%
+                          </span>
+                        </div>
+                        {previewExpanded && (
+                          <div className="w-full px-3 pb-2.5">
+                            <div
+                              style={{ backgroundColor: prevAcc.softHex }}
+                              className="rounded-xl px-2.5 py-2 text-center text-[10.5px] font-medium opacity-90"
+                            >
+                              Larghezza costante · Espansione verticale
+                            </div>
+                          </div>
+                        )}
+                      </motion.div>
+                    );
+                  })()}
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+    </>
+  );
+};

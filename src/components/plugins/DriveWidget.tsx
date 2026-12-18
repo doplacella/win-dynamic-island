@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   DriveFileItem,
   DrivePreferences,
@@ -127,6 +127,7 @@ interface DriveExpandedCardProps {
   onRefreshRecent: () => void;
   onOpenRecentFile: (filePath: string) => void;
   onOpenRecentLocation: (filePath: string) => void;
+  onAddToShelf?: (filePath: string) => void;
   google: GoogleWorkspacePayload;
   drivePrefs: DrivePreferences;
   isSyncingGoogle?: boolean;
@@ -143,6 +144,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
   onRefreshRecent,
   onOpenRecentFile,
   onOpenRecentLocation,
+  onAddToShelf,
   google,
   drivePrefs,
   isSyncingGoogle = false,
@@ -151,9 +153,23 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
   onOpenUrl,
   onOpenDriveSettings,
 }) => {
-  const visibleLocalFiles = recentFiles.items.slice(0, recentPrefs.maxItems);
-  const filteredDriveSource = google.recentFiles.filter((f) =>
-    isDriveFileAllowed(f, drivePrefs)
+  const [searchFilter, setSearchFilter] = useState("");
+  const q = searchFilter.trim().toLowerCase();
+  const visibleLocalFiles = recentFiles.items
+    .filter(
+      (f) =>
+        !q ||
+        f.name.toLowerCase().includes(q) ||
+        f.folderName.toLowerCase().includes(q)
+    )
+    .slice(0, recentPrefs.maxItems);
+  const filteredDriveSource = google.recentFiles.filter(
+    (f) =>
+      isDriveFileAllowed(f, drivePrefs) &&
+      (!q ||
+        f.name.toLowerCase().includes(q) ||
+        (f.modifiedBy && f.modifiedBy.toLowerCase().includes(q)) ||
+        (f.sharedDriveName && f.sharedDriveName.toLowerCase().includes(q)))
   );
   const visibleDriveFiles = filteredDriveSource.slice(0, drivePrefs.maxItems);
 
@@ -180,10 +196,37 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
       : "+ Condivisi";
 
   return (
-    <div
-      onClick={(e) => e.stopPropagation()}
-      className="grid grid-cols-2 items-stretch gap-2.5"
-    >
+    <div onClick={(e) => e.stopPropagation()} className="space-y-2">
+      <div className="relative">
+        <svg
+          className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 opacity-60"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          viewBox="0 0 24 24"
+        >
+          <circle cx="11" cy="11" r="7" />
+          <path strokeLinecap="round" d="M20 20l-3.5-3.5" />
+        </svg>
+        <input
+          type="text"
+          value={searchFilter}
+          onChange={(e) => setSearchFilter(e.target.value)}
+          placeholder="Filtra file locali e Google Drive..."
+          className="w-full rounded-xl border border-black/10 bg-white/75 py-1 pl-7 pr-6 text-[10px] font-medium outline-none transition focus:border-sky-500/60 dark:border-white/10 dark:bg-white/[0.06]"
+        />
+        {searchFilter && (
+          <button
+            type="button"
+            onClick={() => setSearchFilter("")}
+            className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold opacity-60 hover:opacity-100 cursor-pointer"
+          >
+            ×
+          </button>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 items-stretch gap-2.5">
       {/* SEZIONE DI SINISTRA: File recenti aperti sul dispositivo */}
       <div className="flex min-w-0 flex-col justify-between rounded-2xl bg-sky-500/[0.06] p-2.5 dark:bg-sky-400/[0.08]">
         <div>
@@ -256,6 +299,19 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
                       <span className="text-[8.5px] tabular-nums opacity-60">
                         {file.modifiedLabel}
                       </span>
+                      {onAddToShelf && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onAddToShelf(file.filePath);
+                          }}
+                          title="Aggiungi alla mensola Appunti & Area di Appoggio"
+                          className="rounded px-1 py-0.2 text-[8px] font-bold text-cyan-700 opacity-0 transition hover:bg-cyan-500/20 group-hover:opacity-90 hover:!opacity-100 dark:text-cyan-300 cursor-pointer"
+                        >
+                          +
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={(e) => {
@@ -428,6 +484,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
             </div>
           )}
         </div>
+      </div>
       </div>
     </div>
   );

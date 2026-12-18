@@ -89,17 +89,17 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className={`flex flex-col justify-between rounded-2xl p-2.5 transition-colors ${
+      className={`flex h-full min-w-0 flex-col justify-between rounded-2xl border p-2.5 transition-colors ${
         isDragOverBar
-          ? "bg-cyan-500/20 ring-2 ring-cyan-400"
-          : "bg-cyan-500/[0.06] dark:bg-cyan-400/[0.08]"
+          ? "border-cyan-400 bg-cyan-500/20 ring-2 ring-cyan-400/60"
+          : "border-cyan-500/15 bg-cyan-500/[0.06] dark:border-cyan-400/15 dark:bg-cyan-400/[0.08]"
       }`}
     >
       {/* Intestazione */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className="text-[9px] font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
-            Area di Appoggio File
+          <span className="truncate text-[9px] font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
+            Area di Appoggio
           </span>
           {count > 0 && (
             <span className="rounded bg-cyan-500/20 px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums text-cyan-800 dark:text-cyan-200">
@@ -147,7 +147,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
       {count === 0 ? (
         <div
           onClick={onPickFiles}
-          className={`my-1.5 flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-3 py-4 text-center transition cursor-pointer ${
+          className={`my-1.5 flex flex-1 flex-col items-center justify-center rounded-xl border-2 border-dashed px-2.5 py-4 text-center transition cursor-pointer ${
             isDragOverBar
               ? "border-cyan-400 bg-cyan-500/15"
               : "border-cyan-500/30 bg-white/45 hover:bg-cyan-500/10 dark:border-cyan-400/25 dark:bg-white/[0.03]"
@@ -177,7 +177,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
         </div>
       ) : (
         <>
-          <div className="mt-1.5 max-h-[154px] space-y-1 overflow-y-auto pr-0.5">
+          <div className="mt-1.5 max-h-[146px] flex-1 space-y-1 overflow-y-auto pr-0.5">
             {shelf.items.map((item) => {
               const badge = shelfBadgeStyle(item);
               return (
@@ -256,14 +256,14 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
           </div>
 
           {/* Barra azioni batch stile Dropover */}
-          <div className="mt-2 flex items-center gap-1.5 border-t border-cyan-500/15 pt-2">
+          <div className="mt-2 flex items-center gap-1 border-t border-cyan-500/15 pt-2">
             <button
               type="button"
               onClick={() => onCopyFilesToClipboard(null)}
               title="Copia tutti i file negli appunti di Windows per incollarli con Ctrl+V in Gmail, WhatsApp o cartelle"
-              className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-cyan-600 px-2.5 py-1.5 text-[10px] font-bold text-white shadow-xs transition hover:bg-cyan-500 cursor-pointer"
+              className="flex min-w-0 flex-1 items-center justify-center truncate rounded-xl bg-cyan-600 px-2 py-1.5 text-[9.5px] font-bold text-white shadow-xs transition hover:bg-cyan-500 cursor-pointer"
             >
-              <span>Copia tutti ({count}) · Ctrl+V</span>
+              <span>Copia ({count})</span>
             </button>
 
             <button
@@ -271,9 +271,9 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
               disabled={isBusy}
               onClick={onCreateZipArchive}
               title="Crea un archivio .zip sul Desktop con tutti i file della mensola"
-              className="flex items-center justify-center gap-1 rounded-xl border border-cyan-500/30 bg-white/80 px-2.5 py-1.5 text-[10px] font-bold text-cyan-800 transition hover:bg-cyan-500/15 disabled:opacity-40 dark:border-cyan-400/25 dark:bg-zinc-900 dark:text-cyan-200 cursor-pointer"
+              className="shrink-0 rounded-xl border border-cyan-500/30 bg-white/80 px-2 py-1.5 text-[9.5px] font-bold text-cyan-800 transition hover:bg-cyan-500/15 disabled:opacity-40 dark:border-cyan-400/25 dark:bg-zinc-900 dark:text-cyan-200 cursor-pointer"
             >
-              <span>{isBusy ? "Creo ZIP..." : "Crea .zip"}</span>
+              <span>{isBusy ? "ZIP..." : ".zip"}</span>
             </button>
 
             {onSendToFileTools && (
@@ -285,7 +285,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
                   )
                 }
                 title="Invia i file della mensola al pannello Strumenti File"
-                className="flex items-center justify-center gap-1 rounded-xl border border-cyan-500/30 bg-white/80 px-2 py-1.5 text-[10px] font-bold text-cyan-800 transition hover:bg-cyan-500/15 dark:border-cyan-400/25 dark:bg-zinc-900 dark:text-cyan-200 cursor-pointer"
+                className="shrink-0 rounded-xl border border-cyan-500/30 bg-white/80 px-2 py-1.5 text-[9.5px] font-bold text-cyan-800 transition hover:bg-cyan-500/15 dark:border-cyan-400/25 dark:bg-zinc-900 dark:text-cyan-200 cursor-pointer"
               >
                 <span>Strumenti →</span>
               </button>

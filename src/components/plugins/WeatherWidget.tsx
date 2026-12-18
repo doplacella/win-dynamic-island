@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { motion } from "motion/react";
 import {
   WeatherCondition,
@@ -337,6 +337,7 @@ interface WeatherExpandedCardProps {
   prefs: WeatherPreferences;
   iconStyle?: WeatherIconStyle;
   onRefresh: () => void;
+  onSelectCity?: (city: string) => void;
 }
 
 export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
@@ -344,7 +345,11 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
   prefs,
   iconStyle = "classic",
   onRefresh,
+  onSelectCity,
 }) => {
+  const [leftView, setLeftView] = useState<"today" | "3days">("today");
+  const savedCities = (prefs.savedCities ?? []).slice(0, 3);
+  const dailyList = weather?.daily ?? [];
   const hasFooterItems =
     prefs.showMinMax || prefs.showHumidity || prefs.showWind;
 
@@ -420,8 +425,8 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
       >
         <WeatherConditionBackdrop condition={condition} isDay={isDay} />
 
-        {/* Intestazione città + aggiorna */}
-        <div className="relative z-10 flex items-center justify-between gap-1.5">
+        {/* Intestazione città + toggle Oggi/3g + aggiorna */}
+        <div className="relative z-10 flex items-center justify-between gap-1">
           <span
             className={`truncate text-[9.5px] font-bold uppercase tracking-wider ${
               isNightClearLeft
@@ -432,9 +437,32 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
             {weather ? weather.city : "Meteo..."}
           </span>
 
-          <button
-            type="button"
-            onClick={onRefresh}
+          <div className="flex items-center gap-1 shrink-0">
+            {dailyList.length >= 2 && (
+              <div className="flex items-center rounded-md bg-black/10 p-0.5 text-[7.5px] font-bold dark:bg-white/15">
+                <button
+                  type="button"
+                  onClick={() => setLeftView("today")}
+                  className={`rounded px-1 py-0.2 cursor-pointer ${
+                    leftView === "today" ? "bg-white/80 text-zinc-900 dark:bg-zinc-900 dark:text-white" : "opacity-75"
+                  }`}
+                >
+                  Oggi
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLeftView("3days")}
+                  className={`rounded px-1 py-0.2 cursor-pointer ${
+                    leftView === "3days" ? "bg-white/80 text-zinc-900 dark:bg-zinc-900 dark:text-white" : "opacity-75"
+                  }`}
+                >
+                  3g
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={onRefresh}
             title="Aggiorna meteo"
             className="rounded-full p-1 opacity-75 transition hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/15 cursor-pointer"
           >
@@ -452,8 +480,57 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
               />
             </svg>
           </button>
+          </div>
         </div>
 
+        {savedCities.length > 0 && onSelectCity && (
+          <div className="relative z-10 mt-1 flex flex-wrap items-center gap-1">
+            {savedCities.map((cityName) => {
+              const active =
+                (prefs.city || "").trim().toLowerCase() === cityName.trim().toLowerCase();
+              return (
+                <button
+                  key={cityName}
+                  type="button"
+                  onClick={() => onSelectCity(cityName)}
+                  className={`rounded-md px-1.5 py-0.2 text-[8px] font-bold transition cursor-pointer ${
+                    active
+                      ? "bg-amber-500 text-zinc-950 shadow-2xs"
+                      : "bg-black/10 opacity-80 hover:opacity-100 dark:bg-white/15"
+                  }`}
+                >
+                  {cityName}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {leftView === "3days" && dailyList.length > 0 ? (
+          <div className="relative z-10 my-1.5 space-y-1">
+            {dailyList.slice(0, 3).map((d) => (
+              <div
+                key={d.dateIso}
+                className="flex items-center justify-between gap-1.5 rounded-lg bg-black/8 px-2 py-1 text-[9.5px] dark:bg-white/10"
+              >
+                <span className="w-12 truncate font-bold">{d.dayLabel}</span>
+                <WeatherConditionGraphic
+                  condition={d.condition}
+                  isDay
+                  style={iconStyle}
+                  className="h-4 w-4 shrink-0"
+                />
+                <span className="flex-1 truncate text-[8.5px] opacity-80">
+                  {d.conditionLabel}
+                </span>
+                <span className="shrink-0 font-bold tabular-nums">
+                  {formatTemp(d.maxTempC, prefs.unit)}°/{formatTemp(d.minTempC, prefs.unit)}°
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+        <>
         {/* Temperatura principale + icona + descrizione */}
         <div className="relative z-10 my-1.5 flex items-center justify-between gap-2">
           <div className="min-w-0">
@@ -500,6 +577,8 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
               </span>
             )}
           </div>
+        )}
+        </>
         )}
       </div>
 

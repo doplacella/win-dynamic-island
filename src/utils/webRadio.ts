@@ -136,7 +136,7 @@ export const DEFAULT_ITALIAN_RADIOS: WebRadioStation[] = [
     streamUrl: "",
     iconUrl: null,
     enabled: false,
-    aliases: ["m2o", "radiom2o"],
+    aliases: ["m2o", "radiom2o", "m20", "radiom20"],
   },
   {
     id: "radio-kiss-kiss",

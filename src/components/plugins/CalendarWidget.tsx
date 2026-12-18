@@ -4,6 +4,7 @@ import {
   CalendarPreferences,
   CreateCalendarEventInput,
   GoogleWorkspacePayload,
+  UpdateCalendarEventInput,
 } from "../../types/plugins";
 
 function isEventOnDate(ev: CalendarEventItem, iso: string): boolean {
@@ -137,6 +138,8 @@ interface CalendarExpandedCardProps {
   onRefresh: () => void;
   onSaveCredentialsAndConnect: (clientId: string, clientSecret: string) => void;
   onCreateEvent?: (input: CreateCalendarEventInput) => Promise<CalendarEventItem>;
+  onUpdateEvent?: (input: UpdateCalendarEventInput) => Promise<CalendarEventItem>;
+  onDeleteEvent?: (eventId: string) => Promise<void>;
   onOpenUrl: (url: string | null) => void;
 }
 
@@ -148,6 +151,8 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
   onRefresh,
   onSaveCredentialsAndConnect,
   onCreateEvent,
+  onUpdateEvent,
+  onDeleteEvent,
   onOpenUrl,
 }) => {
   const [now, setNow] = useState<Date>(() => new Date());
@@ -161,8 +166,10 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
 
-  // Stato creazione rapida evento
+  // Stato creazione/modifica/eliminazione rapida evento
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState("");
   const [newDateIso, setNewDateIso] = useState<string>(() =>
     toLocalIsoDate(new Date())
@@ -309,9 +316,14 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
   const handleToggleCreateForm = () => {
     setCreateError(null);
     setCreateSuccess(null);
+    setEditingEventId(null);
+    setConfirmDeleteId(null);
     setShowCreateForm((prev) => {
       const next = !prev;
       if (next) {
+        setNewTitle("");
+        setNewAllDay(false);
+        setNewAddMeet(false);
         setNewDateIso(selectedIso);
         setNewStartTime(getNextRoundedHalfHour(new Date()));
       }
@@ -319,25 +331,75 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
     });
   };
 
+  const handleStartEditEvent = (ev: CalendarEventItem) => {
+    setCreateError(null);
+    setCreateSuccess(null);
+    setConfirmDeleteId(null);
+    setEditingEventId(ev.id);
+    setNewTitle(ev.title);
+    setNewDateIso(ev.dateIso);
+    setNewAllDay(ev.isAllDay);
+    setNewAddMeet(false);
+    if (!ev.isAllDay && ev.timeRange.includes(":")) {
+      const startPart = ev.timeRange.split(" - ")[0].trim();
+      if (/^\d{2}:\d{2}$/.test(startPart)) {
+        setNewStartTime(startPart);
+      }
+    }
+    setShowCreateForm(true);
+  };
+
+  const handleDeleteConfirm = async (eventId: string) => {
+    if (!onDeleteEvent) return;
+    try {
+      setCreateError(null);
+      await onDeleteEvent(eventId);
+      setConfirmDeleteId(null);
+      if (editingEventId === eventId) {
+        setEditingEventId(null);
+        setShowCreateForm(false);
+      }
+      setCreateSuccess("Evento eliminato.");
+      window.setTimeout(() => setCreateSuccess(null), 2000);
+    } catch (err) {
+      setCreateError(String(err));
+    }
+  };
+
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!onCreateEvent || !newTitle.trim() || creatingEvent) return;
+    if (!newTitle.trim() || creatingEvent) return;
     try {
       setCreatingEvent(true);
       setCreateError(null);
-      await onCreateEvent({
-        title: newTitle.trim(),
-        dateIso: newDateIso || selectedIso,
-        startTime: newAllDay ? null : newStartTime,
-        durationMinutes: newDuration,
-        isAllDay: newAllDay,
-        addGoogleMeet: newAddMeet,
-      });
+      if (editingEventId && onUpdateEvent) {
+        await onUpdateEvent({
+          eventId: editingEventId,
+          title: newTitle.trim(),
+          dateIso: newDateIso || selectedIso,
+          startTime: newAllDay ? null : newStartTime,
+          durationMinutes: newDuration,
+          isAllDay: newAllDay,
+        });
+        setCreateSuccess("Evento aggiornato!");
+      } else if (onCreateEvent) {
+        await onCreateEvent({
+          title: newTitle.trim(),
+          dateIso: newDateIso || selectedIso,
+          startTime: newAllDay ? null : newStartTime,
+          durationMinutes: newDuration,
+          isAllDay: newAllDay,
+          addGoogleMeet: newAddMeet,
+        });
+        setCreateSuccess("Evento aggiunto a Google Calendar!");
+      } else {
+        return;
+      }
       setSelectedIso(newDateIso || selectedIso);
       setNewTitle("");
       setNewAddMeet(false);
+      setEditingEventId(null);
       setShowCreateForm(false);
-      setCreateSuccess("Evento aggiunto a Google Calendar!");
       window.setTimeout(() => setCreateSuccess(null), 2400);
     } catch (err) {
       setCreateError(String(err));
@@ -680,24 +742,34 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                 )}
 
                 <div className="flex items-center justify-between gap-1.5 pt-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setNewAddMeet((v) => !v)}
-                    className={`rounded-lg px-2 py-0.5 text-[9px] font-bold transition cursor-pointer ${
-                      newAddMeet
-                        ? "bg-emerald-500/20 text-emerald-700 ring-1 ring-emerald-500/40 dark:text-emerald-300"
-                        : "bg-black/5 opacity-70 hover:opacity-100 dark:bg-white/10"
-                    }`}
-                  >
-                    + Google Meet
-                  </button>
+                  {!editingEventId ? (
+                    <button
+                      type="button"
+                      onClick={() => setNewAddMeet((v) => !v)}
+                      className={`rounded-lg px-2 py-1 text-[9px] font-semibold transition cursor-pointer ${
+                        newAddMeet
+                          ? "bg-emerald-500/20 text-emerald-700 ring-1 ring-emerald-500/40 dark:text-emerald-300"
+                          : "bg-black/5 opacity-75 hover:opacity-100 dark:bg-white/10"
+                      }`}
+                    >
+                      + Google Meet
+                    </button>
+                  ) : (
+                    <span className="text-[8.5px] font-semibold opacity-65">
+                      Modifica evento
+                    </span>
+                  )}
 
                   <button
                     type="submit"
                     disabled={!newTitle.trim() || creatingEvent}
-                    className="rounded-lg bg-indigo-500 px-2.5 py-0.5 text-[9.5px] font-bold text-white shadow-xs transition hover:bg-indigo-400 disabled:opacity-40 cursor-pointer"
+                    className="rounded-lg bg-indigo-500 px-2.5 py-1 text-[9.5px] font-bold text-white shadow-sm transition hover:bg-indigo-400 disabled:opacity-40 cursor-pointer"
                   >
-                    {creatingEvent ? "Salvataggio..." : "Crea evento"}
+                    {creatingEvent
+                      ? "Salvataggio..."
+                      : editingEventId
+                      ? "Salva modifiche"
+                      : "Crea evento"}
                   </button>
                 </div>
 
@@ -823,11 +895,47 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                       </span>
                     </div>
 
-                    {ev.meetLink && !ev.isPast && (
-                      <span className="shrink-0 rounded bg-emerald-500/20 px-1 py-0.2 text-[8.5px] font-bold text-emerald-600 dark:text-emerald-400">
-                        Meet
-                      </span>
-                    )}
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="flex shrink-0 items-center gap-0.5"
+                    >
+                      {ev.meetLink && !ev.isPast && (
+                        <span className="rounded bg-emerald-500/20 px-1 py-0.2 text-[8px] font-bold text-emerald-600 dark:text-emerald-400">
+                          Meet
+                        </span>
+                      )}
+                      {onUpdateEvent && (
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditEvent(ev)}
+                          title="Modifica evento"
+                          className="rounded px-1 py-0.2 text-[8.5px] font-bold opacity-0 transition hover:bg-indigo-500/20 group-hover:opacity-85 hover:!opacity-100 cursor-pointer"
+                        >
+                          ✎
+                        </button>
+                      )}
+                      {onDeleteEvent && (
+                        confirmDeleteId === ev.id ? (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteConfirm(ev.id)}
+                            title="Conferma eliminazione"
+                            className="rounded bg-rose-500 px-1 py-0.2 text-[7.5px] font-bold text-white cursor-pointer"
+                          >
+                            OK
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(ev.id)}
+                            title="Elimina evento"
+                            className="rounded px-1 py-0.2 text-[9px] font-bold text-rose-500 opacity-0 transition hover:bg-rose-500/20 group-hover:opacity-85 hover:!opacity-100 cursor-pointer"
+                          >
+                            ×
+                          </button>
+                        )
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
