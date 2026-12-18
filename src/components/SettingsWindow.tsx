@@ -559,6 +559,14 @@ export const SettingsWindow: React.FC = () => {
     });
   };
 
+  const updateMediaPrefs = (patch: Partial<MediaPreferences>) => {
+    setMediaPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePrefJson(MEDIA_PREFS_KEY, next);
+      return next;
+    });
+  };
+
   const updateFileToolsPrefs = (patch: Partial<FileToolsPreferences>) => {
     setFileToolsPrefs((prev) => {
       const next = { ...prev, ...patch };

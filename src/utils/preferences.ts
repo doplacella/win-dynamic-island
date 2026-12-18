@@ -15,7 +15,6 @@ import {
   NetworkPreferences,
   NotesPreferences,
   PluginConfig,
-  PluginId,
   PomodoroPreferences,
   QuickActionsPreferences,
   RecentFilesPreferences,

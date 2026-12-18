@@ -12,6 +12,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
     updateCompactPrefs,
     media,
     mediaPrefs,
+    updateMediaPrefs,
     detectedApps,
     refreshDetectedApps,
     toggleAppAllowed,
@@ -77,9 +78,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                 <button
                   type="button"
                   onClick={() => {
-                    const next = { ...mediaPrefs, showLyrics: !mediaPrefs.showLyrics };
-                    setMediaPrefs(next);
-                    savePrefJson(MEDIA_PREFS_KEY, next);
+                    updateMediaPrefs({ showLyrics: !mediaPrefs.showLyrics });
                   }}
                   className="cursor-pointer"
                 >
@@ -99,12 +98,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                 <button
                   type="button"
                   onClick={() => {
-                    const next = {
-                      ...mediaPrefs,
-                      showCompactLyricLine: !mediaPrefs.showCompactLyricLine,
-                    };
-                    setMediaPrefs(next);
-                    savePrefJson(MEDIA_PREFS_KEY, next);
+                    updateMediaPrefs({ showCompactLyricLine: !mediaPrefs.showCompactLyricLine });
                   }}
                   className="cursor-pointer"
                 >
@@ -129,12 +123,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                           key={opt.id}
                           type="button"
                           onClick={() => {
-                            const next = {
-                              ...mediaPrefs,
-                              karaokeHighlightMode: opt.id,
-                            };
-                            setMediaPrefs(next);
-                            savePrefJson(MEDIA_PREFS_KEY, next);
+                            updateMediaPrefs({ karaokeHighlightMode: opt.id });
                           }}
                           style={
                             active
@@ -171,12 +160,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                           key={sz.id}
                           type="button"
                           onClick={() => {
-                            const next = {
-                              ...mediaPrefs,
-                              karaokeFontSize: sz.id,
-                            };
-                            setMediaPrefs(next);
-                            savePrefJson(MEDIA_PREFS_KEY, next);
+                            updateMediaPrefs({ karaokeFontSize: sz.id });
                           }}
                           style={
                             active
@@ -223,9 +207,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                       <button
                         type="button"
                         onClick={() => {
-                          const next = { ...mediaPrefs, lyricsOffsetMs: 0 };
-                          setMediaPrefs(next);
-                          savePrefJson(MEDIA_PREFS_KEY, next);
+                          updateMediaPrefs({ lyricsOffsetMs: 0 });
                         }}
                         className="rounded-lg border border-zinc-200 px-2 py-0.5 text-[10.5px] font-semibold opacity-75 hover:opacity-100 dark:border-zinc-700 cursor-pointer"
                       >
@@ -242,12 +224,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                   step={250}
                   value={mediaPrefs.lyricsOffsetMs ?? 0}
                   onChange={(e) => {
-                    const next = {
-                      ...mediaPrefs,
-                      lyricsOffsetMs: Number(e.target.value),
-                    };
-                    setMediaPrefs(next);
-                    savePrefJson(MEDIA_PREFS_KEY, next);
+                    updateMediaPrefs({ lyricsOffsetMs: Number(e.target.value) });
                   }}
                   style={{ accentColor: "var(--wdi-accent)" }}
                   className="h-2 w-full cursor-pointer"
@@ -258,12 +235,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
             <WebRadioSettingsCard
               showRadio={mediaPrefs.showRadio ?? true}
               onToggleShowRadio={() => {
-                const next = {
-                  ...mediaPrefs,
-                  showRadio: !(mediaPrefs.showRadio ?? true),
-                };
-                setMediaPrefs(next);
-                savePrefJson(MEDIA_PREFS_KEY, next);
+                updateMediaPrefs({ showRadio: !(mediaPrefs.showRadio ?? true) });
               }}
               toggleSwitchRender={(checked) => <ToggleSwitch checked={checked} />}
             />

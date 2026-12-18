@@ -877,16 +877,42 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     }
   };
 
+  const enabledPlugins = plugins.filter((p) => p.enabled);
+  const visibleEnabledPlugins = enabledPlugins.filter((p) => {
+    if (
+      p.id === "meetings" &&
+      barBehaviorPrefs.autoHideMeetingsWhenIdle &&
+      !meetings.micInUse &&
+      !meetings.cameraInUse &&
+      activePlugin !== "meetings"
+    ) {
+      return false;
+    }
+    return true;
+  });
+
+  const maxVisibleIcons = barBehaviorPrefs.maxVisibleBarIcons;
+  const hasOverflowIcons =
+    maxVisibleIcons > 0 && visibleEnabledPlugins.length > maxVisibleIcons;
+  const primaryBarPlugins = hasOverflowIcons
+    ? visibleEnabledPlugins.slice(0, maxVisibleIcons)
+    : visibleEnabledPlugins;
+  const overflowBarPlugins = hasOverflowIcons
+    ? visibleEnabledPlugins.slice(maxVisibleIcons)
+    : [];
+  const isOverflowDrawerVisible =
+    hasOverflowIcons && overflowOpen && !activePlugin;
+
   useEffect(() => {
     const measureInner = () => {
       if (iconsRowRef.current) {
         const w = Math.ceil(iconsRowRef.current.getBoundingClientRect().width);
         if (w > 0) setIconsRowWidth(w);
       }
-      if (activePlugin && expandedInnerEl) {
+      if ((activePlugin || isOverflowDrawerVisible) && expandedInnerEl) {
         const h = Math.ceil(expandedInnerEl.getBoundingClientRect().height);
         if (h > 0) setContentHeight(h);
-      } else if (!activePlugin) {
+      } else if (!activePlugin && !isOverflowDrawerVisible) {
         setContentHeight(0);
       }
     };
@@ -942,30 +968,6 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     googleContacts.contactsError,
   ]);
 
-  const enabledPlugins = plugins.filter((p) => p.enabled);
-  const visibleEnabledPlugins = enabledPlugins.filter((p) => {
-    if (
-      p.id === "meetings" &&
-      barBehaviorPrefs.autoHideMeetingsWhenIdle &&
-      !meetings.micInUse &&
-      !meetings.cameraInUse &&
-      activePlugin !== "meetings"
-    ) {
-      return false;
-    }
-    return true;
-  });
-
-  const maxVisibleIcons = barBehaviorPrefs.maxVisibleBarIcons;
-  const hasOverflowIcons =
-    maxVisibleIcons > 0 && visibleEnabledPlugins.length > maxVisibleIcons;
-  const primaryBarPlugins = hasOverflowIcons
-    ? visibleEnabledPlugins.slice(0, maxVisibleIcons)
-    : visibleEnabledPlugins;
-  const overflowBarPlugins = hasOverflowIcons
-    ? visibleEnabledPlugins.slice(maxVisibleIcons)
-    : [];
-
   const getTabWidth = (pluginId: PluginId): number => {
     switch (pluginId) {
       case "drive":
@@ -1004,8 +1006,6 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
 
   // Larghezza adattiva: da chiusa occupa solo la riga icone reale, espandendosi orizzontalmente solo quando serve
   const collapsedWidth = Math.max(96, iconsRowWidth);
-  const isOverflowDrawerVisible =
-    hasOverflowIcons && overflowOpen && !activePlugin;
   const targetWidth = activePlugin
     ? Math.max(collapsedWidth, getTabWidth(activePlugin))
     : isOverflowDrawerVisible
@@ -2555,7 +2555,7 @@ const UltraCompactPill: React.FC<{
           {compactPrefs.enabled && compactPrefs.showPomodoro && (
             <UltraPomodoroPill
               pomodoro={pomodoro}
-              onWakeToPomodoro={() => onWakeToPlugin("pomodoro")}
+              onWakeToPomodoro={() => onWakeToPlugin("notes")}
             />
           )}
           {compactPrefs.enabled && compactPrefs.showWeather && (

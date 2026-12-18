@@ -1,6 +1,6 @@
 import React from "react";
 import { PowerProfileId } from "../../types/plugins";
-import { formatBytesTotal, formatSpeed } from "../plugins/NetworkWidget";
+import { formatBytesTotal } from "../plugins/NetworkWidget";
 import { ToggleSwitch } from "./shared";
 import type { SettingsSectionsContext } from "./context";
 
