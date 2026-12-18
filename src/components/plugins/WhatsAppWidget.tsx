@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ContactNameFormat,
   ContactsPreferences,
   GoogleContactItem,
   GoogleContactsPayload,
@@ -47,6 +48,36 @@ function normalizeSearch(raw: string): string {
 function shortFirstName(name: string): string {
   const first = name.trim().split(/\s+/)[0];
   return first || name;
+}
+
+function formatContactName(
+  c: GoogleContactItem,
+  nameFormat: ContactNameFormat
+): string {
+  if (nameFormat === "lastFirst") {
+    const dnlf = c.displayNameLastFirst?.trim();
+    if (dnlf) return dnlf;
+    const fam = c.familyName?.trim() ?? "";
+    const giv = c.givenName?.trim() ?? "";
+    if (fam || giv) {
+      return [fam, giv].filter(Boolean).join(" ");
+    }
+  }
+  return c.displayName;
+}
+
+function compactContactLabel(
+  c: GoogleContactItem,
+  nameFormat: ContactNameFormat
+): string {
+  if (nameFormat === "lastFirst") {
+    const fam = c.familyName?.trim();
+    if (fam) return fam;
+    return shortFirstName(formatContactName(c, "lastFirst"));
+  }
+  const giv = c.givenName?.trim();
+  if (giv) return giv;
+  return shortFirstName(c.displayName);
 }
 
 const ContactAvatar: React.FC<{
@@ -149,6 +180,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
   } | null>(null);
   const suppressClickRef = useRef(false);
 
+  const nameFormat: ContactNameFormat = contactsPrefs.nameFormat ?? "lastFirst";
   const visibleMessages = whatsapp.items.slice(0, whatsappPrefs.maxItems);
 
   const isFavoriteContact = (c: GoogleContactItem): boolean => {
@@ -188,9 +220,18 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
       if (ia !== undefined && ib !== undefined) return ia - ib;
       if (ia !== undefined) return -1;
       if (ib !== undefined) return 1;
-      return a.displayName.toLowerCase().localeCompare(b.displayName.toLowerCase(), "it");
+      return formatContactName(a, nameFormat)
+        .toLowerCase()
+        .localeCompare(formatContactName(b, nameFormat).toLowerCase(), "it");
     });
-  }, [contacts.items, contactsPrefs.addedFavoriteIds, contactsPrefs.removedStarredIds, contactsPrefs.orderedFavoriteIds, channelFilter]);
+  }, [
+    contacts.items,
+    contactsPrefs.addedFavoriteIds,
+    contactsPrefs.removedStarredIds,
+    contactsPrefs.orderedFavoriteIds,
+    channelFilter,
+    nameFormat,
+  ]);
 
   const favoritesRef = useRef<GoogleContactItem[]>(favorites);
   favoritesRef.current = favorites;
@@ -226,12 +267,28 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
     return contacts.items
       .filter((c) => {
         const n = normalizeSearch(c.displayName);
+        const nLast = normalizeSearch(c.displayNameLastFirst ?? "");
+        const fam = normalizeSearch(c.familyName ?? "");
+        const giv = normalizeSearch(c.givenName ?? "");
         const e = normalizeSearch(c.email ?? "");
         const p = normalizeSearch(c.phone ?? "");
-        return (n.includes(q) || e.includes(q) || p.includes(q)) && matchesChannel(c);
+        return (
+          (n.includes(q) ||
+            nLast.includes(q) ||
+            fam.includes(q) ||
+            giv.includes(q) ||
+            e.includes(q) ||
+            p.includes(q)) &&
+          matchesChannel(c)
+        );
       })
+      .sort((a, b) =>
+        formatContactName(a, nameFormat)
+          .toLowerCase()
+          .localeCompare(formatContactName(b, nameFormat).toLowerCase(), "it")
+      )
       .slice(0, 40);
-  }, [contacts.items, searchQuery, channelFilter]);
+  }, [contacts.items, searchQuery, channelFilter, nameFormat]);
 
   const selectedContact = useMemo(
     () => contacts.items.find((c) => c.resourceName === selectedContactId) ?? null,
@@ -549,11 +606,11 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                       <button
                         key={rc.resourceName}
                         type="button"
-                        title={`Recente: ${rc.displayName}`}
+                        title={`Recente: ${formatContactName(rc, nameFormat)}`}
                         onClick={() => setSelectedContactId(rc.resourceName)}
                         className="rounded-full bg-sky-500/15 px-1.5 py-0.2 text-[7.5px] font-bold text-sky-700 hover:bg-sky-500/25 dark:text-sky-300 cursor-pointer"
                       >
-                        {shortFirstName(rc.displayName).slice(0, 6)}
+                        {compactContactLabel(rc, nameFormat).slice(0, 6)}
                       </button>
                     ))}
                   </div>
@@ -587,6 +644,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                   ) : (
                     searchResults.map((c) => {
                       const fav = isFavoriteContact(c);
+                      const label = formatContactName(c, nameFormat);
                       return (
                         <div
                           key={c.resourceName}
@@ -595,7 +653,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                         >
                           <div className="flex items-center gap-1.5 min-w-0 flex-1">
                             <ContactAvatar
-                              name={c.displayName}
+                              name={label}
                               photoUrl={c.photoUrl}
                               showPhoto={contactsPrefs.showPhotos}
                               sizeClass="h-6 w-6"
@@ -603,7 +661,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                             />
                             <div className="min-w-0 flex-1">
                               <div className="truncate text-[10px] font-bold leading-tight">
-                                {c.displayName}
+                                {label}
                               </div>
                               <div className="truncate text-[8.5px] opacity-60">
                                 {c.phone || c.email || "Nessun recapito"}
@@ -682,6 +740,8 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                   {displayedFavorites.map((c) => {
                     const isDragging = draggingId === c.resourceName;
                     const isSelected = selectedContactId === c.resourceName;
+                    const fullLabel = formatContactName(c, nameFormat);
+                    const tileLabel = compactContactLabel(c, nameFormat);
                     return (
                       <div
                         key={c.resourceName}
@@ -712,7 +772,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                               }
                             : undefined
                         }
-                        title={`${c.displayName}${
+                        title={`${fullLabel}${
                           c.phone ? `\nTel: ${c.phone}` : ""
                         }${c.email ? `\nEmail: ${c.email}` : ""}\nTrascina per riordinare`}
                         className={`group relative flex min-w-0 select-none flex-col items-center justify-center rounded-xl border px-1 py-1.5 text-center transition ${
@@ -724,7 +784,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                         }`}
                       >
                         <ContactAvatar
-                          name={c.displayName}
+                          name={fullLabel}
                           photoUrl={c.photoUrl}
                           showPhoto={contactsPrefs.showPhotos}
                           sizeClass={
@@ -739,7 +799,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                           }
                         />
                         <span className="mt-1 w-full truncate text-[8.5px] font-semibold leading-tight">
-                          {shortFirstName(c.displayName)}
+                          {tileLabel}
                         </span>
                       </div>
                     );
@@ -755,7 +815,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
           <div className="mt-1.5 rounded-xl border border-sky-500/25 bg-white/85 px-2 py-1.5 dark:border-sky-400/25 dark:bg-zinc-900/80">
             <div className="flex items-center justify-between gap-1">
               <span className="truncate text-[9.5px] font-bold">
-                {selectedContact.displayName}
+                {formatContactName(selectedContact, nameFormat)}
               </span>
               <button
                 type="button"

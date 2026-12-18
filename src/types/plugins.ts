@@ -594,6 +594,9 @@ export interface WhatsAppPreferences {
 export interface GoogleContactItem {
   resourceName: string;
   displayName: string;
+  displayNameLastFirst?: string | null;
+  givenName?: string | null;
+  familyName?: string | null;
   email: string | null;
   phone: string | null;
   photoUrl: string | null;
@@ -609,6 +612,7 @@ export interface GoogleContactsPayload {
 }
 
 export type ContactDefaultClickAction = "menu" | "whatsapp" | "email";
+export type ContactNameFormat = "lastFirst" | "firstLast";
 
 export interface ContactsPreferences {
   orderedFavoriteIds: string[];
@@ -617,6 +621,7 @@ export interface ContactsPreferences {
   recentIds?: string[];
   gridColumns: 3 | 4;
   defaultClickAction: ContactDefaultClickAction;
+  nameFormat?: ContactNameFormat;
   showPhotos: boolean;
 }
 

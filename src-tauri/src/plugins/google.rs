@@ -166,6 +166,12 @@ struct StoredDriveFilter {
 pub struct GoogleContactItem {
     pub resource_name: String,
     pub display_name: String,
+    #[serde(default)]
+    pub display_name_last_first: Option<String>,
+    #[serde(default)]
+    pub given_name: Option<String>,
+    #[serde(default)]
+    pub family_name: Option<String>,
     pub email: Option<String>,
     pub phone: Option<String>,
     pub photo_url: Option<String>,
@@ -398,8 +404,44 @@ struct RawPerson {
 #[serde(rename_all = "camelCase")]
 struct RawPersonName {
     display_name: Option<String>,
+    display_name_last_first: Option<String>,
     given_name: Option<String>,
     family_name: Option<String>,
+}
+
+fn format_contact_last_first(
+    dnlf: Option<&str>,
+    given: Option<&str>,
+    family: Option<&str>,
+    display_name: &str,
+) -> String {
+    if let (Some(raw), Some(fam)) = (
+        dnlf.map(str::trim).filter(|s| !s.is_empty()),
+        family.map(str::trim).filter(|s| !s.is_empty()),
+    ) {
+        let prefix = format!("{fam}, ");
+        if let Some(rest) = raw.strip_prefix(&prefix) {
+            let rest_trim = rest.trim();
+            if !rest_trim.is_empty() {
+                return format!("{fam} {rest_trim}");
+            }
+        }
+        return raw.to_string();
+    }
+
+    let joined = [family.unwrap_or("").trim(), given.unwrap_or("").trim()]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    if !joined.is_empty() {
+        return joined;
+    }
+
+    dnlf.map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| display_name.to_string())
 }
 
 #[derive(Deserialize)]
@@ -2476,7 +2518,7 @@ async fn fetch_google_contacts(
             .query(&[
                 ("personFields", "names,emailAddresses,phoneNumbers,photos,memberships"),
                 ("pageSize", "1000"),
-                ("sortOrder", "FIRST_NAME_ASCENDING"),
+                ("sortOrder", "LAST_NAME_ASCENDING"),
             ]);
         if let Some(ref pt) = page_token {
             req = req.query(&[("pageToken", pt.as_str())]);
@@ -2600,40 +2642,69 @@ async fn fetch_google_contacts(
                     })
                     .map(|s| s.trim().to_string());
 
-                let display_name = person
-                    .names
-                    .as_ref()
-                    .and_then(|list| {
-                        list.iter().find_map(|n| {
-                            if let Some(dn) = n
-                                .display_name
-                                .as_deref()
-                                .map(str::trim)
-                                .filter(|s| !s.is_empty())
-                            {
-                                return Some(dn.to_string());
-                            }
-                            let joined = [
-                                n.given_name.as_deref().unwrap_or("").trim(),
-                                n.family_name.as_deref().unwrap_or("").trim(),
-                            ]
-                            .into_iter()
+                let extracted_name = person.names.as_ref().and_then(|list| {
+                    list.iter().find_map(|n| {
+                        let given = n
+                            .given_name
+                            .as_deref()
+                            .map(str::trim)
                             .filter(|s| !s.is_empty())
-                            .collect::<Vec<_>>()
-                            .join(" ");
-                            if joined.is_empty() {
-                                None
-                            } else {
-                                Some(joined)
-                            }
-                        })
-                    })
-                    .or_else(|| email.clone())
-                    .or_else(|| phone.clone());
+                            .map(ToString::to_string);
+                        let family = n
+                            .family_name
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(ToString::to_string);
+                        let dnlf_raw = n
+                            .display_name_last_first
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty());
+                        let dn = n
+                            .display_name
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(ToString::to_string)
+                            .or_else(|| {
+                                let joined = [
+                                    given.as_deref().unwrap_or(""),
+                                    family.as_deref().unwrap_or(""),
+                                ]
+                                .into_iter()
+                                .filter(|s| !s.is_empty())
+                                .collect::<Vec<_>>()
+                                .join(" ");
+                                if joined.is_empty() {
+                                    None
+                                } else {
+                                    Some(joined)
+                                }
+                            })
+                            .or_else(|| dnlf_raw.map(ToString::to_string));
 
-                let Some(name) = display_name else {
-                    continue;
-                };
+                        let Some(first_last) = dn else {
+                            return None;
+                        };
+                        let last_first = format_contact_last_first(
+                            dnlf_raw,
+                            given.as_deref(),
+                            family.as_deref(),
+                            &first_last,
+                        );
+                        Some((first_last, Some(last_first), given, family))
+                    })
+                });
+
+                let (name, display_name_last_first, given_name, family_name) =
+                    if let Some(tuple) = extracted_name {
+                        tuple
+                    } else if let Some(fallback) = email.clone().or_else(|| phone.clone()) {
+                        (fallback, None, None, None)
+                    } else {
+                        continue;
+                    };
 
                 let photo_url = person
                     .photos
@@ -2676,6 +2747,9 @@ async fn fetch_google_contacts(
                 collected.push(GoogleContactItem {
                     resource_name,
                     display_name: name,
+                    display_name_last_first,
+                    given_name,
+                    family_name,
                     email,
                     phone,
                     photo_url,
@@ -2698,9 +2772,17 @@ async fn fetch_google_contacts(
     }
 
     collected.sort_by(|a, b| {
-        b.is_starred
-            .cmp(&a.is_starred)
-            .then_with(|| a.display_name.to_lowercase().cmp(&b.display_name.to_lowercase()))
+        let ka = a
+            .display_name_last_first
+            .as_deref()
+            .unwrap_or(&a.display_name)
+            .to_lowercase();
+        let kb = b
+            .display_name_last_first
+            .as_deref()
+            .unwrap_or(&b.display_name)
+            .to_lowercase();
+        b.is_starred.cmp(&a.is_starred).then_with(|| ka.cmp(&kb))
     });
 
     Ok(collected)

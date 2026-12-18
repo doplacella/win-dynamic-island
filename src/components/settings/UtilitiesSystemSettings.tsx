@@ -1299,6 +1299,59 @@ export const UtilitiesSystemSettings: React.FC<{ ctx: SettingsSectionsContext }>
                 </div>
               </div>
 
+              <div className="space-y-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold">
+                      Formato nome contatti
+                    </div>
+                    <div className="text-[11px] opacity-60">
+                      Scegli come elencare e ordinare i contatti Google nella rubrica e nei tile.
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {[
+                      { id: "lastFirst" as const, label: "Cognome Nome" },
+                      { id: "firstLast" as const, label: "Nome Cognome" },
+                    ].map((opt) => {
+                      const active =
+                        (contactsPrefs.nameFormat ?? "lastFirst") === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            updateContactsPrefs({ nameFormat: opt.id })
+                          }
+                          style={
+                            active
+                              ? { backgroundColor: "var(--wdi-accent)" }
+                              : undefined
+                          }
+                          className={`rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
+                            active
+                              ? "text-white shadow-xs"
+                              : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                {(contactsPrefs.nameFormat ?? "lastFirst") === "lastFirst" &&
+                  googleContacts.items.length > 0 &&
+                  googleContacts.items.every(
+                    (c) => !c.displayNameLastFirst && !c.familyName
+                  ) && (
+                    <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-2.5 py-1.5 text-[10.5px] font-medium text-amber-900 dark:text-amber-200">
+                      La cache locale attuale precede questo aggiornamento: premi{" "}
+                      <span className="font-bold">Aggiorna</span> per caricare i nomi nel formato Cognome Nome.
+                    </div>
+                  )}
+              </div>
+
               <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
                 <div>
                   <div className="text-xs font-semibold">

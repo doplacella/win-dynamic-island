@@ -227,6 +227,7 @@ export const DEFAULT_CONTACTS_PREFS: ContactsPreferences = {
   recentIds: [],
   gridColumns: 3,
   defaultClickAction: "menu",
+  nameFormat: "lastFirst",
   showPhotos: true,
 };
 
