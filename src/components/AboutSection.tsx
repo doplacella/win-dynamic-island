@@ -40,7 +40,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     steps: [
       "La barra si adatta dinamicamente al solo ingombro delle icone da chiusa; passa il cursore su un'icona per espandere il pannello (o apri ⋯ se attivi il limite icone).",
       "Fai clic sinistro su un'icona per bloccare aperta la scheda; fai di nuovo clic (oppure clicca fuori dalla barra) per chiuderla.",
-      "Fai clic destro su qualsiasi icona (o sulla tendina) per aprire direttamente la relativa scheda nelle Impostazioni.",
+      "Fai clic destro su un'icona per eseguire un'azione rapida contestuale (Volume → Muto, Media → Play/Pausa, Riunioni → Mute Mic, Focus → Avvia/Pausa timer, Screenshot → Cattura); fai clic destro sulla barra o sulla pillola per alternare la modalità Ultra-compatta. Le Impostazioni si aprono dall'icona ingranaggio ⚙.",
       "Trascina un'icona in orizzontale lungo la barra per cambiarne l'ordine; l'allineamento viene salvato automaticamente.",
       "Sulla icona Volume, usa la rotellina del mouse per alzare o abbassare subito il volume master di Windows.",
     ],
@@ -55,7 +55,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
       "Riduci la barra a una pillola minimale mettendo in pausa il rilevamento in background.",
     steps: [
       "Premi l'icona di riduzione nella parte destra della barra (oppure usa la scorciatoia globale o il menu della System Tray).",
-      "In modalità Ultra-compatta i widget pesanti vengono sospesi; se abilitate nelle Impostazioni, restano visibili solo le pillole attive/in uso (call con microfono/fotocamera, musica in riproduzione, timer Pomodoro in corso, meteo già caricato).",
+      "Scorri la rotellina verso l'alto sulla riga icone (senza pannelli aperti) per ridurre a Ultra-compatta e verso il basso sulla pillola per espandere. Dalla sezione dedicata Pillole Ultra-compatta puoi scegliere quali indicatori mostrare (Privacy, Media/Karaoke, Pomodoro, Meteo, Mail non lette Gmail e opzionalmente WhatsApp, Prossimo evento Calendar e Batteria).",
       "Fai clic sulla pillola superiore per riattivare istantaneamente la barra completa.",
     ],
     targetSection: "system",
@@ -168,7 +168,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
       "Personalizza estetica, colore d'accento, fisica delle animazioni ed esporta le tue impostazioni.",
     steps: [
       "In Aspetto & Motion scegli tra 6 stili di superficie (Adattivo, Notch OLED, Vetro Satinato, Titanio Grafite, Blu Notte, Argento Perla), 6 colori d'accento e la trasparenza esatta 0%–100% (Opaca, Leggera 25%, Media 50%, Alta 75%, Trasparente 100%).",
-      "Nel widget Meteo Locale puoi scegliere tra le Icone Lineari Attuali e il set colorato Meteocons per le condizioni meteorologiche.",
+      "Nel widget Meteo Locale trovi il meteo di oggi affiancato all'arco solare e il pulsante '7 giorni' per aprire le previsioni settimanali con barra termica; nelle impostazioni puoi scegliere tra le Icone Lineari Attuali e il set colorato Meteocons.",
       "In Avvio, Risparmio & Backup puoi attivare l'avvio automatico con Windows, nascondere la barra nelle app a schermo intero ed esportare/importare l'intera configurazione in JSON.",
     ],
     targetSection: "appearance",
@@ -187,7 +187,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onNavigateSection,
   onOpenExternalUrl,
 }) => {
-  const [appVersion, setAppVersion] = useState<string>("0.55.2");
+  const [appVersion, setAppVersion] = useState<string>("0.57.0");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
   const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");

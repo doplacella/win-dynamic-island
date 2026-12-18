@@ -22,6 +22,14 @@ function formatDurationMinutes(totalMins: number): string {
   return `${h}h ${m < 10 ? "0" : ""}${m}m`;
 }
 
+function formatShortDate(dateIso: string): string {
+  const parts = dateIso.split("-");
+  if (parts.length === 3) {
+    return `${parts[2]}/${parts[1]}`;
+  }
+  return dateIso;
+}
+
 const WeatherIcon: React.FC<{
   condition: WeatherCondition;
   isDay: boolean;
@@ -347,9 +355,9 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
   onRefresh,
   onSelectCity,
 }) => {
-  const [leftView, setLeftView] = useState<"today" | "3days">("today");
+  const [viewMode, setViewMode] = useState<"today" | "7days">("today");
   const savedCities = (prefs.savedCities ?? []).slice(0, 3);
-  const dailyList = weather?.daily ?? [];
+  const dailyList = (weather?.daily ?? []).slice(0, 7);
   const hasFooterItems =
     prefs.showMinMax || prefs.showHumidity || prefs.showWind;
 
@@ -365,6 +373,15 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
     () => resolveTimeOfDayStyle(nowMins, sunriseMins, sunsetMins),
     [nowMins, sunriseMins, sunsetMins]
   );
+
+  const weekTempRange = useMemo(() => {
+    if (dailyList.length === 0) {
+      return { min: 0, span: 1 };
+    }
+    const min = Math.min(...dailyList.map((d) => d.minTempC));
+    const max = Math.max(...dailyList.map((d) => d.maxTempC));
+    return { min, span: Math.max(1, max - min) };
+  }, [dailyList]);
 
   // Calcolo posizione del Sole lungo l'arco diurno (0 = Alba a sinistra, 0.5 = Zenit, 1 = Tramonto a destra)
   const sunArcGeometry = useMemo(() => {
@@ -410,6 +427,206 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
     };
   }, [nowMins, sunriseMins, sunsetMins]);
 
+  const headerBtnClass = isNightClearLeft
+    ? "bg-white/15 text-white hover:bg-white/25"
+    : "bg-black/10 text-zinc-900 hover:bg-black/15 dark:bg-white/15 dark:text-white dark:hover:bg-white/25";
+
+  const cityChips =
+    savedCities.length > 0 && onSelectCity ? (
+      <div className="relative z-10 mt-1 flex flex-wrap items-center gap-1">
+        {savedCities.map((cityName) => {
+          const active =
+            (prefs.city || "").trim().toLowerCase() ===
+            cityName.trim().toLowerCase();
+          return (
+            <button
+              key={cityName}
+              type="button"
+              onClick={() => onSelectCity(cityName)}
+              className={`rounded-md px-1.5 py-0.2 text-[8px] font-bold transition cursor-pointer ${
+                active
+                  ? "bg-amber-500 text-zinc-950 shadow-2xs"
+                  : headerBtnClass
+              }`}
+            >
+              {cityName}
+            </button>
+          );
+        })}
+      </div>
+    ) : null;
+
+  if (viewMode === "7days") {
+    return (
+      <div onClick={(e) => e.stopPropagation()}>
+        <div
+          className={`relative flex min-w-0 flex-col overflow-hidden rounded-xl border border-black/10 p-2.5 dark:border-white/12 ${
+            isNightClearLeft ? "text-white" : "text-zinc-950 dark:text-white"
+          }`}
+        >
+          <WeatherConditionBackdrop condition={condition} isDay={isDay} />
+
+          {/* Intestazione previsioni 7 giorni */}
+          <div className="relative z-10 flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span
+                className={`truncate text-[9.5px] font-bold uppercase tracking-wider ${
+                  isNightClearLeft
+                    ? "text-indigo-200"
+                    : "text-zinc-800 dark:text-zinc-200"
+                }`}
+              >
+                {weather ? weather.city : "Meteo..."}
+              </span>
+              <span
+                className={`shrink-0 rounded px-1.5 py-0.2 text-[8px] font-bold uppercase tracking-wide ${
+                  isNightClearLeft
+                    ? "bg-white/15 text-indigo-100"
+                    : "bg-black/10 text-zinc-700 dark:bg-white/15 dark:text-zinc-200"
+                }`}
+              >
+                7 giorni
+              </span>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setViewMode("today")}
+                title="Torna al meteo di oggi"
+                className={`flex items-center gap-1 rounded-lg px-2 py-0.5 text-[9px] font-bold transition cursor-pointer ${headerBtnClass}`}
+              >
+                <svg
+                  className="h-2.5 w-2.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M15 19l-7-7 7-7"
+                  />
+                </svg>
+                <span>Oggi</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onRefresh}
+                title="Aggiorna meteo"
+                className={`rounded-full p-1 opacity-80 transition hover:opacity-100 cursor-pointer ${
+                  isNightClearLeft
+                    ? "hover:bg-white/15"
+                    : "hover:bg-black/10 dark:hover:bg-white/15"
+                }`}
+              >
+                <svg
+                  className="h-3 w-3"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0 0 19.95 13M18.36 5.64A9 9 0 0 0 4.05 11"
+                  />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          {cityChips}
+
+          {/* Elenco previsioni a 7 giorni con barra termica relativa */}
+          {dailyList.length === 0 ? (
+            <div className="relative z-10 my-4 rounded-xl border border-dashed border-current/20 px-3 py-4 text-center text-[10px] font-medium opacity-80">
+              Previsioni a 7 giorni non ancora disponibili. Premi Aggiorna.
+            </div>
+          ) : (
+            <div className="relative z-10 mt-2 space-y-1">
+              {dailyList.map((d, idx) => {
+                const startPct = Math.max(
+                  0,
+                  Math.min(100, ((d.minTempC - weekTempRange.min) / weekTempRange.span) * 100)
+                );
+                const rawWidthPct =
+                  ((d.maxTempC - d.minTempC) / weekTempRange.span) * 100;
+                const widthPct = Math.min(100 - startPct, Math.max(8, rawWidthPct));
+
+                return (
+                  <div
+                    key={d.dateIso}
+                    className={`flex items-center gap-1.5 rounded-lg px-2 py-1 text-[9.5px] ${
+                      isNightClearLeft
+                        ? idx === 0
+                          ? "bg-white/18"
+                          : "bg-white/10"
+                        : idx === 0
+                        ? "bg-black/10 dark:bg-white/14"
+                        : "bg-black/[0.05] dark:bg-white/[0.08]"
+                    }`}
+                  >
+                    <div className="flex w-[80px] shrink-0 items-baseline gap-1 truncate">
+                      <span
+                        className={`truncate ${
+                          idx === 0 ? "font-extrabold" : "font-bold"
+                        }`}
+                      >
+                        {d.dayLabel}
+                      </span>
+                      <span className="shrink-0 text-[8px] tabular-nums opacity-65">
+                        {formatShortDate(d.dateIso)}
+                      </span>
+                    </div>
+
+                    <WeatherConditionGraphic
+                      condition={d.condition}
+                      isDay
+                      style={iconStyle}
+                      className="h-5 w-5 shrink-0"
+                    />
+
+                    <span className="min-w-0 flex-1 truncate text-[9px] opacity-85">
+                      {d.conditionLabel}
+                    </span>
+
+                    <span className="w-7 shrink-0 text-right font-semibold tabular-nums opacity-70">
+                      {formatTemp(d.minTempC, prefs.unit)}°
+                    </span>
+
+                    <div
+                      className={`relative h-1.5 w-16 shrink-0 overflow-hidden rounded-full ${
+                        isNightClearLeft
+                          ? "bg-white/15"
+                          : "bg-black/12 dark:bg-white/15"
+                      }`}
+                    >
+                      <div
+                        className="absolute top-0 h-full rounded-full bg-gradient-to-r from-sky-400 via-amber-300 to-orange-500"
+                        style={{
+                          left: `${startPct.toFixed(1)}%`,
+                          width: `${widthPct.toFixed(1)}%`,
+                        }}
+                      />
+                    </div>
+
+                    <span className="w-7 shrink-0 text-right font-extrabold tabular-nums">
+                      {formatTemp(d.maxTempC, prefs.unit)}°
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       onClick={(e) => e.stopPropagation()}
@@ -425,7 +642,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
       >
         <WeatherConditionBackdrop condition={condition} isDay={isDay} />
 
-        {/* Intestazione città + toggle Oggi/3g + aggiorna */}
+        {/* Intestazione città + pulsante 7 giorni + aggiorna */}
         <div className="relative z-10 flex items-center justify-between gap-1">
           <span
             className={`truncate text-[9.5px] font-bold uppercase tracking-wider ${
@@ -437,100 +654,55 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
             {weather ? weather.city : "Meteo..."}
           </span>
 
-          <div className="flex items-center gap-1 shrink-0">
-            {dailyList.length >= 2 && (
-              <div className="flex items-center rounded-md bg-black/10 p-0.5 text-[7.5px] font-bold dark:bg-white/15">
-                <button
-                  type="button"
-                  onClick={() => setLeftView("today")}
-                  className={`rounded px-1 py-0.2 cursor-pointer ${
-                    leftView === "today" ? "bg-white/80 text-zinc-900 dark:bg-zinc-900 dark:text-white" : "opacity-75"
-                  }`}
-                >
-                  Oggi
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLeftView("3days")}
-                  className={`rounded px-1 py-0.2 cursor-pointer ${
-                    leftView === "3days" ? "bg-white/80 text-zinc-900 dark:bg-zinc-900 dark:text-white" : "opacity-75"
-                  }`}
-                >
-                  3g
-                </button>
-              </div>
-            )}
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setViewMode("7days")}
+              title="Mostra previsioni a 7 giorni"
+              className={`flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[8.5px] font-bold transition cursor-pointer ${headerBtnClass}`}
+            >
+              <svg
+                className="h-2.5 w-2.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                viewBox="0 0 24 24"
+              >
+                <rect x="3" y="4" width="18" height="18" rx="2" />
+                <path strokeLinecap="round" d="M16 2v4M8 2v4M3 10h18" />
+              </svg>
+              <span>7 giorni</span>
+            </button>
+
             <button
               type="button"
               onClick={onRefresh}
-            title="Aggiorna meteo"
-            className="rounded-full p-1 opacity-75 transition hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/15 cursor-pointer"
-          >
-            <svg
-              className="h-3 w-3"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              viewBox="0 0 24 24"
+              title="Aggiorna meteo"
+              className={`rounded-full p-1 opacity-75 transition hover:opacity-100 cursor-pointer ${
+                isNightClearLeft
+                  ? "hover:bg-white/15"
+                  : "hover:bg-black/10 dark:hover:bg-white/15"
+              }`}
             >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0 0 19.95 13M18.36 5.64A9 9 0 0 0 4.05 11"
-              />
-            </svg>
-          </button>
+              <svg
+                className="h-3 w-3"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0 0 19.95 13M18.36 5.64A9 9 0 0 0 4.05 11"
+                />
+              </svg>
+            </button>
           </div>
         </div>
 
-        {savedCities.length > 0 && onSelectCity && (
-          <div className="relative z-10 mt-1 flex flex-wrap items-center gap-1">
-            {savedCities.map((cityName) => {
-              const active =
-                (prefs.city || "").trim().toLowerCase() === cityName.trim().toLowerCase();
-              return (
-                <button
-                  key={cityName}
-                  type="button"
-                  onClick={() => onSelectCity(cityName)}
-                  className={`rounded-md px-1.5 py-0.2 text-[8px] font-bold transition cursor-pointer ${
-                    active
-                      ? "bg-amber-500 text-zinc-950 shadow-2xs"
-                      : "bg-black/10 opacity-80 hover:opacity-100 dark:bg-white/15"
-                  }`}
-                >
-                  {cityName}
-                </button>
-              );
-            })}
-          </div>
-        )}
+        {cityChips}
 
-        {leftView === "3days" && dailyList.length > 0 ? (
-          <div className="relative z-10 my-1.5 space-y-1">
-            {dailyList.slice(0, 3).map((d) => (
-              <div
-                key={d.dateIso}
-                className="flex items-center justify-between gap-1.5 rounded-lg bg-black/8 px-2 py-1 text-[9.5px] dark:bg-white/10"
-              >
-                <span className="w-12 truncate font-bold">{d.dayLabel}</span>
-                <WeatherConditionGraphic
-                  condition={d.condition}
-                  isDay
-                  style={iconStyle}
-                  className="h-4 w-4 shrink-0"
-                />
-                <span className="flex-1 truncate text-[8.5px] opacity-80">
-                  {d.conditionLabel}
-                </span>
-                <span className="shrink-0 font-bold tabular-nums">
-                  {formatTemp(d.maxTempC, prefs.unit)}°/{formatTemp(d.minTempC, prefs.unit)}°
-                </span>
-              </div>
-            ))}
-          </div>
-        ) : (
-        <>
         {/* Temperatura principale + icona + descrizione */}
         <div className="relative z-10 my-1.5 flex items-center justify-between gap-2">
           <div className="min-w-0">
@@ -577,8 +749,6 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
               </span>
             )}
           </div>
-        )}
-        </>
         )}
       </div>
 

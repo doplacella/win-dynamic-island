@@ -5,6 +5,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 static BATTERY_DETAILED_CONSUMERS: AtomicU32 = AtomicU32::new(0);
+static BATTERY_LIVE_IN_ULTRA: AtomicBool = AtomicBool::new(false);
+
+pub fn set_battery_live_in_ultra(enabled: bool) {
+    BATTERY_LIVE_IN_ULTRA.store(enabled, Ordering::SeqCst);
+}
 use tauri::{AppHandle, Emitter, State};
 use windows::core::{w, BSTR, GUID, VARIANT};
 use windows::Win32::Devices::Display::{
@@ -483,12 +488,26 @@ pub fn init_battery(app: AppHandle) -> BatteryState {
         let mut last_probe_retry = Instant::now();
 
         loop {
-            if crate::is_widgets_paused() {
+            let paused = crate::is_widgets_paused();
+            let live_in_ultra = BATTERY_LIVE_IN_ULTRA.load(Ordering::SeqCst);
+            if paused && !live_in_ultra {
                 let mut guard = current_clone.lock().unwrap();
                 if guard.is_some() {
                     *guard = None;
                 }
                 std::thread::sleep(Duration::from_millis(800));
+                continue;
+            }
+            if paused && live_in_ultra {
+                let cached_b = *bright_clone.lock().unwrap();
+                if let Some(next_payload) = read_battery_payload(cached_b) {
+                    let mut guard = current_clone.lock().unwrap();
+                    if *guard != Some(next_payload.clone()) {
+                        *guard = Some(next_payload.clone());
+                        let _ = app.emit("battery:update", &next_payload);
+                    }
+                }
+                std::thread::sleep(Duration::from_secs(10));
                 continue;
             }
 
@@ -556,7 +575,7 @@ pub fn set_battery_detailed_active(active: bool) {
 
 #[tauri::command]
 pub fn get_battery_state(state: State<'_, BatteryState>) -> Option<BatteryPayload> {
-    if crate::is_widgets_paused() {
+    if crate::is_widgets_paused() && !BATTERY_LIVE_IN_ULTRA.load(Ordering::SeqCst) {
         return None;
     }
     state.current.lock().ok().and_then(|g| g.clone())

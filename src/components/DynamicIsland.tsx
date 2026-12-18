@@ -142,8 +142,10 @@ interface ActiveWorkspaceProps {
   onPomodoroSwitchPhase: (phase: PomodoroState["phase"]) => void;
   webRadio: ReturnType<typeof useWebRadio>;
   initialOpenPlugin: PluginId | null;
+  initialTelemetryTab?: TelemetryTab | null;
   onConsumedInitialPlugin: () => void;
   onEnterUltraCompact: () => void;
+  onWheelEnterUltraCompact: () => void;
 }
 
 const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
@@ -160,8 +162,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   onPomodoroSwitchPhase,
   webRadio,
   initialOpenPlugin,
+  initialTelemetryTab = null,
   onConsumedInitialPlugin,
   onEnterUltraCompact,
+  onWheelEnterUltraCompact,
 }) => {
   const [plugins, setPlugins] = useState<PluginConfig[]>(loadSavedPlugins);
   const [hoveredPlugin, setHoveredPlugin] = useState<PluginId | null>(null);
@@ -471,12 +475,15 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       clearLiveActivityTimer();
       setLiveActivityPlugin(null);
       setHoveredPlugin(null);
+      if (initialTelemetryTab) {
+        setTelemetryTab(initialTelemetryTab);
+      }
       setPinnedPlugin(initialOpenPlugin);
       // Evita che l'hover immediato sulla nuova riga icone sovrascriva il pannello della pillola selezionata
       suppressHoverUntilRef.current = Date.now() + 750;
       onConsumedInitialPlugin();
     }
-  }, [initialOpenPlugin, onConsumedInitialPlugin, clearLiveActivityTimer]);
+  }, [initialOpenPlugin, initialTelemetryTab, onConsumedInitialPlugin, clearLiveActivityTimer]);
 
   // Ascolta scorciatoie da tastiera globali Win32 (Alt+V Appunti, Alt+N Note)
   useEffect(() => {
@@ -865,6 +872,57 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     window.setTimeout(() => {
       captureNow();
     }, 140);
+  };
+
+  const handleIconContextAction = (pluginId: PluginId) => {
+    switch (pluginId) {
+      case "volume":
+        if (volume) toggleMute();
+        break;
+      case "media":
+        if (webRadio.activeStation) {
+          if (!webRadio.isPlaying && !webRadio.isBuffering && media?.isPlaying) {
+            togglePlayPause();
+          }
+          webRadio.togglePlayPauseRadio();
+        } else {
+          togglePlayPause();
+        }
+        break;
+      case "meetings":
+        toggleMicMute();
+        break;
+      case "notes":
+        onPomodoroToggleRunning();
+        break;
+      case "screenshot":
+        handleTriggerCapture();
+        break;
+      case "clipboard":
+        if (clipboard.items.length > 0) {
+          handleTriggerClipboard(clipboard.items[0].id, true);
+        }
+        break;
+      case "weather":
+        refresh();
+        break;
+      case "drive":
+        refreshRecentFiles();
+        if (google.authenticated) refreshGoogle();
+        break;
+      case "calendar":
+        if (google.authenticated) refreshGoogle();
+        break;
+      case "whatsapp":
+        refreshWhatsApp();
+        break;
+      case "quickactions":
+        refreshQuickActions();
+        break;
+      default:
+        setPinnedPlugin((prev) => (prev === pluginId ? null : pluginId));
+        break;
+    }
   };
 
   const handleTriggerClipboard = (id: string, autoPaste: boolean) => {
@@ -1372,7 +1430,12 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         }}
         onContextMenu={(e) => {
           e.preventDefault();
-          openSettings(activePlugin ?? "bar");
+          clearCloseTimer();
+          clearLiveActivityTimer();
+          setHoveredPlugin(null);
+          setPinnedPlugin(null);
+          setLiveActivityPlugin(null);
+          onEnterUltraCompact();
         }}
         onClick={(e) => e.stopPropagation()}
         className={`relative z-30 flex flex-col items-center overflow-visible ${
@@ -1443,6 +1506,14 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         {/* RIGA SUPERIORE DELLE ICONE */}
         <div
           ref={iconsRowRef}
+          onWheel={(e) => {
+            if (!(barBehaviorPrefs.wheelToggleUltraCompact ?? true)) return;
+            if (activePlugin !== null) return;
+            if (e.deltaY < -10) {
+              e.stopPropagation();
+              onWheelEnterUltraCompact();
+            }
+          }}
           style={{ height: COLLAPSED_HEIGHT }}
           className="flex shrink-0 items-center justify-center gap-1 px-4"
         >
@@ -1486,7 +1557,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                   onContextMenu={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    openSettings(plugin.id);
+                    handleIconContextAction(plugin.id);
                   }}
                   onWheel={(e) => {
                     if (plugin.id === "volume" && volume) {
@@ -2375,28 +2446,181 @@ const UltraWeatherPill: React.FC<{
   );
 };
 
+const UltraGooglePills: React.FC<{
+  showUnreadMail: boolean;
+  showCalendarEvent: boolean;
+  onWakeToCalendar: () => void;
+}> = ({ showUnreadMail, showCalendarEvent, onWakeToCalendar }) => {
+  const { google, openUrl } = useGoogleWorkspace();
+  if (!google.authenticated) return null;
+
+  const unreadCount = google.unreadMailCount ?? 0;
+  const d = new Date();
+  const todayIso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
+    2,
+    "0"
+  )}-${String(d.getDate()).padStart(2, "0")}`;
+  const nextEvent = showCalendarEvent
+    ? google.events.find((e) => !e.isPast && e.dateIso === todayIso) ?? null
+    : null;
+
+  const renderMail = showUnreadMail && google.hasGmailAccess && unreadCount > 0;
+  if (!renderMail && !nextEvent) return null;
+
+  return (
+    <>
+      {renderMail && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            openUrl("https://mail.google.com");
+          }}
+          title={`${unreadCount} email non lette in Gmail · Clicca per aprire la casella`}
+          className="flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-amber-500/20 px-1.5 text-[9.5px] font-bold tabular-nums text-amber-800 transition hover:bg-amber-500/30 dark:text-amber-200 cursor-pointer"
+        >
+          <svg
+            className="h-2.5 w-2.5 shrink-0"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            viewBox="0 0 24 24"
+          >
+            <rect x="2" y="4" width="20" height="16" rx="2" />
+            <path strokeLinecap="round" strokeLinejoin="round" d="m22 7-10 6L2 7" />
+          </svg>
+          <span className="leading-none">{unreadCount > 99 ? "99+" : unreadCount}</span>
+        </button>
+      )}
+      {nextEvent && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onWakeToCalendar();
+          }}
+          title={`${nextEvent.title} (${nextEvent.timeRange}) · Clicca per aprire Calendar`}
+          className="flex h-[18px] max-w-[140px] shrink-0 items-center gap-1 rounded-full bg-indigo-500/20 px-1.5 text-[9px] font-bold text-indigo-800 transition hover:bg-indigo-500/30 dark:text-indigo-200 cursor-pointer"
+        >
+          <svg
+            className="h-2.5 w-2.5 shrink-0"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            viewBox="0 0 24 24"
+          >
+            <rect x="3" y="4" width="18" height="18" rx="2" />
+            <path strokeLinecap="round" d="M16 2v4M8 2v4M3 10h18" />
+          </svg>
+          <span className="truncate leading-none">
+            {nextEvent.isAllDay ? nextEvent.title : `${nextEvent.timeRange.split(" - ")[0]} ${nextEvent.title}`}
+          </span>
+        </button>
+      )}
+    </>
+  );
+};
+
+const UltraWhatsAppPill: React.FC<{
+  onWakeToWhatsApp: () => void;
+}> = ({ onWakeToWhatsApp }) => {
+  const { whatsapp } = useWhatsApp();
+  if (whatsapp.unreadCount <= 0) return null;
+
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onWakeToWhatsApp();
+      }}
+      title={`${whatsapp.unreadCount} messaggi WhatsApp non letti · Clicca per aprire`}
+      className="flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-emerald-500/20 px-1.5 text-[9.5px] font-bold tabular-nums text-emerald-800 transition hover:bg-emerald-500/30 dark:text-emerald-200 cursor-pointer"
+    >
+      <svg
+        className="h-2.5 w-2.5 shrink-0"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        viewBox="0 0 24 24"
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"
+        />
+      </svg>
+      <span className="leading-none">{whatsapp.unreadCount}</span>
+    </button>
+  );
+};
+
+const UltraBatteryPill: React.FC<{
+  onWakeToBattery: () => void;
+}> = ({ onWakeToBattery }) => {
+  const { battery } = useBattery();
+  if (!battery || !battery.hasBattery) return null;
+
+  const isLow = battery.percent <= 20 && !battery.isCharging;
+  const toneClass = battery.isCharging
+    ? "bg-emerald-500/20 text-emerald-800 dark:text-emerald-200"
+    : isLow
+    ? "bg-rose-500/25 text-rose-800 dark:text-rose-200"
+    : "bg-lime-500/18 text-lime-900 dark:text-lime-200";
+
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onWakeToBattery();
+      }}
+      title={`Batteria ${battery.percent}%${battery.isCharging ? " (In carica)" : ""} · Clicca per aprire Batteria`}
+      className={`flex h-[18px] shrink-0 items-center gap-1 rounded-full px-1.5 text-[9.5px] font-bold tabular-nums transition hover:opacity-85 cursor-pointer ${toneClass}`}
+    >
+      <svg
+        className="h-2.5 w-3 shrink-0"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        viewBox="0 0 24 24"
+      >
+        <rect x="2" y="7" width="18" height="10" rx="2" />
+        <path strokeLinecap="round" d="M22 10v4" />
+      </svg>
+      <span className="leading-none">
+        {battery.percent}%{battery.isCharging ? "⚡" : ""}
+      </span>
+    </button>
+  );
+};
+
 // Modalità "Ultra-compatta": mostra solo le pillole attive/in uso (se abilitate) e il pulsante per riaprire la barra
 const UltraCompactPill: React.FC<{
   effectiveTheme: "light" | "dark";
   appearancePrefs: AppearancePreferences;
   compactPrefs: CompactIndicatorsPreferences;
+  barBehaviorPrefs: BarBehaviorPreferences;
   mediaPrefs: MediaPreferences;
   weatherPrefs: WeatherPreferences;
   pomodoro: PomodoroState;
   radioName: string | null;
   radioPlaying: boolean;
   onExitUltraCompact: () => void;
-  onWakeToPlugin: (pluginId: PluginId) => void;
+  onWheelExitUltraCompact: () => void;
+  onWakeToPlugin: (pluginId: PluginId, tab?: TelemetryTab) => void;
 }> = ({
   effectiveTheme,
   appearancePrefs,
   compactPrefs,
+  barBehaviorPrefs,
   mediaPrefs,
   weatherPrefs,
   pomodoro,
   radioName,
   radioPlaying,
   onExitUltraCompact,
+  onWheelExitUltraCompact,
   onWakeToPlugin,
 }) => {
   const pillRef = useRef<HTMLDivElement>(null);
@@ -2479,13 +2703,18 @@ const UltraCompactPill: React.FC<{
       <div
         ref={pillRef}
         onClick={onExitUltraCompact}
+        onWheel={(e) => {
+          if (!(barBehaviorPrefs.wheelToggleUltraCompact ?? true)) return;
+          if (e.deltaY > 10) {
+            e.stopPropagation();
+            onWheelExitUltraCompact();
+          }
+        }}
         onContextMenu={(e) => {
           e.preventDefault();
-          invoke("open_settings_window", { section: "bar" }).catch(
-            console.error
-          );
+          onExitUltraCompact();
         }}
-        title="Modalità Ultra-compatta attiva · Clicca per riaprire la barra completa"
+        title="Modalità Ultra-compatta attiva · Clicca, tasto destro o scorri giù per riaprire la barra"
         style={{ width: pillW, height: pillH }}
         className={`group relative z-30 flex items-center justify-center cursor-pointer ${
           surfaceVisuals.isDarkSurface
@@ -2565,6 +2794,25 @@ const UltraCompactPill: React.FC<{
               onWakeToWeather={() => onWakeToPlugin("weather")}
             />
           )}
+          {compactPrefs.enabled &&
+            ((compactPrefs.showUnreadMail ?? true) ||
+              Boolean(compactPrefs.showCalendarEvent)) && (
+              <UltraGooglePills
+                showUnreadMail={compactPrefs.showUnreadMail ?? true}
+                showCalendarEvent={Boolean(compactPrefs.showCalendarEvent)}
+                onWakeToCalendar={() => onWakeToPlugin("calendar")}
+              />
+            )}
+          {compactPrefs.enabled && Boolean(compactPrefs.showWhatsApp) && (
+            <UltraWhatsAppPill
+              onWakeToWhatsApp={() => onWakeToPlugin("whatsapp")}
+            />
+          )}
+          {compactPrefs.enabled && Boolean(compactPrefs.showBattery) && (
+            <UltraBatteryPill
+              onWakeToBattery={() => onWakeToPlugin("sysmon", "battery")}
+            />
+          )}
 
           <div className="flex items-center gap-1.5 pl-0.5">
             <span className="h-1.5 w-1.5 rounded-full bg-zinc-400 transition-colors group-hover:bg-sky-500 dark:bg-zinc-500 dark:group-hover:bg-sky-400" />
@@ -2600,6 +2848,13 @@ export const DynamicIsland: React.FC<{
   const [ultraCompact, setUltraCompact] = useState<boolean>(false);
   const [pendingPluginAfterWake, setPendingPluginAfterWake] =
     useState<PluginId | null>(null);
+  const [pendingTelemetryTabAfterWake, setPendingTelemetryTabAfterWake] =
+    useState<TelemetryTab | null>(null);
+  const lastUltraWheelToggleRef = useRef<number>(0);
+  const [rootBarBehaviorPrefs, setRootBarBehaviorPrefs] =
+    useState<BarBehaviorPreferences>(() =>
+      loadSavedJson(BAR_BEHAVIOR_PREFS_KEY, DEFAULT_BAR_BEHAVIOR_PREFS)
+    );
   const [appearancePrefs, setAppearancePrefs] = useState<AppearancePreferences>(
     () => loadSavedJson(APPEARANCE_PREFS_KEY, DEFAULT_APPEARANCE_PREFS)
   );
@@ -2628,18 +2883,28 @@ export const DynamicIsland: React.FC<{
   // Comunica al backend quali listener ultra-leggeri mantenere attivi in modalità Ultra-compatta
   useEffect(() => {
     invoke("set_ultra_compact_live_pills", {
-      meetings: Boolean(compactPrefs.enabled && compactPrefs.showPrivacyLeds),
-      media: Boolean(compactPrefs.enabled && compactPrefs.showMedia),
-      mediaLyrics: Boolean(
-        compactPrefs.enabled &&
-          compactPrefs.showMedia &&
-          mediaPrefs.showCompactLyricLine
-      ),
+      config: {
+        meetings: Boolean(compactPrefs.enabled && compactPrefs.showPrivacyLeds),
+        media: Boolean(compactPrefs.enabled && compactPrefs.showMedia),
+        mediaLyrics: Boolean(
+          compactPrefs.enabled &&
+            compactPrefs.showMedia &&
+            (mediaPrefs.showCompactLyricLine ?? true)
+        ),
+        gmail: Boolean(compactPrefs.enabled && (compactPrefs.showUnreadMail ?? true)),
+        calendar: Boolean(compactPrefs.enabled && compactPrefs.showCalendarEvent),
+        whatsapp: Boolean(compactPrefs.enabled && compactPrefs.showWhatsApp),
+        battery: Boolean(compactPrefs.enabled && compactPrefs.showBattery),
+      },
     }).catch(() => {});
   }, [
     compactPrefs.enabled,
     compactPrefs.showPrivacyLeds,
     compactPrefs.showMedia,
+    compactPrefs.showUnreadMail,
+    compactPrefs.showCalendarEvent,
+    compactPrefs.showWhatsApp,
+    compactPrefs.showBattery,
     mediaPrefs.showCompactLyricLine,
   ]);
 
@@ -2720,6 +2985,9 @@ export const DynamicIsland: React.FC<{
       setPomodoroPrefs(
         loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS)
       );
+      setRootBarBehaviorPrefs(
+        loadSavedJson(BAR_BEHAVIOR_PREFS_KEY, DEFAULT_BAR_BEHAVIOR_PREFS)
+      );
     };
     let unlisten: (() => void) | undefined;
     listen("settings:prefs-updated", reloadSharedPrefs).then((fn) => {
@@ -2743,23 +3011,46 @@ export const DynamicIsland: React.FC<{
   }, []);
 
   const handleEnterUltraCompact = useCallback(() => {
+    lastUltraWheelToggleRef.current = Date.now();
     setUltraCompact(true);
     invoke("set_ultra_compact_mode", { enabled: true }).catch(console.error);
   }, []);
 
   const handleExitUltraCompact = useCallback(() => {
+    lastUltraWheelToggleRef.current = Date.now();
     setUltraCompact(false);
     invoke("set_ultra_compact_mode", { enabled: false }).catch(console.error);
   }, []);
 
-  const handleWakeToPlugin = useCallback((pluginId: PluginId) => {
-    setPendingPluginAfterWake(pluginId);
+  const handleWheelEnterUltraCompact = useCallback(() => {
+    const now = Date.now();
+    if (now - lastUltraWheelToggleRef.current < 420) return;
+    lastUltraWheelToggleRef.current = now;
+    setUltraCompact(true);
+    invoke("set_ultra_compact_mode", { enabled: true }).catch(console.error);
+  }, []);
+
+  const handleWheelExitUltraCompact = useCallback(() => {
+    const now = Date.now();
+    if (now - lastUltraWheelToggleRef.current < 420) return;
+    lastUltraWheelToggleRef.current = now;
     setUltraCompact(false);
     invoke("set_ultra_compact_mode", { enabled: false }).catch(console.error);
   }, []);
+
+  const handleWakeToPlugin = useCallback(
+    (pluginId: PluginId, tab?: TelemetryTab) => {
+      setPendingTelemetryTabAfterWake(tab ?? null);
+      setPendingPluginAfterWake(pluginId);
+      setUltraCompact(false);
+      invoke("set_ultra_compact_mode", { enabled: false }).catch(console.error);
+    },
+    []
+  );
 
   const handleConsumedInitialPlugin = useCallback(() => {
     setPendingPluginAfterWake(null);
+    setPendingTelemetryTabAfterWake(null);
   }, []);
 
   if (ultraCompact) {
@@ -2768,6 +3059,7 @@ export const DynamicIsland: React.FC<{
         effectiveTheme={resolvedTheme}
         appearancePrefs={appearancePrefs}
         compactPrefs={compactPrefs}
+        barBehaviorPrefs={rootBarBehaviorPrefs}
         mediaPrefs={mediaPrefs}
         weatherPrefs={weatherPrefs}
         pomodoro={pomodoro}
@@ -2780,6 +3072,7 @@ export const DynamicIsland: React.FC<{
         }
         radioPlaying={webRadio.isPlaying || webRadio.isBuffering}
         onExitUltraCompact={handleExitUltraCompact}
+        onWheelExitUltraCompact={handleWheelExitUltraCompact}
         onWakeToPlugin={handleWakeToPlugin}
       />
     );
@@ -2800,8 +3093,10 @@ export const DynamicIsland: React.FC<{
       onPomodoroSwitchPhase={switchPhase}
       webRadio={webRadio}
       initialOpenPlugin={pendingPluginAfterWake}
+      initialTelemetryTab={pendingTelemetryTabAfterWake}
       onConsumedInitialPlugin={handleConsumedInitialPlugin}
       onEnterUltraCompact={handleEnterUltraCompact}
+      onWheelEnterUltraCompact={handleWheelEnterUltraCompact}
     />
   );
 };

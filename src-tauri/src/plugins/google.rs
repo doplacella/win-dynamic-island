@@ -25,6 +25,15 @@ const CALENDAR_EVENTS_URL: &str = "https://www.googleapis.com/calendar/v3/calend
 const DRIVE_FILES_URL: &str = "https://www.googleapis.com/drive/v3/files";
 const DRIVE_SHARED_DRIVES_URL: &str = "https://www.googleapis.com/drive/v3/drives";
 const PEOPLE_CONNECTIONS_URL: &str = "https://people.googleapis.com/v1/people/me/connections";
+const GMAIL_INBOX_LABEL_URL: &str = "https://gmail.googleapis.com/gmail/v1/users/me/labels/INBOX";
+
+static GOOGLE_MAIL_LIVE_IN_ULTRA: AtomicBool = AtomicBool::new(false);
+static GOOGLE_CAL_LIVE_IN_ULTRA: AtomicBool = AtomicBool::new(false);
+
+pub fn set_google_live_in_ultra(mail: bool, calendar: bool) {
+    GOOGLE_MAIL_LIVE_IN_ULTRA.store(mail, Ordering::SeqCst);
+    GOOGLE_CAL_LIVE_IN_ULTRA.store(calendar, Ordering::SeqCst);
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct StoredClientCredentials {
@@ -112,6 +121,9 @@ pub struct GoogleWorkspacePayload {
     pub recent_files: Vec<DriveFileItem>,
     pub shared_drives: Vec<SharedDriveItem>,
     pub shared_drives_count: usize,
+    pub unread_mail_count: u32,
+    pub has_gmail_access: bool,
+    pub gmail_error: Option<String>,
 }
 
 impl Default for GoogleWorkspacePayload {
@@ -135,6 +147,9 @@ impl Default for GoogleWorkspacePayload {
             recent_files: Vec::new(),
             shared_drives: Vec::new(),
             shared_drives_count: 0,
+            unread_mail_count: 0,
+            has_gmail_access: false,
+            gmail_error: None,
         }
     }
 }
@@ -197,6 +212,75 @@ fn token_grants_contacts_scope(granted_scopes: Option<&str>) -> bool {
     scopes
         .split_whitespace()
         .any(|s| s.to_ascii_lowercase().contains("auth/contacts"))
+}
+
+fn token_grants_gmail_scope(granted_scopes: Option<&str>) -> bool {
+    let Some(scopes) = granted_scopes.map(str::trim).filter(|s| !s.is_empty()) else {
+        return false;
+    };
+    scopes.split_whitespace().any(|s| {
+        let low = s.to_ascii_lowercase();
+        low.contains("auth/gmail") || low.contains("mail.google.com")
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GmailLabelResponse {
+    messages_unread: Option<u32>,
+    threads_unread: Option<u32>,
+}
+
+enum GmailFetchError {
+    ScopeMissing(String),
+    Other(String),
+}
+
+async fn fetch_gmail_unread_count(
+    client: &reqwest::Client,
+    access_token: &str,
+) -> Result<u32, GmailFetchError> {
+    let resp = client
+        .get(GMAIL_INBOX_LABEL_URL)
+        .bearer_auth(access_token)
+        .send()
+        .await
+        .map_err(|e| GmailFetchError::Other(e.to_string()))?;
+
+    let status = resp.status();
+    if !status.is_success() {
+        let body = resp.text().await.unwrap_or_default();
+        let low = body.to_lowercase();
+        if status.as_u16() == 403
+            && (low.contains("insufficient")
+                || low.contains("scope")
+                || low.contains("access_token_scope_insufficient"))
+        {
+            return Err(GmailFetchError::ScopeMissing(
+                "Permesso Gmail non concesso: premi Ricollega nell'account Google e abilita la lettura Gmail."
+                    .to_string(),
+            ));
+        }
+        if status.as_u16() == 403
+            && (low.contains("gmail api has not been used")
+                || low.contains("disabled")
+                || low.contains("accessnotconfigured"))
+        {
+            return Err(GmailFetchError::Other(
+                "Gmail API non abilitata nel progetto Google Cloud.".to_string(),
+            ));
+        }
+        return Err(GmailFetchError::Other(format!("Errore Gmail ({status})")));
+    }
+
+    let label: GmailLabelResponse = resp
+        .json()
+        .await
+        .map_err(|e| GmailFetchError::Other(e.to_string()))?;
+    Ok(label
+        .messages_unread
+        .or(label.threads_unread)
+        .unwrap_or(0))
 }
 
 #[derive(Deserialize)]
@@ -604,8 +688,10 @@ fn apply_workspace_update(
     payload: &Arc<Mutex<GoogleWorkspacePayload>>,
     profile: GoogleUserProfile,
     token_project_number: Option<String>,
-    events_res: Result<Vec<CalendarEventItem>, String>,
-    files_res: Result<(Vec<DriveFileItem>, Vec<SharedDriveItem>), String>,
+    events_res: Option<Result<Vec<CalendarEventItem>, String>>,
+    files_res: Option<Result<(Vec<DriveFileItem>, Vec<SharedDriveItem>), String>>,
+    gmail_res: Option<Result<u32, GmailFetchError>>,
+    has_gmail_scope: bool,
 ) -> Option<GoogleWorkspacePayload> {
     let mut guard = payload.lock().unwrap();
     let prev_snapshot = guard.clone();
@@ -617,20 +703,48 @@ fn apply_workspace_update(
         guard.token_project_number = token_project_number;
     }
 
-    match events_res {
-        Ok(ev) => {
-            guard.events = ev;
-            guard.last_error = None;
-        }
-        Err(e) => {
-            guard.last_error = Some(e);
+    if let Some(res) = events_res {
+        match res {
+            Ok(ev) => {
+                guard.events = ev;
+                guard.last_error = None;
+            }
+            Err(e) => {
+                guard.last_error = Some(e);
+            }
         }
     }
 
-    if let Ok((fl, shared_list)) = files_res {
+    if let Some(Ok((fl, shared_list))) = files_res {
         guard.shared_drives_count = shared_list.len();
         guard.shared_drives = shared_list;
         guard.recent_files = fl;
+    }
+
+    if !has_gmail_scope {
+        guard.has_gmail_access = false;
+        guard.unread_mail_count = 0;
+        guard.gmail_error = Some(
+            "Permesso Gmail non concesso: premi Ricollega per abilitare il contatore mail non lette."
+                .to_string(),
+        );
+    } else if let Some(g_res) = gmail_res {
+        match g_res {
+            Ok(count) => {
+                guard.has_gmail_access = true;
+                guard.unread_mail_count = count;
+                guard.gmail_error = None;
+            }
+            Err(GmailFetchError::ScopeMissing(msg)) => {
+                guard.has_gmail_access = false;
+                guard.unread_mail_count = 0;
+                guard.gmail_error = Some(msg);
+            }
+            Err(GmailFetchError::Other(msg)) => {
+                guard.has_gmail_access = true;
+                guard.gmail_error = Some(msg);
+            }
+        }
     }
 
     if *guard != prev_snapshot {
@@ -769,9 +883,14 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
         .and_then(|t| t.client_id.as_deref())
         .and_then(extract_project_number_from_client_id);
 
+    let initial_has_gmail = initial_tokens
+        .as_ref()
+        .map(|t| token_grants_gmail_scope(t.granted_scopes.as_deref()))
+        .unwrap_or(false);
     let mut initial_payload = GoogleWorkspacePayload {
         authenticated: initial_tokens.is_some(),
         can_write_calendar: true,
+        has_gmail_access: initial_has_gmail,
         token_project_number: initial_token_proj,
         email: initial_tokens.as_ref().and_then(|t| t.email.clone()),
         picture_url: initial_tokens.as_ref().and_then(|t| t.picture_url.clone()),
@@ -807,7 +926,10 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
         let mut tried_profile_fetch = false;
 
         loop {
-            if crate::is_widgets_paused() {
+            let paused = crate::is_widgets_paused();
+            let live_mail = GOOGLE_MAIL_LIVE_IN_ULTRA.load(Ordering::SeqCst);
+            let live_cal = GOOGLE_CAL_LIVE_IN_ULTRA.load(Ordering::SeqCst);
+            if paused && !live_mail && !live_cal {
                 tokio::time::sleep(Duration::from_millis(600)).await;
                 continue;
             }
@@ -870,11 +992,33 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                             }
                         }
 
-                        let filter_snapshot = read_drive_filter_snapshot(&filter_clone);
-                        let (events_res, files_res) = tokio::join!(
-                            fetch_calendar_events(&client, &access_token),
-                            fetch_drive_files(&client, &access_token, &filter_snapshot)
-                        );
+                        let has_gmail_scope =
+                            token_grants_gmail_scope(tok.granted_scopes.as_deref());
+                        let (events_res, files_res, gmail_res) = if paused {
+                            let ev_opt = if live_cal {
+                                Some(fetch_calendar_events(&client, &access_token).await)
+                            } else {
+                                None
+                            };
+                            let gm_opt = if live_mail && has_gmail_scope {
+                                Some(fetch_gmail_unread_count(&client, &access_token).await)
+                            } else {
+                                None
+                            };
+                            (ev_opt, None, gm_opt)
+                        } else {
+                            let filter_snapshot = read_drive_filter_snapshot(&filter_clone);
+                            let (ev, fl) = tokio::join!(
+                                fetch_calendar_events(&client, &access_token),
+                                fetch_drive_files(&client, &access_token, &filter_snapshot)
+                            );
+                            let gm_opt = if has_gmail_scope {
+                                Some(fetch_gmail_unread_count(&client, &access_token).await)
+                            } else {
+                                None
+                            };
+                            (Some(ev), Some(fl), gm_opt)
+                        };
 
                         let token_proj_now = tok
                             .client_id
@@ -886,8 +1030,18 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                             token_proj_now,
                             events_res,
                             files_res,
+                            gmail_res,
+                            has_gmail_scope,
                         ) {
                             let _ = app_handle.emit("google:update", &updated_payload);
+                        }
+
+                        if paused {
+                            tokio::select! {
+                                _ = tokio::time::sleep(Duration::from_secs(90)) => {}
+                                _ = notify_clone.notified() => {}
+                            }
+                            continue;
                         }
 
                         // Sincronizza Google Contacts su richiesta, ogni 10 min se OK, oppure ogni 2 min se errore API/propagazione
@@ -2627,6 +2781,7 @@ pub async fn start_google_oauth(
         "https://www.googleapis.com/auth/calendar.events",
         "https://www.googleapis.com/auth/drive.metadata.readonly",
         "https://www.googleapis.com/auth/contacts.readonly",
+        "https://www.googleapis.com/auth/gmail.readonly",
         "https://www.googleapis.com/auth/userinfo.email",
         "https://www.googleapis.com/auth/userinfo.profile",
     ]
@@ -2681,6 +2836,8 @@ pub async fn start_google_oauth(
                 }
                 let has_contacts_scope =
                     token_grants_contacts_scope(stored.granted_scopes.as_deref());
+                let has_gmail_scope =
+                    token_grants_gmail_scope(stored.granted_scopes.as_deref());
                 let access_token_now = stored.access_token.clone();
 
                 let creds_info_now = build_credentials_info(&creds_path);
@@ -2694,6 +2851,13 @@ pub async fn start_google_oauth(
                     apply_creds_info_to_payload(&mut guard, creds_info_now);
                     guard.authenticated = true;
                     guard.can_write_calendar = true;
+                    guard.has_gmail_access = has_gmail_scope;
+                    guard.unread_mail_count = 0;
+                    guard.gmail_error = if has_gmail_scope {
+                        None
+                    } else {
+                        Some("Permesso Gmail non concesso: premi Ricollega per abilitare il contatore mail non lette.".to_string())
+                    };
                     guard.auth_in_progress = false;
                     guard.token_project_number = token_proj_now;
                     guard.email = stored.email.clone();

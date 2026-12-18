@@ -253,7 +253,7 @@ export const GoogleAccountModal: React.FC<{ ctx: SettingsSectionsContext }> = ({
                   Credenziali OAuth2 (App desktop Google Cloud)
                 </div>
                 <p className="text-[10.5px] opacity-60">
-                  Abilita Google Calendar API, Google Drive API e People API nel progetto Google Cloud.
+                  Abilita Google Calendar API, Google Drive API, People API e Gmail API nel progetto Google Cloud.
                 </p>
                 <input
                   type="text"

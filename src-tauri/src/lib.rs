@@ -16,7 +16,7 @@ use hotkeys::{
 };
 use plugins::battery::{
     get_battery_state, init_battery, restore_neutral_gamma, set_battery_detailed_active,
-    set_monitor_brightness, set_power_profile,
+    set_battery_live_in_ultra, set_monitor_brightness, set_power_profile,
 };
 use plugins::clipboard::{
     clear_clipboard_history, delete_clipboard_item, get_clipboard_state, init_clipboard,
@@ -42,7 +42,8 @@ use plugins::google::{
     create_google_calendar_event, delete_google_calendar_event, get_google_contacts_state,
     get_google_state, google_logout, init_google, open_browser_url, refresh_google,
     refresh_google_contacts, reset_google_local_credentials, save_google_credentials,
-    set_google_shared_drive_filter, start_google_oauth, update_google_calendar_event,
+    set_google_live_in_ultra, set_google_shared_drive_filter, start_google_oauth,
+    update_google_calendar_event,
 };
 use plugins::network::{
     get_network_state, init_network, reset_network_session, set_network_detailed_active,
@@ -85,7 +86,8 @@ use plugins::webradio::{
 };
 use plugins::whatsapp::{
     get_whatsapp_state, init_whatsapp, open_contact_action, open_whatsapp_app, refresh_whatsapp,
-    set_whatsapp_detailed_active, whatsapp_clear_all, whatsapp_mark_all_read, whatsapp_mark_read,
+    set_whatsapp_detailed_active, set_whatsapp_live_in_ultra, whatsapp_clear_all,
+    whatsapp_mark_all_read, whatsapp_mark_read,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde::{Deserialize, Serialize};
@@ -123,10 +125,29 @@ fn set_active_drop_target(target: String) {
     DROP_TO_FILETOOLS.store(target == "filetools", Ordering::SeqCst);
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UltraCompactLivePillsConfig {
+    meetings: bool,
+    media: bool,
+    media_lyrics: bool,
+    #[serde(default)]
+    gmail: bool,
+    #[serde(default)]
+    calendar: bool,
+    #[serde(default)]
+    whatsapp: bool,
+    #[serde(default)]
+    battery: bool,
+}
+
 #[tauri::command]
-fn set_ultra_compact_live_pills(meetings: bool, media: bool, media_lyrics: bool) {
-    set_meetings_live_in_ultra(meetings);
-    set_smtc_live_in_ultra(media, media_lyrics);
+fn set_ultra_compact_live_pills(config: UltraCompactLivePillsConfig) {
+    set_meetings_live_in_ultra(config.meetings);
+    set_smtc_live_in_ultra(config.media, config.media_lyrics);
+    set_google_live_in_ultra(config.gmail, config.calendar);
+    set_whatsapp_live_in_ultra(config.whatsapp);
+    set_battery_live_in_ultra(config.battery);
 }
 
 pub fn is_widgets_paused() -> bool {

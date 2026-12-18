@@ -1,6 +1,6 @@
 [package]
 name = "win-dynamic-island"
-version = "0.55.2"
+version = "0.57.0"
 edition = "2021"
 
 [lib]

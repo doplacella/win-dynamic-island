@@ -17,6 +17,7 @@ export type PluginId =
 export interface BarBehaviorPreferences {
   maxVisibleBarIcons: 0 | 6 | 7 | 8 | 10;
   autoHideMeetingsWhenIdle: boolean;
+  wheelToggleUltraCompact?: boolean;
 }
 
 export type ThemeMode = "light" | "dark" | "system";
@@ -58,6 +59,10 @@ export interface CompactIndicatorsPreferences {
   showMedia: boolean;
   showPomodoro: boolean;
   showWeather: boolean;
+  showUnreadMail?: boolean;
+  showWhatsApp?: boolean;
+  showCalendarEvent?: boolean;
+  showBattery?: boolean;
 }
 
 export interface LiveActivityPreferences {
@@ -433,6 +438,9 @@ export interface GoogleWorkspacePayload {
   recentFiles: DriveFileItem[];
   sharedDrives: SharedDriveItem[];
   sharedDrivesCount: number;
+  unreadMailCount?: number;
+  hasGmailAccess?: boolean;
+  gmailError?: string | null;
 }
 
 export interface ScreenshotItem {

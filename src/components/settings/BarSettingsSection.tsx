@@ -19,7 +19,7 @@ export const BarSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = ({
     barBehaviorPrefs,
     updateBarBehaviorPrefs,
     compactPrefs,
-    updateCompactPrefs
+    handleSelectSection
   } = ctx;
 
   return (
@@ -291,72 +291,62 @@ export const BarSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = ({
               </div>
             </section>
 
-            {/* Indicatori Compatti nella barra a riposo */}
+            {/* Card Rotella Mouse & Tasto Destro */}
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
-                    Pillole in Modalità Ultra-compatta
-                  </h2>
-                  <p className="text-[11px] opacity-60">
-                    La barra principale resta pulita con le sole icone; queste pillole compaiono in modalità Ultra-compatta solo quando in uso.
-                  </p>
+                  <div className="text-xs font-semibold">
+                    Rotella del mouse per ridurre/espandere Ultra-compatta
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Scorri verso l'alto sulla riga icone (senza pannelli aperti) per ridurre; scorri verso il basso sulla pillola per riaprire. Sull'icona Volume la rotellina continua a regolare l'audio.
+                  </div>
                 </div>
                 <button
                   type="button"
                   onClick={() =>
-                    updateCompactPrefs({ enabled: !compactPrefs.enabled })
+                    updateBarBehaviorPrefs({
+                      wheelToggleUltraCompact: !(
+                        barBehaviorPrefs.wheelToggleUltraCompact ?? true
+                      ),
+                    })
                   }
-                  className="cursor-pointer"
+                  className="shrink-0 cursor-pointer"
                 >
-                  <ToggleSwitch checked={compactPrefs.enabled} />
+                  <ToggleSwitch
+                    checked={barBehaviorPrefs.wheelToggleUltraCompact ?? true}
+                  />
                 </button>
               </div>
 
-              <div
-                className={`space-y-2.5 border-t border-zinc-200 pt-3 transition-opacity dark:border-zinc-800 ${
-                  compactPrefs.enabled
-                    ? "opacity-100"
-                    : "opacity-45 pointer-events-none"
-                }`}
-              >
-                {[
-                  {
-                    key: "showPrivacyLeds" as const,
-                    label: "LED privacy Microfono / Fotocamera (clic apre Riunioni · Shift+Clic mute)",
-                  },
-                  {
-                    key: "showMedia" as const,
-                    label: "Brano in riproduzione o verso Karaoke (solo mentre la musica è in play)",
-                  },
-                  {
-                    key: "showPomodoro" as const,
-                    label: "Countdown Timer Pomodoro (solo mentre il timer è attivo)",
-                  },
-                  {
-                    key: "showWeather" as const,
-                    label: "Icona meteo e temperatura (solo se disponibili)",
-                  },
-                ].map((item) => (
-                  <div
-                    key={item.key}
-                    className="flex items-center justify-between"
-                  >
-                    <span className="text-xs">{item.label}</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateCompactPrefs({
-                          [item.key]: !compactPrefs[item.key],
-                        })
-                      }
-                      className="cursor-pointer"
-                    >
-                      <ToggleSwitch checked={compactPrefs[item.key]} />
-                    </button>
-                  </div>
-                ))}
+              <div className="border-t border-zinc-200 pt-3 text-[11px] opacity-70 dark:border-zinc-800">
+                <span className="font-semibold">Tasto destro sulla barra:</span> non apre più le Impostazioni. Esegue azioni rapide sulle icone (es. Volume → Muto, Media → Play/Pausa, Riunioni → Mute Mic, Focus → Avvia/Pausa timer, Screenshot → Cattura) e alterna la modalità Ultra-compatta sullo sfondo della barra o sulla pillola.
               </div>
+            </section>
+
+            {/* Collegamento rapido alla nuova sezione dedicata Pillole Ultra-compatta */}
+            <section className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+              <div>
+                <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                  Pillole in Modalità Ultra-compatta
+                </h2>
+                <p className="text-[11px] opacity-60">
+                  {compactPrefs.enabled
+                    ? "Configura Privacy, Media, Pomodoro, Meteo, Mail Gmail, WhatsApp, Calendar e Batteria nella sezione dedicata."
+                    : "Attualmente disattivate. Aprila per riattivarle e scegliere quali indicatori mostrare."}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleSelectSection("pills")}
+                style={{
+                  backgroundColor: "var(--wdi-accent-soft)",
+                  color: "var(--wdi-accent)",
+                }}
+                className="shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold transition hover:opacity-85 cursor-pointer"
+              >
+                Gestisci pillole →
+              </button>
             </section>
           </div>
         )}

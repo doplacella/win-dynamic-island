@@ -22,6 +22,9 @@ const EMPTY_GOOGLE_STATE: GoogleWorkspacePayload = {
   recentFiles: [],
   sharedDrives: [],
   sharedDrivesCount: 0,
+  unreadMailCount: 0,
+  hasGmailAccess: false,
+  gmailError: null,
 };
 
 export function useGoogleWorkspace() {

@@ -8,8 +8,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
     activeSection,
     selectedPluginObj,
     togglePlugin,
-    compactPrefs,
-    updateCompactPrefs,
+    handleSelectSection,
     media,
     mediaPrefs,
     updateMediaPrefs,
@@ -86,23 +85,16 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                 </button>
               </div>
 
-              <div className="flex items-center justify-between gap-3 border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
-                <div>
-                  <div className="text-xs font-semibold">
-                    Mostra verso Karaoke nella pillola Media (Ultra-compatta)
-                  </div>
-                  <div className="text-[11px] opacity-60">
-                    Visualizza in tempo reale la riga cantata nella pillola Media quando sei in modalità Ultra-compatta.
-                  </div>
-                </div>
+              <div className="flex items-center justify-between gap-3 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <span className="text-[11px] opacity-65">
+                  La visibilità della pillola Media e del verso Karaoke in Ultra-compatta si gestisce nella sezione <span className="font-semibold">Pillole Ultra-compatta</span>.
+                </span>
                 <button
                   type="button"
-                  onClick={() => {
-                    updateMediaPrefs({ showCompactLyricLine: !mediaPrefs.showCompactLyricLine });
-                  }}
-                  className="cursor-pointer"
+                  onClick={() => handleSelectSection("pills")}
+                  className="shrink-0 rounded-lg bg-black/[0.06] px-2.5 py-1 text-[10.5px] font-semibold transition hover:bg-black/10 dark:bg-white/10 dark:hover:bg-white/15 cursor-pointer"
                 >
-                  <ToggleSwitch checked={mediaPrefs.showCompactLyricLine ?? true} />
+                  Pillole →
                 </button>
               </div>
 
@@ -391,24 +383,15 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
 
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3.5 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-xs font-semibold">
-                    Pillola LED privacy in modalità Ultra-compatta
-                  </div>
-                  <div className="text-[11px] opacity-60">
-                    Mostra i LED arancione (microfono) e verde (fotocamera) nella pillola Ultra-compatta durante le call (clic apre il pannello Riunioni & Privacy; Shift+Clic silenzia il microfono). Nella barra principale gli indicatori sono già sull'icona.
-                  </div>
-                </div>
+                <span className="text-[11px] opacity-65">
+                  La pillola LED privacy in modalità Ultra-compatta si attiva o disattiva nella sezione <span className="font-semibold">Pillole Ultra-compatta</span>.
+                </span>
                 <button
                   type="button"
-                  onClick={() =>
-                    updateCompactPrefs({
-                      showPrivacyLeds: !compactPrefs.showPrivacyLeds,
-                    })
-                  }
-                  className="cursor-pointer"
+                  onClick={() => handleSelectSection("pills")}
+                  className="shrink-0 rounded-lg bg-black/[0.06] px-2.5 py-1 text-[10.5px] font-semibold transition hover:bg-black/10 dark:bg-white/10 dark:hover:bg-white/15 cursor-pointer"
                 >
-                  <ToggleSwitch checked={compactPrefs.showPrivacyLeds} />
+                  Pillole →
                 </button>
               </div>
 

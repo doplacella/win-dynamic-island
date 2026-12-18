@@ -105,6 +105,7 @@ import {
 } from "./settings/shared";
 import type { SettingsSectionsContext } from "./settings/context";
 import { BarSettingsSection } from "./settings/BarSettingsSection";
+import { PillsSettingsSection } from "./settings/PillsSettingsSection";
 import { AppearanceSettingsSection } from "./settings/AppearanceSettingsSection";
 import { AutomationSettingsSection } from "./settings/AutomationSettingsSection";
 import { SystemSettingsSection } from "./settings/SystemSettingsSection";
@@ -866,6 +867,7 @@ export const SettingsWindow: React.FC = () => {
 
   const isSystemSection = (sec: SettingsSection): sec is SystemSectionId =>
     sec === "bar" ||
+    sec === "pills" ||
     sec === "appearance" ||
     sec === "automation" ||
     sec === "system" ||
@@ -1191,6 +1193,23 @@ export const SettingsWindow: React.FC = () => {
             )}
 
             {renderSidebarSystemItem(
+              "pills",
+              "Pillole Ultra-compatta",
+              <svg
+                className="h-4 w-4 shrink-0 text-current"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+              >
+                <rect x="2" y="7" width="20" height="10" rx="5" />
+                <circle cx="8" cy="12" r="1.5" fill="currentColor" />
+                <circle cx="13" cy="12" r="1.5" fill="currentColor" />
+                <path strokeLinecap="round" d="M17 12h1.5" />
+              </svg>
+            )}
+
+            {renderSidebarSystemItem(
               "appearance",
               "Aspetto & Motion",
               <svg
@@ -1342,6 +1361,7 @@ export const SettingsWindow: React.FC = () => {
 
       <main className="flex-1 overflow-y-auto p-6">
         <BarSettingsSection ctx={sectionsCtx} />
+        <PillsSettingsSection ctx={sectionsCtx} />
         <AppearanceSettingsSection ctx={sectionsCtx} />
         <AutomationSettingsSection ctx={sectionsCtx} />
         <SystemSettingsSection ctx={sectionsCtx} />

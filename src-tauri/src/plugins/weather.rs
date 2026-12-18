@@ -234,7 +234,7 @@ async fn fetch_weather(
                 "temperature_2m_max,temperature_2m_min,weather_code,sunrise,sunset".to_string(),
             ),
             ("timezone", "auto".to_string()),
-            ("forecast_days", "3".to_string()),
+            ("forecast_days", "7".to_string()),
         ])
         .send()
         .await
@@ -275,7 +275,7 @@ async fn fetch_weather(
         .temperature_2m_max
         .len()
         .min(forecast.daily.temperature_2m_min.len())
-        .min(3);
+        .min(7);
     let mut daily_items: Vec<DailyForecastItem> = Vec::with_capacity(daily_count);
     for idx in 0..daily_count {
         let date_iso = forecast

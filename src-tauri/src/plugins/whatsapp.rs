@@ -5,10 +5,15 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 static WHATSAPP_DETAILED_CONSUMERS: AtomicU32 = AtomicU32::new(0);
+static WHATSAPP_LIVE_IN_ULTRA: AtomicBool = AtomicBool::new(false);
+
+pub fn set_whatsapp_live_in_ultra(enabled: bool) {
+    WHATSAPP_LIVE_IN_ULTRA.store(enabled, Ordering::SeqCst);
+}
 use std::time::{Duration, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, State};
 use windows::core::{w, HSTRING};
@@ -539,7 +544,7 @@ pub fn init_whatsapp(app: AppHandle) -> WhatsAppState {
         loop {
             let detailed = WHATSAPP_DETAILED_CONSUMERS.load(Ordering::SeqCst) > 0;
             std::thread::sleep(Duration::from_secs(if detailed { 4 } else { 12 }));
-            if crate::is_widgets_paused() {
+            if crate::is_widgets_paused() && !WHATSAPP_LIVE_IN_ULTRA.load(Ordering::SeqCst) {
                 continue;
             }
 

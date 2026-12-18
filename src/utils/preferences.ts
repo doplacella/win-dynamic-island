@@ -69,6 +69,7 @@ export const QUICKACTIONS_PREFS_KEY = "wdi_quickactions_prefs";
 export const DEFAULT_BAR_BEHAVIOR_PREFS: BarBehaviorPreferences = {
   maxVisibleBarIcons: 0,
   autoHideMeetingsWhenIdle: false,
+  wheelToggleUltraCompact: true,
 };
 
 export const DEFAULT_COMPACT_INDICATORS_PREFS: CompactIndicatorsPreferences = {
@@ -77,6 +78,10 @@ export const DEFAULT_COMPACT_INDICATORS_PREFS: CompactIndicatorsPreferences = {
   showMedia: true,
   showPomodoro: true,
   showWeather: true,
+  showUnreadMail: true,
+  showWhatsApp: false,
+  showCalendarEvent: false,
+  showBattery: false,
 };
 
 export const DEFAULT_LIVE_ACTIVITY_PREFS: LiveActivityPreferences = {
