@@ -62,255 +62,291 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl bg-cyan-500/[0.06] p-2.5 dark:bg-cyan-400/[0.08]"
+      className="grid grid-cols-2 items-stretch gap-2.5"
     >
-      {/* Intestazione con pulsante Cattura rapida */}
-      <div className="flex items-center justify-between gap-1.5">
-        <div className="flex items-center gap-1.5">
-          <span className="text-[9px] font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
-            Screenshot
-          </span>
-          {visibleItems.length > 0 && (
-            <span className="rounded bg-cyan-500/15 px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums text-cyan-700 dark:text-cyan-300">
-              {selectedIndex + 1}/{visibleItems.length}
+      {/* SEZIONE DI SINISTRA: Titolo/contatore, Stato vuoto / Palco Cover-Flow 3D, Puntini e Barra inferiore */}
+      <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-cyan-500/15 bg-cyan-500/[0.06] p-2.5 dark:border-cyan-400/15 dark:bg-cyan-400/[0.08]">
+        {/* Intestazione sinistra: Titolo + contatore */}
+        <div className="mb-1.5 flex items-center justify-between gap-1.5">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="text-[9px] font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
+              Screenshot
             </span>
-          )}
+            {visibleItems.length > 0 && (
+              <span className="shrink-0 rounded bg-cyan-500/15 px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums text-cyan-700 dark:text-cyan-300">
+                {selectedIndex + 1}/{visibleItems.length}
+              </span>
+            )}
+          </div>
         </div>
 
-        <div className="flex items-center gap-1">
+        {/* GALLERIA STILE RACCOLTA CD (COVER FLOW) */}
+        {visibleItems.length === 0 ? (
+          <div className="my-auto flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-cyan-500/35 bg-cyan-500/[0.04] px-3 py-4 text-center">
+            <div className="text-[11px] font-semibold opacity-80">
+              Nessuno screenshot salvato
+            </div>
+            <div className="mt-0.5 text-[9.5px] opacity-60">
+              Premi Cattura o Win + Shift + S per riempire la raccolta CD.
+            </div>
+          </div>
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col justify-between">
+            {/* Palco Cover-Flow 3D contenuto nella colonna sinistra */}
+            <div
+              onWheel={(e) => {
+                e.stopPropagation();
+                if (e.deltaY > 0 || e.deltaX > 0) stepCover(1);
+                else stepCover(-1);
+              }}
+              style={{ perspective: "760px" }}
+              className="relative flex h-[108px] w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-black/[0.04] to-black/[0.11] dark:from-white/[0.03] dark:to-black/45"
+            >
+              {/* Frecce laterali navigazione dischi */}
+              {visibleItems.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => stepCover(-1)}
+                    title="Screenshot precedente"
+                    className="absolute left-1 z-30 flex h-6 w-6 items-center justify-center rounded-full bg-black/55 text-xs font-bold text-white shadow backdrop-blur-sm transition hover:bg-black/80 cursor-pointer"
+                  >
+                    ‹
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => stepCover(1)}
+                    title="Screenshot successivo"
+                    className="absolute right-1 z-30 flex h-6 w-6 items-center justify-center rounded-full bg-black/55 text-xs font-bold text-white shadow backdrop-blur-sm transition hover:bg-black/80 cursor-pointer"
+                  >
+                    ›
+                  </button>
+                </>
+              )}
+
+              {/* Custodie CD / Cover Flow */}
+              {visibleItems.map((item, idx) => {
+                const offset = idx - selectedIndex;
+                if (Math.abs(offset) > 2) return null;
+
+                const isCenter = offset === 0;
+                const translateX = offset * 40;
+                const scale = isCenter ? 1 : Math.abs(offset) === 1 ? 0.8 : 0.64;
+                const rotateY = offset === 0 ? 0 : offset < 0 ? 28 : -28;
+                const opacity = isCenter ? 1 : Math.abs(offset) === 1 ? 0.8 : 0.42;
+                const zIndex = 20 - Math.abs(offset) * 5;
+
+                return (
+                  <motion.div
+                    key={item.id}
+                    initial={false}
+                    animate={{
+                      x: translateX,
+                      scale,
+                      rotateY,
+                      opacity,
+                    }}
+                    transition={{ type: "spring", stiffness: 360, damping: 28 }}
+                    style={{ zIndex, transformStyle: "preserve-3d" }}
+                    onClick={() => {
+                      if (isCenter) {
+                        handleCoverPrimaryAction(item);
+                      } else {
+                        setSelectedIndex(idx);
+                      }
+                    }}
+                    title={
+                      isCenter
+                        ? `${item.fileName} (${
+                            prefs.defaultCoverAction === "open"
+                              ? "clic per aprire"
+                              : "clic per copiare"
+                          })`
+                        : `Seleziona ${item.fileName}`
+                    }
+                    className={`absolute flex h-[84px] w-[134px] overflow-hidden rounded-lg border shadow-lg cursor-pointer select-none ${
+                      isCenter
+                        ? "border-cyan-400/90 ring-2 ring-cyan-400/35 shadow-black/35"
+                        : "border-white/25 shadow-black/25"
+                    }`}
+                  >
+                    {/* Costina sinistra stile custodia CD */}
+                    <div className="h-full w-2 shrink-0 border-r border-white/20 bg-gradient-to-b from-zinc-200 via-zinc-400 to-zinc-300 dark:from-zinc-700 dark:via-zinc-900 dark:to-zinc-800" />
+
+                    {/* Copertina immagine screenshot */}
+                    <div className="relative h-full flex-1 bg-zinc-900">
+                      <img
+                        src={item.thumbnailDataUrl}
+                        alt={item.fileName}
+                        draggable={false}
+                        className="h-full w-full object-cover"
+                      />
+                      {/* Riflesso lucido diagonale tipo custodia CD */}
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/10 to-white/25" />
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </div>
+
+            {/* Indicatori puntini raccolta */}
+            {visibleItems.length > 1 && (
+              <div className="mt-1.5 flex items-center justify-center gap-1">
+                {visibleItems.map((item, idx) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setSelectedIndex(idx)}
+                    aria-label={`Screenshot ${idx + 1}`}
+                    className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                      idx === selectedIndex
+                        ? "w-4 bg-cyan-500"
+                        : "w-1.5 bg-zinc-400/45 hover:bg-zinc-400"
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
+
+            {/* Barra metadati + azioni rapide sullo screenshot selezionato */}
+            {currentItem && (
+              <div className="mt-1.5 flex items-center justify-between gap-1.5 border-t border-cyan-500/20 pt-1.5">
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[10px] font-semibold leading-tight">
+                    {currentItem.fileName}
+                  </div>
+                  <div className="text-[9px] tabular-nums opacity-65">
+                    {currentItem.timeLabel} · {currentItem.width}×{currentItem.height}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onCopyToClipboard(currentItem.id, currentItem.filePath)
+                    }
+                    className={`rounded-lg px-2 py-0.5 text-[9.5px] font-bold transition cursor-pointer ${
+                      copiedId === currentItem.id
+                        ? "bg-emerald-500 text-white"
+                        : "bg-cyan-500/15 text-cyan-700 hover:bg-cyan-500/25 dark:text-cyan-300"
+                    }`}
+                  >
+                    {copiedId === currentItem.id ? "Copiato!" : "Copia"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenFile(currentItem.filePath)}
+                    className="rounded-lg border border-black/15 px-1.5 py-0.5 text-[9.5px] font-semibold opacity-80 transition hover:opacity-100 dark:border-white/20 cursor-pointer"
+                  >
+                    Apri
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* SEZIONE DI DESTRA: Tile pulsanti Cattura, Apri cartella e Aggiorna */}
+      <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-cyan-500/15 bg-cyan-500/[0.06] p-2.5 dark:border-cyan-400/15 dark:bg-cyan-400/[0.08]">
+        <div className="mb-1.5 flex items-center justify-between gap-1.5">
+          <span className="text-[9px] font-bold uppercase tracking-wider text-cyan-700/80 dark:text-cyan-300/80">
+            Azioni Rapide
+          </span>
+        </div>
+
+        <div className="grid flex-1 grid-cols-2 gap-2">
+          {/* Tile Cattura */}
           <button
             type="button"
             onClick={onCaptureNow}
             title="Avvia Strumento di cattura (Win + Shift + S)"
-            className="flex items-center gap-1 rounded-lg bg-cyan-500 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm shadow-cyan-500/30 transition hover:bg-cyan-400 active:scale-95 cursor-pointer"
+            className="group col-span-2 flex items-center gap-3 rounded-xl border border-cyan-500/35 bg-cyan-500/15 px-3 py-2.5 text-left transition hover:bg-cyan-500/25 active:scale-[0.99] dark:border-cyan-400/30 dark:bg-cyan-400/15 dark:hover:bg-cyan-400/25 cursor-pointer"
           >
-            <svg
-              className="h-3 w-3"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"
-              />
-              <circle cx="12" cy="13" r="4" />
-            </svg>
-            <span>Cattura</span>
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cyan-500 text-white shadow-sm shadow-cyan-500/30 transition-transform group-hover:scale-105">
+              <svg
+                className="h-6 w-6"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"
+                />
+                <circle cx="12" cy="13" r="4" />
+              </svg>
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold leading-tight text-cyan-900 dark:text-cyan-100">
+                Cattura
+              </div>
+              <div className="mt-0.5 text-[9px] leading-tight opacity-70">
+                Strumento di cattura (Win + Shift + S)
+              </div>
+            </div>
           </button>
 
+          {/* Tile Apri cartella */}
           <button
             type="button"
             onClick={onOpenFolder}
             title="Apri cartella Screenshot"
-            className="rounded-lg p-1 opacity-75 transition hover:bg-cyan-500/15 hover:opacity-100 cursor-pointer"
+            className="group flex flex-col items-center justify-center rounded-xl border border-black/8 bg-white/65 p-2.5 text-center transition hover:border-cyan-500/30 hover:bg-white/95 active:scale-[0.98] dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-cyan-400/30 dark:hover:bg-white/[0.09] cursor-pointer"
           >
-            <svg
-              className="h-3 w-3"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"
-              />
-            </svg>
+            <div className="mb-1.5 flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-700 transition-transform group-hover:scale-105 dark:text-cyan-300">
+              <svg
+                className="h-5 w-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"
+                />
+              </svg>
+            </div>
+            <div className="text-[10px] font-bold leading-tight">Cartella</div>
+            <div className="mt-0.5 text-[8.5px] leading-tight opacity-65">
+              Apri percorso
+            </div>
           </button>
 
+          {/* Tile Aggiorna */}
           <button
             type="button"
             onClick={onRefresh}
             title="Aggiorna raccolta"
-            className="rounded-lg p-1 opacity-75 transition hover:bg-cyan-500/15 hover:opacity-100 cursor-pointer"
+            className="group flex flex-col items-center justify-center rounded-xl border border-black/8 bg-white/65 p-2.5 text-center transition hover:border-cyan-500/30 hover:bg-white/95 active:scale-[0.98] dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-cyan-400/30 dark:hover:bg-white/[0.09] cursor-pointer"
           >
-            <svg
-              className="h-3 w-3"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0 0 19.95 13M18.36 5.64A9 9 0 0 0 4.05 11"
-              />
-            </svg>
+            <div className="mb-1.5 flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-700 transition-transform group-hover:scale-105 dark:text-cyan-300">
+              <svg
+                className="h-5 w-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0 0 19.95 13M18.36 5.64A9 9 0 0 0 4.05 11"
+                />
+              </svg>
+            </div>
+            <div className="text-[10px] font-bold leading-tight">Aggiorna</div>
+            <div className="mt-0.5 text-[8.5px] leading-tight opacity-65">
+              Ricarica raccolta
+            </div>
           </button>
         </div>
       </div>
-
-      {/* GALLERIA STILE RACCOLTA CD (COVER FLOW) */}
-      {visibleItems.length === 0 ? (
-        <div className="my-2.5 flex flex-col items-center justify-center rounded-xl border border-dashed border-cyan-500/35 bg-cyan-500/[0.04] px-3 py-4 text-center">
-          <div className="text-[11px] font-semibold opacity-80">
-            Nessuno screenshot salvato
-          </div>
-          <div className="mt-0.5 text-[9.5px] opacity-60">
-            Premi Cattura o Win + Shift + S per riempire la raccolta CD.
-          </div>
-        </div>
-      ) : (
-        <div className="mt-1.5">
-          {/* Palco Cover-Flow 3D */}
-          <div
-            onWheel={(e) => {
-              e.stopPropagation();
-              if (e.deltaY > 0 || e.deltaX > 0) stepCover(1);
-              else stepCover(-1);
-            }}
-            style={{ perspective: "760px" }}
-            className="relative flex h-[112px] w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-black/[0.04] to-black/[0.11] dark:from-white/[0.03] dark:to-black/45"
-          >
-            {/* Frecce laterali navigazione dischi */}
-            {visibleItems.length > 1 && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => stepCover(-1)}
-                  title="Screenshot precedente"
-                  className="absolute left-1 z-30 flex h-6 w-6 items-center justify-center rounded-full bg-black/55 text-xs font-bold text-white shadow backdrop-blur-sm transition hover:bg-black/80 cursor-pointer"
-                >
-                  ‹
-                </button>
-                <button
-                  type="button"
-                  onClick={() => stepCover(1)}
-                  title="Screenshot successivo"
-                  className="absolute right-1 z-30 flex h-6 w-6 items-center justify-center rounded-full bg-black/55 text-xs font-bold text-white shadow backdrop-blur-sm transition hover:bg-black/80 cursor-pointer"
-                >
-                  ›
-                </button>
-              </>
-            )}
-
-            {/* Custodie CD / Cover Flow */}
-            {visibleItems.map((item, idx) => {
-              const offset = idx - selectedIndex;
-              if (Math.abs(offset) > 2) return null;
-
-              const isCenter = offset === 0;
-              const translateX = offset * 48;
-              const scale = isCenter ? 1 : Math.abs(offset) === 1 ? 0.83 : 0.68;
-              const rotateY = offset === 0 ? 0 : offset < 0 ? 28 : -28;
-              const opacity = isCenter ? 1 : Math.abs(offset) === 1 ? 0.82 : 0.45;
-              const zIndex = 20 - Math.abs(offset) * 5;
-
-              return (
-                <motion.div
-                  key={item.id}
-                  initial={false}
-                  animate={{
-                    x: translateX,
-                    scale,
-                    rotateY,
-                    opacity,
-                  }}
-                  transition={{ type: "spring", stiffness: 360, damping: 28 }}
-                  style={{ zIndex, transformStyle: "preserve-3d" }}
-                  onClick={() => {
-                    if (isCenter) {
-                      handleCoverPrimaryAction(item);
-                    } else {
-                      setSelectedIndex(idx);
-                    }
-                  }}
-                  title={
-                    isCenter
-                      ? `${item.fileName} (${
-                          prefs.defaultCoverAction === "open"
-                            ? "clic per aprire"
-                            : "clic per copiare"
-                        })`
-                      : `Seleziona ${item.fileName}`
-                  }
-                  className={`absolute flex h-[92px] w-[148px] overflow-hidden rounded-lg border shadow-lg cursor-pointer select-none ${
-                    isCenter
-                      ? "border-cyan-400/90 ring-2 ring-cyan-400/35 shadow-black/35"
-                      : "border-white/25 shadow-black/25"
-                  }`}
-                >
-                  {/* Costina sinistra stile custodia CD */}
-                  <div className="h-full w-2 shrink-0 border-r border-white/20 bg-gradient-to-b from-zinc-200 via-zinc-400 to-zinc-300 dark:from-zinc-700 dark:via-zinc-900 dark:to-zinc-800" />
-
-                  {/* Copertina immagine screenshot */}
-                  <div className="relative h-full flex-1 bg-zinc-900">
-                    <img
-                      src={item.thumbnailDataUrl}
-                      alt={item.fileName}
-                      draggable={false}
-                      className="h-full w-full object-cover"
-                    />
-                    {/* Riflesso lucido diagonale tipo custodia CD */}
-                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/10 to-white/25" />
-                  </div>
-                </motion.div>
-              );
-            })}
-          </div>
-
-          {/* Indicatori puntini raccolta */}
-          {visibleItems.length > 1 && (
-            <div className="mt-1.5 flex items-center justify-center gap-1">
-              {visibleItems.map((item, idx) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setSelectedIndex(idx)}
-                  aria-label={`Screenshot ${idx + 1}`}
-                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                    idx === selectedIndex
-                      ? "w-4 bg-cyan-500"
-                      : "w-1.5 bg-zinc-400/45 hover:bg-zinc-400"
-                  }`}
-                />
-              ))}
-            </div>
-          )}
-
-          {/* Barra metadati + azioni rapide sullo screenshot selezionato */}
-          {currentItem && (
-            <div className="mt-1.5 flex items-center justify-between gap-1.5 border-t border-cyan-500/20 pt-1.5">
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[10px] font-semibold leading-tight">
-                  {currentItem.fileName}
-                </div>
-                <div className="text-[9px] tabular-nums opacity-65">
-                  {currentItem.timeLabel} · {currentItem.width}×{currentItem.height}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() =>
-                    onCopyToClipboard(currentItem.id, currentItem.filePath)
-                  }
-                  className={`rounded-lg px-2 py-0.5 text-[9.5px] font-bold transition cursor-pointer ${
-                    copiedId === currentItem.id
-                      ? "bg-emerald-500 text-white"
-                      : "bg-cyan-500/15 text-cyan-700 hover:bg-cyan-500/25 dark:text-cyan-300"
-                  }`}
-                >
-                  {copiedId === currentItem.id ? "Copiato!" : "Copia"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenFile(currentItem.filePath)}
-                  className="rounded-lg border border-black/15 px-1.5 py-0.5 text-[9.5px] font-semibold opacity-80 transition hover:opacity-100 dark:border-white/20 cursor-pointer"
-                >
-                  Apri
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 };

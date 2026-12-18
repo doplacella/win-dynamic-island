@@ -876,6 +876,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         return Math.max(maxW, 496);
       case "weather":
         return Math.max(maxW, 480);
+      case "screenshot":
+        return Math.max(maxW, 496);
       case "media": {
         const showR = mediaPrefs.showRadio ?? true;
         const showL = mediaPrefs.showLyrics;

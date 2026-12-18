@@ -141,7 +141,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     steps: [
       "Trascina uno o più file o cartelle da Esplora Risorse verso il bordo superiore dello schermo: la mensola Drop Shelf si apre automaticamente per parcheggiarli.",
       "Dalla mensola puoi copiare tutti i file negli appunti di Windows ('Copia tutti · Ctrl+V') per incollarli in email o chat, oppure creare un archivio .zip sul Desktop.",
-      "Screenshot mostra le ultime catture con anteprima visiva e copia diretta come immagine negli appunti; Cronologia Appunti salva i testi copiati con possibilità di fissarli in alto.",
+      "Screenshot divide il pannello in due sezioni simmetriche: galleria Cover-Flow 3D con metadati e azioni Copia/Apri a sinistra e tile rapidi Cattura, Cartella e Aggiorna a destra; Cronologia Appunti salva i testi copiati con possibilità di fissarli in alto.",
     ],
     targetSection: "dropshelf",
     targetLabel: "Apri Area di Appoggio File",
@@ -187,7 +187,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onNavigateSection,
   onOpenExternalUrl,
 }) => {
-  const [appVersion, setAppVersion] = useState<string>("0.47.1");
+  const [appVersion, setAppVersion] = useState<string>("0.48.0");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
   const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");
