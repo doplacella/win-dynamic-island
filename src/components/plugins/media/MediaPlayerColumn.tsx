@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   AudioOutputDevice,
   MediaPayload,
@@ -28,6 +28,8 @@ interface MediaPlayerColumnProps {
   radioVolumePercent: number;
   audioOutputDevices?: AudioOutputDevice[];
   activeAudioDeviceId?: string;
+  dynamicMediaBackground?: boolean;
+  animationsEnabled?: boolean;
   onSelectAudioOutputDevice?: (deviceId: string) => void;
   onToggleLyrics: () => void;
   onToggleRadio: () => void;
@@ -60,6 +62,8 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
   radioVolumePercent,
   audioOutputDevices = [],
   activeAudioDeviceId = "",
+  dynamicMediaBackground = true,
+  animationsEnabled = true,
   onSelectAudioOutputDevice,
   onToggleLyrics,
   onToggleRadio,
@@ -80,18 +84,91 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
     onSeekMs(ratio * durationMs);
   };
 
+  const activeArtSrc = showingRadioInLeftCard
+    ? radioActiveStation?.iconUrl?.trim() || null
+    : media?.thumbnail || null;
+  const [prevArtSrc, setPrevArtSrc] = useState<string | null>(null);
+  const [curArtSrc, setCurArtSrc] = useState<string | null>(activeArtSrc);
+  const [artFadeIn, setArtFadeIn] = useState<boolean>(true);
+  const [ambientFailed, setAmbientFailed] = useState<boolean>(false);
+
+  useEffect(() => {
+    setAmbientFailed(false);
+    if (activeArtSrc === curArtSrc) return;
+    setPrevArtSrc(curArtSrc);
+    setCurArtSrc(activeArtSrc);
+    setArtFadeIn(false);
+    const raf = window.requestAnimationFrame(() => setArtFadeIn(true));
+    const timer = window.setTimeout(() => setPrevArtSrc(null), 700);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [activeArtSrc, curArtSrc]);
+
+  const isPlayingLive = showingRadioInLeftCard
+    ? radioIsPlaying
+    : Boolean(media?.isPlaying);
   const isCurrentHls =
     showingRadioInLeftCard && isHlsStreamUrl(radioActiveStation?.streamUrl);
 
   return (
     <div className="relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-emerald-500/15 bg-emerald-500/[0.06] p-2.5 dark:border-emerald-400/15 dark:bg-emerald-400/[0.08]">
-      {!showingRadioInLeftCard && media?.thumbnail && (
-        <img
-          src={media.thumbnail}
-          alt=""
+      {dynamicMediaBackground ? (
+        <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-5 -top-6 h-32 w-32 rounded-full object-cover opacity-15 blur-2xl dark:opacity-20"
-        />
+          className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl"
+        >
+          {showingRadioInLeftCard && radioActiveStation?.accentHex && (
+            <div
+              style={{
+                background: `radial-gradient(120% 95% at 18% 20%, ${radioActiveStation.accentHex}55 0%, transparent 65%), radial-gradient(95% 90% at 88% 85%, ${radioActiveStation.accentHex}38 0%, transparent 70%)`,
+              }}
+              className="absolute inset-0 opacity-70 transition-opacity duration-500 dark:opacity-55"
+            />
+          )}
+          {prevArtSrc && (
+            <img
+              src={prevArtSrc}
+              alt=""
+              referrerPolicy="no-referrer"
+              className={`absolute inset-0 h-full w-full object-cover blur-2xl saturate-150 transition-opacity duration-700 ${
+                artFadeIn ? "opacity-0" : "opacity-55 dark:opacity-50"
+              } scale-125`}
+            />
+          )}
+          {curArtSrc && !ambientFailed && (
+            <img
+              src={curArtSrc}
+              alt=""
+              referrerPolicy="no-referrer"
+              onError={() => setAmbientFailed(true)}
+              className={`absolute inset-0 h-full w-full object-cover blur-2xl saturate-150 transition-opacity duration-700 ${
+                artFadeIn
+                  ? showingRadioInLeftCard
+                    ? "opacity-40 dark:opacity-35"
+                    : "opacity-60 dark:opacity-55"
+                  : "opacity-0"
+              } ${
+                isPlayingLive && animationsEnabled
+                  ? "wdi-cover-breathe"
+                  : "scale-[1.24]"
+              }`}
+            />
+          )}
+          {/* Scrim calibrato per mantenere alta leggibilità di titoli e controlli su qualsiasi copertina */}
+          <div className="absolute inset-0 bg-gradient-to-b from-white/74 via-white/58 to-white/80 dark:from-zinc-950/70 dark:via-zinc-950/54 dark:to-zinc-950/78" />
+        </div>
+      ) : (
+        !showingRadioInLeftCard &&
+        media?.thumbnail && (
+          <img
+            src={media.thumbnail}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-5 -top-6 h-32 w-32 rounded-full object-cover opacity-15 blur-2xl dark:opacity-20"
+          />
+        )
       )}
 
       <div className="relative z-10 mb-1.5 flex items-center justify-between gap-1">

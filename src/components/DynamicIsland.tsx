@@ -84,7 +84,7 @@ import {
   getContentMotionProps,
   getUltraMorphTransition,
 } from "../utils/motionPresets";
-import { getAccentMeta, opacityToTransparencyPercent, resolveScrollbarVars, resolveSurfaceVisuals } from "../utils/themeSkins";
+import { getAccentMeta, opacityToTransparencyPercent, resolveBarShadowFilter, resolveScrollbarVars, resolveSurfaceVisuals } from "../utils/themeSkins";
 import { WDI_NOISE_DATA_URI } from "../utils/noiseTexture";
 import { PluginIcon } from "./PluginIcon";
 import { WeatherConditionGraphic } from "./WeatherConditionGraphic";
@@ -1575,7 +1575,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   );
 
   const notchFillPath = [
-    `M 0 0`,
+    `M 0 -1`,
+    `L ${svgW} -1`,
     `L ${svgW} 0`,
     `A ${activeEarR} ${activeEarR} 0 0 0 ${rightInnerX} ${activeEarR}`,
     `L ${rightInnerX} ${verticalEndY}`,
@@ -1601,28 +1602,34 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const innerEar = activeEarR + 1;
   const innerRightX = rightInnerX - 1;
   const innerBotR = Math.max(4, activeBotR - 1);
-  const innerVertEndY = Math.max(innerEar, svgH - 1.5 - innerBotR);
   const innerRightFlatX = Math.max(
     innerEar + innerBotR,
     innerRightX - innerBotR
   );
   const innerLeftFlatX = Math.min(innerRightFlatX, innerEar + innerBotR);
 
+  const innerVertEndCleanY = Math.max(activeEarR, svgH - 1.5 - innerBotR);
   const innerNotchRimPath = [
-    `M ${svgW - 1} 1`,
-    `A ${innerEar} ${innerEar} 0 0 0 ${innerRightX} ${innerEar}`,
-    `L ${innerRightX} ${innerVertEndY}`,
+    `M ${svgW} -1`,
+    `A ${innerEar} ${innerEar} 0 0 0 ${innerRightX} ${activeEarR}`,
+    `L ${innerRightX} ${innerVertEndCleanY}`,
     `A ${innerBotR} ${innerBotR} 0 0 1 ${innerRightFlatX} ${svgH - 1.5}`,
     `L ${innerLeftFlatX} ${svgH - 1.5}`,
-    `A ${innerBotR} ${innerBotR} 0 0 1 ${innerEar} ${innerVertEndY}`,
-    `L ${innerEar} ${innerEar}`,
-    `A ${innerEar} ${innerEar} 0 0 0 1 1`,
+    `A ${innerBotR} ${innerBotR} 0 0 1 ${innerEar} ${innerVertEndCleanY}`,
+    `L ${innerEar} ${activeEarR}`,
+    `A ${innerEar} ${innerEar} 0 0 0 0 -1`,
   ].join(" ");
 
   const surfaceVisuals = resolveSurfaceVisuals(
     appearancePrefs.surfaceTheme,
     effectiveTheme,
     appearancePrefs.barOpacity
+  );
+  const notchShadowFilter = resolveBarShadowFilter(
+    appearancePrefs.barShadowIntensity,
+    appearancePrefs.barShadowBlur,
+    surfaceVisuals.fillOpacity,
+    "main"
   );
   const isHighTransparency =
     opacityToTransparencyPercent(appearancePrefs.barOpacity) >= 50;
@@ -1720,12 +1727,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           width={svgW}
           height={svgH}
           viewBox={`0 0 ${svgW} ${svgH}`}
-          style={{ left: -activeEarR, top: 0 }}
-          className={`pointer-events-none absolute -z-10 overflow-visible ${
-            surfaceVisuals.fillOpacity >= 0.1
-              ? "drop-shadow-[0_4px_10px_rgba(0,0,0,0.22)]"
-              : ""
-          }`}
+          style={{ left: -activeEarR, top: 0, filter: notchShadowFilter }}
+          className="pointer-events-none absolute -z-10 overflow-visible"
         >
           <defs>
             <clipPath id="wdi-notch-clip">
@@ -1738,7 +1741,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
               x2="0%"
               y2="100%"
             >
-              <stop offset="0%" stopColor={surfaceVisuals.innerRimTopColor} />
+              <stop offset="0%" stopColor={surfaceVisuals.innerRimTopColor} stopOpacity="0" />
+              <stop offset="18%" stopColor={surfaceVisuals.innerRimTopColor} stopOpacity="1" />
               <stop
                 offset="100%"
                 stopColor={surfaceVisuals.innerRimBottomColor}
@@ -1748,10 +1752,27 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
               <stop offset="0%" stopColor={surfaceVisuals.topSheenColor} stopOpacity="1" />
               <stop offset="55%" stopColor={surfaceVisuals.topSheenColor} stopOpacity="0" />
             </linearGradient>
+            <linearGradient id="wdi-liquid-caustic-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor={surfaceVisuals.spotlightColor} stopOpacity="0" />
+              <stop offset="50%" stopColor={surfaceVisuals.spotlightColor} stopOpacity="0.85" />
+              <stop offset="100%" stopColor={surfaceVisuals.spotlightColor} stopOpacity="0" />
+            </linearGradient>
             <radialGradient id="wdi-notch-cursor-glow" cx="50%" cy="50%" r="50%">
               <stop offset="0%" stopColor={surfaceVisuals.spotlightColor} stopOpacity="1" />
               <stop offset="100%" stopColor={surfaceVisuals.spotlightColor} stopOpacity="0" />
             </radialGradient>
+            <filter id="wdi-liquid-goo" x="-25%" y="-35%" width="150%" height="190%">
+              <feGaussianBlur in="SourceGraphic" stdDeviation="4.5" result="blur" />
+              <feColorMatrix
+                in="blur"
+                mode="matrix"
+                values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7"
+                result="goo"
+              />
+            </filter>
+            <clipPath id="wdi-liquid-top-guard">
+              <rect x="-40" y="0" width={svgW + 80} height={svgH + 64} />
+            </clipPath>
             <pattern
               id="wdi-notch-noise"
               width="48"
@@ -1761,6 +1782,40 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
               <image href={WDI_NOISE_DATA_URI} width="48" height="48" />
             </pattern>
           </defs>
+          {(appearancePrefs.liquidMorph ?? true) &&
+            appearancePrefs.animationsEnabled &&
+            (isCollapsingToUltra || isEnteringFromUltra) &&
+            surfaceVisuals.fillOpacity > 0.08 && (
+              <g clipPath="url(#wdi-liquid-top-guard)">
+                <g filter="url(#wdi-liquid-goo)">
+                  <rect
+                    x={activeEarR + 2}
+                    y={-28}
+                    width={Math.max(24, safeW - 4)}
+                    height={Math.max(32, svgH + 24)}
+                    rx={activeBotR}
+                    fill={surfaceVisuals.fillColor}
+                    fillOpacity={surfaceVisuals.fillOpacity}
+                  />
+                  <motion.ellipse
+                    cx={svgW / 2}
+                    initial={
+                      isCollapsingToUltra
+                        ? { cy: svgH - 6, rx: Math.min(48, safeW * 0.24), ry: 7, opacity: 0.9 }
+                        : { cy: svgH + 10, rx: 22, ry: 8, opacity: 0.85 }
+                    }
+                    animate={
+                      isCollapsingToUltra
+                        ? { cy: ULTRA_COMPACT_HEIGHT + 4, rx: 14, ry: 5, opacity: 0 }
+                        : { cy: svgH - 6, rx: Math.min(54, safeW * 0.28), ry: 6, opacity: 0 }
+                    }
+                    transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+                    fill={surfaceVisuals.fillColor}
+                    fillOpacity={surfaceVisuals.fillOpacity}
+                  />
+                </g>
+              </g>
+            )}
           <path
             d={notchFillPath}
             fill={surfaceVisuals.fillColor}
@@ -1778,6 +1833,19 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 fill="url(#wdi-notch-noise)"
                 opacity={surfaceVisuals.noiseOpacity}
               />
+              {(appearancePrefs.liquidMorph ?? true) &&
+                appearancePrefs.animationsEnabled &&
+                (activePlugin || isOverflowDrawerVisible || isEnteringFromUltra) && (
+                  <rect
+                    key={activePlugin ?? (isOverflowDrawerVisible ? "overflow" : "wake")}
+                    x="0"
+                    y="0"
+                    width={Math.max(120, svgW * 0.45)}
+                    height={svgH}
+                    fill="url(#wdi-liquid-caustic-grad)"
+                    className="wdi-liquid-caustic"
+                  />
+                )}
               <circle
                 ref={notchSpotlightRef}
                 cx={svgW / 2}
@@ -1789,23 +1857,15 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
               />
             </g>
           )}
-          {surfaceVisuals.specularColor && (
-            <line
-              x1={activeEarR + 4}
-              y1="0.75"
-              x2={rightInnerX - 4}
-              y2="0.75"
-              stroke={surfaceVisuals.specularColor}
-              strokeWidth="1"
+          <g clipPath="url(#wdi-notch-clip)">
+            <path
+              d={innerNotchRimPath}
+              fill="none"
+              strokeWidth="0.9"
+              stroke="url(#wdi-notch-rim-grad)"
+              strokeOpacity={surfaceVisuals.fillOpacity}
             />
-          )}
-          <path
-            d={innerNotchRimPath}
-            fill="none"
-            strokeWidth="0.9"
-            stroke="url(#wdi-notch-rim-grad)"
-            strokeOpacity={surfaceVisuals.fillOpacity}
-          />
+          </g>
           <path
             d={notchStrokePath}
             fill="none"
@@ -2217,6 +2277,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     karaokeHighlightMode={mediaPrefs.karaokeHighlightMode}
                     karaokeFontSize={mediaPrefs.karaokeFontSize}
                     lyricsOffsetMs={mediaPrefs.lyricsOffsetMs}
+                    dynamicMediaBackground={appearancePrefs.dynamicMediaBackground ?? true}
+                    animationsEnabled={appearancePrefs.animationsEnabled}
                     audioOutputDevices={volume?.outputDevices ?? []}
                     activeAudioDeviceId={volume?.activeDeviceId ?? ""}
                     onSelectAudioOutputDevice={selectOutputDevice}
@@ -2319,6 +2381,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     volume={volume}
                     spectrum={spectrum}
                     wheelStep={volumePrefs.wheelStep}
+                    dynamicCanvasEffects={appearancePrefs.dynamicCanvasEffects ?? true}
+                    animationsEnabled={appearancePrefs.animationsEnabled}
                     onSetVolumePercent={setVolumePercent}
                     onToggleMute={toggleMute}
                     onSelectOutputDevice={selectOutputDevice}
@@ -2498,6 +2562,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     weather={weather}
                     prefs={weatherPrefs}
                     iconStyle={appearancePrefs.weatherIconStyle}
+                    dynamicCanvasEffects={appearancePrefs.dynamicCanvasEffects ?? true}
+                    animationsEnabled={appearancePrefs.animationsEnabled}
                     onRefresh={refresh}
                     onSelectCity={(cityName) => {
                       setCity(cityName);
@@ -3177,7 +3243,7 @@ const UltraCompactPill: React.FC<{
   const rBot = rightIn - bot;
   const lBot = ear + bot;
 
-  const fillD = `M 0 0 L ${svgW} 0 A ${ear} ${ear} 0 0 0 ${rightIn} ${ear} L ${rightIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pillH} L ${lBot} ${pillH} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0 Z`;
+  const fillD = `M 0 -1 L ${svgW} -1 L ${svgW} 0 A ${ear} ${ear} 0 0 0 ${rightIn} ${ear} L ${rightIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pillH} L ${lBot} ${pillH} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0 Z`;
   const strokeD = `M ${svgW} 0 A ${ear} ${ear} 0 0 0 ${rightIn} ${ear} L ${rightIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pillH - 0.5} L ${lBot} ${pillH - 0.5} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0`;
 
   useEffect(() => {
@@ -3305,6 +3371,12 @@ const UltraCompactPill: React.FC<{
     effectiveTheme,
     appearancePrefs.barOpacity
   );
+  const ultraShadowFilter = resolveBarShadowFilter(
+    appearancePrefs.barShadowIntensity,
+    appearancePrefs.barShadowBlur,
+    surfaceVisuals.fillOpacity,
+    "ultra"
+  );
   const isHighTransparency =
     opacityToTransparencyPercent(appearancePrefs.barOpacity) >= 50;
 
@@ -3397,30 +3469,13 @@ const UltraCompactPill: React.FC<{
           width={svgW}
           height={pillH}
           viewBox={`0 0 ${svgW} ${pillH}`}
-          style={{ left: -ear, top: 0 }}
-          className={`pointer-events-none absolute -z-10 overflow-visible ${
-            surfaceVisuals.fillOpacity >= 0.1
-              ? "drop-shadow-[0_3px_8px_rgba(0,0,0,0.22)]"
-              : ""
-          }`}
+          style={{ left: -ear, top: 0, filter: ultraShadowFilter }}
+          className="pointer-events-none absolute -z-10 overflow-visible"
         >
           <defs>
             <clipPath id="wdi-ultra-clip">
               <path d={fillD} />
             </clipPath>
-            <linearGradient
-              id="wdi-ultra-rim-grad"
-              x1="0%"
-              y1="0%"
-              x2="0%"
-              y2="100%"
-            >
-              <stop offset="0%" stopColor={surfaceVisuals.innerRimTopColor} />
-              <stop
-                offset="100%"
-                stopColor={surfaceVisuals.innerRimBottomColor}
-              />
-            </linearGradient>
             <linearGradient id="wdi-ultra-sheen" x1="0%" y1="0%" x2="0%" y2="100%">
               <stop offset="0%" stopColor={surfaceVisuals.topSheenColor} stopOpacity="1" />
               <stop offset="100%" stopColor={surfaceVisuals.topSheenColor} stopOpacity="0" />
@@ -3429,6 +3484,18 @@ const UltraCompactPill: React.FC<{
               <stop offset="0%" stopColor={surfaceVisuals.spotlightColor} stopOpacity="1" />
               <stop offset="100%" stopColor={surfaceVisuals.spotlightColor} stopOpacity="0" />
             </radialGradient>
+            <filter id="wdi-ultra-liquid-goo" x="-30%" y="-40%" width="160%" height="200%">
+              <feGaussianBlur in="SourceGraphic" stdDeviation="3.5" result="blur" />
+              <feColorMatrix
+                in="blur"
+                mode="matrix"
+                values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7"
+                result="goo"
+              />
+            </filter>
+            <clipPath id="wdi-ultra-top-guard">
+              <rect x="-32" y="0" width={svgW + 64} height={pillH + 40} />
+            </clipPath>
             <pattern
               id="wdi-ultra-noise"
               width="48"
@@ -3438,6 +3505,40 @@ const UltraCompactPill: React.FC<{
               <image href={WDI_NOISE_DATA_URI} width="48" height="48" />
             </pattern>
           </defs>
+          {(appearancePrefs.liquidMorph ?? true) &&
+            appearancePrefs.animationsEnabled &&
+            (isExiting || Boolean(morphFromBar)) &&
+            surfaceVisuals.fillOpacity > 0.08 && (
+              <g clipPath="url(#wdi-ultra-top-guard)">
+                <g filter="url(#wdi-ultra-liquid-goo)">
+                  <rect
+                    x={ear + 1}
+                    y={-22}
+                    width={Math.max(20, pillW - 2)}
+                    height={Math.max(24, pillH + 18)}
+                    rx={bot}
+                    fill={surfaceVisuals.fillColor}
+                    fillOpacity={surfaceVisuals.fillOpacity}
+                  />
+                  <motion.ellipse
+                    cx={svgW / 2}
+                    initial={
+                      isExiting
+                        ? { cy: pillH - 4, rx: 14, ry: 4, opacity: 0.9 }
+                        : { cy: pillH + 5, rx: 18, ry: 5, opacity: 0.7 }
+                    }
+                    animate={
+                      isExiting
+                        ? { cy: pillH + 9, rx: 22, ry: 7, opacity: 0 }
+                        : { cy: pillH - 4, rx: 10, ry: 3, opacity: 0 }
+                    }
+                    transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                    fill={surfaceVisuals.fillColor}
+                    fillOpacity={surfaceVisuals.fillOpacity}
+                  />
+                </g>
+              </g>
+            )}
           <path
             d={fillD}
             fill={surfaceVisuals.fillColor}

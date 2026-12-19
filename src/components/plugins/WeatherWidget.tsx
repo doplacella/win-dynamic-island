@@ -7,6 +7,7 @@ import {
   WeatherPreferences,
 } from "../../types/plugins";
 import { WeatherConditionGraphic } from "../WeatherConditionGraphic";
+import { WeatherShaderCanvas } from "./weather/WeatherShaderCanvas";
 
 function formatTemp(tempC: number, unit: "C" | "F"): number {
   if (unit === "F") {
@@ -154,7 +155,24 @@ export const WeatherCompact: React.FC<{
 const WeatherConditionBackdrop: React.FC<{
   condition: WeatherCondition;
   isDay: boolean;
-}> = ({ condition, isDay }) => {
+  dynamicCanvasEffects?: boolean;
+  animationsEnabled?: boolean;
+}> = ({
+  condition,
+  isDay,
+  dynamicCanvasEffects = true,
+  animationsEnabled = true,
+}) => {
+  if (dynamicCanvasEffects) {
+    return (
+      <WeatherShaderCanvas
+        condition={condition}
+        isDay={isDay}
+        animationsEnabled={animationsEnabled}
+      />
+    );
+  }
+
   if (condition === "clear" && isDay) {
     return (
       <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl bg-gradient-to-br from-sky-400/28 via-amber-300/22 to-orange-400/28 dark:from-sky-500/25 dark:via-amber-500/20 dark:to-orange-500/22">
@@ -344,6 +362,8 @@ interface WeatherExpandedCardProps {
   weather: WeatherPayload | null;
   prefs: WeatherPreferences;
   iconStyle?: WeatherIconStyle;
+  dynamicCanvasEffects?: boolean;
+  animationsEnabled?: boolean;
   onRefresh: () => void;
   onSelectCity?: (city: string) => void;
 }
@@ -352,6 +372,8 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
   weather,
   prefs,
   iconStyle = "classic",
+  dynamicCanvasEffects = true,
+  animationsEnabled = true,
   onRefresh,
   onSelectCity,
 }) => {
@@ -464,7 +486,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
             isNightClearLeft ? "text-white" : "text-zinc-950 dark:text-white"
           }`}
         >
-          <WeatherConditionBackdrop condition={condition} isDay={isDay} />
+          <WeatherConditionBackdrop condition={condition} isDay={isDay} dynamicCanvasEffects={dynamicCanvasEffects} animationsEnabled={animationsEnabled} />
 
           {/* Intestazione previsioni 7 giorni */}
           <div className="relative z-10 flex items-center justify-between gap-2">
@@ -640,7 +662,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
             : "text-zinc-950 dark:text-white"
         }`}
       >
-        <WeatherConditionBackdrop condition={condition} isDay={isDay} />
+        <WeatherConditionBackdrop condition={condition} isDay={isDay} dynamicCanvasEffects={dynamicCanvasEffects} animationsEnabled={animationsEnabled} />
 
         {/* Intestazione città + pulsante 7 giorni + aggiorna */}
         <div className="relative z-10 flex items-center justify-between gap-1">

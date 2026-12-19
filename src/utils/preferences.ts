@@ -103,8 +103,13 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePreferences = {
   animationsEnabled: true,
   motionPreset: "elastic",
   barOpacity: 100,
+  barShadowIntensity: 35,
+  barShadowBlur: 12,
   glassEffects: true,
   nativeAcrylic: true,
+  dynamicCanvasEffects: true,
+  dynamicMediaBackground: true,
+  liquidMorph: true,
   settingsVibrancy: "mica",
 };
 

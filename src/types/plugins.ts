@@ -87,8 +87,13 @@ export interface AppearancePreferences {
   animationsEnabled: boolean;
   motionPreset: MotionPreset;
   barOpacity: number;
+  barShadowIntensity?: number;
+  barShadowBlur?: number;
   glassEffects?: boolean;
   nativeAcrylic?: boolean;
+  dynamicCanvasEffects?: boolean;
+  dynamicMediaBackground?: boolean;
+  liquidMorph?: boolean;
   settingsVibrancy?: SettingsVibrancyMode;
 }
 

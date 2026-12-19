@@ -9,10 +9,12 @@ import { MOTION_PRESETS, getContainerTransition } from "../../utils/motionPreset
 import { WeatherConditionGraphic } from "../WeatherConditionGraphic";
 import {
   ACCENT_COLOR_PRESETS,
+  BAR_SHADOW_PRESETS,
   BAR_SURFACE_THEMES,
   BAR_TRANSPARENCY_PRESETS,
   getAccentMeta,
   opacityToTransparencyPercent,
+  resolveBarShadowFilter,
   resolveSurfaceVisuals,
   transparencyPercentToOpacity,
 } from "../../utils/themeSkins";
@@ -64,6 +66,16 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
 
   const nativeAcrylicOn = appearance.nativeAcrylic ?? true;
   const curTransPct = opacityToTransparencyPercent(appearance.barOpacity);
+  const shadowIntensity =
+    appearance.barShadowIntensity !== undefined &&
+    Number.isFinite(appearance.barShadowIntensity)
+      ? Math.min(100, Math.max(0, Math.round(appearance.barShadowIntensity)))
+      : 35;
+  const shadowBlur =
+    appearance.barShadowBlur !== undefined &&
+    Number.isFinite(appearance.barShadowBlur)
+      ? Math.min(36, Math.max(2, Math.round(appearance.barShadowBlur)))
+      : 12;
 
   return (
     <>
@@ -365,6 +377,125 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                 );
               })()}
 
+              {/* Controllo Ombra Barra */}
+              <div className="space-y-3 border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                      Ombra Barra
+                    </h2>
+                    <p className="text-[11px] opacity-60">
+                      Controlla intensità e morbidezza dell'ombra proiettata sul display e sulle finestre sottostanti.
+                    </p>
+                  </div>
+                  <span
+                    style={{
+                      backgroundColor: "var(--wdi-accent-soft)",
+                      color: "var(--wdi-accent)",
+                    }}
+                    className="shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums"
+                  >
+                    {shadowIntensity === 0
+                      ? "Disattivata"
+                      : `${shadowIntensity}% · ${shadowBlur}px`}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <span className="shrink-0 text-[10.5px] font-semibold opacity-65">
+                    Nessuna (0%)
+                  </span>
+                  <GlassSlider
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={shadowIntensity}
+                    onChange={(val) =>
+                      updateAppearance({ barShadowIntensity: val })
+                    }
+                    size="md"
+                    formatValue={(v) => `${v}%`}
+                    ariaLabel="Intensità ombra della barra"
+                    className="flex-1"
+                  />
+                  <span className="shrink-0 text-[10.5px] font-semibold opacity-65">
+                    Forte (100%)
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                  {BAR_SHADOW_PRESETS.map((preset) => {
+                    const active =
+                      shadowIntensity === preset.intensity &&
+                      (preset.intensity === 0 || shadowBlur === preset.blur);
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() =>
+                          updateAppearance({
+                            barShadowIntensity: preset.intensity,
+                            barShadowBlur: preset.blur,
+                          })
+                        }
+                        style={
+                          active
+                            ? { backgroundColor: "var(--wdi-accent)" }
+                            : undefined
+                        }
+                        className={`flex flex-col items-center justify-center rounded-xl px-1.5 py-1.5 text-center leading-tight transition cursor-pointer ${
+                          active
+                            ? "text-white shadow-sm"
+                            : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                        }`}
+                      >
+                        <span className="text-[10.5px] font-semibold">
+                          {preset.name}
+                        </span>
+                        <span className="mt-0.5 text-[9.5px] font-bold tabular-nums opacity-80">
+                          {preset.intensity === 0
+                            ? "Off"
+                            : `${preset.intensity}% · ${preset.blur}px`}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div
+                  className={`flex items-center gap-3 transition-opacity ${
+                    shadowIntensity === 0
+                      ? "opacity-45 pointer-events-none"
+                      : "opacity-100"
+                  }`}
+                >
+                  <span className="w-24 shrink-0 text-[10.5px] font-semibold opacity-75">
+                    Morbidezza
+                  </span>
+                  <GlassSlider
+                    min={2}
+                    max={36}
+                    step={1}
+                    disabled={shadowIntensity === 0}
+                    value={shadowBlur}
+                    onChange={(val) => updateAppearance({ barShadowBlur: val })}
+                    size="sm"
+                    formatValue={(v) => `${v}px`}
+                    ariaLabel="Morbidezza sfocatura ombra"
+                    className="flex-1"
+                  />
+                  <span className="w-10 shrink-0 text-right text-[10.5px] font-bold tabular-nums opacity-75">
+                    {shadowBlur}px
+                  </span>
+                </div>
+
+                {shadowIntensity > 0 && curTransPct >= 96 && (
+                  <div className="rounded-xl border border-sky-500/25 bg-sky-500/[0.08] px-2.5 py-1.5 text-[10.5px] opacity-85">
+                    Con trasparenza superiore al 95% l'ombra viene attenuata automaticamente per evitare aloni dietro il vetro trasparente.
+                  </div>
+                )}
+              </div>
+
               <div className="flex items-center justify-between border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
                 <div>
                   <div className="text-xs font-semibold">
@@ -483,6 +614,92 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                     </button>
                   </div>
                 )}
+              </div>
+
+              {/* Step 3: Effetti GPU & Liquid Morph */}
+              <div className="space-y-3 border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
+                <div>
+                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                    Effetti GPU & Liquid Morph
+                  </h2>
+                  <p className="text-[11px] opacity-60">
+                    Rendering accelerato su WebGL2/Canvas 2D, sfondo ambientale dinamico e morphing liquido SVG (senza impatto sui testi).
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-semibold">
+                      Sfondi meteo WebGL2 e spettro audio GPU
+                    </div>
+                    <div className="text-[11px] opacity-60">
+                      Cielo atmosferico procedurale con particelle parallax nel Meteo e visualizzatore Hi-Fi con peak-hold e riflesso nel Volume (0% CPU in silenzio).
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateAppearance({
+                        dynamicCanvasEffects: !(
+                          appearance.dynamicCanvasEffects ?? true
+                        ),
+                      })
+                    }
+                    className="shrink-0 cursor-pointer"
+                  >
+                    <ToggleSwitch
+                      checked={appearance.dynamicCanvasEffects ?? true}
+                    />
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 border-t border-zinc-200/70 pt-3 dark:border-zinc-800/70">
+                  <div>
+                    <div className="text-xs font-semibold">
+                      Sfondo copertina dinamico nel Player Media
+                    </div>
+                    <div className="text-[11px] opacity-60">
+                      Espande la copertina sfocata a tutta card con crossfade morbido tra i brani, leggero respiro durante il play ed eco ambientale nel palco Karaoke.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateAppearance({
+                        dynamicMediaBackground: !(
+                          appearance.dynamicMediaBackground ?? true
+                        ),
+                      })
+                    }
+                    className="shrink-0 cursor-pointer"
+                  >
+                    <ToggleSwitch
+                      checked={appearance.dynamicMediaBackground ?? true}
+                    />
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 border-t border-zinc-200/70 pt-3 dark:border-zinc-800/70">
+                  <div>
+                    <div className="text-xs font-semibold">
+                      Morphing liquido SVG (goccia & onde luce)
+                    </div>
+                    <div className="text-[11px] opacity-60">
+                      Aggiunge filtro organico feGaussianBlur/feColorMatrix durante la chiusura/apertura Ultra-compatta e un lieve bagliore liquido al cambio pannello.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateAppearance({
+                        liquidMorph: !(appearance.liquidMorph ?? true),
+                      })
+                    }
+                    className="shrink-0 cursor-pointer"
+                  >
+                    <ToggleSwitch checked={appearance.liquidMorph ?? true} />
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-2 border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
@@ -677,17 +894,21 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                           const vEnd = Math.max(ear, pH - bot);
                           const rBot = rIn - bot;
                           const lBot = ear + bot;
-                          const fillD = `M 0 0 L ${sW} 0 A ${ear} ${ear} 0 0 0 ${rIn} ${ear} L ${rIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pH} L ${lBot} ${pH} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0 Z`;
+                          const fillD = `M 0 -1 L ${sW} -1 L ${sW} 0 A ${ear} ${ear} 0 0 0 ${rIn} ${ear} L ${rIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pH} L ${lBot} ${pH} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0 Z`;
                           const strokeD = `M ${sW} 0 A ${ear} ${ear} 0 0 0 ${rIn} ${ear} L ${rIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pH - 0.5} L ${lBot} ${pH - 0.5} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0`;
+                          const prevShadowFilter = resolveBarShadowFilter(
+                            appearance.barShadowIntensity,
+                            appearance.barShadowBlur,
+                            prevVis.fillOpacity,
+                            "preview"
+                          );
                           return (
                             <svg
                               width={sW}
                               height={pH}
                               viewBox={`0 0 ${sW} ${pH}`}
-                              style={{ left: -ear, top: 0 }}
-                              className={`pointer-events-none absolute -z-10 overflow-visible ${
-                                prevVis.fillOpacity >= 0.1 ? "drop-shadow-md" : ""
-                              }`}
+                              style={{ left: -ear, top: 0, filter: prevShadowFilter }}
+                              className="pointer-events-none absolute -z-10 overflow-visible"
                             >
                               <path
                                 d={fillD}
@@ -695,16 +916,6 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                                 fillOpacity={prevVis.fillOpacity}
                                 className="transition-colors duration-200"
                               />
-                              {prevVis.specularColor && (
-                                <line
-                                  x1={ear + 4}
-                                  y1="0.75"
-                                  x2={rIn - 4}
-                                  y2="0.75"
-                                  stroke={prevVis.specularColor}
-                                  strokeWidth="1"
-                                />
-                              )}
                               {(appearance.glassEffects ?? true) && prevVis.fillOpacity > 0.05 && (
                                 <>
                                   <defs>

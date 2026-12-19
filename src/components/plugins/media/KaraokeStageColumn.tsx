@@ -98,6 +98,7 @@ interface KaraokeStageColumnProps {
   lyricsOffsetMs: number;
   karaokeHighlightMode: KaraokeHighlightMode;
   karaokeFontSize: KaraokeFontSize;
+  dynamicMediaBackground?: boolean;
   hasKaraokeTarget: boolean;
   canSeekKaraokeLine: boolean;
   radioActiveStation: WebRadioStation | null;
@@ -120,6 +121,7 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
   lyricsOffsetMs,
   karaokeHighlightMode,
   karaokeFontSize,
+  dynamicMediaBackground = true,
   hasKaraokeTarget,
   canSeekKaraokeLine,
   radioActiveStation,
@@ -199,9 +201,27 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
       ? "text-[9px]"
       : "text-[10px]";
 
+  const ambientCover = showingRadioInLeftCard
+    ? radioActiveStation?.iconUrl?.trim() || null
+    : media?.thumbnail || null;
+
   return (
     <div className="relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-emerald-500/15 bg-emerald-500/[0.06] p-2.5 dark:border-emerald-400/15 dark:bg-emerald-400/[0.08]">
-      <div className="mb-1 flex items-center justify-between gap-1">
+      {dynamicMediaBackground && ambientCover && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl"
+        >
+          <img
+            src={ambientCover}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="h-full w-full scale-125 object-cover opacity-22 blur-2xl saturate-125 transition-opacity duration-700 dark:opacity-26"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-white/75 via-white/62 to-white/82 dark:from-zinc-950/76 dark:via-zinc-950/66 dark:to-zinc-950/84" />
+        </div>
+      )}
+      <div className="relative z-10 mb-1 flex items-center justify-between gap-1">
         <div className="flex items-center gap-1 min-w-0">
           <span className="text-[8.5px] font-bold uppercase tracking-wider text-emerald-700/80 dark:text-emerald-300/80">
             Karaoke
@@ -321,7 +341,7 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
       {showManualSearch && hasKaraokeTarget ? (
         <form
           onSubmit={handleSubmitManualSearch}
-          className="my-auto space-y-1.5 rounded-xl border border-black/10 bg-white/80 p-2 dark:border-white/15 dark:bg-zinc-900/90"
+          className="relative z-10 my-auto space-y-1.5 rounded-xl border border-black/10 bg-white/80 p-2 dark:border-white/15 dark:bg-zinc-900/90"
         >
           <div className="text-[9px] font-bold opacity-70">
             Cerca testo su LRCLIB
@@ -365,7 +385,7 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
             maskImage:
               "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.82) 18%, black 34%, black 66%, rgba(0,0,0,0.82) 82%, transparent 100%)",
           }}
-          className="relative flex h-[132px] w-full flex-col items-center justify-center overflow-hidden px-1 text-center select-none"
+          className="relative z-10 flex h-[132px] w-full flex-col items-center justify-center overflow-hidden px-1 text-center select-none"
         >
           {!hasKaraokeTarget ? (
             <span className="text-[10.5px] font-medium text-zinc-600 dark:text-zinc-300">

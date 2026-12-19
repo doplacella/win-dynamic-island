@@ -2,6 +2,7 @@ import React from "react";
 import { VolumePayload, VolumeSpectrumPayload } from "../../types/plugins";
 import { GlassSelect } from "../ui/GlassSelect";
 import { GlassSlider } from "../ui/GlassSlider";
+import { SpectrumCanvas } from "./volume/SpectrumCanvas";
 
 const SpeakerIcon: React.FC<{
   percent: number;
@@ -63,6 +64,8 @@ interface VolumeExpandedCardProps {
   volume: VolumePayload | null;
   spectrum?: VolumeSpectrumPayload;
   wheelStep?: number;
+  dynamicCanvasEffects?: boolean;
+  animationsEnabled?: boolean;
   onSetVolumePercent: (percent: number) => void;
   onToggleMute: () => void;
   onSelectOutputDevice?: (deviceId: string) => void;
@@ -76,6 +79,8 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
   volume,
   spectrum,
   wheelStep = 5,
+  dynamicCanvasEffects = true,
+  animationsEnabled = true,
   onSetVolumePercent,
   onToggleMute,
   onSelectOutputDevice,
@@ -154,34 +159,43 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
 
       {/* EQUALIZZATORE GRAFICO SINCRONIZZATO AL FLUSSO AUDIO */}
       <div className="mt-2 rounded-xl border border-sky-500/15 bg-white/65 px-2.5 pt-2 pb-1.5 dark:border-white/10 dark:bg-zinc-900/75">
-        <div className="flex h-9 items-end justify-between gap-[3px]">
-          {rawBands.map((level, idx) => {
-            const effectiveLevel = muted || pct === 0 ? 0 : level;
-            const heightPct = Math.max(8, Math.min(100, effectiveLevel));
-            const isHot = effectiveLevel >= 72;
-            const isMid = effectiveLevel >= 40;
+        {dynamicCanvasEffects ? (
+          <SpectrumCanvas
+            bands={rawBands}
+            muted={muted}
+            volumePercent={pct}
+            animationsEnabled={animationsEnabled}
+          />
+        ) : (
+          <div className="flex h-9 items-end justify-between gap-[3px]">
+            {rawBands.map((level, idx) => {
+              const effectiveLevel = muted || pct === 0 ? 0 : level;
+              const heightPct = Math.max(8, Math.min(100, effectiveLevel));
+              const isHot = effectiveLevel >= 72;
+              const isMid = effectiveLevel >= 40;
 
-            return (
-              <div
-                key={idx}
-                className="relative flex h-full flex-1 flex-col justify-end"
-              >
+              return (
                 <div
-                  style={{ height: `${heightPct}%` }}
-                  className={`w-full rounded-t-[3px] transition-[height] duration-75 ease-out ${
-                    effectiveLevel <= 2
-                      ? "bg-zinc-400/30 dark:bg-white/15"
-                      : isHot
-                      ? "bg-gradient-to-t from-sky-500 via-cyan-400 to-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.45)]"
-                      : isMid
-                      ? "bg-gradient-to-t from-sky-600 via-sky-400 to-cyan-300"
-                      : "bg-gradient-to-t from-sky-600/85 to-sky-400/90"
-                  }`}
-                />
-              </div>
-            );
-          })}
-        </div>
+                  key={idx}
+                  className="relative flex h-full flex-1 flex-col justify-end"
+                >
+                  <div
+                    style={{ height: `${heightPct}%` }}
+                    className={`w-full rounded-t-[3px] transition-[height] duration-75 ease-out ${
+                      effectiveLevel <= 2
+                        ? "bg-zinc-400/30 dark:bg-white/15"
+                        : isHot
+                        ? "bg-gradient-to-t from-sky-500 via-cyan-400 to-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.45)]"
+                        : isMid
+                        ? "bg-gradient-to-t from-sky-600 via-sky-400 to-cyan-300"
+                        : "bg-gradient-to-t from-sky-600/85 to-sky-400/90"
+                    }`}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         <div className="mt-1 flex items-center justify-between text-[7.5px] font-semibold uppercase tracking-wider opacity-70">
           <span>Bassi</span>

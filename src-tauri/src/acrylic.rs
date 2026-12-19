@@ -348,31 +348,29 @@ mod win {
         if pipe.surface_w == safe_w && pipe.surface_h == safe_h {
             return;
         }
-        unsafe {
-            let Ok(new_surface) = pipe.gfx_device.CreateDrawingSurface(
-                Size {
-                    Width: safe_w as f32,
-                    Height: safe_h as f32,
-                },
-                DirectXPixelFormat::B8G8R8A8UIntNormalized,
-                DirectXAlphaMode::Premultiplied,
-            ) else {
-                return;
+        let Ok(new_surface) = pipe.gfx_device.CreateDrawingSurface(
+            Size {
+                Width: safe_w as f32,
+                Height: safe_h as f32,
+            },
+            DirectXPixelFormat::B8G8R8A8UIntNormalized,
+            DirectXAlphaMode::Premultiplied,
+        ) else {
+            return;
+        };
+        let Ok(icomp) = new_surface.cast::<ICompositionSurface>() else {
+            return;
+        };
+        if pipe.mask_surface_brush.SetSurface(&icomp).is_ok() {
+            let sz = Vector2 {
+                X: safe_w as f32,
+                Y: safe_h as f32,
             };
-            let Ok(icomp) = new_surface.cast::<ICompositionSurface>() else {
-                return;
-            };
-            if pipe.mask_surface_brush.SetSurface(&icomp).is_ok() {
-                let sz = Vector2 {
-                    X: safe_w as f32,
-                    Y: safe_h as f32,
-                };
-                let _ = pipe.root.SetSize(sz);
-                let _ = pipe.blur_visual.SetSize(sz);
-                pipe.mask_surface = new_surface;
-                pipe.surface_w = safe_w;
-                pipe.surface_h = safe_h;
-            }
+            let _ = pipe.root.SetSize(sz);
+            let _ = pipe.blur_visual.SetSize(sz);
+            pipe.mask_surface = new_surface;
+            pipe.surface_w = safe_w;
+            pipe.surface_h = safe_h;
         }
     }
 

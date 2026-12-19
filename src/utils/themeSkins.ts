@@ -151,7 +151,6 @@ export interface ResolvedSurfaceVisuals {
   fillOpacity: number;
   strokeColor: string;
   strokeOpacity: number;
-  specularColor: string | null;
   innerRimTopColor: string;
   innerRimBottomColor: string;
   spotlightColor: string;
@@ -226,6 +225,45 @@ export function transparencyPercentToOpacity(transparencyPercent: number): numbe
   return Math.min(100, Math.max(0, Math.round(100 - safe)));
 }
 
+export interface ShadowPreset {
+  id: string;
+  name: string;
+  intensity: number;
+  blur: number;
+}
+
+export const BAR_SHADOW_PRESETS: ShadowPreset[] = [
+  { id: "none", name: "Nessuna", intensity: 0, blur: 10 },
+  { id: "subtle", name: "Leggera", intensity: 25, blur: 10 },
+  { id: "medium", name: "Media", intensity: 50, blur: 16 },
+  { id: "deep", name: "Profonda", intensity: 85, blur: 24 },
+];
+
+export function resolveBarShadowFilter(
+  barShadowIntensity: number | undefined,
+  barShadowBlur: number | undefined,
+  fillOpacity: number,
+  variant: "main" | "ultra" | "preview" = "main"
+): string | undefined {
+  const rawIntensity =
+    barShadowIntensity !== undefined && Number.isFinite(barShadowIntensity)
+      ? Math.min(100, Math.max(0, Math.round(barShadowIntensity)))
+      : 35;
+  if (rawIntensity <= 0 || fillOpacity < 0.05) {
+    return undefined;
+  }
+  const rawBlur =
+    barShadowBlur !== undefined && Number.isFinite(barShadowBlur)
+      ? Math.min(36, Math.max(2, Math.round(barShadowBlur)))
+      : 12;
+
+  const scale = variant === "ultra" ? 0.78 : variant === "preview" ? 0.85 : 1;
+  const alpha = Number(((rawIntensity / 100) * 0.62).toFixed(3));
+  const blurPx = Math.max(1, Math.round(rawBlur * scale));
+  const offsetY = Math.max(1, Math.round((2 + (rawIntensity / 100) * 6) * scale));
+  return `drop-shadow(0 ${offsetY}px ${blurPx}px rgba(0, 0, 0, ${alpha}))`;
+}
+
 export function resolveSurfaceVisuals(
   surfaceTheme: BarSurfaceTheme | undefined,
   effectiveTheme: "light" | "dark",
@@ -239,7 +277,6 @@ export function resolveSurfaceVisuals(
   const fillOpacity = clampedOpacity / 100;
   // Il bordo esterno resta leggermente visibile anche al 100% di trasparenza per individuare sempre la barra
   const strokeOpacity = Number((0.4 + fillOpacity * 0.6).toFixed(2));
-  const showSpecular = fillOpacity >= 0.08;
 
   switch (skin) {
     case "notch-oled":
@@ -249,7 +286,6 @@ export function resolveSurfaceVisuals(
         fillOpacity,
         strokeColor: "rgba(255, 255, 255, 0.28)",
         strokeOpacity,
-        specularColor: showSpecular ? "rgba(255, 255, 255, 0.16)" : null,
         innerRimTopColor: "rgba(255, 255, 255, 0.24)",
         innerRimBottomColor: "rgba(255, 255, 255, 0.05)",
         spotlightColor: "rgba(255, 255, 255, 0.11)",
@@ -269,11 +305,6 @@ export function resolveSurfaceVisuals(
           ? "rgba(255, 255, 255, 0.30)"
           : "rgba(100, 116, 139, 0.45)",
         strokeOpacity,
-        specularColor: showSpecular
-          ? dark
-            ? "rgba(255, 255, 255, 0.24)"
-            : "rgba(255, 255, 255, 0.92)"
-          : null,
         innerRimTopColor: dark
           ? "rgba(255, 255, 255, 0.26)"
           : "rgba(255, 255, 255, 0.95)",
@@ -303,7 +334,6 @@ export function resolveSurfaceVisuals(
         fillOpacity,
         strokeColor: "rgba(212, 212, 216, 0.32)",
         strokeOpacity,
-        specularColor: showSpecular ? "rgba(228, 228, 231, 0.20)" : null,
         innerRimTopColor: "rgba(244, 244, 245, 0.25)",
         innerRimBottomColor: "rgba(161, 161, 170, 0.07)",
         spotlightColor: "rgba(228, 228, 231, 0.14)",
@@ -320,7 +350,6 @@ export function resolveSurfaceVisuals(
         fillOpacity,
         strokeColor: "rgba(129, 140, 248, 0.38)",
         strokeOpacity,
-        specularColor: showSpecular ? "rgba(165, 180, 252, 0.22)" : null,
         innerRimTopColor: "rgba(165, 180, 252, 0.28)",
         innerRimBottomColor: "rgba(99, 102, 241, 0.09)",
         spotlightColor: "rgba(165, 180, 252, 0.16)",
@@ -337,7 +366,6 @@ export function resolveSurfaceVisuals(
         fillOpacity,
         strokeColor: "rgba(100, 116, 139, 0.55)",
         strokeOpacity,
-        specularColor: showSpecular ? "rgba(255, 255, 255, 0.88)" : null,
         innerRimTopColor: "rgba(255, 255, 255, 0.96)",
         innerRimBottomColor: "rgba(148, 163, 184, 0.28)",
         spotlightColor: "rgba(255, 255, 255, 0.85)",
@@ -358,7 +386,6 @@ export function resolveSurfaceVisuals(
           ? "rgba(255, 255, 255, 0.22)"
           : "rgba(161, 161, 170, 0.85)",
         strokeOpacity,
-        specularColor: null,
         innerRimTopColor: dark
           ? "rgba(255, 255, 255, 0.14)"
           : "rgba(255, 255, 255, 0.88)",

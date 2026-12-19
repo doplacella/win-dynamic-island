@@ -77,6 +77,8 @@ interface MediaExpandedCardProps {
   karaokeHighlightMode?: KaraokeHighlightMode;
   karaokeFontSize?: KaraokeFontSize;
   lyricsOffsetMs?: number;
+  dynamicMediaBackground?: boolean;
+  animationsEnabled?: boolean;
   audioOutputDevices?: AudioOutputDevice[];
   activeAudioDeviceId?: string;
   onSelectAudioOutputDevice?: (deviceId: string) => void;
@@ -118,6 +120,8 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
   karaokeHighlightMode = "fill",
   karaokeFontSize = "md",
   lyricsOffsetMs = 0,
+  dynamicMediaBackground = true,
+  animationsEnabled = true,
   audioOutputDevices = [],
   activeAudioDeviceId = "",
   onSelectAudioOutputDevice,
@@ -263,6 +267,8 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
         radioVolumePercent={radioVolumePercent}
         audioOutputDevices={audioOutputDevices}
         activeAudioDeviceId={activeAudioDeviceId}
+        dynamicMediaBackground={dynamicMediaBackground}
+        animationsEnabled={animationsEnabled}
         onSelectAudioOutputDevice={onSelectAudioOutputDevice}
         onToggleLyrics={onToggleLyrics}
         onToggleRadio={onToggleRadio}
@@ -286,6 +292,7 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
           lyricsOffsetMs={lyricsOffsetMs}
           karaokeHighlightMode={karaokeHighlightMode}
           karaokeFontSize={karaokeFontSize}
+          dynamicMediaBackground={dynamicMediaBackground}
           hasKaraokeTarget={hasKaraokeTarget}
           canSeekKaraokeLine={canSeekKaraokeLine}
           radioActiveStation={radioActiveStation}
