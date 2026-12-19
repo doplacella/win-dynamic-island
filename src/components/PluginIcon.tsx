@@ -455,7 +455,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             condition={cond}
             isDay={isDay}
             style="meteocons"
-            className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105"
+            className="wdi-no-stroke-scale h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105"
           />
         );
       }

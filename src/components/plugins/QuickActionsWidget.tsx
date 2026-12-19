@@ -163,6 +163,11 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
               !onToggleAirplaneMode
             }
             onClick={() => onToggleAirplaneMode?.()}
+            title={
+              quickActions.airplaneModeActive
+                ? quickActions.airplaneRestoreHint || "Disattiva Modalità Aereo"
+                : "Disattiva temporaneamente le radio attive ricordando lo stato"
+            }
             className={`flex flex-col items-start justify-between rounded-xl border p-2 text-left transition cursor-pointer disabled:opacity-40 ${
               quickActions.airplaneModeActive
                 ? "border-amber-500/45 bg-amber-500/18 text-amber-900 dark:text-amber-100"
@@ -193,8 +198,12 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
             </div>
             <div className="mt-1.5">
               <div className="text-[10px] font-bold leading-tight">Aereo</div>
-              <div className="text-[8.5px] opacity-65">
-                {quickActions.airplaneModeActive ? "Radio off" : "Wireless on"}
+              <div className="truncate text-[8.5px] opacity-65">
+                {quickActions.airplaneModeActive
+                  ? quickActions.airplaneRestoreHint
+                    ? quickActions.airplaneRestoreHint.replace("Ripristina: ", "Off · ")
+                    : "Radio off"
+                  : "Wireless on"}
               </div>
             </div>
           </button>
@@ -380,7 +389,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
             </svg>
             <div className="mt-1.5">
               <div className="text-[10px] font-bold leading-tight">Non disturbare</div>
-              <div className="text-[8.5px] opacity-65">Sessioni Focus</div>
+              <div className="text-[8.5px] opacity-65">Apri Focus ↗</div>
             </div>
           </button>
         )}

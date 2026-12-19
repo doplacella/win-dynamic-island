@@ -1393,6 +1393,15 @@ export const UtilitiesSystemSettings: React.FC<{ ctx: SettingsSectionsContext }>
                     })}
                   </div>
                 </div>
+                {googleContacts.truncated && (
+                  <div className="rounded-xl border border-sky-500/25 bg-sky-500/10 px-2.5 py-1.5 text-[10.5px] font-medium text-sky-900 dark:text-sky-200">
+                    Limite di sicurezza raggiunto: mostrati i primi{" "}
+                    <span className="font-bold">
+                      {googleContacts.items.length.toLocaleString("it-IT")}
+                    </span>{" "}
+                    contatti Google (fino a 10.000).
+                  </div>
+                )}
                 {(contactsPrefs.nameFormat ?? "lastFirst") === "lastFirst" &&
                   googleContacts.items.length > 0 &&
                   googleContacts.items.every(
@@ -1648,14 +1657,18 @@ export const UtilitiesSystemSettings: React.FC<{ ctx: SettingsSectionsContext }>
                   <div className="text-xs font-semibold">Modalità Aereo (radio wireless)</div>
                   <div className="text-[11px] opacity-60">
                     {quickActions.airplaneModeActive
-                      ? "Tutte le radio wireless disattivate"
-                      : "Attiva per spegnere insieme Wi-Fi, Bluetooth e rete mobile"}
+                      ? quickActions.airplaneRestoreHint
+                        ? `Radio spente · ${quickActions.airplaneRestoreHint}`
+                        : "Tutte le radio wireless disattivate"
+                      : "Spegne le radio attive ricordando quali ripristinare all'uscita"}
                   </div>
                 </div>
                 <button
                   type="button"
                   disabled={
-                    (!quickActions.wifiAvailable && !quickActions.bluetoothAvailable) ||
+                    (!quickActions.wifiAvailable &&
+                      !quickActions.bluetoothAvailable &&
+                      !quickActions.airplaneModeActive) ||
                     quickBusyAction === "airplane"
                   }
                   onClick={toggleAirplaneMode}

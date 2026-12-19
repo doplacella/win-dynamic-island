@@ -264,6 +264,99 @@ export function resolveBarShadowFilter(
   return `drop-shadow(0 ${offsetY}px ${blurPx}px rgba(0, 0, 0, ${alpha}))`;
 }
 
+export interface ResolvedIconVisibility {
+  /** 0 = barra opaca o quasi, 1 = barra completamente trasparente */
+  boost: number;
+  /** Spessore tratto SVG per icone principali da 1.75px (1.75 → 2.15) */
+  strokeWidth: number;
+  /** Spessore tratto SVG per icone utilità da 2px (2.00 → 2.35) */
+  strokeWidthBold: number;
+  /** Spessore tratto SVG per icona espandi pillola da 2.2px (2.20 → 2.50) */
+  strokeWidthHeavy: number;
+  /** Riempimento duotone interno (undefined sotto soglia per preservare gli stati attivi/riposo) */
+  duotoneFillOpacity: number | undefined;
+  /** Alone drop-shadow opposto al colore delle icone per staccare dallo sfondo desktop */
+  dropShadow: string | undefined;
+  /** Sfondo micro-capsula discreta dietro la singola icona ad alta trasparenza */
+  chipBg: string | undefined;
+  /** Bordo sottile della micro-capsula */
+  chipBorder: string | undefined;
+  /** Colore separatore verticale potenziato */
+  dividerColor: string | undefined;
+}
+
+/**
+ * Calcola il rinforzo automatico di visibilità delle icone all'aumentare della trasparenza.
+ * Nota: barOpacity è 100 = opaca e 0 = trasparente (usa opacityToTransparencyPercent).
+ * isLightForeground: true se la barra usa icone chiare (surfaceVisuals.isDarkSurface === true).
+ */
+export function resolveIconVisibility(
+  barOpacity: number,
+  isLightForeground: boolean
+): ResolvedIconVisibility {
+  const transparencyPercent = opacityToTransparencyPercent(barOpacity);
+  // Attivazione morbida oltre il 20% di trasparenza, picco pieno tra 95% e 100%
+  const raw = Math.max(0, Math.min(1, (transparencyPercent - 20) / 75));
+  const boost = raw * raw * (3 - 2 * raw); // smoothstep
+
+  const strokeWidth = Number((1.75 + boost * 0.4).toFixed(2));
+  const strokeWidthBold = Number((2.0 + boost * 0.35).toFixed(2));
+  const strokeWidthHeavy = Number((2.2 + boost * 0.3).toFixed(2));
+
+  if (boost <= 0.01) {
+    return {
+      boost: 0,
+      strokeWidth: 1.75,
+      strokeWidthBold: 2.0,
+      strokeWidthHeavy: 2.2,
+      duotoneFillOpacity: undefined,
+      dropShadow: undefined,
+      chipBg: undefined,
+      chipBorder: undefined,
+      dividerColor: undefined,
+    };
+  }
+
+  const duotoneFillOpacity =
+    boost >= 0.2 ? Number((0.18 + ((boost - 0.2) / 0.8) * 0.22).toFixed(3)) : undefined;
+
+  const primaryAlpha = Number((boost * (isLightForeground ? 0.88 : 0.92)).toFixed(3));
+  const haloAlpha = Number((boost * (isLightForeground ? 0.56 : 0.62)).toFixed(3));
+  const dropShadow = isLightForeground
+    ? `drop-shadow(0 1px 2px rgba(0, 0, 0, ${primaryAlpha})) drop-shadow(0 0 6px rgba(0, 0, 0, ${haloAlpha}))`
+    : `drop-shadow(0 1px 2px rgba(255, 255, 255, ${primaryAlpha})) drop-shadow(0 0 6px rgba(255, 255, 255, ${haloAlpha}))`;
+
+  // Micro-capsula progressiva oltre ~35% di trasparenza (mantiene trasparente il resto della barra)
+  const chipFactor = Math.max(0, Math.min(1, (boost - 0.14) / 0.86));
+  const chipAlpha = Number((chipFactor * (isLightForeground ? 0.42 : 0.56)).toFixed(3));
+  const borderAlpha = Number((Math.max(0, boost - 0.22) * (isLightForeground ? 0.24 : 0.22)).toFixed(3));
+  const dividerAlpha = Number((0.18 + boost * (isLightForeground ? 0.34 : 0.32)).toFixed(3));
+
+  return {
+    boost,
+    strokeWidth,
+    strokeWidthBold,
+    strokeWidthHeavy,
+    duotoneFillOpacity,
+    dropShadow,
+    chipBg:
+      chipAlpha > 0.01
+        ? isLightForeground
+          ? `rgba(10, 10, 14, ${chipAlpha})`
+          : `rgba(255, 255, 255, ${chipAlpha})`
+        : undefined,
+    chipBorder:
+      borderAlpha > 0.01
+        ? isLightForeground
+          ? `rgba(255, 255, 255, ${borderAlpha})`
+          : `rgba(15, 23, 42, ${borderAlpha})`
+        : undefined,
+    dividerColor: isLightForeground
+      ? `rgba(255, 255, 255, ${dividerAlpha})`
+      : `rgba(15, 23, 42, ${dividerAlpha})`,
+  };
+}
+
 export function resolveSurfaceVisuals(
   surfaceTheme: BarSurfaceTheme | undefined,
   effectiveTheme: "light" | "dark",

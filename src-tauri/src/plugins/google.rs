@@ -244,6 +244,8 @@ pub struct GoogleContactsPayload {
     pub contacts_error: Option<String>,
     pub last_sync_unix: i64,
     pub items: Vec<GoogleContactItem>,
+    #[serde(default)]
+    pub truncated: bool,
 }
 
 pub struct GoogleState {
@@ -751,6 +753,7 @@ fn clear_session_files_and_state(
             contacts_error: None,
             last_sync_unix: 0,
             items: Vec::new(),
+            truncated: false,
         };
         cg.clone()
     };
@@ -910,7 +913,7 @@ fn process_contacts_fetch_result(
     contacts: &Arc<Mutex<GoogleContactsPayload>>,
     paths: GooglePathsRef<'_>,
     contacts_dirty: &Arc<AtomicBool>,
-    fetched: Result<Vec<GoogleContactItem>, ContactsFetchError>,
+    fetched: Result<(Vec<GoogleContactItem>, bool), ContactsFetchError>,
 ) -> ContactsSyncOutcome {
     if let Err(ContactsFetchError::ProjectMismatch(msg)) = fetched {
         let (ws_snap, c_snap) = clear_session_files_and_state(
@@ -928,11 +931,12 @@ fn process_contacts_fetch_result(
     let prev_c = cg.clone();
     cg.authenticated = true;
     match fetched {
-        Ok(items) => {
+        Ok((items, truncated)) => {
             cg.has_contacts_access = true;
             cg.contacts_error = None;
             cg.last_sync_unix = Utc::now().timestamp();
             cg.items = items;
+            cg.truncated = truncated;
             if let Ok(json) = serde_json::to_string(&*cg) {
                 let _ = fs::write(paths.contacts_path, json);
             }
@@ -2169,11 +2173,24 @@ pub struct UpdateCalendarEventInput {
     pub event_id: String,
     #[serde(default)]
     pub calendar_id: Option<String>,
+    #[serde(default)]
+    pub destination_calendar_id: Option<String>,
     pub title: String,
     pub date_iso: String,
     pub start_time: Option<String>,
     pub duration_minutes: u32,
     pub is_all_day: bool,
+}
+
+fn canonicalize_calendar_id(raw: &str, calendars: &[CalendarListItem]) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed == "primary" {
+        return "primary".to_string();
+    }
+    if calendars.iter().any(|c| c.primary && c.id == trimmed) {
+        return "primary".to_string();
+    }
+    trimmed.to_string()
 }
 
 fn validate_calendar_event_id(raw: &str) -> Result<String, String> {
@@ -2199,6 +2216,7 @@ pub async fn update_google_calendar_event(
     let UpdateCalendarEventInput {
         event_id,
         calendar_id,
+        destination_calendar_id,
         title,
         date_iso,
         start_time,
@@ -2206,7 +2224,11 @@ pub async fn update_google_calendar_event(
         is_all_day,
     } = input;
     let clean_id = validate_calendar_event_id(&event_id)?;
-    let target_cal_id = sanitize_calendar_id(calendar_id.as_deref());
+    let source_cal_id = sanitize_calendar_id(calendar_id.as_deref());
+    let requested_dest_cal_id = destination_calendar_id
+        .as_deref()
+        .map(|s| sanitize_calendar_id(Some(s)))
+        .unwrap_or_else(|| source_cal_id.clone());
     let clean_title = title.trim().to_string();
     if clean_title.is_empty() {
         return Err("Inserisci il titolo dell'evento.".to_string());
@@ -2294,7 +2316,7 @@ pub async fn update_google_calendar_event(
         "start": start_obj,
         "end": end_obj,
     });
-    let url = format!("{}/{clean_id}", calendar_events_url(&target_cal_id));
+    let url = format!("{}/{clean_id}", calendar_events_url(&source_cal_id));
     let resp = client
         .patch(&url)
         .bearer_auth(&access_token)
@@ -2321,40 +2343,87 @@ pub async fn update_google_calendar_event(
         return Err(format!("Errore modifica evento ({status}): {err_body}"));
     }
 
-    let updated_raw: RawCalendarEvent = resp.json().await.map_err(|e| e.to_string())?;
+    let mut final_raw: RawCalendarEvent = resp.json().await.map_err(|e| e.to_string())?;
+    let (src_canon, dst_canon) = {
+        let g = state.payload.lock().unwrap();
+        (
+            canonicalize_calendar_id(&source_cal_id, &g.calendars),
+            canonicalize_calendar_id(&requested_dest_cal_id, &g.calendars),
+        )
+    };
+
+    let mut final_cal_id = src_canon.clone();
+    let mut move_error_msg: Option<String> = None;
+
+    if dst_canon != src_canon {
+        let move_url = format!(
+            "{}/{clean_id}/move",
+            calendar_events_url(&source_cal_id)
+        );
+        match client
+            .post(&move_url)
+            .bearer_auth(&access_token)
+            .query(&[("destination", requested_dest_cal_id.as_str())])
+            .header("Content-Length", "0")
+            .send()
+            .await
+        {
+            Ok(move_resp) if move_resp.status().is_success() => {
+                if let Ok(moved_raw) = move_resp.json::<RawCalendarEvent>().await {
+                    final_raw = moved_raw;
+                }
+                final_cal_id = dst_canon;
+            }
+            Ok(move_resp) => {
+                let st = move_resp.status();
+                let body = move_resp.text().await.unwrap_or_default();
+                let detail = parse_google_api_error(&body)
+                    .message
+                    .unwrap_or_else(|| "verifica permessi del calendario di destinazione".to_string());
+                move_error_msg = Some(format!(
+                    "Contenuto salvato, ma spostamento non riuscito (HTTP {st}): {detail}"
+                ));
+            }
+            Err(e) => {
+                move_error_msg = Some(format!(
+                    "Contenuto salvato, ma spostamento non riuscito: {e}"
+                ));
+            }
+        }
+    }
+
     let (cal_name_opt, cal_color_opt) = {
         let g = state.payload.lock().unwrap();
         g.calendars
             .iter()
-            .find(|c| c.id == target_cal_id || (c.primary && target_cal_id == "primary"))
+            .find(|c| c.id == final_cal_id || (c.primary && final_cal_id == "primary"))
             .map(|c| (Some(c.summary.clone()), c.background_color.clone()))
             .unwrap_or((None, None))
     };
     let updated_item = CalendarEventItem {
-        id: updated_raw.id,
-        calendar_id: target_cal_id,
+        id: final_raw.id,
+        calendar_id: final_cal_id,
         calendar_name: cal_name_opt,
         calendar_color: cal_color_opt,
-        title: updated_raw.summary.unwrap_or(clean_title),
+        title: final_raw.summary.unwrap_or(clean_title),
         date_iso: parsed_date.format("%Y-%m-%d").to_string(),
         end_date_iso: end_date_iso_out,
         time_range: time_range_out,
         starts_in_minutes: None,
         is_all_day,
         is_past: false,
-        meet_link: updated_raw.hangout_link,
-        html_link: updated_raw.html_link,
+        meet_link: final_raw.hangout_link,
+        html_link: final_raw.html_link,
     };
 
     let ws_snap = {
         let mut guard = state.payload.lock().unwrap();
         guard.can_write_calendar = true;
         guard.last_error = None;
-        if let Some(slot) = guard.events.iter_mut().find(|e| e.id == updated_item.id) {
-            *slot = updated_item.clone();
-        } else {
-            guard.events.push(updated_item.clone());
-        }
+        guard
+            .events
+            .retain(|e| e.id != clean_id && e.id != updated_item.id);
+        guard.events.push(updated_item.clone());
         guard.events.sort_by(|a, b| {
             a.date_iso
                 .cmp(&b.date_iso)
@@ -2364,6 +2433,10 @@ pub async fn update_google_calendar_event(
     };
     let _ = app.emit("google:update", &ws_snap);
     state.refresh_notify.notify_one();
+
+    if let Some(err) = move_error_msg {
+        return Err(err);
+    }
     Ok(updated_item)
 }
 
@@ -2622,6 +2695,7 @@ fn set_contacts_missing_auth(
         contacts_error: None,
         last_sync_unix: 0,
         items: Vec::new(),
+        truncated: false,
     };
     cg.clone()
 }
@@ -2804,15 +2878,19 @@ fn parse_google_api_error(body: &str) -> ParsedGoogleApiError {
     }
 }
 
+const MAX_GOOGLE_CONTACTS: usize = 10_000;
+const MAX_GOOGLE_CONTACTS_PAGES: usize = 15;
+
 async fn fetch_google_contacts(
     client: &reqwest::Client,
     access_token: &str,
     configured_project_num: Option<&str>,
-) -> Result<Vec<GoogleContactItem>, ContactsFetchError> {
+) -> Result<(Vec<GoogleContactItem>, bool), ContactsFetchError> {
     let mut collected: Vec<GoogleContactItem> = Vec::new();
     let mut page_token: Option<String> = None;
+    let mut truncated = false;
 
-    for _page in 0..2 {
+    for page_idx in 0..MAX_GOOGLE_CONTACTS_PAGES {
         let mut req = client
             .get(PEOPLE_CONNECTIONS_URL)
             .bearer_auth(access_token)
@@ -2916,7 +2994,8 @@ async fn fetch_google_contacts(
             .map_err(|e| ContactsFetchError::Other(format!("Errore lettura contatti Google: {e}")))?;
 
         if let Some(connections) = parsed.connections {
-            for person in connections {
+            let connections_len = connections.len();
+            for (person_idx, person) in connections.into_iter().enumerate() {
                 let resource_name = person.resource_name.unwrap_or_default();
                 if resource_name.is_empty() {
                     continue;
@@ -3055,18 +3134,27 @@ async fn fetch_google_contacts(
                     is_starred,
                 });
 
-                if collected.len() >= 2000 {
+                if collected.len() >= MAX_GOOGLE_CONTACTS {
+                    if person_idx + 1 < connections_len {
+                        truncated = true;
+                    }
                     break;
                 }
             }
         }
 
-        if collected.len() >= 2000 {
+        page_token = parsed.next_page_token.filter(|s| !s.trim().is_empty());
+        if collected.len() >= MAX_GOOGLE_CONTACTS {
+            if page_token.is_some() {
+                truncated = true;
+            }
             break;
         }
-        page_token = parsed.next_page_token.filter(|s| !s.trim().is_empty());
         if page_token.is_none() {
             break;
+        }
+        if page_idx + 1 >= MAX_GOOGLE_CONTACTS_PAGES {
+            truncated = true;
         }
     }
 
@@ -3084,7 +3172,7 @@ async fn fetch_google_contacts(
         b.is_starred.cmp(&a.is_starred).then_with(|| ka.cmp(&kb))
     });
 
-    Ok(collected)
+    Ok((collected, truncated))
 }
 
 #[tauri::command]

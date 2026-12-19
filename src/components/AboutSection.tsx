@@ -82,7 +82,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     summary:
       "Controlla la riproduzione multimediale, visualizza i testi sincronizzati e regola l'audio per singola applicazione.",
     steps: [
-      "Media Control (SMTC) mostra tre sezioni simmetriche: controlli player a sinistra, palco Karaoke sincronizzato al centro ed elenco Web Radio italiane (icone maginetweb-arch/TVITALIA) a destra. Selezionando una radio in elenco, la riproduzione si sposta nel Player a sinistra (con pausa, stop, cambio stazione e volume) e il palco Karaoke centrale legge automaticamente titolo/artista trasmessi dallo stream (metadati ICY) mostrando il testo su LRCLIB; clicca su una strofa o usa −/+ per sincronizzare la diretta, oppure usa ✎ per cercare manualmente.",
+      "Media Control (SMTC) mostra tre sezioni simmetriche: controlli player a sinistra (incluso supporto HLS .m3u8 tramite hls.js), palco Karaoke sincronizzato al centro ed elenco Web Radio italiane (icone maginetweb-arch/TVITALIA) a destra. Selezionando una radio in elenco, la riproduzione si sposta nel Player a sinistra (con pausa, stop, cambio stazione e volume) e il palco Karaoke centrale legge automaticamente titolo/artista trasmessi dallo stream (metadati ICY) mostrando il testo su LRCLIB; clicca su una strofa o usa −/+ per sincronizzare la diretta, oppure usa ✎ per cercare manualmente.",
       "In Impostazioni → Media Control puoi scegliere quali lettori controllare, sincronizzare le icone TVITALIA e decidere quali stazioni radio lasciare nella tendina Media.",
       "Controlli Volume offre lo spettro audio in tempo reale, il cambio rapido del dispositivo di uscita e lo slider indipendente per ogni applicazione con audio attivo.",
     ],
@@ -111,7 +111,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
       "Sincronizza appuntamenti, crea nuovi eventi con link Meet e consulta i file modificati su Drive.",
     steps: [
       "L'accesso a Google è centralizzato in un unico pulsante sotto il nome dell'app nelle Impostazioni ('Accedi a' + icona Google / 'Accesso eseguito' + foto profilo): il modale mostra sempre il numero di progetto e la sorgente del Client ID, e azzera automaticamente il token se cambia il progetto.",
-      "In Google Calendar puoi alternare vista Mese e Settimana, creare nuovi eventi ('+ Nuovo'), modificarli inline (✎), eliminarli con conferma rapida e personalizzare l'anticipo avviso Live Activity (2/5/10/15 min).",
+      "In Google Calendar trovi il badge delle mail Gmail non lette sull'icona della barra (con contatore cliccabile a destra dell'ora nel pannello), il supporto ai calendari secondari (calendarList) con spostamento tra calendari in modifica (✎), vista Mese/Settimana, creazione/eliminazione rapida e avviso Live Activity (2/5/10/15 min).",
       "In File Recenti & Drive visualizzi sia i file locali di Windows sia i file recenti su Il mio Drive e nei Drive condivisi, con il nome dell'ultimo autore.",
       "In Impostazioni → File Recenti & Drive → Google Drive puoi scegliere puntualmente quali singoli Drive condivisi monitorare.",
     ],
@@ -155,7 +155,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     steps: [
       "Apri il pannello Strumenti File dalla barra: scegli uno strumento tramite le tessere grandi oppure trascina direttamente i file sulla linguetta.",
       "Ogni file elaborato viene salvato nella cartella di origine (con suffisso automatico anti-sovrascrittura); se la cartella non è scrivibile o non è disponibile, l'app chiede dove salvare.",
-      "Da Area di Appoggio File puoi inviare i file parcheggiati direttamente agli Strumenti File con il pulsante 'Strumenti →'.",
+      "Durante le elaborazioni è visibile la barra di avanzamento live; puoi trascinare fuori i file risultanti o quelli nell'Area di Appoggio direttamente verso Esplora Risorse e il Desktop (drag nativo OLE Win32), oppure usare '→ Mensola' e 'Strumenti →'.",
     ],
     targetSection: "filetools",
     targetLabel: "Configura Strumenti File",
@@ -167,7 +167,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     summary:
       "Personalizza estetica, colore d'accento, fisica delle animazioni ed esporta le tue impostazioni.",
     steps: [
-      "In Aspetto & Motion puoi attivare la sfocatura Acrylic reale dietro la barra curva (DirectComposition), regolare intensità e morbidezza dell'ombra, gestire gli effetti GPU di Step 3 (sfondi meteo WebGL2/Canvas 2D, spettro audio con peak-hold, copertina sfocata dinamica nel Player/Karaoke e morphing liquido SVG), scegliere tra 6 stili di superficie e trasparenza 0%–100%. La finestra Impostazioni mantiene invece sempre lo sfondo solido e i colori chiari/scuri del dispositivo.",
+      "In Aspetto & Motion puoi attivare la sfocatura Acrylic reale dietro la barra curva (DirectComposition), regolare intensità e morbidezza dell'ombra, gestire gli effetti GPU di Step 3 (sfondi meteo WebGL2/Canvas 2D, spettro audio con peak-hold, copertina sfocata dinamica nel Player/Karaoke e morphing liquido SVG), scegliere tra 6 stili di superficie e trasparenza 0%–100% (con rinforzo automatico di tratto, alone e micro-capsule delle icone ad alta trasparenza). La finestra Impostazioni mantiene invece sempre lo sfondo solido e i colori chiari/scuri del dispositivo.",
       "Nel widget Meteo Locale trovi il meteo di oggi affiancato all'arco solare e il pulsante '7 giorni' per aprire le previsioni settimanali con barra termica; nelle impostazioni puoi scegliere tra le Icone Lineari Attuali e il set colorato Meteocons.",
       "In Avvio, Risparmio & Backup puoi attivare l'avvio automatico con Windows, nascondere la barra nelle app a schermo intero ed esportare/importare l'intera configurazione in JSON.",
     ],
@@ -187,7 +187,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onNavigateSection,
   onOpenExternalUrl,
 }) => {
-  const [appVersion, setAppVersion] = useState<string>("0.63.0");
+  const [appVersion, setAppVersion] = useState<string>("0.64.0");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
   const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");

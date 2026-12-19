@@ -15,6 +15,7 @@ import {
   getAccentMeta,
   opacityToTransparencyPercent,
   resolveBarShadowFilter,
+  resolveIconVisibility,
   resolveSurfaceVisuals,
   transparencyPercentToOpacity,
 } from "../../utils/themeSkins";
@@ -818,6 +819,21 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                       appearance.barOpacity
                     );
                     const prevAcc = getAccentMeta(appearance.accentColor);
+                    const prevIconVis = resolveIconVisibility(
+                      appearance.barOpacity,
+                      prevVis.isDarkSurface
+                    );
+                    const prevIconVisStyle = {
+                      "--wdi-bar-icon-stroke": String(prevIconVis.strokeWidth),
+                      "--wdi-bar-icon-stroke-bold": String(prevIconVis.strokeWidthBold),
+                      "--wdi-bar-icon-stroke-heavy": String(prevIconVis.strokeWidthHeavy),
+                      "--wdi-bar-icon-fill-opacity": String(
+                        prevIconVis.duotoneFillOpacity ?? 0.18
+                      ),
+                      "--wdi-bar-icon-filter": prevIconVis.dropShadow ?? "none",
+                      "--wdi-bar-chip-bg": prevIconVis.chipBg ?? "transparent",
+                      "--wdi-bar-chip-border": prevIconVis.chipBorder ?? "transparent",
+                    } as React.CSSProperties;
                     const skinMeta =
                       BAR_SURFACE_THEMES.find(
                         (s) => s.id === (appearance.surfaceTheme ?? "adaptive")
@@ -921,17 +937,32 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                           );
                         })()}
 
-                        <div className="flex h-[34px] w-full shrink-0 items-center justify-center gap-2 px-4">
-                          <WeatherConditionGraphic
-                            condition="partly-cloudy"
-                            isDay
-                            style={appearance.weatherIconStyle ?? "classic"}
-                            className="h-4 w-4 shrink-0"
-                          />
-                          <span className="truncate text-[11px] font-semibold">
-                            {skinMeta.label} ·{" "}
-                            {opacityToTransparencyPercent(appearance.barOpacity)}%
-                          </span>
+                        <div
+                          style={prevIconVisStyle}
+                          className={`wdi-bar-icons flex h-[34px] w-full shrink-0 items-center justify-center gap-2 px-4 ${
+                            prevIconVis.duotoneFillOpacity !== undefined
+                              ? "wdi-duotone-boosted"
+                              : ""
+                          }`}
+                        >
+                          <div className="wdi-icon-chip flex items-center gap-1.5 rounded-full px-2 py-0.5">
+                            <span className="wdi-icon-glyph flex items-center gap-1.5">
+                              <WeatherConditionGraphic
+                                condition="partly-cloudy"
+                                isDay
+                                style={appearance.weatherIconStyle ?? "classic"}
+                                className={`h-4 w-4 shrink-0 ${
+                                  appearance.weatherIconStyle === "meteocons"
+                                    ? "wdi-no-stroke-scale"
+                                    : ""
+                                }`}
+                              />
+                              <span className="truncate text-[11px] font-semibold">
+                                {skinMeta.label} ·{" "}
+                                {opacityToTransparencyPercent(appearance.barOpacity)}%
+                              </span>
+                            </span>
+                          </div>
                         </div>
                         {previewExpanded && (
                           <div className="w-full px-3 pb-2.5">

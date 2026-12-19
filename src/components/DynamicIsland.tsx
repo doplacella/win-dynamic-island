@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -84,7 +84,7 @@ import {
   getContentMotionProps,
   getUltraMorphTransition,
 } from "../utils/motionPresets";
-import { getAccentMeta, opacityToTransparencyPercent, resolveBarShadowFilter, resolveScrollbarVars, resolveSurfaceVisuals } from "../utils/themeSkins";
+import { getAccentMeta, opacityToTransparencyPercent, resolveBarShadowFilter, resolveIconVisibility, resolveScrollbarVars, resolveSurfaceVisuals } from "../utils/themeSkins";
 import { WDI_NOISE_DATA_URI } from "../utils/noiseTexture";
 import { PluginIcon } from "./PluginIcon";
 import { WeatherConditionGraphic } from "./WeatherConditionGraphic";
@@ -1639,6 +1639,27 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   );
   const isHighTransparency =
     opacityToTransparencyPercent(appearancePrefs.barOpacity) >= 50;
+  const iconVisibility = useMemo(
+    () => resolveIconVisibility(appearancePrefs.barOpacity, surfaceVisuals.isDarkSurface),
+    [appearancePrefs.barOpacity, surfaceVisuals.isDarkSurface]
+  );
+  const iconVisibilityStyle = useMemo(
+    () =>
+      ({
+        height: COLLAPSED_HEIGHT,
+        "--wdi-bar-icon-stroke": String(iconVisibility.strokeWidth),
+        "--wdi-bar-icon-stroke-bold": String(iconVisibility.strokeWidthBold),
+        "--wdi-bar-icon-stroke-heavy": String(iconVisibility.strokeWidthHeavy),
+        "--wdi-bar-icon-fill-opacity": String(iconVisibility.duotoneFillOpacity ?? 0.18),
+        "--wdi-bar-icon-filter": iconVisibility.dropShadow ?? "none",
+        "--wdi-bar-chip-bg": iconVisibility.chipBg ?? "transparent",
+        "--wdi-bar-chip-border": iconVisibility.chipBorder ?? "transparent",
+        "--wdi-bar-divider-color":
+          iconVisibility.dividerColor ??
+          (surfaceVisuals.isDarkSurface ? "rgba(255, 255, 255, 0.15)" : "rgba(0, 0, 0, 0.15)"),
+      }) as React.CSSProperties,
+    [iconVisibility, surfaceVisuals.isDarkSurface]
+  );
   const accentMeta = getAccentMeta(appearancePrefs.accentColor);
   const notchScrollVars = resolveScrollbarVars(
     appearancePrefs.surfaceTheme,
@@ -1963,11 +1984,13 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 resetWheelSqueeze(true);
               }, 160);
             }}
-            style={{ height: COLLAPSED_HEIGHT }}
-            className="flex shrink-0 items-center justify-center gap-1 px-4"
+            style={iconVisibilityStyle}
+            className={`wdi-bar-icons flex shrink-0 items-center justify-center gap-1 px-4 ${
+              iconVisibility.duotoneFillOpacity !== undefined ? "wdi-duotone-boosted" : ""
+            }`}
           >
           {primaryBarPlugins.length === 0 ? (
-            <span className="px-1.5 text-[11px] font-semibold opacity-70">
+            <span className="wdi-icon-glyph px-1.5 text-[11px] font-semibold opacity-80">
               Dynamic Island
             </span>
           ) : (
@@ -2043,18 +2066,13 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                         }
                       : undefined
                   }
-                  className={`group relative flex h-7 w-7 select-none items-center justify-center rounded-full
+                  className={`wdi-icon-chip group relative flex h-7 w-7 select-none items-center justify-center rounded-full
                     ${
                       isDraggingThis
-                        ? "bg-black/15 shadow-md ring-1 ring-current/40 cursor-grabbing transition-none dark:bg-white/20"
-                        : "transition-transform duration-150 cursor-pointer"
-                    }
-                    ${
-                      !isDraggingThis && isActive
-                        ? "scale-105"
-                        : !isDraggingThis
-                        ? "hover:bg-black/[0.06] dark:hover:bg-white/10"
-                        : ""
+                        ? "wdi-chip-active bg-black/15 shadow-md ring-1 ring-current/40 cursor-grabbing transition-none dark:bg-white/20"
+                        : isActive
+                        ? "wdi-chip-active transition-transform duration-150 cursor-pointer scale-105"
+                        : "transition-transform duration-150 cursor-pointer hover:bg-black/[0.06] dark:hover:bg-white/10"
                     }`}
                 >
                   {!isDraggingThis && isActive && (
@@ -2068,29 +2086,31 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                       className="pointer-events-none absolute inset-0 rounded-full bg-black/10 dark:bg-white/15"
                     />
                   )}
-                  <PluginIcon
-                    id={plugin.id}
-                    media={media}
-                    volume={volume}
-                    pomodoro={pomodoro}
-                    weather={weather}
-                    sysmon={sysmon}
-                    network={network}
-                    battery={battery}
-                    calendarHasUpcoming={calendarHasUpcoming}
-                    isHighlighted={isActive}
-                    screenshotCount={screenshots.items.length}
-                    clipboardCount={clipboard.items.length}
-                    pendingNotesCount={pendingNotesCount}
-                    whatsappUnreadCount={whatsapp.unreadCount}
-                    gmailUnreadCount={gmailUnreadCount}
-                    dropshelfCount={dropShelf.items.length}
-                    isDropTargetOver={isDragOverBar}
-                    micInUse={meetings.micInUse}
-                    cameraInUse={meetings.cameraInUse}
-                    micMuted={meetings.micMuted}
-                    weatherIconStyle={appearancePrefs.weatherIconStyle}
-                  />
+                  <span className="wdi-icon-glyph relative flex items-center justify-center">
+                    <PluginIcon
+                      id={plugin.id}
+                      media={media}
+                      volume={volume}
+                      pomodoro={pomodoro}
+                      weather={weather}
+                      sysmon={sysmon}
+                      network={network}
+                      battery={battery}
+                      calendarHasUpcoming={calendarHasUpcoming}
+                      isHighlighted={isActive}
+                      screenshotCount={screenshots.items.length}
+                      clipboardCount={clipboard.items.length}
+                      pendingNotesCount={pendingNotesCount}
+                      whatsappUnreadCount={whatsapp.unreadCount}
+                      gmailUnreadCount={gmailUnreadCount}
+                      dropshelfCount={dropShelf.items.length}
+                      isDropTargetOver={isDragOverBar}
+                      micInUse={meetings.micInUse}
+                      cameraInUse={meetings.cameraInUse}
+                      micMuted={meetings.micMuted}
+                      weatherIconStyle={appearancePrefs.weatherIconStyle}
+                    />
+                  </span>
                 </button>
               );
             })
@@ -2114,18 +2134,18 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 setPinnedPlugin(null);
                 setOverflowOpen((v) => !v);
               }}
-              className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-extrabold transition cursor-pointer ${
+              className={`wdi-icon-chip flex h-7 w-7 items-center justify-center rounded-full text-xs font-extrabold transition cursor-pointer ${
                 isOverflowDrawerVisible
-                  ? "bg-black/12 dark:bg-white/18"
+                  ? "wdi-chip-active bg-black/12 dark:bg-white/18"
                   : "text-zinc-900 hover:bg-black/10 dark:text-white dark:hover:bg-white/15"
               }`}
             >
-              ⋯
+              <span className="wdi-icon-glyph leading-none">⋯</span>
             </button>
           )}
 
           {/* Separatore verticale */}
-          <div className="mx-0.5 h-4 w-px bg-black/15 dark:bg-white/15" />
+          <div className="wdi-bar-divider mx-0.5 h-4 w-px" />
 
           {/* Icona Modalità riposo Ultra-compatta (spegne i widget per risparmiare memoria) */}
           <button
@@ -2140,21 +2160,23 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
               e.stopPropagation();
               beginSmoothCollapseToUltra();
             }}
-            className="group flex h-7 w-7 items-center justify-center rounded-full text-zinc-900 transition-all cursor-pointer hover:bg-black/10 dark:text-white dark:hover:bg-white/15"
+            className="wdi-icon-chip group flex h-7 w-7 items-center justify-center rounded-full text-zinc-900 transition-all cursor-pointer hover:bg-black/10 dark:text-white dark:hover:bg-white/15"
           >
-            <svg
-              className="h-4 w-4 transition-colors duration-200 group-hover:text-indigo-500 dark:group-hover:text-indigo-400"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"
-              />
-            </svg>
+            <span className="wdi-icon-glyph flex items-center justify-center">
+              <svg
+                className="h-4 w-4 transition-colors duration-200 group-hover:text-indigo-500 dark:group-hover:text-indigo-400"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"
+                />
+              </svg>
+            </span>
           </button>
 
           {/* Icona ingranaggio Impostazioni */}
@@ -2170,22 +2192,24 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
               e.stopPropagation();
               openSettings("bar");
             }}
-            className="group flex h-7 w-7 items-center justify-center rounded-full text-zinc-900 transition-all cursor-pointer hover:bg-black/10 dark:text-white dark:hover:bg-white/15"
+            className="wdi-icon-chip group flex h-7 w-7 items-center justify-center rounded-full text-zinc-900 transition-all cursor-pointer hover:bg-black/10 dark:text-white dark:hover:bg-white/15"
           >
-            <svg
-              className="h-4 w-4 transition-all duration-300 group-hover:rotate-45 group-hover:text-sky-500 dark:group-hover:text-sky-400"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-            >
-              <circle cx="12" cy="12" r="3" />
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
-              />
-            </svg>
+            <span className="wdi-icon-glyph flex items-center justify-center">
+              <svg
+                className="h-4 w-4 transition-all duration-300 group-hover:rotate-45 group-hover:text-sky-500 dark:group-hover:text-sky-400"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+              >
+                <circle cx="12" cy="12" r="3" />
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+                />
+              </svg>
+            </span>
           </button>
           </motion.div>
           {isCollapsingToUltra && (
@@ -3395,6 +3419,23 @@ const UltraCompactPill: React.FC<{
   );
   const isHighTransparency =
     opacityToTransparencyPercent(appearancePrefs.barOpacity) >= 50;
+  const ultraIconVis = useMemo(
+    () => resolveIconVisibility(appearancePrefs.barOpacity, surfaceVisuals.isDarkSurface),
+    [appearancePrefs.barOpacity, surfaceVisuals.isDarkSurface]
+  );
+  const ultraIconVisStyle = useMemo(
+    () =>
+      ({
+        "--wdi-bar-icon-stroke": String(ultraIconVis.strokeWidth),
+        "--wdi-bar-icon-stroke-bold": String(ultraIconVis.strokeWidthBold),
+        "--wdi-bar-icon-stroke-heavy": String(ultraIconVis.strokeWidthHeavy),
+        "--wdi-bar-icon-fill-opacity": String(ultraIconVis.duotoneFillOpacity ?? 0.18),
+        "--wdi-bar-icon-filter": ultraIconVis.dropShadow ?? "none",
+        "--wdi-bar-chip-bg": ultraIconVis.chipBg ?? "transparent",
+        "--wdi-bar-chip-border": ultraIconVis.chipBorder ?? "transparent",
+      }) as React.CSSProperties,
+    [ultraIconVis]
+  );
 
   return (
     <div className="relative flex h-screen w-screen items-start justify-center pt-0 m-0">
@@ -3613,7 +3654,10 @@ const UltraCompactPill: React.FC<{
                 ? { duration: 0.13, ease: [0.4, 0, 1, 1] }
                 : { duration: 0.22, delay: morphFromBar ? 0.04 : 0, ease: [0.22, 1, 0.36, 1] }
             }
-            className="flex h-full shrink-0 items-center justify-center gap-1.5 px-3 whitespace-nowrap"
+            style={ultraIconVisStyle}
+            className={`wdi-bar-icons flex h-full shrink-0 items-center justify-center gap-1.5 px-3 whitespace-nowrap ${
+              ultraIconVis.duotoneFillOpacity !== undefined ? "wdi-duotone-boosted" : ""
+            }`}
           >
             {compactPrefs.enabled && compactPrefs.showPrivacyLeds && (
               <UltraPrivacyPill
@@ -3661,21 +3705,23 @@ const UltraCompactPill: React.FC<{
               />
             )}
 
-            <div className="flex items-center gap-1.5 pl-0.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-zinc-400 transition-colors group-hover:bg-sky-500 dark:bg-zinc-500 dark:group-hover:bg-sky-400" />
-              <svg
-                className="h-3.5 w-3.5 text-zinc-700 transition-transform duration-200 group-hover:scale-110 group-hover:text-sky-500 dark:text-zinc-300 dark:group-hover:text-sky-400"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"
-                />
-              </svg>
+            <div className="wdi-icon-chip flex h-[18px] items-center gap-1.5 rounded-full px-1.5">
+              <span className="wdi-icon-glyph flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-zinc-500 transition-colors group-hover:bg-sky-500 dark:bg-zinc-300 dark:group-hover:bg-sky-400" />
+                <svg
+                  className="h-3.5 w-3.5 text-zinc-800 transition-transform duration-200 group-hover:scale-110 group-hover:text-sky-500 dark:text-zinc-100 dark:group-hover:text-sky-400"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"
+                  />
+                </svg>
+              </span>
             </div>
           </motion.div>
         </div>

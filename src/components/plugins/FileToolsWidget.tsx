@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
+import { beginPointerNativeDrag } from "../../utils/nativeDrag";
 import {
   BatchRenameOptions,
   FileToolId,
@@ -248,6 +249,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
   const [pdfSubMode, setPdfSubMode] = useState<"merge" | "extract">("merge");
   const [pageRange, setPageRange] = useState<string>("1-2");
 
+  const suppressOutClickRef = useRef(false);
   const activeMeta = TOOL_CARDS.find((t) => t.id === activeTool) ?? null;
 
   const renamePreviewList = useMemo(() => {
@@ -461,28 +463,53 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
           </div>
           {result.outputPaths.length > 0 && (
             <div className="flex flex-wrap items-center gap-1">
-              {result.outputPaths.slice(0, 6).map((outFp) => {
-                const fileUri = `file:///${outFp.replace(/\\/g, "/").replace(/^\/+/, "")}`;
-                return (
-                  <button
-                    key={outFp}
-                    type="button"
-                    draggable
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData("text/uri-list", fileUri);
-                      e.dataTransfer.setData("text/plain", outFp);
-                      e.dataTransfer.effectAllowed = "copy";
-                    }}
-                    onClick={() => {
-                      if (result.outputDir) onOpenFolder(result.outputDir);
-                    }}
-                    title={`${outFp} · Trascina verso app compatibili o clicca per aprire la cartella`}
-                    className="max-w-[130px] truncate rounded bg-white/70 px-1.5 py-0.5 text-[8px] font-semibold text-emerald-900 ring-1 ring-emerald-600/20 hover:bg-white dark:bg-zinc-900/60 dark:text-emerald-200 dark:ring-emerald-400/25 cursor-grab active:cursor-grabbing"
-                  >
-                    {baseName(outFp)}
-                  </button>
-                );
-              })}
+              {result.outputPaths.length > 1 && (
+                <button
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    suppressOutClickRef.current = false;
+                    beginPointerNativeDrag(e, result.outputPaths, () => {
+                      suppressOutClickRef.current = true;
+                    });
+                  }}
+                  onClick={() => {
+                    if (suppressOutClickRef.current) {
+                      suppressOutClickRef.current = false;
+                      return;
+                    }
+                    if (result.outputDir) onOpenFolder(result.outputDir);
+                  }}
+                  title={`Trascina tutti i ${result.outputPaths.length} file verso Esplora Risorse, Desktop o altre app`}
+                  className="select-none rounded bg-emerald-600/18 px-1.5 py-0.5 text-[8px] font-bold text-emerald-900 ring-1 ring-emerald-600/30 hover:bg-emerald-600/28 dark:text-emerald-200 dark:ring-emerald-400/35 cursor-grab active:cursor-grabbing"
+                >
+                  ⋮⋮ Tutti ({result.outputPaths.length})
+                </button>
+              )}
+              {result.outputPaths.slice(0, 6).map((outFp) => (
+                <button
+                  key={outFp}
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    suppressOutClickRef.current = false;
+                    beginPointerNativeDrag(e, [outFp], () => {
+                      suppressOutClickRef.current = true;
+                    });
+                  }}
+                  onClick={() => {
+                    if (suppressOutClickRef.current) {
+                      suppressOutClickRef.current = false;
+                      return;
+                    }
+                    if (result.outputDir) onOpenFolder(result.outputDir);
+                  }}
+                  title={`${outFp} · Trascina in Esplora Risorse/Desktop (drag nativo OLE) o clicca per aprire la cartella`}
+                  className="max-w-[130px] select-none truncate rounded bg-white/75 px-1.5 py-0.5 text-[8px] font-semibold text-emerald-900 ring-1 ring-emerald-600/20 hover:bg-white dark:bg-zinc-900/60 dark:text-emerald-200 dark:ring-emerald-400/25 cursor-grab active:cursor-grabbing"
+                >
+                  {baseName(outFp)}
+                </button>
+              ))}
               {result.outputPaths.length > 6 && (
                 <span className="text-[8px] font-semibold opacity-75">
                   +{result.outputPaths.length - 6} altri

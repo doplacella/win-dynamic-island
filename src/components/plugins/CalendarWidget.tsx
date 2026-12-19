@@ -327,6 +327,13 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
         setNewTitle("");
         setNewAllDay(false);
         setNewAddMeet(false);
+        const defaultTarget =
+          writableCalendars.some((c) => c.primary)
+            ? "primary"
+            : writableCalendars[0]
+            ? writableCalendars[0].id
+            : "primary";
+        setNewCalendarId(defaultTarget);
         setNewDateIso(selectedIso);
         setNewStartTime(getNextRoundedHalfHour(new Date()));
       }
@@ -338,8 +345,18 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
     setCreateError(null);
     setCreateSuccess(null);
     setConfirmDeleteId(null);
+    const rawSrcCal = ev.calendarId || "primary";
+    const matchedCal = (google.calendars ?? []).find(
+      (c) => c.id === rawSrcCal || (c.primary && rawSrcCal === "primary")
+    );
+    const canonicalSrc = matchedCal
+      ? matchedCal.primary
+        ? "primary"
+        : matchedCal.id
+      : rawSrcCal;
     setEditingEventId(ev.id);
-    setEditingCalendarId(ev.calendarId || "primary");
+    setEditingCalendarId(canonicalSrc);
+    setNewCalendarId(canonicalSrc);
     setNewTitle(ev.title);
     setNewDateIso(ev.dateIso);
     setNewAllDay(ev.isAllDay);
@@ -377,16 +394,20 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
       setCreatingEvent(true);
       setCreateError(null);
       if (editingEventId && onUpdateEvent) {
+        const moved =
+          Boolean(newCalendarId) &&
+          newCalendarId !== (editingCalendarId || "primary");
         await onUpdateEvent({
           eventId: editingEventId,
           calendarId: editingCalendarId || "primary",
+          destinationCalendarId: newCalendarId || editingCalendarId || "primary",
           title: newTitle.trim(),
           dateIso: newDateIso || selectedIso,
           startTime: newAllDay ? null : newStartTime,
           durationMinutes: newDuration,
           isAllDay: newAllDay,
         });
-        setCreateSuccess("Evento aggiornato!");
+        setCreateSuccess(moved ? "Evento aggiornato e spostato!" : "Evento aggiornato!");
       } else if (onCreateEvent) {
         await onCreateEvent({
           calendarId: newCalendarId || "primary",
@@ -429,6 +450,11 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
   const writableCalendars = (google.calendars ?? []).filter(
     (c) => c.accessRole === "owner" || c.accessRole === "writer"
   );
+  const canMoveEditingEvent =
+    Boolean(editingEventId) &&
+    writableCalendars.some(
+      (c) => (c.primary ? "primary" : c.id) === (editingCalendarId || "primary")
+    );
 
   return (
     <div
@@ -780,18 +806,29 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                   className="w-full rounded-lg border border-indigo-500/25 bg-white px-2 py-1 text-[10.5px] font-medium outline-none focus:border-indigo-500 dark:bg-zinc-950"
                 />
 
-                {!editingEventId && writableCalendars.length > 1 && (
-                  <GlassSelect
-                    value={newCalendarId}
-                    onChange={setNewCalendarId}
-                    options={writableCalendars.map((c) => ({
-                      value: c.primary ? "primary" : c.id,
-                      label: c.primary ? `${c.summary} (Principale)` : c.summary,
-                    }))}
-                    ariaLabel="Calendario di destinazione"
-                    size="xs"
-                    className="w-full"
-                  />
+                {writableCalendars.length > 1 && (!editingEventId || canMoveEditingEvent) && (
+                  <div className="space-y-0.5">
+                    {editingEventId && (
+                      <div className="px-0.5 text-[8px] font-semibold opacity-65">
+                        Calendario (sposta se cambiato)
+                      </div>
+                    )}
+                    <GlassSelect
+                      value={newCalendarId}
+                      onChange={setNewCalendarId}
+                      options={writableCalendars.map((c) => ({
+                        value: c.primary ? "primary" : c.id,
+                        label: c.primary ? `${c.summary} (Principale)` : c.summary,
+                      }))}
+                      ariaLabel={
+                        editingEventId
+                          ? "Sposta evento in un altro calendario"
+                          : "Calendario di destinazione"
+                      }
+                      size="xs"
+                      className="w-full"
+                    />
+                  </div>
                 )}
 
                 <div className="flex items-center gap-1">

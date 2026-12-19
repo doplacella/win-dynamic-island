@@ -9,6 +9,7 @@ const EMPTY_QA: QuickActionsPayload = {
   wifiAvailable: false,
   wifiEnabled: false,
   airplaneModeActive: false,
+  airplaneRestoreHint: null,
   recycleBinItems: 0,
   recycleBinSizeMb: 0,
 };

@@ -1,5 +1,6 @@
 mod acrylic;
 mod autostart;
+mod drag_out;
 mod hit_test;
 mod hotkeys;
 mod http_client;
@@ -8,6 +9,7 @@ mod tray;
 mod vibrancy;
 
 use autostart::{is_autostart_enabled, set_autostart_enabled};
+use drag_out::start_native_file_drag;
 use hit_test::{
     set_hide_in_fullscreen, spawn_cursor_hit_tester, LogicalRect, SharedHitBox,
     SharedWindowTransform, WindowTransform,
@@ -685,6 +687,7 @@ pub fn run() {
             get_notch_acrylic_status,
             update_notch_backdrop_geometry,
             update_interactive_bounds,
+            start_native_file_drag,
             quit_app,
             get_system_settings,
             toggle_autostart,

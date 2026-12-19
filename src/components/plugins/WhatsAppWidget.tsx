@@ -617,6 +617,12 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                 )}
               </div>
 
+              {contacts.truncated && !contacts.contactsError && (
+                <div className="mt-1 rounded-md border border-sky-500/25 bg-sky-500/10 px-1.5 py-0.5 text-[8px] font-medium text-sky-800 dark:text-sky-200">
+                  Mostrati i primi {contacts.items.length.toLocaleString("it-IT")} contatti Google.
+                </div>
+              )}
+
               {contacts.contactsError && (
                 <div className="mt-1 flex items-start justify-between gap-1.5 rounded-md border border-amber-500/25 bg-amber-500/15 px-1.5 py-1 text-[8.5px] font-semibold leading-snug text-amber-900 dark:text-amber-200">
                   <span className="min-w-0 flex-1 break-words">

@@ -1,8 +1,10 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use windows::core::w;
 use windows::Devices::Radios::{Radio, RadioKind, RadioState};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
@@ -17,6 +19,15 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SendMessageW, HWND_BROADCAST, SC_MONITORPOWER, WM_SYSCOMMAND,
 };
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct SavedAirplaneSnapshot {
+    active: bool,
+    restore_wifi: bool,
+    restore_bluetooth: bool,
+    restore_mobile: bool,
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct QuickActionsPayload {
@@ -25,12 +36,49 @@ pub struct QuickActionsPayload {
     pub wifi_available: bool,
     pub wifi_enabled: bool,
     pub airplane_mode_active: bool,
+    pub airplane_restore_hint: Option<String>,
     pub recycle_bin_items: u64,
     pub recycle_bin_size_mb: f64,
 }
 
 pub struct QuickActionsState {
     pub current: Arc<Mutex<QuickActionsPayload>>,
+    airplane_snapshot: Arc<Mutex<SavedAirplaneSnapshot>>,
+    radio_state_path: PathBuf,
+}
+
+fn load_airplane_snapshot(path: &Path) -> SavedAirplaneSnapshot {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+fn save_airplane_snapshot(path: &Path, snap: &SavedAirplaneSnapshot) {
+    if let Ok(json) = serde_json::to_string_pretty(snap) {
+        let _ = fs::write(path, json);
+    }
+}
+
+fn format_restore_hint(snap: &SavedAirplaneSnapshot) -> Option<String> {
+    if !snap.active {
+        return None;
+    }
+    let mut parts: Vec<&str> = Vec::new();
+    if snap.restore_wifi {
+        parts.push("Wi-Fi");
+    }
+    if snap.restore_bluetooth {
+        parts.push("Bluetooth");
+    }
+    if snap.restore_mobile {
+        parts.push("Rete mobile");
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(format!("Ripristina: {}", parts.join(", ")))
+    }
 }
 
 fn query_recycle_bin_info() -> (u64, f64) {
@@ -103,25 +151,31 @@ fn query_radios_state() -> (bool, bool, bool, bool, bool) {
     }
 }
 
-fn read_quick_actions_payload() -> QuickActionsPayload {
+fn read_quick_actions_payload(snapshot: &SavedAirplaneSnapshot) -> QuickActionsPayload {
     let (bluetooth_available, bluetooth_enabled, wifi_available, wifi_enabled, airplane_mode_active) =
         query_radios_state();
     let (recycle_bin_items, recycle_bin_size_mb) = query_recycle_bin_info();
+    let airplane_restore_hint = if airplane_mode_active {
+        format_restore_hint(snapshot)
+    } else {
+        None
+    };
     QuickActionsPayload {
         bluetooth_available,
         bluetooth_enabled,
         wifi_available,
         wifi_enabled,
         airplane_mode_active,
+        airplane_restore_hint,
         recycle_bin_items,
         recycle_bin_size_mb,
     }
 }
 
-fn toggle_single_radio_kind(kind: RadioKind) -> Result<bool, String> {
+fn toggle_single_radio_kind(kind: RadioKind) -> Result<(bool, bool), String> {
     unsafe {
         let com_ok = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
-        let inner = (|| -> Result<bool, String> {
+        let inner = (|| -> Result<(bool, bool), String> {
             let op = Radio::GetRadiosAsync()
                 .map_err(|e| format!("Impossibile accedere alle radio di sistema: {e}"))?;
             let radios = op
@@ -129,6 +183,7 @@ fn toggle_single_radio_kind(kind: RadioKind) -> Result<bool, String> {
                 .map_err(|e| format!("Errore lettura adattatori radio: {e}"))?;
             let count = radios.Size().unwrap_or(0);
             let mut toggled = false;
+            let mut turned_on = false;
 
             for i in 0..count {
                 if let Ok(radio) = radios.GetAt(i) {
@@ -142,11 +197,14 @@ fn toggle_single_radio_kind(kind: RadioKind) -> Result<bool, String> {
                         if let Ok(set_op) = radio.SetStateAsync(target) {
                             let _ = set_op.get();
                             toggled = true;
+                            if target == RadioState::On {
+                                turned_on = true;
+                            }
                         }
                     }
                 }
             }
-            Ok(toggled)
+            Ok((toggled, turned_on))
         })();
         if com_ok {
             CoUninitialize();
@@ -155,21 +213,51 @@ fn toggle_single_radio_kind(kind: RadioKind) -> Result<bool, String> {
     }
 }
 
+fn clear_snapshot_if_active(state: &QuickActionsState) -> SavedAirplaneSnapshot {
+    let mut guard = state.airplane_snapshot.lock().unwrap();
+    if guard.active {
+        *guard = SavedAirplaneSnapshot::default();
+        save_airplane_snapshot(&state.radio_state_path, &guard);
+    }
+    guard.clone()
+}
+
 pub fn init_quickactions(app: AppHandle) -> QuickActionsState {
+    let data_dir = app
+        .path()
+        .app_data_dir()
+        .unwrap_or_else(|_| std::env::temp_dir());
+    let _ = fs::create_dir_all(&data_dir);
+    let radio_state_path = data_dir.join("quickactions_radio_state.json");
+    let initial_snapshot = load_airplane_snapshot(&radio_state_path);
+
     let current = Arc::new(Mutex::new(QuickActionsPayload::default()));
+    let airplane_snapshot = Arc::new(Mutex::new(initial_snapshot));
     let current_clone = current.clone();
+    let snap_clone = airplane_snapshot.clone();
+    let path_clone = radio_state_path.clone();
 
     std::thread::spawn(move || {
         // Esegue una sola scansione iniziale in background dopo l'avvio
         std::thread::sleep(Duration::from_millis(800));
         if !crate::is_widgets_paused() {
-            let initial = read_quick_actions_payload();
+            let mut snap_val = snap_clone.lock().unwrap().clone();
+            let initial = read_quick_actions_payload(&snap_val);
+            if !initial.airplane_mode_active && snap_val.active {
+                snap_val = SavedAirplaneSnapshot::default();
+                *snap_clone.lock().unwrap() = snap_val.clone();
+                save_airplane_snapshot(&path_clone, &snap_val);
+            }
             *current_clone.lock().unwrap() = initial.clone();
             let _ = app.emit("quickactions:update", &initial);
         }
     });
 
-    QuickActionsState { current }
+    QuickActionsState {
+        current,
+        airplane_snapshot,
+        radio_state_path,
+    }
 }
 
 #[tauri::command]
@@ -182,7 +270,13 @@ pub fn refresh_quickactions(
     app: AppHandle,
     state: State<'_, QuickActionsState>,
 ) -> QuickActionsPayload {
-    let next = read_quick_actions_payload();
+    let mut snap = state.airplane_snapshot.lock().unwrap().clone();
+    let next = read_quick_actions_payload(&snap);
+    if !next.airplane_mode_active && snap.active {
+        snap = SavedAirplaneSnapshot::default();
+        *state.airplane_snapshot.lock().unwrap() = snap;
+        save_airplane_snapshot(&state.radio_state_path, &SavedAirplaneSnapshot::default());
+    }
     *state.current.lock().unwrap() = next.clone();
     let _ = app.emit("quickactions:update", &next);
     next
@@ -193,11 +287,18 @@ pub fn toggle_bluetooth_radio(
     app: AppHandle,
     state: State<'_, QuickActionsState>,
 ) -> Result<QuickActionsPayload, String> {
-    if !toggle_single_radio_kind(RadioKind::Bluetooth)? {
+    let (toggled, turned_on) = toggle_single_radio_kind(RadioKind::Bluetooth)?;
+    if !toggled {
         return Err("Nessun adattatore Bluetooth rilevato sul PC".to_string());
     }
 
-    let next = read_quick_actions_payload();
+    let snap = if turned_on {
+        clear_snapshot_if_active(&state)
+    } else {
+        state.airplane_snapshot.lock().unwrap().clone()
+    };
+
+    let next = read_quick_actions_payload(&snap);
     *state.current.lock().unwrap() = next.clone();
     let _ = app.emit("quickactions:update", &next);
     Ok(next)
@@ -208,11 +309,18 @@ pub fn toggle_wifi_radio(
     app: AppHandle,
     state: State<'_, QuickActionsState>,
 ) -> Result<QuickActionsPayload, String> {
-    if !toggle_single_radio_kind(RadioKind::WiFi)? {
+    let (toggled, turned_on) = toggle_single_radio_kind(RadioKind::WiFi)?;
+    if !toggled {
         return Err("Nessun adattatore Wi-Fi rilevato sul PC".to_string());
     }
 
-    let next = read_quick_actions_payload();
+    let snap = if turned_on {
+        clear_snapshot_if_active(&state)
+    } else {
+        state.airplane_snapshot.lock().unwrap().clone()
+    };
+
+    let next = read_quick_actions_payload(&snap);
     *state.current.lock().unwrap() = next.clone();
     let _ = app.emit("quickactions:update", &next);
     Ok(next)
@@ -223,17 +331,21 @@ pub fn toggle_airplane_mode(
     app: AppHandle,
     state: State<'_, QuickActionsState>,
 ) -> Result<QuickActionsPayload, String> {
-    let toggled: Result<bool, String> = unsafe {
+    let prev_snapshot = state.airplane_snapshot.lock().unwrap().clone();
+
+    let outcome: Result<(bool, SavedAirplaneSnapshot), String> = unsafe {
         let com_ok = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
-        let inner = (|| -> Result<bool, String> {
+        let inner = (|| -> Result<(bool, SavedAirplaneSnapshot), String> {
             let op = Radio::GetRadiosAsync()
                 .map_err(|e| format!("Impossibile accedere alle radio di sistema: {e}"))?;
             let radios = op
                 .get()
                 .map_err(|e| format!("Errore lettura adattatori radio: {e}"))?;
             let count = radios.Size().unwrap_or(0);
-            let mut list: Vec<Radio> = Vec::new();
-            let mut any_on = false;
+            let mut list: Vec<(Radio, RadioKind, bool)> = Vec::new();
+            let mut wifi_on = false;
+            let mut bt_on = false;
+            let mut mobile_on = false;
 
             for i in 0..count {
                 if let Ok(radio) = radios.GetAt(i) {
@@ -242,32 +354,69 @@ pub fn toggle_airplane_mode(
                             || kind == RadioKind::Bluetooth
                             || kind == RadioKind::MobileBroadband
                         {
-                            if radio.State() == Ok(RadioState::On) {
-                                any_on = true;
+                            let is_on = radio.State() == Ok(RadioState::On);
+                            if is_on {
+                                if kind == RadioKind::WiFi {
+                                    wifi_on = true;
+                                } else if kind == RadioKind::Bluetooth {
+                                    bt_on = true;
+                                } else if kind == RadioKind::MobileBroadband {
+                                    mobile_on = true;
+                                }
                             }
-                            list.push(radio);
+                            list.push((radio, kind, is_on));
                         }
                     }
                 }
             }
 
             if list.is_empty() {
-                return Ok(false);
+                return Ok((false, prev_snapshot.clone()));
             }
 
-            let target = if any_on {
-                RadioState::Off
-            } else {
-                RadioState::On
-            };
+            let any_on = wifi_on || bt_on || mobile_on;
             let mut changed = false;
-            for radio in list {
-                if let Ok(set_op) = radio.SetStateAsync(target) {
-                    let _ = set_op.get();
-                    changed = true;
+
+            if any_on {
+                // Salva esattamente quali radio erano attive prima di spegnerle
+                let next_snap = SavedAirplaneSnapshot {
+                    active: true,
+                    restore_wifi: wifi_on,
+                    restore_bluetooth: bt_on,
+                    restore_mobile: mobile_on,
+                };
+                for (radio, _, is_on) in list {
+                    if is_on {
+                        if let Ok(set_op) = radio.SetStateAsync(RadioState::Off) {
+                            let _ = set_op.get();
+                            changed = true;
+                        }
+                    }
                 }
+                Ok((changed, next_snap))
+            } else {
+                // Uscita da Modalità Aereo: ripristina solo le radio salvate (fallback: tutte se assente)
+                let use_saved = prev_snapshot.active
+                    && (prev_snapshot.restore_wifi
+                        || prev_snapshot.restore_bluetooth
+                        || prev_snapshot.restore_mobile);
+                for (radio, kind, _) in list {
+                    let should_enable = if use_saved {
+                        (kind == RadioKind::WiFi && prev_snapshot.restore_wifi)
+                            || (kind == RadioKind::Bluetooth && prev_snapshot.restore_bluetooth)
+                            || (kind == RadioKind::MobileBroadband && prev_snapshot.restore_mobile)
+                    } else {
+                        true
+                    };
+                    if should_enable {
+                        if let Ok(set_op) = radio.SetStateAsync(RadioState::On) {
+                            let _ = set_op.get();
+                            changed = true;
+                        }
+                    }
+                }
+                Ok((changed, SavedAirplaneSnapshot::default()))
             }
-            Ok(changed)
         })();
         if com_ok {
             CoUninitialize();
@@ -275,11 +424,15 @@ pub fn toggle_airplane_mode(
         inner
     };
 
-    if !toggled? {
+    let (changed, next_snap) = outcome?;
+    if !changed {
         return Err("Nessun adattatore wireless controllabile rilevato sul PC".to_string());
     }
 
-    let next = read_quick_actions_payload();
+    *state.airplane_snapshot.lock().unwrap() = next_snap.clone();
+    save_airplane_snapshot(&state.radio_state_path, &next_snap);
+
+    let next = read_quick_actions_payload(&next_snap);
     *state.current.lock().unwrap() = next.clone();
     let _ = app.emit("quickactions:update", &next);
     Ok(next)
@@ -294,7 +447,8 @@ pub fn empty_system_recycle_bin(
     unsafe {
         let _ = SHEmptyRecycleBinW(None, None, flags);
     }
-    let next = read_quick_actions_payload();
+    let snap = state.airplane_snapshot.lock().unwrap().clone();
+    let next = read_quick_actions_payload(&snap);
     *state.current.lock().unwrap() = next.clone();
     let _ = app.emit("quickactions:update", &next);
     Ok(next)

@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useRef } from "react";
 import { DropShelfItem, DropShelfStatePayload } from "../../types/plugins";
+import { beginPointerNativeDrag } from "../../utils/nativeDrag";
 
 function shelfBadgeStyle(item: DropShelfItem): { label: string; color: string } {
   const shortExt = item.extension.slice(0, 4) || "FILE";
@@ -85,6 +86,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
   onSendToFileTools,
 }) => {
   const count = shelf.items.length;
+  const suppressClickRef = useRef(false);
 
   return (
     <div
@@ -102,9 +104,20 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
             Area di Appoggio
           </span>
           {count > 0 && (
-            <span className="rounded bg-cyan-500/20 px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums text-cyan-800 dark:text-cyan-200">
-              {count} · {shelf.totalSizeLabel}
-            </span>
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                beginPointerNativeDrag(
+                  e,
+                  shelf.items.map((it) => it.filePath)
+                );
+              }}
+              title="Trascina fuori tutti i file parcheggiati verso Esplora Risorse o il Desktop"
+              className="select-none rounded bg-cyan-500/20 px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums text-cyan-800 hover:bg-cyan-500/30 dark:text-cyan-200 cursor-grab active:cursor-grabbing"
+            >
+              ⋮⋮ {count} · {shelf.totalSizeLabel}
+            </button>
           )}
         </div>
 
@@ -183,9 +196,22 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
               return (
                 <div
                   key={item.id}
-                  onClick={() => onOpenItem(item.filePath)}
-                  title={`${item.filePath}\nClicca per aprire`}
-                  className="group flex items-center justify-between gap-1.5 rounded-xl border border-black/5 bg-white/70 px-2 py-1 transition hover:bg-cyan-500/15 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-cyan-500/15 cursor-pointer"
+                  onPointerDown={(e) => {
+                    if ((e.target as HTMLElement).closest("button")) return;
+                    suppressClickRef.current = false;
+                    beginPointerNativeDrag(e, [item.filePath], () => {
+                      suppressClickRef.current = true;
+                    });
+                  }}
+                  onClick={() => {
+                    if (suppressClickRef.current) {
+                      suppressClickRef.current = false;
+                      return;
+                    }
+                    onOpenItem(item.filePath);
+                  }}
+                  title={`${item.filePath}\nTrascina verso Esplora Risorse/Desktop (OLE) o clicca per aprire`}
+                  className="group flex select-none items-center justify-between gap-1.5 rounded-xl border border-black/5 bg-white/70 px-2 py-1 transition hover:bg-cyan-500/15 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-cyan-500/15 cursor-grab active:cursor-grabbing"
                 >
                   <div className="flex items-center gap-1.5 min-w-0 flex-1">
                     <span

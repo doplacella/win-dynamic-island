@@ -436,6 +436,7 @@ export interface CreateCalendarEventInput {
 export interface UpdateCalendarEventInput {
   eventId: string;
   calendarId?: string | null;
+  destinationCalendarId?: string | null;
   title: string;
   dateIso: string;
   startTime: string | null;
@@ -580,6 +581,7 @@ export interface QuickActionsPayload {
   wifiAvailable?: boolean;
   wifiEnabled?: boolean;
   airplaneModeActive?: boolean;
+  airplaneRestoreHint?: string | null;
   recycleBinItems: number;
   recycleBinSizeMb: number;
 }
@@ -648,6 +650,7 @@ export interface GoogleContactsPayload {
   contactsError: string | null;
   lastSyncUnix: number;
   items: GoogleContactItem[];
+  truncated?: boolean;
 }
 
 export type ContactDefaultClickAction = "menu" | "whatsapp" | "email";

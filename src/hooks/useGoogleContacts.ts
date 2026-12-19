@@ -9,6 +9,7 @@ const EMPTY_CONTACTS: GoogleContactsPayload = {
   contactsError: null,
   lastSyncUnix: 0,
   items: [],
+  truncated: false,
 };
 
 export function useGoogleContacts() {
