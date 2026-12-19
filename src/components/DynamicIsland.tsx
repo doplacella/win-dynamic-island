@@ -2126,6 +2126,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                       setPinnedPlugin("notes");
                       setHoveredPlugin("notes");
                     }}
+                    onSendClipboardImageToShelf={(fp) => {
+                      addPathsToDropShelf([fp]);
+                    }}
                     shelf={dropShelf}
                     isDragOverBar={isDragOverBar}
                     isDropShelfBusy={isDropShelfBusy}

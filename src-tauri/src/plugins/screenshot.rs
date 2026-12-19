@@ -4,27 +4,36 @@ use image::imageops::FilterType;
 use image::{GenericImageView, ImageFormat, ImageReader};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
+use std::ffi::c_void;
 use std::fs;
 use std::io::Cursor;
 use std::mem::size_of;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
-
-static SCREENSHOT_DETAILED_CONSUMERS: AtomicU32 = AtomicU32::new(0);
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, State};
-use windows::core::{w, HSTRING};
-use windows::Win32::Foundation::HANDLE;
+use windows::core::{w, HSTRING, PCWSTR};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
 use windows::Win32::Graphics::Gdi::{BITMAPINFOHEADER, BI_RGB};
+use windows::Win32::Storage::FileSystem::{
+    CreateFileW, ReadDirectoryChangesW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OVERLAPPED,
+    FILE_NOTIFY_CHANGE_DIR_NAME, FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE,
+    FILE_NOTIFY_CHANGE_SIZE, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+};
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
 };
+use windows::Win32::System::IO::{CancelIo, GetOverlappedResult, OVERLAPPED};
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+use windows::Win32::System::Threading::{CreateEventW, ResetEvent, WaitForSingleObject};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
+static SCREENSHOT_DETAILED_CONSUMERS: AtomicU32 = AtomicU32::new(0);
 const CF_DIB: u32 = 8;
+const FILE_LIST_DIRECTORY_ACCESS: u32 = 0x0001;
+const HRESULT_ERROR_IO_PENDING: i32 = 0x8007_03E5_u32 as i32;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 struct StoredScreenshotConfig {
@@ -230,53 +239,150 @@ pub fn init_screenshot(app: &AppHandle) -> ScreenshotState {
     let custom_clone = custom_folder.clone();
     let cache_clone = cache.clone();
 
+    // Watcher nativo Win32 ReadDirectoryChangesW con I/O overlapped (0% CPU a riposo, reazione istantanea)
     std::thread::spawn(move || {
-        let mut last_dir_mtime: u128 = 0;
-        let mut last_folder_str = String::new();
-        let mut last_forced = std::time::Instant::now();
+        let notify_filter = FILE_NOTIFY_CHANGE_FILE_NAME
+            | FILE_NOTIFY_CHANGE_DIR_NAME
+            | FILE_NOTIFY_CHANGE_LAST_WRITE
+            | FILE_NOTIFY_CHANGE_SIZE;
+
+        let Ok(event) = (unsafe { CreateEventW(None, true, false, PCWSTR::null()) }) else {
+            eprintln!("[Screenshot] Impossibile creare evento Win32 per ReadDirectoryChangesW.");
+            return;
+        };
+
+        let mut buffer = vec![0u8; 8192];
+        let mut overlapped = OVERLAPPED::default();
+        let mut watched_dir: Option<(String, HANDLE)> = None;
+        let mut pending = false;
+        let mut was_paused = false;
+
+        let rescan_and_emit = |folder: &Path| {
+            let next_state = {
+                let mut cache_guard = cache_clone.lock().unwrap();
+                scan_screenshots_dir(folder, &mut cache_guard, 12)
+            };
+            let mut guard = payload_clone.lock().unwrap();
+            if *guard != next_state {
+                *guard = next_state.clone();
+                let _ = app_handle.emit("screenshot:update", &next_state);
+            }
+        };
+
+        let arm_watch = |hdir: HANDLE, buf: &mut [u8], ov: &mut OVERLAPPED| -> bool {
+            unsafe {
+                let _ = ResetEvent(event);
+                *ov = OVERLAPPED::default();
+                ov.hEvent = event;
+                match ReadDirectoryChangesW(
+                    hdir,
+                    buf.as_mut_ptr().cast::<c_void>(),
+                    buf.len() as u32,
+                    false,
+                    notify_filter,
+                    None,
+                    Some(ov),
+                    None,
+                ) {
+                    Ok(()) => true,
+                    Err(err) => err.code().0 == HRESULT_ERROR_IO_PENDING,
+                }
+            }
+        };
+
+        let release_watch = |watched: &mut Option<(String, HANDLE)>, is_pending: &mut bool, ov: &mut OVERLAPPED| {
+            if let Some((_, hdir)) = watched.take() {
+                unsafe {
+                    if *is_pending {
+                        let _ = CancelIo(hdir);
+                        let mut dummy = 0u32;
+                        let _ = GetOverlappedResult(hdir, &*ov, &mut dummy, true);
+                        *is_pending = false;
+                    }
+                    let _ = ResetEvent(event);
+                    let _ = CloseHandle(hdir);
+                }
+            }
+        };
 
         loop {
-            let detailed = SCREENSHOT_DETAILED_CONSUMERS.load(Ordering::SeqCst) > 0;
-            std::thread::sleep(Duration::from_secs(if detailed { 2 } else { 15 }));
             if crate::is_widgets_paused() {
+                was_paused = true;
+                std::thread::sleep(Duration::from_millis(800));
                 continue;
             }
 
             let custom = custom_clone.lock().unwrap().clone();
             let folder = resolve_screenshots_folder(custom.as_deref());
             let folder_str = folder.to_string_lossy().to_string();
-            let dir_mtime = fs::metadata(&folder)
-                .ok()
-                .and_then(|m| m.modified().ok())
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_nanos())
-                .unwrap_or(0);
 
-            let force_interval = if detailed {
-                Duration::from_secs(15)
-            } else {
-                Duration::from_secs(60)
-            };
-            if folder_str == last_folder_str
-                && dir_mtime != 0
-                && dir_mtime == last_dir_mtime
-                && last_forced.elapsed() < force_interval
-            {
-                continue;
+            if was_paused {
+                was_paused = false;
+                rescan_and_emit(&folder);
             }
-            last_folder_str = folder_str;
-            last_dir_mtime = dir_mtime;
-            last_forced = std::time::Instant::now();
 
-            let next_state = {
-                let mut cache_guard = cache_clone.lock().unwrap();
-                scan_screenshots_dir(&folder, &mut cache_guard, 12)
-            };
+            let needs_reopen = watched_dir
+                .as_ref()
+                .map(|(p, _)| p != &folder_str)
+                .unwrap_or(true);
 
-            let mut guard = payload_clone.lock().unwrap();
-            if *guard != next_state {
-                *guard = next_state.clone();
-                let _ = app_handle.emit("screenshot:update", &next_state);
+            if needs_reopen {
+                release_watch(&mut watched_dir, &mut pending, &mut overlapped);
+                let wide = HSTRING::from(folder_str.as_str());
+                let open_res = unsafe {
+                    CreateFileW(
+                        &wide,
+                        FILE_LIST_DIRECTORY_ACCESS,
+                        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                        None,
+                        OPEN_EXISTING,
+                        FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED,
+                        HANDLE(std::ptr::null_mut()),
+                    )
+                };
+                match open_res {
+                    Ok(hdir) if !hdir.is_invalid() => {
+                        if arm_watch(hdir, &mut buffer, &mut overlapped) {
+                            watched_dir = Some((folder_str, hdir));
+                            pending = true;
+                            rescan_and_emit(&folder);
+                        } else {
+                            unsafe {
+                                let _ = CloseHandle(hdir);
+                            }
+                            std::thread::sleep(Duration::from_secs(4));
+                            continue;
+                        }
+                    }
+                    _ => {
+                        std::thread::sleep(Duration::from_secs(4));
+                        continue;
+                    }
+                }
+            }
+
+            let active_hdir = watched_dir.as_ref().map(|(_, h)| *h);
+            if let Some(hdir) = active_hdir {
+                let wait = unsafe { WaitForSingleObject(event, 2000) };
+                if wait == WAIT_OBJECT_0 {
+                    let mut bytes_transferred = 0u32;
+                    unsafe {
+                        let _ = GetOverlappedResult(hdir, &overlapped, &mut bytes_transferred, false);
+                        let _ = ResetEvent(event);
+                    }
+                    pending = false;
+
+                    // Breve debounce per lasciare completare la scrittura del PNG da Strumento di cattura
+                    let detailed = SCREENSHOT_DETAILED_CONSUMERS.load(Ordering::SeqCst) > 0;
+                    std::thread::sleep(Duration::from_millis(if detailed { 180 } else { 260 }));
+                    rescan_and_emit(&folder);
+
+                    if arm_watch(hdir, &mut buffer, &mut overlapped) {
+                        pending = true;
+                    } else {
+                        release_watch(&mut watched_dir, &mut pending, &mut overlapped);
+                    }
+                }
             }
         }
     });

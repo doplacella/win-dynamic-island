@@ -5,6 +5,7 @@ import { ClipboardStatePayload } from "../types/plugins";
 
 const EMPTY_CLIPBOARD_STATE: ClipboardStatePayload = {
   trackingEnabled: true,
+  saveImages: true,
   maxItems: 20,
   items: [],
 };
@@ -76,6 +77,12 @@ export function useClipboard() {
       .catch(console.error);
   }, []);
 
+  const setSaveImages = useCallback((enabled: boolean) => {
+    invoke<ClipboardStatePayload>("set_clipboard_save_images", { enabled })
+      .then(setClipboard)
+      .catch(console.error);
+  }, []);
+
   const setMaxItems = useCallback((maxItems: number) => {
     invoke<ClipboardStatePayload>("set_clipboard_max_items", { maxItems })
       .then(setClipboard)
@@ -90,6 +97,7 @@ export function useClipboard() {
     deleteItem,
     clearHistory,
     setTracking,
+    setSaveImages,
     setMaxItems,
   };
 }

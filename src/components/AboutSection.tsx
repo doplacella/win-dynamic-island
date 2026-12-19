@@ -139,7 +139,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     summary:
       "Incolla testi copiati a sinistra, parcheggia file trascinati a destra e gestisci gli screenshot in un colpo d'occhio.",
     steps: [
-      "Appunti & Area di Appoggio unisce due sezioni simmetriche in un'unica icona (Ctrl + Shift + V): Cronologia Appunti a sinistra (testi fissabili e incolla rapido) e Area di Appoggio File a destra.",
+      "Appunti & Area di Appoggio unisce due sezioni simmetriche in un'unica icona (Ctrl + Shift + V): Cronologia Appunti a sinistra (listener nativo AddClipboardFormatListener, testi e immagini CF_DIB con miniature, fissaggio, incolla rapido e →Mensola) e Area di Appoggio File a destra.",
       "Trascina file o cartelle verso il bordo superiore dello schermo per parcheggiarli automaticamente: poi copiali insieme ('Copia (N)'), comprimili in .zip sul Desktop o inviali a Strumenti File.",
       "Screenshot divide il pannello in due sezioni simmetriche (tasti ←/→/Canc): Cover-Flow 3D con Copia, Apri, → Mensola, → Strumenti ed Elimina a sinistra e tile rapidi a destra.",
     ],
@@ -187,7 +187,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onNavigateSection,
   onOpenExternalUrl,
 }) => {
-  const [appVersion, setAppVersion] = useState<string>("0.58.0");
+  const [appVersion, setAppVersion] = useState<string>("0.59.0");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
   const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");

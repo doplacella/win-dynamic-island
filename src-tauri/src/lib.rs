@@ -21,8 +21,8 @@ use plugins::battery::{
 };
 use plugins::clipboard::{
     clear_clipboard_history, delete_clipboard_item, get_clipboard_state, init_clipboard,
-    paste_clipboard_item, set_clipboard_max_items, set_clipboard_tracking,
-    toggle_pin_clipboard_item,
+    paste_clipboard_item, set_clipboard_max_items, set_clipboard_save_images,
+    set_clipboard_tracking, toggle_pin_clipboard_item,
 };
 use plugins::dropshelf::{
     add_files_to_drop_shelf, append_paths_internal, clear_drop_shelf, clear_dropshelf_on_exit,
@@ -793,6 +793,7 @@ pub fn run() {
             delete_clipboard_item,
             clear_clipboard_history,
             set_clipboard_tracking,
+            set_clipboard_save_images,
             set_clipboard_max_items,
         ])
         .setup(move |app| {

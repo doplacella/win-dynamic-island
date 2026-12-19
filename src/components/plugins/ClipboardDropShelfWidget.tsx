@@ -16,6 +16,7 @@ interface ClipboardDropShelfExpandedCardProps {
   onDeleteClipboardItem: (id: string) => void;
   onClearClipboardHistory: () => void;
   onSendClipboardToNotes?: (text: string) => void;
+  onSendClipboardImageToShelf?: (filePath: string) => void;
   shelf: DropShelfStatePayload;
   isDragOverBar: boolean;
   isDropShelfBusy: boolean;
@@ -42,6 +43,7 @@ export const ClipboardDropShelfExpandedCard: React.FC<
   onDeleteClipboardItem,
   onClearClipboardHistory,
   onSendClipboardToNotes,
+  onSendClipboardImageToShelf,
   shelf,
   isDragOverBar,
   isDropShelfBusy,
@@ -71,6 +73,7 @@ export const ClipboardDropShelfExpandedCard: React.FC<
         onDeleteItem={onDeleteClipboardItem}
         onClearHistory={onClearClipboardHistory}
         onSendToNotes={onSendClipboardToNotes}
+        onSendImageToShelf={onSendClipboardImageToShelf}
       />
 
       {/* SEZIONE DI DESTRA: Area di Appoggio File (Drop Shelf) */}

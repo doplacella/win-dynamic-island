@@ -521,13 +521,15 @@ export const SpotlightExpandedCard: React.FC<SpotlightExpandedCardProps> = ({
 
     if (scope === "all" || scope === "appunti") {
       for (const clip of clipboard.items) {
-        if (!q || clip.text.toLowerCase().includes(q)) {
+        const isImg = clip.itemType === "image";
+        const haystack = isImg ? `immagine img ${clip.preview}` : clip.text;
+        if (!q || haystack.toLowerCase().includes(q)) {
           list.push({
             id: `clip-${clip.id}`,
             category: "Appunti",
             badgeColor: "bg-orange-500/20 text-orange-700 dark:text-orange-300",
             title: clip.preview,
-            subtitle: `Copiato ${clip.timeLabel} · Clicca per incollare`,
+            subtitle: `${isImg ? "Immagine copiata" : "Copiato"} ${clip.timeLabel} · Clicca per incollare`,
             onExecute: () => {
               onTriggerClipboard(clip.id, true);
             },

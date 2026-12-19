@@ -468,11 +468,17 @@ export interface ScreenshotPreferences {
 
 export interface ClipboardItem {
   id: string;
+  itemType?: "text" | "image";
   text: string;
   preview: string;
   charCount: number;
   isMultiline: boolean;
   isUrl: boolean;
+  imageDataUrl?: string | null;
+  imageFilePath?: string | null;
+  imageWidth?: number | null;
+  imageHeight?: number | null;
+  imageHash?: string | null;
   pinned: boolean;
   copiedAtUnix: number;
   timeLabel: string;
@@ -480,6 +486,7 @@ export interface ClipboardItem {
 
 export interface ClipboardStatePayload {
   trackingEnabled: boolean;
+  saveImages?: boolean;
   maxItems: number;
   items: ClipboardItem[];
 }

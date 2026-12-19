@@ -13,6 +13,7 @@ interface ClipboardExpandedCardProps {
   onDeleteItem: (id: string) => void;
   onClearHistory: () => void;
   onSendToNotes?: (text: string) => void;
+  onSendImageToShelf?: (filePath: string) => void;
 }
 
 export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
@@ -24,13 +25,22 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
   onDeleteItem,
   onClearHistory,
   onSendToNotes,
+  onSendImageToShelf,
 }) => {
   const [query, setQuery] = useState("");
 
-  const filteredItems = query.trim()
-    ? clipboard.items.filter((item) =>
-        item.text.toLowerCase().includes(query.trim().toLowerCase())
-      )
+  const q = query.trim().toLowerCase();
+  const filteredItems = q
+    ? clipboard.items.filter((item) => {
+        if (item.itemType === "image") {
+          return (
+            "immagine".includes(q) ||
+            "img".includes(q) ||
+            item.preview.toLowerCase().includes(q)
+          );
+        }
+        return item.text.toLowerCase().includes(q);
+      })
     : clipboard.items;
 
   return (
@@ -75,37 +85,38 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filtra testi copiati..."
+            placeholder="Filtra testi o scrivi 'img'..."
             className="w-full rounded-lg border border-orange-500/30 bg-white/85 px-2 py-1 text-[10.5px] outline-none placeholder:opacity-55 focus:border-orange-500 dark:border-white/15 dark:bg-zinc-900/90"
           />
         </div>
       )}
 
-      {/* Elenco testi salvati */}
+      {/* Elenco testi e immagini salvati */}
       {filteredItems.length === 0 ? (
         <div className="my-1.5 flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-orange-500/35 bg-orange-500/[0.04] px-3 py-4 text-center">
           <div className="text-[11px] font-semibold opacity-80">
-            {query.trim()
-              ? "Nessun risultato"
-              : "Nessun testo negli appunti"}
+            {q ? "Nessun risultato" : "Cronologia appunti vuota"}
           </div>
           <div className="mt-0.5 text-[9.5px] opacity-75">
-            {query.trim()
+            {q
               ? "Prova con un altro termine di ricerca."
-              : "Copia un testo con Ctrl + C per salvarlo qui automaticamente."}
+              : "Copia un testo o un'immagine (Ctrl + C) per salvarli qui automaticamente."}
           </div>
         </div>
       ) : (
         <div className="mt-1.5 max-h-[168px] flex-1 space-y-1 overflow-y-auto pr-0.5">
           {filteredItems.map((item) => {
             const isFeedback = feedbackId === item.id;
+            const isImage = item.itemType === "image";
             return (
               <div
                 key={item.id}
                 onClick={() => onTriggerItem(item.id, prefs.autoPasteOnClick)}
                 title={
                   prefs.autoPasteOnClick
-                    ? "Clicca per incollare subito nella finestra attiva"
+                    ? isImage
+                      ? "Clicca per incollare l'immagine nella finestra attiva"
+                      : "Clicca per incollare subito nella finestra attiva"
                     : "Clicca per copiare negli appunti"
                 }
                 className={`group flex items-start justify-between gap-1.5 rounded-xl border px-2 py-1.5 transition cursor-pointer ${
@@ -117,31 +128,66 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                 }`}
               >
                 <div className="min-w-0 flex-1">
-                  <div className="line-clamp-2 break-all text-[10.5px] font-medium leading-snug">
-                    {item.preview}
-                  </div>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-[9px] opacity-75">
-                    {item.pinned && (
-                      <span className="font-bold text-orange-600 dark:text-orange-300">
-                        Fissato
-                      </span>
-                    )}
-                    {item.isUrl && (
-                      <span className="rounded bg-sky-500/20 px-1 font-bold text-sky-700 dark:text-sky-300">
-                        URL
-                      </span>
-                    )}
-                    <span>{item.timeLabel}</span>
-                    <span>· {item.charCount} car.</span>
-                    {isFeedback && (
-                      <span className="font-bold text-emerald-600 dark:text-emerald-300">
-                        {prefs.autoPasteOnClick ? "Incollato!" : "Copiato!"}
-                      </span>
-                    )}
-                  </div>
+                  {isImage ? (
+                    <div className="flex items-center gap-2">
+                      {item.imageDataUrl && (
+                        <img
+                          src={item.imageDataUrl}
+                          alt={item.preview}
+                          className="h-9 w-14 shrink-0 rounded-md border border-black/10 bg-white object-cover dark:border-white/15 dark:bg-zinc-900"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[10px] font-semibold leading-snug">
+                          {item.preview}
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[8.5px] opacity-75">
+                          {item.pinned && (
+                            <span className="font-bold text-orange-600 dark:text-orange-300">
+                              Fissato
+                            </span>
+                          )}
+                          <span className="rounded bg-violet-500/20 px-1 font-bold text-violet-700 dark:text-violet-300">
+                            IMG
+                          </span>
+                          <span>{item.timeLabel}</span>
+                          {isFeedback && (
+                            <span className="font-bold text-emerald-600 dark:text-emerald-300">
+                              {prefs.autoPasteOnClick ? "Incollata!" : "Copiata!"}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="line-clamp-2 break-all text-[10.5px] font-medium leading-snug">
+                        {item.preview}
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-1.5 text-[9px] opacity-75">
+                        {item.pinned && (
+                          <span className="font-bold text-orange-600 dark:text-orange-300">
+                            Fissato
+                          </span>
+                        )}
+                        {item.isUrl && (
+                          <span className="rounded bg-sky-500/20 px-1 font-bold text-sky-700 dark:text-sky-300">
+                            URL
+                          </span>
+                        )}
+                        <span>{item.timeLabel}</span>
+                        <span>· {item.charCount} car.</span>
+                        {isFeedback && (
+                          <span className="font-bold text-emerald-600 dark:text-emerald-300">
+                            {prefs.autoPasteOnClick ? "Incollato!" : "Copiato!"}
+                          </span>
+                        )}
+                      </div>
+                    </>
+                  )}
                 </div>
 
-                {/* Azioni rapide: Fissa, Copia solo, Elimina */}
+                {/* Azioni rapide: Fissa, Copia solo, →Note / →Mensola, Elimina */}
                 <div
                   onClick={(e) => e.stopPropagation()}
                   className="flex items-center gap-0.5 shrink-0"
@@ -193,7 +239,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                     </svg>
                   </button>
 
-                  {onSendToNotes && (
+                  {!isImage && onSendToNotes && (
                     <button
                       type="button"
                       onClick={() => onSendToNotes(item.text)}
@@ -201,6 +247,17 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                       className="rounded px-1 py-0.5 text-[8px] font-bold text-yellow-700 opacity-70 transition hover:bg-yellow-500/20 hover:opacity-100 dark:text-yellow-300 cursor-pointer"
                     >
                       →Note
+                    </button>
+                  )}
+
+                  {isImage && item.imageFilePath && onSendImageToShelf && (
+                    <button
+                      type="button"
+                      onClick={() => onSendImageToShelf(item.imageFilePath!)}
+                      title="Aggiungi immagine all'Area di Appoggio File"
+                      className="rounded px-1 py-0.5 text-[8px] font-bold text-cyan-700 opacity-75 transition hover:bg-cyan-500/20 hover:opacity-100 dark:text-cyan-300 cursor-pointer"
+                    >
+                      →Mensola
                     </button>
                   )}
 

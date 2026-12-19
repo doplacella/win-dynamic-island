@@ -79,7 +79,7 @@ export interface SettingsSectionsContext {
     e: React.KeyboardEvent<HTMLButtonElement>
   ) => void;
   backupStatus: string | null;
-  handleExportBackup: () => void;
+  handleExportBackup: () => void | Promise<void>;
   handleImportBackup: (e: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
   barBehaviorPrefs: BarBehaviorPreferences;
   updateBarBehaviorPrefs: (patch: Partial<BarBehaviorPreferences>) => void;
@@ -149,6 +149,7 @@ export interface SettingsSectionsContext {
   deleteClipboardItem: (id: string) => void;
   clearClipboardHistory: (includePinned: boolean) => void;
   setClipboardTracking: (enabled: boolean) => void;
+  setClipboardSaveImages: (enabled: boolean) => void;
   setClipboardMaxItems: (maxItems: number) => void;
   dropShelf: DropShelfStatePayload;
   dropShelfPrefs: DropShelfPreferences;

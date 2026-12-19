@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import {
   BarBehaviorPreferences,
@@ -317,6 +318,7 @@ export const SettingsWindow: React.FC = () => {
     deleteItem: deleteClipboardItem,
     clearHistory: clearClipboardHistory,
     setTracking: setClipboardTracking,
+    setSaveImages: setClipboardSaveImages,
     setMaxItems: setClipboardMaxItems,
   } = useClipboard();
 
@@ -612,8 +614,17 @@ export const SettingsWindow: React.FC = () => {
     });
   };
 
-  const handleExportBackup = () => {
+  const handleExportBackup = async () => {
     try {
+      let appVersion = "0.59.0";
+      try {
+        const runtimeVer = await getVersion();
+        if (runtimeVer && runtimeVer.trim()) {
+          appVersion = runtimeVer.trim();
+        }
+      } catch {
+        // Fallback alla versione del build corrente
+      }
       const localDump: Record<string, string> = {};
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
@@ -624,7 +635,7 @@ export const SettingsWindow: React.FC = () => {
       }
       const payload = {
         app: "WinDynamicIsland",
-        version: "0.27.0",
+        version: appVersion,
         exportedAt: new Date().toISOString(),
         localStorage: localDump,
         system: {
@@ -997,6 +1008,7 @@ export const SettingsWindow: React.FC = () => {
     deleteClipboardItem,
     clearClipboardHistory,
     setClipboardTracking,
+    setClipboardSaveImages,
     setClipboardMaxItems,
     dropShelf,
     dropShelfPrefs,

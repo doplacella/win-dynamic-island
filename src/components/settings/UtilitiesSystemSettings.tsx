@@ -34,6 +34,7 @@ export const UtilitiesSystemSettings: React.FC<{ ctx: SettingsSectionsContext }>
     deleteClipboardItem,
     clearClipboardHistory,
     setClipboardTracking,
+    setClipboardSaveImages,
     setClipboardMaxItems,
     dropShelf,
     dropShelfPrefs,
@@ -327,10 +328,10 @@ export const UtilitiesSystemSettings: React.FC<{ ctx: SettingsSectionsContext }>
               <div className="flex items-center justify-between">
                 <div>
                   <div className="text-xs font-semibold">
-                    Salvataggio automatico testi copiati
+                    Salvataggio automatico cronologia (listener nativo Win32)
                   </div>
                   <div className="text-[11px] opacity-60">
-                    Registra automaticamente ogni testo copiato con Ctrl + C nella cronologia locale.
+                    Registra istantaneamente testi e immagini copiati tramite AddClipboardFormatListener (0% CPU in attesa).
                   </div>
                 </div>
                 <button
@@ -341,6 +342,26 @@ export const UtilitiesSystemSettings: React.FC<{ ctx: SettingsSectionsContext }>
                   className="cursor-pointer"
                 >
                   <ToggleSwitch checked={clipboard.trackingEnabled} />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Salva automaticamente immagini copiate (CF_DIB)
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Memorizza miniature compresse in cronologia e i file PNG originali sul disco per incollare di nuovo alla massima risoluzione.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setClipboardSaveImages(!(clipboard.saveImages ?? true))
+                  }
+                  className="cursor-pointer"
+                >
+                  <ToggleSwitch checked={clipboard.saveImages ?? true} />
                 </button>
               </div>
 
@@ -463,7 +484,7 @@ export const UtilitiesSystemSettings: React.FC<{ ctx: SettingsSectionsContext }>
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
-                  Testi in Cronologia ({clipboard.items.length})
+                  Voci in Cronologia ({clipboard.items.length})
                 </h2>
 
                 {clipboard.items.length > 0 && (
@@ -488,7 +509,7 @@ export const UtilitiesSystemSettings: React.FC<{ ctx: SettingsSectionsContext }>
 
               {clipboard.items.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-zinc-300 p-4 text-center text-xs opacity-65 dark:border-zinc-700">
-                  Nessun testo salvato. Copia un testo in qualsiasi applicazione Windows per vederlo qui.
+                  Nessun elemento salvato. Copia un testo o un'immagine in qualsiasi applicazione Windows per vederlo qui.
                 </div>
               ) : (
                 <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
@@ -502,18 +523,48 @@ export const UtilitiesSystemSettings: React.FC<{ ctx: SettingsSectionsContext }>
                       }`}
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="line-clamp-2 break-all text-xs font-medium">
-                          {item.preview}
-                        </div>
-                        <div className="mt-1 flex items-center gap-2 text-[10.5px] opacity-60">
-                          {item.pinned && (
-                            <span className="font-bold text-orange-600 dark:text-orange-300">
-                              Fissato
-                            </span>
-                          )}
-                          <span>{item.timeLabel}</span>
-                          <span>· {item.charCount} caratteri</span>
-                        </div>
+                        {item.itemType === "image" ? (
+                          <div className="flex items-center gap-2.5">
+                            {item.imageDataUrl && (
+                              <img
+                                src={item.imageDataUrl}
+                                alt={item.preview}
+                                className="h-11 w-16 shrink-0 rounded-lg border border-black/10 bg-white object-cover dark:border-white/15 dark:bg-zinc-900"
+                              />
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-xs font-semibold">
+                                {item.preview}
+                              </div>
+                              <div className="mt-1 flex items-center gap-2 text-[10.5px] opacity-60">
+                                {item.pinned && (
+                                  <span className="font-bold text-orange-600 dark:text-orange-300">
+                                    Fissato
+                                  </span>
+                                )}
+                                <span className="rounded bg-violet-500/20 px-1 font-bold text-violet-700 dark:text-violet-300">
+                                  IMG
+                                </span>
+                                <span>{item.timeLabel}</span>
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="line-clamp-2 break-all text-xs font-medium">
+                              {item.preview}
+                            </div>
+                            <div className="mt-1 flex items-center gap-2 text-[10.5px] opacity-60">
+                              {item.pinned && (
+                                <span className="font-bold text-orange-600 dark:text-orange-300">
+                                  Fissato
+                                </span>
+                              )}
+                              <span>{item.timeLabel}</span>
+                              <span>· {item.charCount} caratteri</span>
+                            </div>
+                          </>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
