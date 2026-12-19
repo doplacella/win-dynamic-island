@@ -13,7 +13,7 @@ Barra superiore stile **Dynamic Island / Notch** integrata nella cornice alta de
 ## Widget inclusi (14 moduli)
 
 1. **Ricerca Spotlight (`Alt + Space`):** ricerca unificata con prefissi (`note:`, `appunti:`, `file:`, `cal:`, `calc:`), calcolatrice sicura e convertitore unità inline.
-2. **Media Control (SMTC):** architettura modulare (`plugins/media/`) a 3 sezioni simmetriche con controlli di trasporto a sinistra e toggle **Karaoke / Web Radio** entrambi a destra (cambio dispositivo audio centralizzato nel widget Volume), riproduzione flussi **HLS (`.m3u8`) tramite `hls.js`**, palco Karaoke sincronizzato (SMTC + radio ICY/LRCLIB) ed elenco Web Radio italiane.
+2. **Media Control (SMTC):** architettura modulare (`plugins/media/`) a 3 sezioni simmetriche con controlli di trasporto (**Prev / Play / Next**) ingranditi e centrati e toggle **Karaoke / Web Radio** impilati sul lato destro (cambio dispositivo audio centralizzato nel widget Volume), riproduzione flussi **HLS (`.m3u8`) tramite `hls.js`**, palco Karaoke sincronizzato (SMTC + radio ICY/LRCLIB) ed elenco Web Radio italiane.
 3. **Controlli Volume:** volume master, spettro audio WASAPI loopback on-demand, cambio dispositivo di uscita e mixer per singola app.
 4. **Riunioni & Privacy:** indicatori hardware live di microfono e fotocamera, mute universale del microfono e avvio rapido di Zoom, Google Meet e Microsoft Teams.
 5. **Google Calendar & Gmail Badge:** badge email non lette sull'icona barra, intestazione con ora grande e data a sinistra e contatore `Email non lette` cliccabile a destra, supporto ai **calendari secondari (`calendarList`)** con colori, spostamento tra calendari in modifica, vista Mese/Settimana, creazione/eliminazione e promemoria (`2/5/10/15 min`).
@@ -54,6 +54,7 @@ Il workflow `.github/workflows/build-windows.yml` esegue `typecheck`, test unita
 - **`src/components/island/`:** sotto-componenti estratti da `DynamicIsland.tsx` (`constants.ts`, `NotchBackdropSvg.tsx`, `IslandOverflowDrawer.tsx`, `IslandExpandedPanel.tsx`, `UltraCompactPills.tsx`, `UltraCompactPill.tsx`).
 - **`src-tauri/src/plugins/google/`:** modulo Google Workspace suddiviso per dominio (`mod.rs`, `models.rs`, `auth.rs`, `calendar.rs`, `contacts.rs`, `drive.rs`, `gmail.rs`).
 - **`src-tauri/src/plugins/filetools/`:** modulo *Strumenti File* suddiviso per dominio (`mod.rs`, `models.rs`, `helpers.rs`, `images.rs`, `rename.rs`, `pdf.rs`).
+- **`src/components/settings/utilities/`:** sezioni estratte da `UtilitiesSystemSettings.tsx` (`Screenshot`, `ClipboardDropShelf`, `Focus`, `Weather`, `Contacts`, `Spotlight`, `QuickActions`).
 - **`src/utils/webRadioCore.ts` + `src/utils/webRadio.ts`:** logica pura Web Radio (preset, merge preferenze, normalizzazione e matching icone TVITALIA) separata da `localStorage` ed emissione eventi Tauri.
 
 ## Autore & Repository

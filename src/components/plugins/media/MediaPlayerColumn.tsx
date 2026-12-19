@@ -306,9 +306,15 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
         </div>
       )}
 
-      {/* Comandi riproduzione a sinistra + toggle Karaoke & Web Radio entrambi a destra */}
-      <div className="relative z-10 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1">
+      {/* Comandi riproduzione centrati e più ampi + toggle Karaoke & Web Radio impilati a destra */}
+      <div className="relative z-10 grid grid-cols-[31px_minmax(0,1fr)_31px] items-center gap-1 pt-0.5">
+        <div aria-hidden="true" />
+
+        <div
+          className={`flex min-w-0 items-center justify-center ${
+            showingRadioInLeftCard ? "gap-0.5" : "gap-1.5"
+          }`}
+        >
           <button
             type="button"
             disabled={showingRadioInLeftCard ? radioStationsCount < 2 : !media}
@@ -327,9 +333,9 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
             aria-label={
               showingRadioInLeftCard ? "Stazione precedente" : "Riavvolgi"
             }
-            className="flex h-6 w-6 items-center justify-center rounded-full text-zinc-800 transition hover:bg-black/10 disabled:opacity-30 dark:text-zinc-200 dark:hover:bg-white/12 cursor-pointer"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-800 transition hover:bg-black/10 disabled:opacity-30 dark:text-zinc-100 dark:hover:bg-white/12 cursor-pointer"
           >
-            <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
+            <svg className="h-[18px] w-[18px]" fill="currentColor" viewBox="0 0 24 24">
               <path d="M11 18V6l-8.5 6 8.5 6zm.5-6 8.5 6V6l-8.5 6z" />
             </svg>
           </button>
@@ -362,16 +368,16 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
                 ? "Pausa"
                 : "Riproduci"
             }
-            className="wdi-accent-solid flex h-8 w-8 items-center justify-center rounded-full shadow-sm transition hover:scale-105 disabled:opacity-30 cursor-pointer"
+            className="wdi-accent-solid flex h-10 w-10 shrink-0 items-center justify-center rounded-full shadow-sm transition hover:scale-105 disabled:opacity-30 cursor-pointer"
           >
             {showingRadioInLeftCard ? (
               radioIsPlaying || radioIsBuffering ? (
-                <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
+                <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
                   <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
                 </svg>
               ) : (
                 <svg
-                  className="h-3.5 w-3.5 translate-x-[0.5px]"
+                  className="h-5 w-5 translate-x-[1px]"
                   fill="currentColor"
                   viewBox="0 0 24 24"
                 >
@@ -379,12 +385,12 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
                 </svg>
               )
             ) : media?.isPlaying ? (
-              <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
+              <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
               </svg>
             ) : (
               <svg
-                className="h-3.5 w-3.5 translate-x-[0.5px]"
+                className="h-5 w-5 translate-x-[1px]"
                 fill="currentColor"
                 viewBox="0 0 24 24"
               >
@@ -399,9 +405,9 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
               onClick={onStopRadio}
               title="Interrompi Web Radio"
               aria-label="Interrompi Web Radio"
-              className="flex h-7 w-7 items-center justify-center rounded-full bg-rose-500/15 text-rose-600 transition hover:bg-rose-500 hover:text-white dark:text-rose-300 dark:hover:bg-rose-500 dark:hover:text-white cursor-pointer"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-rose-500/15 text-rose-600 transition hover:bg-rose-500 hover:text-white dark:text-rose-300 dark:hover:bg-rose-500 dark:hover:text-white cursor-pointer"
             >
-              <svg className="h-3 w-3" fill="currentColor" viewBox="0 0 24 24">
+              <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
                 <rect x="6" y="6" width="12" height="12" rx="2" />
               </svg>
             </button>
@@ -425,15 +431,15 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
             aria-label={
               showingRadioInLeftCard ? "Stazione successiva" : "Avanti veloce"
             }
-            className="flex h-6 w-6 items-center justify-center rounded-full text-zinc-800 transition hover:bg-black/10 disabled:opacity-30 dark:text-zinc-200 dark:hover:bg-white/12 cursor-pointer"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-800 transition hover:bg-black/10 disabled:opacity-30 dark:text-zinc-100 dark:hover:bg-white/12 cursor-pointer"
           >
-            <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
+            <svg className="h-[18px] w-[18px]" fill="currentColor" viewBox="0 0 24 24">
               <path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z" />
             </svg>
           </button>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1 border-l border-black/10 pl-1.5 dark:border-white/12">
+        <div className="flex shrink-0 flex-col items-center justify-center gap-1 border-l border-black/10 pl-1.5 dark:border-white/12">
           <button
             type="button"
             onClick={onToggleLyrics}
@@ -443,7 +449,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
                 : "Mostra palco Karaoke sincronizzato"
             }
             aria-label="Attiva o disattiva Karaoke"
-            className={`flex h-6.5 w-6.5 items-center justify-center rounded-full transition cursor-pointer ${
+            className={`flex h-6 w-6 items-center justify-center rounded-full transition cursor-pointer ${
               showLyrics
                 ? "wdi-accent-solid shadow-xs"
                 : "wdi-accent-hover-text text-zinc-600 hover:bg-black/10 dark:text-zinc-400 dark:hover:bg-white/12"
@@ -474,7 +480,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
                 : "Mostra elenco Web Radio Italiane"
             }
             aria-label="Attiva o disattiva Web Radio"
-            className={`flex h-6.5 w-6.5 items-center justify-center rounded-full transition cursor-pointer ${
+            className={`flex h-6 w-6 items-center justify-center rounded-full transition cursor-pointer ${
               showRadio
                 ? "wdi-accent-solid shadow-xs"
                 : "wdi-accent-hover-text text-zinc-600 hover:bg-black/10 dark:text-zinc-400 dark:hover:bg-white/12"
