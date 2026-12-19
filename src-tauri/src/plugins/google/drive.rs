@@ -1,53 +1,119 @@
+use super::auth::parse_google_api_error;
 use super::models::{
-    DriveFileItem, DriveFilesFetchResult, DriveListResponse, RawDriveFile, SharedDriveItem,
+    DriveFetchOutcome, DriveFileItem, DriveListResponse, RawDriveFile, SharedDriveItem,
     SharedDrivesListResponse, StoredDriveFilter,
 };
 use super::GoogleState;
 use chrono::{DateTime, Utc};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use tauri::State;
 
 pub(super) const DRIVE_FILES_URL: &str = "https://www.googleapis.com/drive/v3/files";
 pub(super) const DRIVE_SHARED_DRIVES_URL: &str = "https://www.googleapis.com/drive/v3/drives";
+const MAX_SHARED_DRIVE_PAGES: usize = 5;
 
-pub(super) async fn fetch_shared_drives_list(
-    client: &reqwest::Client,
-    access_token: &str,
-) -> Vec<SharedDriveItem> {
-    let mut list = Vec::new();
-    let Ok(resp) = client
-        .get(DRIVE_SHARED_DRIVES_URL)
-        .bearer_auth(access_token)
-        .query(&[("pageSize", "100"), ("fields", "drives(id,name)")])
-        .send()
-        .await
-    else {
-        return list;
-    };
+fn format_drive_api_error(context: &str, status: reqwest::StatusCode, body: &str) -> String {
+    let parsed = parse_google_api_error(body);
+    let reason_up = parsed
+        .reason
+        .as_deref()
+        .unwrap_or("")
+        .to_ascii_uppercase();
+    let low = body.to_lowercase();
 
-    if !resp.status().is_success() {
-        return list;
+    if status.as_u16() == 401 {
+        return "Sessione Google scaduta: ricollega l'account.".to_string();
+    }
+    if status.as_u16() == 403
+        && (reason_up == "ACCESS_TOKEN_SCOPE_INSUFFICIENT"
+            || reason_up == "INSUFFICIENTPERMISSIONS"
+            || low.contains("insufficient authentication scopes"))
+    {
+        return "Permesso Google Drive mancante: premi Ricollega dal pulsante Google spuntando l'accesso a Drive."
+            .to_string();
+    }
+    if status.as_u16() == 403
+        && (reason_up == "SERVICE_DISABLED"
+            || reason_up == "ACCESSNOTCONFIGURED"
+            || low.contains("drive api has not been used")
+            || low.contains("drive.googleapis.com"))
+    {
+        return "Google Drive API non attiva nel progetto Google Cloud configurato."
+            .to_string();
     }
 
-    if let Ok(parsed) = resp.json::<SharedDrivesListResponse>().await {
+    match parsed.message {
+        Some(msg) => {
+            let short: String = msg.chars().take(160).collect();
+            format!("{context} (HTTP {status}): {short}")
+        }
+        None => format!("{context} (HTTP {status})."),
+    }
+}
+
+async fn fetch_shared_drives_list(
+    client: &reqwest::Client,
+    access_token: &str,
+) -> Result<Vec<SharedDriveItem>, String> {
+    let mut list = Vec::new();
+    let mut seen_ids = HashSet::new();
+    let mut page_token: Option<String> = None;
+
+    for _page in 0..MAX_SHARED_DRIVE_PAGES {
+        let mut req = client
+            .get(DRIVE_SHARED_DRIVES_URL)
+            .bearer_auth(access_token)
+            .query(&[
+                ("pageSize", "100"),
+                ("fields", "nextPageToken,drives(id,name)"),
+            ]);
+        if let Some(ref pt) = page_token {
+            req = req.query(&[("pageToken", pt.as_str())]);
+        }
+
+        let resp = req
+            .send()
+            .await
+            .map_err(|e| format!("Errore connessione Drive condivisi: {e}"))?;
+
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            return Err(format_drive_api_error(
+                "Impossibile leggere i Drive condivisi",
+                status,
+                &body,
+            ));
+        }
+
+        let parsed: SharedDrivesListResponse = resp
+            .json()
+            .await
+            .map_err(|e| format!("Errore lettura risposta Drive condivisi: {e}"))?;
+
         for d in parsed.drives.unwrap_or_default() {
             let clean_id = d.id.trim().to_string();
             let clean_name = d.name.trim().to_string();
-            if !clean_id.is_empty() && !clean_name.is_empty() {
+            if !clean_id.is_empty() && !clean_name.is_empty() && seen_ids.insert(clean_id.clone()) {
                 list.push(SharedDriveItem {
                     id: clean_id,
                     name: clean_name,
                 });
             }
         }
+
+        page_token = parsed.next_page_token.filter(|s| !s.trim().is_empty());
+        if page_token.is_none() {
+            break;
+        }
     }
 
     list.sort_by_key(|a| a.name.to_lowercase());
-    list
+    Ok(list)
 }
 
-pub(super) fn map_raw_drive_files(
+fn map_raw_drive_files(
     raw_files: Vec<RawDriveFile>,
     shared_drives_map: &HashMap<String, String>,
     now: DateTime<Utc>,
@@ -110,7 +176,7 @@ pub(super) fn map_raw_drive_files(
         .collect()
 }
 
-pub(super) async fn query_drive_endpoint(
+async fn query_drive_endpoint(
     client: &reqwest::Client,
     access_token: &str,
     params: &[(&str, &str)],
@@ -121,13 +187,22 @@ pub(super) async fn query_drive_endpoint(
         .query(params)
         .send()
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| format!("Errore connessione Google Drive: {e}"))?;
 
     if !resp.status().is_success() {
-        return Err(format!("Drive API HTTP {}", resp.status()));
+        let status = resp.status();
+        let body = resp.text().await.unwrap_or_default();
+        return Err(format_drive_api_error(
+            "Impossibile leggere i file Google Drive",
+            status,
+            &body,
+        ));
     }
 
-    let data: DriveListResponse = resp.json().await.map_err(|e| e.to_string())?;
+    let data: DriveListResponse = resp
+        .json()
+        .await
+        .map_err(|e| format!("Errore lettura risposta Google Drive: {e}"))?;
     Ok(data.files.unwrap_or_default())
 }
 
@@ -135,8 +210,13 @@ pub(super) async fn fetch_drive_files(
     client: &reqwest::Client,
     access_token: &str,
     filter: &StoredDriveFilter,
-) -> DriveFilesFetchResult {
-    let shared_drives_list = fetch_shared_drives_list(client, access_token).await;
+) -> DriveFetchOutcome {
+    let (shared_drives_list, shared_drives_ok, shared_drives_error) =
+        match fetch_shared_drives_list(client, access_token).await {
+            Ok(list) => (list, true, None),
+            Err(err) => (Vec::new(), false, Some(err)),
+        };
+
     let shared_drives_map: HashMap<String, String> = shared_drives_list
         .iter()
         .map(|d| (d.id.clone(), d.name.clone()))
@@ -148,7 +228,7 @@ pub(super) async fn fetch_drive_files(
     let fields_str =
         "files(id,name,mimeType,modifiedTime,webViewLink,driveId,lastModifyingUser(displayName))";
 
-    let raw_collected: Vec<RawDriveFile> = if !include_shared
+    let files_query_res: Result<Vec<RawDriveFile>, String> = if !include_shared
         || matches!(selected_ids, Some(ids) if ids.is_empty())
     {
         // Solo "Il mio Drive"
@@ -163,7 +243,7 @@ pub(super) async fn fetch_drive_files(
                 ("fields", fields_str),
             ],
         )
-        .await?
+        .await
     } else if let Some(ids) = selected_ids.filter(|ids| ids.len() <= 5) {
         // Interrogazione mirata: "Il mio Drive" + i singoli Drive condivisi selezionati
         let mut merged = query_drive_endpoint(
@@ -179,8 +259,9 @@ pub(super) async fn fetch_drive_files(
         )
         .await
         .unwrap_or_default();
+        let mut first_err: Option<String> = None;
         for did in ids {
-            if let Ok(mut d_files) = query_drive_endpoint(
+            match query_drive_endpoint(
                 client,
                 access_token,
                 &[
@@ -196,10 +277,23 @@ pub(super) async fn fetch_drive_files(
             )
             .await
             {
-                merged.append(&mut d_files);
+                Ok(mut d_files) => merged.append(&mut d_files),
+                Err(err) => {
+                    if first_err.is_none() {
+                        first_err = Some(err);
+                    }
+                }
             }
         }
-        merged
+        if merged.is_empty() {
+            if let Some(err) = first_err {
+                Err(err)
+            } else {
+                Ok(merged)
+            }
+        } else {
+            Ok(merged)
+        }
     } else {
         // Tutti i Drive condivisi abilitati
         query_drive_endpoint(
@@ -215,14 +309,19 @@ pub(super) async fn fetch_drive_files(
                 ("fields", fields_str),
             ],
         )
-        .await?
+        .await
+    };
+
+    let (raw_collected, files_ok, files_error) = match files_query_res {
+        Ok(list) => (list, true, None),
+        Err(err) => (Vec::new(), false, Some(err)),
     };
 
     let now = Utc::now();
     let mut mapped = map_raw_drive_files(raw_collected, &shared_drives_map, now);
     mapped.sort_by_key(|a| std::cmp::Reverse(a.0));
 
-    let mut seen_ids = std::collections::HashSet::new();
+    let mut seen_ids = HashSet::new();
     let mut files = Vec::new();
     for (_, item) in mapped {
         if !seen_ids.insert(item.id.clone()) {
@@ -249,7 +348,14 @@ pub(super) async fn fetch_drive_files(
         }
     }
 
-    Ok((files, shared_drives_list))
+    DriveFetchOutcome {
+        files,
+        files_ok,
+        files_error,
+        shared_drives: shared_drives_list,
+        shared_drives_ok,
+        shared_drives_error,
+    }
 }
 
 pub(super) fn format_relative_minutes(mins: i64) -> String {
@@ -277,6 +383,7 @@ pub(super) fn set_google_shared_drive_filter(
         let _ = fs::write(&state.filter_path, json);
     }
     *state.drive_filter.lock().unwrap() = next_filter;
+    super::request_drive_force_refresh();
     state.refresh_notify.notify_one();
 }
 
@@ -291,5 +398,21 @@ mod tests {
         assert_eq!(format_relative_minutes(15), "15m");
         assert_eq!(format_relative_minutes(125), "2h");
         assert_eq!(format_relative_minutes(3 * 24 * 60 + 10), "3g");
+    }
+
+    #[test]
+    fn deserializes_shared_drives_list_response_with_next_page_token() {
+        let raw = r#"{
+            "nextPageToken": "tok_abc",
+            "drives": [
+                { "id": "0A123", "name": "Team Progetti" }
+            ]
+        }"#;
+        let parsed: SharedDrivesListResponse = serde_json::from_str(raw).unwrap();
+        assert_eq!(parsed.next_page_token.as_deref(), Some("tok_abc"));
+        let drives = parsed.drives.unwrap();
+        assert_eq!(drives.len(), 1);
+        assert_eq!(drives[0].id, "0A123");
+        assert_eq!(drives[0].name, "Team Progetti");
     }
 }

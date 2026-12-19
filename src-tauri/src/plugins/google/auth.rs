@@ -43,6 +43,16 @@ pub(super) fn token_grants_gmail_scope(granted_scopes: Option<&str>) -> bool {
     })
 }
 
+pub(super) fn token_grants_drive_scope(granted_scopes: Option<&str>) -> bool {
+    let Some(scopes) = granted_scopes.map(str::trim).filter(|s| !s.is_empty()) else {
+        // Token salvato da versioni precedenti senza campo `scope`: verifica via API
+        return true;
+    };
+    scopes
+        .split_whitespace()
+        .any(|s| s.to_ascii_lowercase().contains("auth/drive"))
+}
+
 pub(super) async fn fetch_google_userinfo(
     client: &reqwest::Client,
     access_token: &str,
@@ -869,6 +879,12 @@ mod tests {
             "https://www.googleapis.com/auth/gmail.readonly"
         )));
         assert!(token_grants_gmail_scope(Some("https://mail.google.com/")));
+
+        assert!(token_grants_drive_scope(None));
+        assert!(token_grants_drive_scope(Some(
+            "openid https://www.googleapis.com/auth/drive.metadata.readonly"
+        )));
+        assert!(!token_grants_drive_scope(Some("openid email profile")));
     }
 
     #[test]

@@ -353,6 +353,7 @@ export const SettingsWindow: React.FC = () => {
       if (rawTarget === "drive:google") {
         setActiveSection("drive");
         setFilesSubmenu("drive");
+        refreshGoogle();
       } else if (rawTarget === "general") {
         setActiveSection("bar");
       } else if (rawTarget === "dropshelf") {
@@ -642,7 +643,7 @@ export const SettingsWindow: React.FC = () => {
 
   const handleExportBackup = async () => {
     try {
-      let appVersion = "0.72.0";
+      let appVersion = "0.73.0";
       try {
         const runtimeVer = await getVersion();
         if (runtimeVer && runtimeVer.trim()) {

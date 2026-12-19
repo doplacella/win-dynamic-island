@@ -11,16 +11,12 @@ export const ScreenshotSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
     screenshots,
     screenshotPrefs,
     updateScreenshotPrefs,
-    copiedId,
     folderError,
     folderDraft,
     setFolderDraft,
-    refreshScreenshots,
     setCustomFolder,
     captureNow,
-    openScreenshotFile,
     openScreenshotsFolder,
-    copyScreenshotToClipboard,
   } = ctx;
 
   if (activeSection !== "screenshot" || !selectedPluginObj) return null;
@@ -167,74 +163,6 @@ export const ScreenshotSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
         </div>
       </section>
 
-      <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
-            Ultimi Screenshot Rilevati ({screenshots.items.length})
-          </h2>
-          <button
-            type="button"
-            onClick={refreshScreenshots}
-            className="text-[11px] font-semibold text-cyan-600 hover:underline dark:text-cyan-400 cursor-pointer"
-          >
-            Aggiorna elenco
-          </button>
-        </div>
-
-        {screenshots.items.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-zinc-300 p-4 text-center text-xs opacity-65 dark:border-zinc-700">
-            Nessuno screenshot trovato nella cartella monitorata.
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-            {screenshots.items
-              .slice(0, screenshotPrefs.maxItems)
-              .map((item) => (
-                <div
-                  key={item.id}
-                  className="group overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950"
-                >
-                  <div
-                    onClick={() => openScreenshotFile(item.filePath)}
-                    className="relative aspect-video w-full overflow-hidden bg-zinc-900 cursor-pointer"
-                  >
-                    <img
-                      src={item.thumbnailDataUrl}
-                      alt={item.fileName}
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                    />
-                  </div>
-                  <div className="p-2">
-                    <div className="truncate text-[11px] font-semibold">
-                      {item.fileName}
-                    </div>
-                    <div className="mt-0.5 flex items-center justify-between">
-                      <span className="text-[10px] opacity-60">
-                        {item.timeLabel}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          copyScreenshotToClipboard(
-                            item.id,
-                            item.filePath
-                          )
-                        }
-                        className={`rounded px-1.5 py-0.5 text-[10px] font-semibold transition cursor-pointer ${
-                          copiedId === item.id
-                            ? "bg-emerald-500 text-white"
-                            : "bg-cyan-500/15 text-cyan-700 hover:bg-cyan-500/25 dark:text-cyan-300"
-                        }`}
-                      >
-                        {copiedId === item.id ? "Copiato" : "Copia"}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-          </div>
-        )}
-      </section>
     </div>
   );
 };

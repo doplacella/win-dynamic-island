@@ -41,6 +41,11 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
     fileToolsPrefs,
     updateFileToolsPrefs,
     google,
+    isGoogleSyncing,
+    refreshGoogle,
+    connectGoogle,
+    setShowGoogleModal,
+    setEditingOauth,
     openUrl
   } = ctx;
 
@@ -695,7 +700,10 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
 
               <button
                 type="button"
-                onClick={() => setFilesSubmenu("drive")}
+                onClick={() => {
+                  setFilesSubmenu("drive");
+                  if (google.authenticated) refreshGoogle();
+                }}
                 className={`flex items-center justify-center gap-2 rounded-xl py-2 text-xs font-semibold transition cursor-pointer ${
                   filesSubmenu === "drive"
                     ? "bg-white text-zinc-950 shadow-sm dark:bg-zinc-800 dark:text-white"
@@ -764,6 +772,28 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                   </button>
                 </div>
 
+                {!google.authenticated && (
+                  <div className="flex items-center justify-between gap-3 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                    <div className="text-[11px] opacity-70">
+                      Collega il tuo account Google per caricare i file recenti e i Drive condivisi.
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!google.hasClientCredentials) {
+                          setEditingOauth(true);
+                          setShowGoogleModal(true);
+                        } else {
+                          connectGoogle();
+                        }
+                      }}
+                      className="shrink-0 rounded-xl bg-violet-500/15 px-3 py-1.5 text-xs font-semibold text-violet-700 transition hover:bg-violet-500/25 dark:text-violet-300 cursor-pointer"
+                    >
+                      Connetti Google
+                    </button>
+                  </div>
+                )}
+
                 {/* Selezione puntuale dei singoli Drive condivisi */}
                 {google.authenticated && drivePrefs.includeSharedDrives && (
                   <div className="space-y-2.5 border-t border-zinc-200 pt-3 dark:border-zinc-800">
@@ -774,7 +804,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                         </div>
                         <div className="text-[11px] opacity-60">
                           {google.sharedDrives.length === 0
-                            ? "Nessun Drive condiviso rilevato su questo account."
+                            ? "Nessun Drive condiviso Workspace rilevato (eventuali cartelle condivise appaiono tra i file recenti)."
                             : (() => {
                                 const activeCount =
                                   drivePrefs.enabledSharedDriveIds === null
@@ -789,29 +819,45 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                         </div>
                       </div>
 
-                      {google.sharedDrives.length > 0 && (
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateDrivePrefs({ enabledSharedDriveIds: null })
-                            }
-                            className="rounded-lg bg-violet-500/15 px-2.5 py-1 text-[11px] font-semibold text-violet-700 transition hover:bg-violet-500/25 dark:text-violet-300 cursor-pointer"
-                          >
-                            Seleziona tutti
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateDrivePrefs({ enabledSharedDriveIds: [] })
-                            }
-                            className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] font-semibold opacity-80 transition hover:bg-zinc-100 hover:opacity-100 dark:border-zinc-700 dark:bg-zinc-800 cursor-pointer"
-                          >
-                            Deseleziona tutti
-                          </button>
-                        </div>
-                      )}
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={refreshGoogle}
+                          disabled={isGoogleSyncing}
+                          className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] font-semibold opacity-85 transition hover:bg-zinc-100 hover:opacity-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 cursor-pointer"
+                        >
+                          {isGoogleSyncing ? "Aggiorno..." : "Aggiorna"}
+                        </button>
+                        {google.sharedDrives.length > 0 && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateDrivePrefs({ enabledSharedDriveIds: null })
+                              }
+                              className="rounded-lg bg-violet-500/15 px-2.5 py-1 text-[11px] font-semibold text-violet-700 transition hover:bg-violet-500/25 dark:text-violet-300 cursor-pointer"
+                            >
+                              Seleziona tutti
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateDrivePrefs({ enabledSharedDriveIds: [] })
+                              }
+                              className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] font-semibold opacity-80 transition hover:bg-zinc-100 hover:opacity-100 dark:border-zinc-700 dark:bg-zinc-800 cursor-pointer"
+                            >
+                              Deseleziona tutti
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
+
+                    {(google.sharedDrivesError || google.driveError) && (
+                      <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-800 dark:text-amber-200">
+                        {google.sharedDrivesError || google.driveError}
+                      </div>
+                    )}
 
                     {google.sharedDrives.length > 0 && (
                       <div className="max-h-52 space-y-1.5 overflow-y-auto pr-1">

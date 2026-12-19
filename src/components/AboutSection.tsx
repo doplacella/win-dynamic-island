@@ -112,6 +112,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     steps: [
       "L'accesso a Google è centralizzato in un unico pulsante sotto il nome dell'app nelle Impostazioni ('Accedi a' + icona Google / 'Accesso eseguito' + foto profilo): il modale mostra sempre il numero di progetto e la sorgente del Client ID, e azzera automaticamente il token se cambia il progetto.",
       "In Google Calendar trovi il badge delle mail Gmail non lette sull'icona della barra (con contatore cliccabile a destra dell'ora nel pannello), il supporto ai calendari secondari (calendarList) con spostamento tra calendari in modifica (✎), vista Mese/Settimana, creazione/eliminazione rapida e avviso Live Activity (2/5/10/15 min).",
+      "Configurazione Gmail: per leggere il numero di email non lette (badge Calendar e pillola Ultra-compatta) abilita la Gmail API nel progetto Google Cloud già usato per Calendar, Drive e Contatti, quindi premi Ricollega dal pulsante Google in alto a sinistra spuntando il permesso di lettura Gmail.",
       "In File Recenti & Drive visualizzi sia i file locali di Windows sia i file recenti su Il mio Drive e nei Drive condivisi, con il nome dell'ultimo autore.",
       "In Impostazioni → File Recenti & Drive → Google Drive puoi scegliere puntualmente quali singoli Drive condivisi monitorare.",
     ],
@@ -201,7 +202,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onNavigateSection,
   onOpenExternalUrl,
 }) => {
-  const [appVersion, setAppVersion] = useState<string>("0.72.0");
+  const [appVersion, setAppVersion] = useState<string>("0.73.0");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
   const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");

@@ -102,8 +102,10 @@ pub struct GoogleWorkspacePayload {
     pub enabled_calendar_ids: Option<Vec<String>>,
     pub has_calendar_list_access: bool,
     pub recent_files: Vec<DriveFileItem>,
+    pub drive_error: Option<String>,
     pub shared_drives: Vec<SharedDriveItem>,
     pub shared_drives_count: usize,
+    pub shared_drives_error: Option<String>,
     pub unread_mail_count: u32,
     pub has_gmail_access: bool,
     pub gmail_error: Option<String>,
@@ -131,8 +133,10 @@ impl Default for GoogleWorkspacePayload {
             enabled_calendar_ids: None,
             has_calendar_list_access: true,
             recent_files: Vec::new(),
+            drive_error: None,
             shared_drives: Vec::new(),
             shared_drives_count: 0,
+            shared_drives_error: None,
             unread_mail_count: 0,
             has_gmail_access: false,
             gmail_error: None,
@@ -253,8 +257,10 @@ pub(super) struct EventDateTime {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct SharedDrivesListResponse {
     pub(super) drives: Option<Vec<RawSharedDrive>>,
+    pub(super) next_page_token: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -381,7 +387,14 @@ pub(super) enum ContactsSyncOutcome {
     ProjectReset(Box<GoogleWorkspacePayload>, Box<GoogleContactsPayload>),
 }
 
-pub(super) type DriveFilesFetchResult = Result<(Vec<DriveFileItem>, Vec<SharedDriveItem>), String>;
+pub(super) struct DriveFetchOutcome {
+    pub(super) files: Vec<DriveFileItem>,
+    pub(super) files_ok: bool,
+    pub(super) files_error: Option<String>,
+    pub(super) shared_drives: Vec<SharedDriveItem>,
+    pub(super) shared_drives_ok: bool,
+    pub(super) shared_drives_error: Option<String>,
+}
 pub(super) type CalendarFetchResult = Result<(Vec<CalendarEventItem>, Vec<CalendarListItem>, bool), String>;
 
 #[derive(Debug, Clone, Deserialize)]

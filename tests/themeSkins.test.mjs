@@ -67,3 +67,51 @@ test("resolveSurfaceVisuals preserves dark/light tone polarity for skins", () =>
   assert.equal(resolveSurfaceVisuals("adaptive", "dark", 50).fillOpacity, 0.5);
   assert.equal(resolveSurfaceVisuals("adaptive", "light", 50).isDarkSurface, false);
 });
+
+test("resolveAccentCssVars returns complete high-contrast token set for every accent", () => {
+  const { resolveAccentCssVars, ACCENT_COLOR_PRESETS } = require("../.tmp-tests/src/utils/themeSkins.js");
+  for (const preset of ACCENT_COLOR_PRESETS) {
+    const vars = resolveAccentCssVars(preset.id);
+    assert.equal(vars["--wdi-accent"], preset.hex);
+    assert.equal(vars["--wdi-accent-strong"], preset.strongHex);
+    assert.match(vars["--wdi-accent-text-light"], /^#[0-9a-f]{6}$/i);
+    assert.match(vars["--wdi-accent-text-dark"], /^#[0-9a-f]{6}$/i);
+    assert.match(vars["--wdi-accent-icon-light"], /^#[0-9a-f]{6}$/i);
+    assert.match(vars["--wdi-accent-icon-dark"], /^#[0-9a-f]{6}$/i);
+    assert.match(vars["--wdi-accent-surface-light"], /^rgba\(/);
+    assert.match(vars["--wdi-accent-border-dark"], /^rgba\(/);
+  }
+});
+
+function relativeLuminance(hex) {
+  const clean = hex.replace("#", "");
+  const rgb = [0, 2, 4].map((idx) => parseInt(clean.slice(idx, idx + 2), 16) / 255);
+  const lin = rgb.map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+}
+
+function contrastRatio(a, b) {
+  const [hi, lo] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+test("solid accent buttons expose adaptive foreground and strong contrast on rest and hover", () => {
+  const { resolveAccentCssVars, ACCENT_COLOR_PRESETS } = require("../.tmp-tests/src/utils/themeSkins.js");
+  for (const preset of ACCENT_COLOR_PRESETS) {
+    const vars = resolveAccentCssVars(preset.id);
+    assert.equal(vars["--wdi-accent-on-solid"], preset.onSolidHex);
+    assert.equal(vars["--wdi-accent-solid-hover"], preset.solidHoverHex);
+    assert.match(vars["--wdi-accent-on-solid-soft"], /^rgba\(/);
+
+    const restContrast = contrastRatio(preset.hex, preset.onSolidHex);
+    const hoverContrast = contrastRatio(preset.solidHoverHex, preset.onSolidHex);
+    assert.ok(
+      restContrast >= 4.45,
+      `Low rest contrast for ${preset.id}: ${restContrast.toFixed(2)}:1`
+    );
+    assert.ok(
+      hoverContrast >= 4.5,
+      `Low hover contrast for ${preset.id}: ${hoverContrast.toFixed(2)}:1`
+    );
+  }
+});

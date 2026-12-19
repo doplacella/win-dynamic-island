@@ -1,0 +1,193 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const {
+  DEFAULT_ITALIAN_RADIOS,
+  DEFAULT_WEBRADIO_PREFS,
+  normalizeStationName,
+  mergeWebRadioPrefs,
+  matchTvItaliaIcon,
+  applyTvItaliaIconsToStations,
+} = require("../.tmp-tests/src/utils/webRadioCore.js");
+
+test("DEFAULT_ITALIAN_RADIOS has unique IDs and valid hex accent colors", () => {
+  assert.ok(DEFAULT_ITALIAN_RADIOS.length >= 10);
+  const ids = DEFAULT_ITALIAN_RADIOS.map((s) => s.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const station of DEFAULT_ITALIAN_RADIOS) {
+    assert.match(station.accentHex, /^#[0-9a-f]{6}$/i);
+    assert.ok(station.aliases.length > 0);
+  }
+  assert.equal(DEFAULT_WEBRADIO_PREFS.volumePercent, 75);
+  assert.equal(DEFAULT_WEBRADIO_PREFS.stations, DEFAULT_ITALIAN_RADIOS);
+});
+
+test("normalizeStationName strips file extensions, punctuation, and uppercases", () => {
+  assert.equal(normalizeStationName("RAI-Radio_1.png"), "rairadio1");
+  assert.equal(normalizeStationName("RTL 102.5.svg"), "rtl1025");
+  assert.equal(normalizeStationName("rds.webp"), "rds");
+  assert.equal(normalizeStationName("m2o.jpeg"), "m2o");
+  assert.equal(normalizeStationName("  Radio 105!  "), "radio105");
+});
+
+test("mergeWebRadioPrefs falls back cleanly on invalid payloads and non-finite volumes", () => {
+  for (const bad of [null, undefined, "raw", 42, []]) {
+    const merged = mergeWebRadioPrefs(bad);
+    assert.equal(merged.volumePercent, 75);
+    assert.deepEqual(merged.stations, DEFAULT_ITALIAN_RADIOS);
+  }
+  assert.equal(mergeWebRadioPrefs({ volumePercent: Number.NaN }).volumePercent, 75);
+  assert.equal(mergeWebRadioPrefs({ volumePercent: Number.POSITIVE_INFINITY }).volumePercent, 75);
+});
+
+test("mergeWebRadioPrefs preserves order, clamps volume, deduplicates IDs, and restores built-in aliases", () => {
+  const defaults = [
+    {
+      id: "alpha",
+      name: "Radio Alpha",
+      shortCode: "AL",
+      accentHex: "#111111",
+      streamUrl: "https://example.com/a.mp3",
+      iconUrl: null,
+      enabled: true,
+      aliases: ["alpha", "radioalpha"],
+    },
+    {
+      id: "beta",
+      name: "Radio Beta",
+      shortCode: "BT",
+      accentHex: "#222222",
+      streamUrl: "https://example.com/b.mp3",
+      iconUrl: null,
+      enabled: false,
+      aliases: ["beta"],
+    },
+  ];
+
+  const merged = mergeWebRadioPrefs(
+    {
+      volumePercent: 140,
+      stations: [
+        {
+          id: "beta",
+          name: "Beta Custom Name",
+          shortCode: "BT",
+          accentHex: "#333333",
+          streamUrl: "https://example.com/b-hd.mp3",
+          iconUrl: "https://example.com/b.svg",
+          enabled: true,
+          aliases: ["stale-alias"],
+        },
+        {
+          id: "custom-fm",
+          name: "Custom FM",
+          shortCode: "CF",
+          accentHex: "#444444",
+          streamUrl: "https://example.com/c.m3u8",
+          iconUrl: null,
+          enabled: true,
+          aliases: "invalid",
+        },
+        {
+          id: "beta",
+          name: "Duplicate Beta",
+          shortCode: "BT",
+          accentHex: "#999999",
+          streamUrl: "https://example.com/dup.mp3",
+          iconUrl: null,
+          enabled: false,
+          aliases: [],
+        },
+      ],
+    },
+    defaults
+  );
+
+  assert.equal(merged.volumePercent, 100);
+  assert.deepEqual(
+    merged.stations.map((s) => s.id),
+    ["beta", "custom-fm", "alpha"]
+  );
+  assert.equal(merged.stations[0].name, "Beta Custom Name");
+  assert.deepEqual(merged.stations[0].aliases, ["beta"]);
+  assert.equal(merged.stations[1].isCustom, true);
+  assert.deepEqual(merged.stations[1].aliases, []);
+  assert.equal(merged.stations[2].id, "alpha");
+
+  assert.equal(mergeWebRadioPrefs({ volumePercent: -5.6 }, defaults).volumePercent, 0);
+  assert.equal(mergeWebRadioPrefs({ volumePercent: 62.7 }, defaults).volumePercent, 63);
+});
+
+test("matchTvItaliaIcon returns null for empty icon list or unmatched station", () => {
+  const rtl = DEFAULT_ITALIAN_RADIOS.find((s) => s.id === "rtl-1025");
+  assert.equal(matchTvItaliaIcon(rtl, []), null);
+  assert.equal(
+    matchTvItaliaIcon(rtl, [
+      { name: "unrelated.png", path: "radio/unrelated.png", url: "https://example.com/u.png" },
+    ]),
+    null
+  );
+});
+
+test("matchTvItaliaIcon blocks non-radio false positives on RAI stations and matches radio logo", () => {
+  const rai1 = DEFAULT_ITALIAN_RADIOS.find((s) => s.id === "rai-radio-1");
+  const tvIconOnly = [
+    { name: "rai-1.png", path: "tv/rai-1.png", url: "https://example.com/rai1-tv.png" },
+  ];
+  assert.equal(matchTvItaliaIcon(rai1, tvIconOnly), null);
+
+  // Anche con un alias ambiguo "rai1", la penalità (-80 senza "radio" e -18 per "tv") scarta il logo TV
+  const raiWithAmbiguousAlias = { ...rai1, aliases: ["rai1", ...rai1.aliases] };
+  assert.equal(matchTvItaliaIcon(raiWithAmbiguousAlias, tvIconOnly), null);
+
+  const mixed = [
+    ...tvIconOnly,
+    { name: "rai-radio-1.png", path: "tv/rai-radio-1.png", url: "https://example.com/rai1-r-tv.png" },
+    { name: "rai-radio-1.svg", path: "radio/logos/rai-radio-1.svg", url: "https://example.com/rai1-radio.svg" },
+  ];
+  assert.equal(matchTvItaliaIcon(rai1, mixed), "https://example.com/rai1-radio.svg");
+});
+
+test("matchTvItaliaIcon prefers radio SVG logos over social and TV variants", () => {
+  const rtl = DEFAULT_ITALIAN_RADIOS.find((s) => s.id === "rtl-1025");
+  const icons = [
+    { name: "rtl-102.5.png", path: "tv/social/rtl-102.5.png", url: "https://example.com/rtl-social.png" },
+    { name: "rtl-102.5.png", path: "radio/rtl-102.5.png", url: "https://example.com/rtl-radio.png" },
+    { name: "rtl-102.5.svg", path: "radio/logos/rtl-102.5.svg", url: "https://example.com/rtl-logo.svg" },
+  ];
+  assert.equal(matchTvItaliaIcon(rtl, icons), "https://example.com/rtl-logo.svg");
+
+  const rds = DEFAULT_ITALIAN_RADIOS.find((s) => s.id === "rds");
+  assert.equal(
+    matchTvItaliaIcon(rds, [
+      { name: "rds-logo.png", path: "radio/rds-logo.png", url: "https://example.com/rds.png" },
+    ]),
+    "https://example.com/rds.png"
+  );
+});
+
+test("applyTvItaliaIconsToStations respects overwriteExisting and counts matched entries", () => {
+  const stations = [
+    { ...DEFAULT_ITALIAN_RADIOS.find((s) => s.id === "rtl-1025"), iconUrl: "https://existing.example/rtl.png" },
+    { ...DEFAULT_ITALIAN_RADIOS.find((s) => s.id === "rds"), iconUrl: "   " },
+    { ...DEFAULT_ITALIAN_RADIOS.find((s) => s.id === "radio-deejay"), iconUrl: null },
+  ];
+  const icons = [
+    { name: "rtl-102.5.svg", path: "radio/rtl-102.5.svg", url: "https://new.example/rtl.svg" },
+    { name: "rds.svg", path: "radio/rds.svg", url: "https://new.example/rds.svg" },
+  ];
+
+  const keepExisting = applyTvItaliaIconsToStations(stations, icons, false);
+  assert.equal(keepExisting.matchedCount, 1);
+  assert.equal(keepExisting.updated[0].iconUrl, "https://existing.example/rtl.png");
+  assert.equal(keepExisting.updated[1].iconUrl, "https://new.example/rds.svg");
+  assert.equal(keepExisting.updated[2].iconUrl, null);
+
+  const overwrite = applyTvItaliaIconsToStations(stations, icons, true);
+  assert.equal(overwrite.matchedCount, 2);
+  assert.equal(overwrite.updated[0].iconUrl, "https://new.example/rtl.svg");
+  assert.equal(overwrite.updated[1].iconUrl, "https://new.example/rds.svg");
+  assert.equal(overwrite.updated[2].iconUrl, null);
+});

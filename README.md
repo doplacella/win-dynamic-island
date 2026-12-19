@@ -48,7 +48,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
 ```
 
-Il workflow `.github/workflows/build-windows.yml` esegue `typecheck`, test unitari frontend (`tests/`, 28 test) e Rust (`#[cfg(test)]`, 23 test), analisi `clippy --all-targets -- -D warnings` (bloccante), installazione riproducibile via `npm ci` (quando `package-lock.json` è committato, altrimenti fallback con avviso a `npm install`) e build release Windows su push e pull request verso `main`.
+Il workflow `.github/workflows/build-windows.yml` esegue `typecheck`, test unitari frontend (`tests/`, 28 test) e Rust (`#[cfg(test)]`, 24 test), analisi `clippy --all-targets -- -D warnings` (bloccante), installazione riproducibile via `npm ci` (quando `package-lock.json` è committato, altrimenti fallback con avviso a `npm install`) e build release Windows su push e pull request verso `main`.
 
 ### Architettura modulare principale
 - **`src/components/island/`:** sotto-componenti estratti da `DynamicIsland.tsx` (`constants.ts`, `NotchBackdropSvg.tsx`, `IslandOverflowDrawer.tsx`, `IslandExpandedPanel.tsx`, `UltraCompactPills.tsx`, `UltraCompactPill.tsx`).

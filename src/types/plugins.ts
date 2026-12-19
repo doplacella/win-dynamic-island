@@ -466,8 +466,10 @@ export interface GoogleWorkspacePayload {
   enabledCalendarIds?: string[] | null;
   hasCalendarListAccess?: boolean;
   recentFiles: DriveFileItem[];
+  driveError?: string | null;
   sharedDrives: SharedDriveItem[];
   sharedDrivesCount: number;
+  sharedDrivesError?: string | null;
   unreadMailCount?: number;
   hasGmailAccess?: boolean;
   gmailError?: string | null;

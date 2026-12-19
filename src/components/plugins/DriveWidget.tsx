@@ -448,8 +448,8 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
               </button>
             </div>
           ) : visibleDriveFiles.length === 0 ? (
-            <div className="my-2 rounded-xl border border-dashed wdi-accent-border px-2 py-3 text-center text-[10px] opacity-70">
-              Nessun file recente sui Drive selezionati.
+            <div className="my-2 rounded-xl border border-dashed wdi-accent-border px-2 py-3 text-center text-[10px] opacity-75">
+              {google.driveError || "Nessun file recente sui Drive selezionati."}
             </div>
           ) : (
             <div className="max-h-[164px] space-y-1 overflow-y-auto pr-0.5">

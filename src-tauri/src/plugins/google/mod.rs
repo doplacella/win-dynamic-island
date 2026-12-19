@@ -14,14 +14,14 @@ use auth::{
     apply_creds_info_to_payload, build_credentials_info, check_token_matches_credentials,
     clear_session_files_and_state, ensure_valid_token, extract_project_number_from_client_id,
     fetch_google_userinfo, resolve_oauth_credentials, save_userinfo_to_tokens,
-    token_grants_contacts_scope, token_grants_gmail_scope,
+    token_grants_contacts_scope, token_grants_drive_scope, token_grants_gmail_scope,
 };
 use calendar::fetch_calendar_events;
 use contacts::{fetch_google_contacts, set_contacts_error_state};
 use drive::fetch_drive_files;
 use gmail::fetch_gmail_unread_count;
 use models::{
-    CalendarFetchResult, ContactsFetchError, ContactsSyncOutcome, DriveFilesFetchResult,
+    CalendarFetchResult, ContactsFetchError, ContactsSyncOutcome, DriveFetchOutcome,
     GmailFetchError, GoogleContactItem, GooglePathsRef, GoogleUserProfile, StoredCalendarFilter,
     StoredDriveFilter, StoredTokens,
 };
@@ -39,6 +39,11 @@ use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 static GOOGLE_MAIL_LIVE_IN_ULTRA: AtomicBool = AtomicBool::new(false);
 static GOOGLE_CAL_LIVE_IN_ULTRA: AtomicBool = AtomicBool::new(false);
+static DRIVE_FORCE_REFRESH: AtomicBool = AtomicBool::new(false);
+
+pub(super) fn request_drive_force_refresh() {
+    DRIVE_FORCE_REFRESH.store(true, Ordering::SeqCst);
+}
 
 pub fn set_google_live_in_ultra(mail: bool, calendar: bool) {
     GOOGLE_MAIL_LIVE_IN_ULTRA.store(mail, Ordering::SeqCst);
@@ -80,7 +85,7 @@ fn apply_workspace_update(
     profile: GoogleUserProfile,
     token_project_number: Option<String>,
     events_res: Option<CalendarFetchResult>,
-    files_res: Option<DriveFilesFetchResult>,
+    files_res: Option<DriveFetchOutcome>,
     gmail_res: Option<Result<u32, GmailFetchError>>,
     has_gmail_scope: bool,
 ) -> Option<GoogleWorkspacePayload> {
@@ -108,10 +113,20 @@ fn apply_workspace_update(
         }
     }
 
-    if let Some(Ok((fl, shared_list))) = files_res {
-        guard.shared_drives_count = shared_list.len();
-        guard.shared_drives = shared_list;
-        guard.recent_files = fl;
+    if let Some(outcome) = files_res {
+        if outcome.shared_drives_ok {
+            guard.shared_drives_count = outcome.shared_drives.len();
+            guard.shared_drives = outcome.shared_drives;
+            guard.shared_drives_error = None;
+        } else if let Some(err) = outcome.shared_drives_error {
+            guard.shared_drives_error = Some(err);
+        }
+        if outcome.files_ok {
+            guard.recent_files = outcome.files;
+            guard.drive_error = None;
+        } else if let Some(err) = outcome.files_error {
+            guard.drive_error = Some(err);
+        }
     }
 
     if !has_gmail_scope {
@@ -331,7 +346,8 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
             let paused = crate::is_widgets_paused();
             let live_mail = GOOGLE_MAIL_LIVE_IN_ULTRA.load(Ordering::SeqCst);
             let live_cal = GOOGLE_CAL_LIVE_IN_ULTRA.load(Ordering::SeqCst);
-            if paused && !live_mail && !live_cal {
+            let force_drive = DRIVE_FORCE_REFRESH.swap(false, Ordering::SeqCst);
+            if paused && !live_mail && !live_cal && !force_drive {
                 tokio::time::sleep(Duration::from_millis(600)).await;
                 continue;
             }
@@ -396,7 +412,23 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
 
                         let has_gmail_scope =
                             token_grants_gmail_scope(tok.granted_scopes.as_deref());
+                        let has_drive_scope =
+                            token_grants_drive_scope(tok.granted_scopes.as_deref());
                         let cal_filter_snapshot = read_calendar_filter_snapshot(&cal_filter_clone);
+                        let missing_drive_outcome = || DriveFetchOutcome {
+                            files: Vec::new(),
+                            files_ok: true,
+                            files_error: Some(
+                                "Permesso Google Drive non concesso nell'accesso Google: premi Ricollega spuntando la casella Drive."
+                                    .to_string(),
+                            ),
+                            shared_drives: Vec::new(),
+                            shared_drives_ok: true,
+                            shared_drives_error: Some(
+                                "Permesso Google Drive non concesso nell'accesso Google: premi Ricollega spuntando la casella Drive."
+                                    .to_string(),
+                            ),
+                        };
                         let (events_res, files_res, gmail_res) = if paused {
                             let ev_opt = if live_cal {
                                 Some(
@@ -410,22 +442,51 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                             } else {
                                 None
                             };
+                            let fl_opt = if force_drive {
+                                if has_drive_scope {
+                                    let filter_snapshot = read_drive_filter_snapshot(&filter_clone);
+                                    Some(
+                                        fetch_drive_files(
+                                            &client,
+                                            &access_token,
+                                            &filter_snapshot,
+                                        )
+                                        .await,
+                                    )
+                                } else {
+                                    Some(missing_drive_outcome())
+                                }
+                            } else {
+                                None
+                            };
                             let gm_opt = if live_mail && has_gmail_scope {
                                 Some(fetch_gmail_unread_count(&client, &access_token).await)
                             } else {
                                 None
                             };
-                            (ev_opt, None, gm_opt)
+                            (ev_opt, fl_opt, gm_opt)
                         } else {
                             let filter_snapshot = read_drive_filter_snapshot(&filter_clone);
-                            let (ev, fl) = tokio::join!(
-                                fetch_calendar_events(
-                                    &client,
-                                    &access_token,
-                                    &cal_filter_snapshot,
-                                ),
-                                fetch_drive_files(&client, &access_token, &filter_snapshot)
-                            );
+                            let (ev, fl) = if has_drive_scope {
+                                tokio::join!(
+                                    fetch_calendar_events(
+                                        &client,
+                                        &access_token,
+                                        &cal_filter_snapshot,
+                                    ),
+                                    fetch_drive_files(&client, &access_token, &filter_snapshot)
+                                )
+                            } else {
+                                (
+                                    fetch_calendar_events(
+                                        &client,
+                                        &access_token,
+                                        &cal_filter_snapshot,
+                                    )
+                                    .await,
+                                    missing_drive_outcome(),
+                                )
+                            };
                             let gm_opt = if has_gmail_scope {
                                 Some(fetch_gmail_unread_count(&client, &access_token).await)
                             } else {
@@ -607,6 +668,7 @@ pub fn reset_google_local_credentials(
 
 #[tauri::command]
 pub fn refresh_google(state: State<'_, GoogleState>) {
+    request_drive_force_refresh();
     state.refresh_notify.notify_one();
 }
 

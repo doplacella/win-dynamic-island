@@ -119,7 +119,7 @@ export const PillsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
     <div className="mx-auto max-w-xl space-y-5">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-lg font-bold">Pillole Ultra-compatta</h1>
+          <h1 className="text-lg font-bold">Pillole - Modalità Ultra-Compatta</h1>
           <p className="text-xs opacity-65">
             Scegli quali indicatori compatti visualizzare quando la barra è ridotta in modalità Ultra-compatta.
           </p>
@@ -342,12 +342,6 @@ export const PillsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
         </div>
       </section>
 
-      {/* Nota configurazione Gmail API */}
-      <section className="rounded-2xl border border-amber-500/25 bg-amber-500/[0.06] p-3.5 text-[11px] leading-relaxed dark:border-amber-400/25 dark:bg-amber-400/[0.06]">
-        <span className="font-bold">Nota per Gmail:</span> per leggere il numero di email non lette è necessario abilitare la{" "}
-        <span className="font-semibold">Gmail API</span> nel progetto Google Cloud già usato per Calendar, Drive e Contatti, quindi premere{" "}
-        <span className="font-semibold">Ricollega</span> dal pulsante Google in alto a sinistra spuntando il permesso di lettura Gmail.
-      </section>
     </div>
   );
 };

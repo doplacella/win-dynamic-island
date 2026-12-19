@@ -17,9 +17,7 @@ export const BarSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = ({
     selectMonitor,
     setHideInFullscreen,
     barBehaviorPrefs,
-    updateBarBehaviorPrefs,
-    compactPrefs,
-    handleSelectSection
+    updateBarBehaviorPrefs
   } = ctx;
 
   return (
@@ -47,7 +45,7 @@ export const BarSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = ({
                     Ordine e Visibilità Icone
                   </h2>
                   <p className="text-[11px] opacity-60">
-                    Trascina i tile per riordinare le icone nella barra e usa l'interruttore in alto a destra per attivarli o nasconderli.
+                    Trascina le voci per riordinare le icone nella barra e usa l'interruttore a destra per attivarle o nasconderle.
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -70,7 +68,7 @@ export const BarSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                 {plugins.map((plugin) => {
                   const isDragging = draggingTileId === plugin.id;
                   return (
@@ -100,27 +98,20 @@ export const BarSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = ({
                           : undefined
                       }
                       title={`${plugin.label} · Trascina per riordinare`}
-                      className={`group relative flex min-h-[84px] select-none touch-none flex-col items-center justify-center rounded-xl border px-2.5 pb-2.5 pt-6 text-center transition ${
+                      className={`group flex min-h-[42px] select-none touch-none items-center gap-2 rounded-xl border px-2 py-1.5 transition ${
                         isDragging
-                          ? "z-20 scale-[1.03] bg-white shadow-md dark:bg-zinc-800 cursor-grabbing"
+                          ? "z-20 scale-[1.02] bg-white shadow-md dark:bg-zinc-800 cursor-grabbing"
                           : plugin.enabled
                           ? "border-zinc-200/90 bg-zinc-50/80 hover:border-zinc-300 hover:bg-white dark:border-zinc-800 dark:bg-zinc-950/60 dark:hover:border-zinc-700 dark:hover:bg-zinc-800/70 cursor-grab"
                           : "border-zinc-200/60 bg-zinc-100/50 hover:bg-zinc-100/80 dark:border-zinc-800/60 dark:bg-zinc-950/30 dark:hover:bg-zinc-900/50 cursor-grab"
                       }`}
                     >
-                      <button
-                        type="button"
-                        onClick={() => togglePlugin(plugin.id)}
-                        title={
-                          plugin.enabled
-                            ? "Disattiva icona nella barra"
-                            : "Attiva icona nella barra"
-                        }
-                        aria-label={`Attiva o disattiva ${plugin.label}`}
-                        className="absolute right-2 top-2 flex items-center cursor-pointer"
+                      <span
+                        aria-hidden="true"
+                        className="shrink-0 text-[10px] leading-none opacity-30 transition group-hover:opacity-60"
                       >
-                        <ToggleSwitch size="sm" checked={plugin.enabled} />
-                      </button>
+                        ⋮⋮
+                      </span>
 
                       <div
                         style={
@@ -131,7 +122,7 @@ export const BarSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = ({
                               }
                             : undefined
                         }
-                        className={`flex h-9 w-9 items-center justify-center rounded-xl transition ${
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition ${
                           plugin.enabled
                             ? "opacity-100"
                             : "bg-zinc-200/70 text-zinc-500 opacity-50 dark:bg-zinc-800 dark:text-zinc-400"
@@ -139,17 +130,31 @@ export const BarSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = ({
                       >
                         <SidebarStaticPluginIcon
                           id={plugin.id}
-                          className="h-5 w-5 shrink-0 text-current"
+                          className="h-4 w-4 shrink-0 text-current"
                         />
                       </div>
 
                       <span
-                        className={`mt-1.5 line-clamp-2 w-full text-[11px] font-semibold leading-tight transition ${
+                        className={`min-w-0 flex-1 truncate text-[11.5px] font-semibold leading-tight transition ${
                           plugin.enabled ? "opacity-95" : "opacity-45"
                         }`}
                       >
                         {plugin.label}
                       </span>
+
+                      <button
+                        type="button"
+                        onClick={() => togglePlugin(plugin.id)}
+                        title={
+                          plugin.enabled
+                            ? "Disattiva icona nella barra"
+                            : "Attiva icona nella barra"
+                        }
+                        aria-label={`Attiva o disattiva ${plugin.label}`}
+                        className="flex shrink-0 items-center cursor-pointer"
+                      >
+                        <ToggleSwitch size="sm" checked={plugin.enabled} />
+                      </button>
                     </div>
                   );
                 })}
@@ -324,30 +329,6 @@ export const BarSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = ({
               </div>
             </section>
 
-            {/* Collegamento rapido alla nuova sezione dedicata Pillole Ultra-compatta */}
-            <section className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-              <div>
-                <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
-                  Pillole in Modalità Ultra-compatta
-                </h2>
-                <p className="text-[11px] opacity-60">
-                  {compactPrefs.enabled
-                    ? "Configura Privacy, Media, Pomodoro, Meteo, Mail Gmail, WhatsApp, Calendar e Batteria nella sezione dedicata."
-                    : "Attualmente disattivate. Aprila per riattivarle e scegliere quali indicatori mostrare."}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleSelectSection("pills")}
-                style={{
-                  backgroundColor: "var(--wdi-accent-soft)",
-                  color: "var(--wdi-accent)",
-                }}
-                className="shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold transition hover:opacity-85 cursor-pointer"
-              >
-                Gestisci pillole →
-              </button>
-            </section>
           </div>
         )}
 
