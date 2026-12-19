@@ -1,12 +1,10 @@
 import React, { useEffect, useState } from "react";
 import {
-  AudioOutputDevice,
   MediaPayload,
   WebRadioStation,
 } from "../../../types/plugins";
 import { StationIcon } from "../../StationIcon";
 import { formatTime, isHlsStreamUrl, isLegacyPlaylistUrl } from "./mediaUtils";
-import { GlassSelect } from "../../ui/GlassSelect";
 import { GlassSlider } from "../../ui/GlassSlider";
 
 interface MediaPlayerColumnProps {
@@ -26,11 +24,8 @@ interface MediaPlayerColumnProps {
   radioIsBuffering: boolean;
   radioError: string | null;
   radioVolumePercent: number;
-  audioOutputDevices?: AudioOutputDevice[];
-  activeAudioDeviceId?: string;
   dynamicMediaBackground?: boolean;
   animationsEnabled?: boolean;
-  onSelectAudioOutputDevice?: (deviceId: string) => void;
   onToggleLyrics: () => void;
   onToggleRadio: () => void;
   onTogglePlayPause: () => void;
@@ -60,11 +55,8 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
   radioIsBuffering,
   radioError,
   radioVolumePercent,
-  audioOutputDevices = [],
-  activeAudioDeviceId = "",
   dynamicMediaBackground = true,
   animationsEnabled = true,
-  onSelectAudioOutputDevice,
   onToggleLyrics,
   onToggleRadio,
   onTogglePlayPause,
@@ -115,7 +107,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
     showingRadioInLeftCard && isLegacyPlaylistUrl(radioActiveStation?.streamUrl);
 
   return (
-    <div className="relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-emerald-500/15 bg-emerald-500/[0.06] p-2.5 dark:border-emerald-400/15 dark:bg-emerald-400/[0.08]">
+    <div className="wdi-accent-card relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-2.5">
       {dynamicMediaBackground ? (
         <div
           aria-hidden="true"
@@ -175,11 +167,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
 
       <div className="relative z-10 mb-1.5 flex items-center justify-between gap-1">
         <span
-          className={`text-[8.5px] font-bold uppercase tracking-wider ${
-            showingRadioInLeftCard
-              ? "text-rose-700/85 dark:text-rose-300/85"
-              : "text-emerald-700/80 dark:text-emerald-300/80"
-          }`}
+          className="wdi-accent-text text-[8.5px] font-bold uppercase tracking-wider"
         >
           Player
         </span>
@@ -237,7 +225,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
             )}
           </div>
         ) : (
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-600 shadow-sm dark:text-emerald-300">
+          <div className="wdi-accent-chip flex h-11 w-11 shrink-0 items-center justify-center rounded-xl shadow-sm">
             <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
               <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z" />
             </svg>
@@ -272,7 +260,6 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
             max={100}
             value={radioVolumePercent}
             onChange={onChangeRadioVolume}
-            accentColor="#f43f5e"
             size="sm"
             formatValue={(v) => `${v}%`}
             ariaLabel="Volume Web Radio"
@@ -319,133 +306,79 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
         </div>
       )}
 
-      {/* Selettore rapido dispositivo di uscita audio */}
-      {audioOutputDevices.length > 0 && onSelectAudioOutputDevice && (
-        <div className="relative z-10 mb-2 flex items-center gap-1">
-          <svg
-            className="h-3 w-3 shrink-0 text-emerald-700/80 dark:text-emerald-300/80"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M3 18v-6a9 9 0 0 1 18 0v6" />
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"
-            />
-          </svg>
-          <GlassSelect
-            value={activeAudioDeviceId}
-            onChange={onSelectAudioOutputDevice}
-            options={audioOutputDevices.map((dev) => ({ value: dev.id, label: dev.name }))}
-            ariaLabel="Dispositivo di uscita audio"
-            size="xs"
-            className="min-w-0 flex-1"
-          />
-        </div>
-      )}
-
-      {/* Comandi riproduzione + toggle Karaoke & Web Radio */}
-      <div className="relative z-10 flex items-center justify-between gap-0.5">
-        <button
-          type="button"
-          onClick={onToggleLyrics}
-          title={
-            showLyrics
-              ? "Nascondi palco Karaoke"
-              : "Mostra palco Karaoke sincronizzato"
-          }
-          aria-label="Attiva o disattiva Karaoke"
-          style={
-            showLyrics
-              ? { backgroundColor: "var(--wdi-accent)", color: "#ffffff" }
-              : undefined
-          }
-          className={`flex h-6.5 w-6.5 items-center justify-center rounded-full transition cursor-pointer ${
-            showLyrics
-              ? "shadow-xs"
-              : "text-zinc-600 hover:bg-black/10 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/12 dark:hover:text-white"
-          }`}
-        >
-          <svg
-            className="h-3.5 w-3.5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"
-            />
-            <path strokeLinecap="round" d="M8.5 10.5h7M8.5 13.5h4.5" />
-          </svg>
-        </button>
-
-        <button
-          type="button"
-          disabled={showingRadioInLeftCard ? radioStationsCount < 2 : !media}
-          onClick={() => {
-            if (showingRadioInLeftCard) {
-              onSkipRadioStation(-1);
-            } else {
-              onPrev();
+      {/* Comandi riproduzione a sinistra + toggle Karaoke & Web Radio entrambi a destra */}
+      <div className="relative z-10 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            disabled={showingRadioInLeftCard ? radioStationsCount < 2 : !media}
+            onClick={() => {
+              if (showingRadioInLeftCard) {
+                onSkipRadioStation(-1);
+              } else {
+                onPrev();
+              }
+            }}
+            title={
+              showingRadioInLeftCard
+                ? "Stazione precedente"
+                : "Riavvolgi / Precedente"
             }
-          }}
-          title={
-            showingRadioInLeftCard
-              ? "Stazione precedente"
-              : "Riavvolgi / Precedente"
-          }
-          aria-label={
-            showingRadioInLeftCard ? "Stazione precedente" : "Riavvolgi"
-          }
-          className="flex h-6 w-6 items-center justify-center rounded-full text-zinc-800 transition hover:bg-black/10 disabled:opacity-30 dark:text-zinc-200 dark:hover:bg-white/12 cursor-pointer"
-        >
-          <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
-            <path d="M11 18V6l-8.5 6 8.5 6zm.5-6 8.5 6V6l-8.5 6z" />
-          </svg>
-        </button>
-
-        <button
-          type="button"
-          disabled={!media && !showingRadioInLeftCard}
-          onClick={() => {
-            if (showingRadioInLeftCard) {
-              onToggleRadioPlayPause();
-            } else {
-              onTogglePlayPause();
+            aria-label={
+              showingRadioInLeftCard ? "Stazione precedente" : "Riavvolgi"
             }
-          }}
-          title={
-            showingRadioInLeftCard
-              ? radioIsPlaying || radioIsBuffering
-                ? "Metti in pausa radio"
-                : "Riprendi radio"
-              : media?.isPlaying
-              ? "Pausa"
-              : "Riproduci"
-          }
-          aria-label={
-            showingRadioInLeftCard
-              ? radioIsPlaying || radioIsBuffering
-                ? "Metti in pausa radio"
-                : "Riprendi radio"
-              : media?.isPlaying
-              ? "Pausa"
-              : "Riproduci"
-          }
-          className={`flex h-8 w-8 items-center justify-center rounded-full text-white shadow-sm transition hover:scale-105 disabled:opacity-30 cursor-pointer ${
-            showingRadioInLeftCard
-              ? "bg-rose-500 hover:bg-rose-600"
-              : "bg-zinc-900 dark:bg-white dark:text-zinc-950"
-          }`}
-        >
-          {showingRadioInLeftCard ? (
-            radioIsPlaying || radioIsBuffering ? (
+            className="flex h-6 w-6 items-center justify-center rounded-full text-zinc-800 transition hover:bg-black/10 disabled:opacity-30 dark:text-zinc-200 dark:hover:bg-white/12 cursor-pointer"
+          >
+            <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M11 18V6l-8.5 6 8.5 6zm.5-6 8.5 6V6l-8.5 6z" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            disabled={!media && !showingRadioInLeftCard}
+            onClick={() => {
+              if (showingRadioInLeftCard) {
+                onToggleRadioPlayPause();
+              } else {
+                onTogglePlayPause();
+              }
+            }}
+            title={
+              showingRadioInLeftCard
+                ? radioIsPlaying || radioIsBuffering
+                  ? "Metti in pausa radio"
+                  : "Riprendi radio"
+                : media?.isPlaying
+                ? "Pausa"
+                : "Riproduci"
+            }
+            aria-label={
+              showingRadioInLeftCard
+                ? radioIsPlaying || radioIsBuffering
+                  ? "Metti in pausa radio"
+                  : "Riprendi radio"
+                : media?.isPlaying
+                ? "Pausa"
+                : "Riproduci"
+            }
+            className="wdi-accent-solid flex h-8 w-8 items-center justify-center rounded-full shadow-sm transition hover:scale-105 disabled:opacity-30 cursor-pointer"
+          >
+            {showingRadioInLeftCard ? (
+              radioIsPlaying || radioIsBuffering ? (
+                <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+                </svg>
+              ) : (
+                <svg
+                  className="h-3.5 w-3.5 translate-x-[0.5px]"
+                  fill="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+              )
+            ) : media?.isPlaying ? (
               <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
               </svg>
@@ -457,96 +390,112 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
               >
                 <path d="M8 5v14l11-7z" />
               </svg>
-            )
-          ) : media?.isPlaying ? (
-            <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
-              <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
-            </svg>
-          ) : (
-            <svg
-              className="h-3.5 w-3.5 translate-x-[0.5px]"
-              fill="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path d="M8 5v14l11-7z" />
-            </svg>
-          )}
-        </button>
+            )}
+          </button>
 
-        {showingRadioInLeftCard && (
+          {showingRadioInLeftCard && (
+            <button
+              type="button"
+              onClick={onStopRadio}
+              title="Interrompi Web Radio"
+              aria-label="Interrompi Web Radio"
+              className="flex h-7 w-7 items-center justify-center rounded-full bg-rose-500/15 text-rose-600 transition hover:bg-rose-500 hover:text-white dark:text-rose-300 dark:hover:bg-rose-500 dark:hover:text-white cursor-pointer"
+            >
+              <svg className="h-3 w-3" fill="currentColor" viewBox="0 0 24 24">
+                <rect x="6" y="6" width="12" height="12" rx="2" />
+              </svg>
+            </button>
+          )}
+
           <button
             type="button"
-            onClick={onStopRadio}
-            title="Interrompi Web Radio"
-            aria-label="Interrompi Web Radio"
-            className="flex h-7 w-7 items-center justify-center rounded-full bg-rose-500/15 text-rose-600 transition hover:bg-rose-500 hover:text-white dark:text-rose-300 dark:hover:bg-rose-500 dark:hover:text-white cursor-pointer"
+            disabled={showingRadioInLeftCard ? radioStationsCount < 2 : !media}
+            onClick={() => {
+              if (showingRadioInLeftCard) {
+                onSkipRadioStation(1);
+              } else {
+                onNext();
+              }
+            }}
+            title={
+              showingRadioInLeftCard
+                ? "Stazione successiva"
+                : "Avanti veloce / Successivo"
+            }
+            aria-label={
+              showingRadioInLeftCard ? "Stazione successiva" : "Avanti veloce"
+            }
+            className="flex h-6 w-6 items-center justify-center rounded-full text-zinc-800 transition hover:bg-black/10 disabled:opacity-30 dark:text-zinc-200 dark:hover:bg-white/12 cursor-pointer"
           >
-            <svg className="h-3 w-3" fill="currentColor" viewBox="0 0 24 24">
-              <rect x="6" y="6" width="12" height="12" rx="2" />
+            <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z" />
             </svg>
           </button>
-        )}
+        </div>
 
-        <button
-          type="button"
-          disabled={showingRadioInLeftCard ? radioStationsCount < 2 : !media}
-          onClick={() => {
-            if (showingRadioInLeftCard) {
-              onSkipRadioStation(1);
-            } else {
-              onNext();
+        <div className="flex shrink-0 items-center gap-1 border-l border-black/10 pl-1.5 dark:border-white/12">
+          <button
+            type="button"
+            onClick={onToggleLyrics}
+            title={
+              showLyrics
+                ? "Nascondi palco Karaoke"
+                : "Mostra palco Karaoke sincronizzato"
             }
-          }}
-          title={
-            showingRadioInLeftCard
-              ? "Stazione successiva"
-              : "Avanti veloce / Successivo"
-          }
-          aria-label={
-            showingRadioInLeftCard ? "Stazione successiva" : "Avanti veloce"
-          }
-          className="flex h-6 w-6 items-center justify-center rounded-full text-zinc-800 transition hover:bg-black/10 disabled:opacity-30 dark:text-zinc-200 dark:hover:bg-white/12 cursor-pointer"
-        >
-          <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
-            <path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z" />
-          </svg>
-        </button>
-
-        <button
-          type="button"
-          onClick={onToggleRadio}
-          title={
-            showRadio
-              ? "Nascondi elenco Web Radio Italiane"
-              : "Mostra elenco Web Radio Italiane"
-          }
-          aria-label="Attiva o disattiva Web Radio"
-          style={
-            showRadio
-              ? { backgroundColor: "var(--wdi-accent)", color: "#ffffff" }
-              : undefined
-          }
-          className={`flex h-6.5 w-6.5 items-center justify-center rounded-full transition cursor-pointer ${
-            showRadio
-              ? "shadow-xs"
-              : "text-zinc-600 hover:bg-black/10 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/12 dark:hover:text-white"
-          }`}
-        >
-          <svg
-            className="h-3.5 w-3.5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
+            aria-label="Attiva o disattiva Karaoke"
+            className={`flex h-6.5 w-6.5 items-center justify-center rounded-full transition cursor-pointer ${
+              showLyrics
+                ? "wdi-accent-solid shadow-xs"
+                : "wdi-accent-hover-text text-zinc-600 hover:bg-black/10 dark:text-zinc-400 dark:hover:bg-white/12"
+            }`}
           >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5M19.1 4.9c3.9 3.9 3.9 10.3 0 14.2M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"
-            />
-            <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
-          </svg>
-        </button>
+            <svg
+              className="h-3.5 w-3.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"
+              />
+              <path strokeLinecap="round" d="M8.5 10.5h7M8.5 13.5h4.5" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleRadio}
+            title={
+              showRadio
+                ? "Nascondi elenco Web Radio Italiane"
+                : "Mostra elenco Web Radio Italiane"
+            }
+            aria-label="Attiva o disattiva Web Radio"
+            className={`flex h-6.5 w-6.5 items-center justify-center rounded-full transition cursor-pointer ${
+              showRadio
+                ? "wdi-accent-solid shadow-xs"
+                : "wdi-accent-hover-text text-zinc-600 hover:bg-black/10 dark:text-zinc-400 dark:hover:bg-white/12"
+            }`}
+          >
+            <svg
+              className="h-3.5 w-3.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5M19.1 4.9c3.9 3.9 3.9 10.3 0 14.2M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"
+              />
+              <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
+            </svg>
+          </button>
+        </div>
       </div>
     </div>
   );

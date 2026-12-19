@@ -56,10 +56,10 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex h-full min-w-0 flex-col justify-between rounded-2xl border border-rose-500/15 bg-rose-500/[0.06] p-2.5 dark:border-rose-400/15 dark:bg-rose-400/[0.08]"
+      className="flex h-full min-w-0 flex-col justify-between rounded-2xl border wdi-accent-card p-2.5"
     >
       <div className="flex items-center justify-between">
-        <span className="text-[9px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-300">
+        <span className="text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
           Pomodoro
         </span>
         <span className="text-[9px] font-semibold opacity-70">
@@ -81,7 +81,7 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
             onClick={() => onSwitchPhase(tab.id)}
             className={`flex-1 rounded py-0.5 transition ${
               pomodoro.phase === tab.id
-                ? "bg-rose-500 text-white shadow-sm"
+                ? "wdi-accent-solid shadow-sm"
                 : "opacity-75 hover:opacity-100"
             }`}
           >
@@ -102,7 +102,7 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
             className={`rounded-lg px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm transition ${
               pomodoro.isRunning
                 ? "bg-amber-500 hover:bg-amber-600"
-                : "bg-rose-500 hover:bg-rose-600"
+                : "wdi-accent-solid"
             }`}
           >
             {pomodoro.isRunning ? "Pausa" : "Avvia"}
@@ -129,7 +129,7 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
       <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/15">
         <div
           className={`h-full rounded-full transition-all duration-300 ${
-            pomodoro.phase === "focus" ? "bg-rose-500" : "bg-emerald-500"
+            pomodoro.phase === "focus" ? "wdi-accent-bg" : "bg-emerald-500"
           }`}
           style={{ width: `${Math.min(100, Math.max(0, progressPct))}%` }}
         />

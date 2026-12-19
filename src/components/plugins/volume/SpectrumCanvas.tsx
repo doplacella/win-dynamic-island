@@ -9,6 +9,41 @@ interface SpectrumCanvasProps {
 
 const BAR_COUNT = 16;
 
+interface Rgb {
+  r: number;
+  g: number;
+  b: number;
+}
+
+function parseHexColor(raw: string, fallback: Rgb): Rgb {
+  const clean = raw.trim().replace("#", "");
+  const full =
+    clean.length === 3
+      ? clean
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : clean;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return fallback;
+  return {
+    r: parseInt(full.slice(0, 2), 16),
+    g: parseInt(full.slice(2, 4), 16),
+    b: parseInt(full.slice(4, 6), 16),
+  };
+}
+
+function rgba(c: Rgb, a: number): string {
+  return `rgba(${c.r}, ${c.g}, ${c.b}, ${a})`;
+}
+
+function mixRgb(a: Rgb, b: Rgb, t: number): Rgb {
+  return {
+    r: Math.round(a.r + (b.r - a.r) * t),
+    g: Math.round(a.g + (b.g - a.g) * t),
+    b: Math.round(a.b + (b.b - a.b) * t),
+  };
+}
+
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -49,7 +84,6 @@ export const SpectrumCanvas: React.FC<SpectrumCanvasProps> = ({
   const lastTsRef = useRef<number>(0);
   const drawRef = useRef<() => void>(() => {});
 
-  // Aggiorna array target e risveglia rAF solo quando necessario
   useEffect(() => {
     const next = new Array(BAR_COUNT).fill(0);
     const active = !muted && volumePercent > 0;
@@ -90,7 +124,26 @@ export const SpectrumCanvas: React.FC<SpectrumCanvasProps> = ({
       if (canvas.closest(".wdi-surface-light")) return false;
       return document.documentElement.classList.contains("dark");
     };
+
+    const readAccentPalette = () => {
+      const styles = getComputedStyle(canvas);
+      const base = parseHexColor(styles.getPropertyValue("--wdi-accent"), {
+        r: 14,
+        g: 165,
+        b: 233,
+      });
+      const strong = parseHexColor(styles.getPropertyValue("--wdi-accent-strong"), {
+        r: 2,
+        g: 132,
+        b: 199,
+      });
+      const peakLight = mixRgb(base, { r: 255, g: 255, b: 255 }, 0.42);
+      const hotTip = mixRgb(base, { r: 255, g: 255, b: 255 }, 0.62);
+      return { base, strong, peakLight, hotTip };
+    };
+
     let isDark = readIsDark();
+    let palette = readAccentPalette();
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
@@ -115,8 +168,8 @@ export const SpectrumCanvas: React.FC<SpectrumCanvasProps> = ({
       const hold = peakHoldRef.current;
 
       let stillMoving = false;
-      const attackK = 1 - Math.pow(0.002, dt); // scattante in salita
-      const decayK = 1 - Math.pow(0.08, dt); // morbido in discesa
+      const attackK = 1 - Math.pow(0.002, dt);
+      const decayK = 1 - Math.pow(0.08, dt);
 
       if (advancePhysics) {
         for (let i = 0; i < BAR_COUNT; i++) {
@@ -150,7 +203,6 @@ export const SpectrumCanvas: React.FC<SpectrumCanvasProps> = ({
       const gap = 3;
       const barW = Math.max(3, (width - gap * (BAR_COUNT - 1)) / BAR_COUNT);
 
-      // Linea orizzonte sottile
       ctx.fillStyle = isDark ? "rgba(255,255,255,0.10)" : "rgba(15,23,42,0.10)";
       ctx.fillRect(0, baselineY, width, 1);
 
@@ -171,24 +223,24 @@ export const SpectrumCanvas: React.FC<SpectrumCanvasProps> = ({
         const isHot = level >= 68;
         const grad = ctx.createLinearGradient(0, baselineY, 0, Math.max(2, y));
         if (isHot) {
-          grad.addColorStop(0, "#0284c7");
-          grad.addColorStop(0.55, "#22d3ee");
-          grad.addColorStop(1, "#34d399");
+          grad.addColorStop(0, rgba(palette.strong, 0.96));
+          grad.addColorStop(0.55, rgba(palette.base, 1));
+          grad.addColorStop(1, rgba(palette.hotTip, 1));
         } else if (level >= 38) {
-          grad.addColorStop(0, "#0369a1");
-          grad.addColorStop(0.6, "#0ea5e9");
-          grad.addColorStop(1, "#67e8f9");
+          grad.addColorStop(0, rgba(palette.strong, 0.92));
+          grad.addColorStop(0.6, rgba(palette.base, 0.98));
+          grad.addColorStop(1, rgba(palette.peakLight, 1));
         } else {
-          grad.addColorStop(0, "#0284c7");
-          grad.addColorStop(1, "#38bdf8");
+          grad.addColorStop(0, rgba(palette.strong, 0.85));
+          grad.addColorStop(1, rgba(palette.base, 0.96));
         }
 
         ctx.save();
         if (isHot) {
-          ctx.shadowColor = "rgba(52, 211, 153, 0.52)";
+          ctx.shadowColor = rgba(palette.base, 0.55);
           ctx.shadowBlur = 7;
         } else if (level >= 40) {
-          ctx.shadowColor = "rgba(56, 189, 248, 0.32)";
+          ctx.shadowColor = rgba(palette.base, 0.34);
           ctx.shadowBlur = 4;
         }
         ctx.fillStyle = grad;
@@ -196,32 +248,22 @@ export const SpectrumCanvas: React.FC<SpectrumCanvasProps> = ({
         ctx.fill();
         ctx.restore();
 
-        // Riflesso specchiato morbido sotto la baseline
         const reflMax = height - baselineY - 2;
         const reflH = Math.min(reflMax, h * 0.38);
         if (reflH > 1) {
           const rg = ctx.createLinearGradient(0, baselineY + 1, 0, baselineY + 1 + reflH);
-          rg.addColorStop(
-            0,
-            isHot ? "rgba(52, 211, 153, 0.28)" : "rgba(56, 189, 248, 0.24)"
-          );
-          rg.addColorStop(1, "rgba(56, 189, 248, 0)");
+          rg.addColorStop(0, rgba(palette.base, isHot ? 0.32 : 0.24));
+          rg.addColorStop(1, rgba(palette.base, 0));
           ctx.fillStyle = rg;
           drawRoundedRect(ctx, x, baselineY + 1.5, barW, reflH, 0.5, 2);
           ctx.fill();
         }
 
-        // Peak-hold cap luminoso flottante
         if (pk > 6) {
           const py = Math.max(1, baselineY - (pk / 100) * maxBarH - 2.5);
-          ctx.fillStyle =
-            pk >= 72
-              ? isDark
-                ? "rgba(167, 243, 208, 0.92)"
-                : "rgba(5, 150, 105, 0.88)"
-              : isDark
-              ? "rgba(186, 230, 253, 0.85)"
-              : "rgba(2, 132, 199, 0.82)";
+          ctx.fillStyle = isDark
+            ? rgba(pk >= 72 ? palette.hotTip : palette.peakLight, 0.92)
+            : rgba(palette.strong, 0.88);
           drawRoundedRect(ctx, x, py, barW, 1.8, 1, 1);
           ctx.fill();
         }
@@ -242,11 +284,12 @@ export const SpectrumCanvas: React.FC<SpectrumCanvasProps> = ({
 
     const themeObs = new MutationObserver(() => {
       isDark = readIsDark();
+      palette = readAccentPalette();
       renderOnce(false);
     });
     themeObs.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["class"],
+      attributeFilter: ["class", "style"],
     });
     const surfaceParent = canvas.closest(".wdi-surface-dark, .wdi-surface-light");
     if (surfaceParent) {

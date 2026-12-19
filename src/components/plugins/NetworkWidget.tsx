@@ -92,12 +92,12 @@ export const NetworkExpandedCard: React.FC<NetworkExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl bg-blue-500/[0.06] p-2.5 dark:bg-blue-400/[0.08]"
+      className="flex flex-col justify-between rounded-2xl wdi-accent-card border p-2.5"
     >
       {/* Intestazione */}
       <div className="flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5">
-          <span className="text-[9px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-300">
+          <span className="text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
             Rete Live
           </span>
           <span
@@ -132,7 +132,7 @@ export const NetworkExpandedCard: React.FC<NetworkExpandedCardProps> = ({
 
       {/* Velocità Download & Upload con Sparkline Live */}
       <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-        <div className="rounded-xl border border-blue-500/20 bg-blue-500/[0.06] px-2.5 py-1.5">
+        <div className="rounded-xl border wdi-accent-card px-2.5 py-1.5">
           <div className="flex items-center justify-between text-[9px] font-semibold opacity-75">
             <span className="flex items-center gap-1">
               <span className="text-emerald-500 font-bold">↓</span>
@@ -151,10 +151,10 @@ export const NetworkExpandedCard: React.FC<NetworkExpandedCardProps> = ({
           )}
         </div>
 
-        <div className="rounded-xl border border-blue-500/20 bg-blue-500/[0.06] px-2.5 py-1.5">
+        <div className="rounded-xl border wdi-accent-card px-2.5 py-1.5">
           <div className="flex items-center justify-between text-[9px] font-semibold opacity-75">
             <span className="flex items-center gap-1">
-              <span className="text-sky-500 font-bold">↑</span>
+              <span className="wdi-accent-text font-bold">↑</span>
               <span>Upload</span>
             </span>
           </div>
@@ -164,8 +164,8 @@ export const NetworkExpandedCard: React.FC<NetworkExpandedCardProps> = ({
           {ulHistory.length > 1 && (
             <MiniSparkline
               samples={ulHistory}
-              strokeColor="#0ea5e9"
-              fillColor="#0ea5e9"
+              strokeColor="var(--wdi-accent)"
+              fillColor="var(--wdi-accent)"
             />
           )}
         </div>
@@ -185,7 +185,7 @@ export const NetworkExpandedCard: React.FC<NetworkExpandedCardProps> = ({
 
       {/* Totali sessione */}
       {prefs.showSessionTotals && network && (
-        <div className="mt-1 flex items-center justify-between border-t border-blue-500/20 pt-1 text-[9px] tabular-nums opacity-75">
+        <div className="mt-1 flex items-center justify-between border-t wdi-accent-divider pt-1 text-[9px] tabular-nums opacity-75">
           <span>
             Sessione: ↓{formatBytesTotal(network.sessionDownloadBytes)} · ↑
             {formatBytesTotal(network.sessionUploadBytes)}
@@ -194,7 +194,7 @@ export const NetworkExpandedCard: React.FC<NetworkExpandedCardProps> = ({
             type="button"
             onClick={onResetSession}
             title="Azzera contatore sessione"
-            className="font-semibold text-blue-600 hover:underline dark:text-blue-300 cursor-pointer"
+            className="wdi-accent-text font-semibold hover:underline cursor-pointer"
           >
             Reset
           </button>

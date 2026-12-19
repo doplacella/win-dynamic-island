@@ -124,7 +124,7 @@ export const CalendarCompact: React.FC<{
 
   return (
     <div className="flex items-center gap-1 truncate text-[10.5px]">
-      <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-400" />
+      <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full wdi-accent-bg" />
       <span className="truncate max-w-[80px]">{next.title}</span>
       <span className="opacity-65">·{badge}</span>
     </div>
@@ -459,15 +459,15 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col rounded-2xl bg-indigo-500/[0.06] p-2.5 dark:bg-indigo-400/[0.08]"
+      className="wdi-accent-card flex flex-col rounded-2xl border p-2.5"
     >
       {/* INTESTAZIONE: ORA GRANDE + DATA A SINISTRA, EMAIL NON LETTE A DESTRA */}
-      <div className="mb-2 flex items-center justify-between gap-3 border-b border-indigo-500/15 pb-2">
+      <div className="mb-2 flex items-center justify-between gap-3 wdi-accent-divider border-b pb-2">
         <div className="min-w-0 text-left">
           <div className="text-[28px] font-extrabold leading-none tracking-tight tabular-nums text-zinc-950 dark:text-white">
             {timeString}
           </div>
-          <div className="mt-1 truncate text-[10.5px] font-semibold text-indigo-700 dark:text-indigo-300">
+          <div className="mt-1 truncate text-[10.5px] font-semibold wdi-accent-text">
             {extendedDateString}
           </div>
         </div>
@@ -554,7 +554,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
       {/* DUE SEZIONI SIMMETRICHE (50% / 50%) */}
       <div className="grid grid-cols-2 items-stretch gap-2.5">
         {/* SEZIONE DI SINISTRA: Calendario + Mese / Settimana */}
-        <div className="flex min-w-0 flex-col justify-between rounded-xl border border-indigo-500/15 bg-white/70 p-2 dark:border-white/10 dark:bg-zinc-900/65">
+        <div className="flex min-w-0 flex-col justify-between rounded-xl border wdi-accent-border bg-white/70 p-2 dark:border-white/10 dark:bg-zinc-900/65">
           <div className="mb-1.5 flex items-center justify-between gap-1">
             <div className="flex items-center gap-0.5 min-w-0">
               <button
@@ -565,7 +565,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                     ? "Mese precedente"
                     : "Settimana precedente"
                 }
-                className="flex h-5 w-5 items-center justify-center rounded-md text-[11px] font-bold opacity-70 transition hover:bg-indigo-500/15 hover:opacity-100 cursor-pointer"
+                className="flex h-5 w-5 items-center justify-center rounded-md text-[11px] font-bold opacity-70 transition wdi-accent-row-hover hover:opacity-100 cursor-pointer"
               >
                 ‹
               </button>
@@ -573,7 +573,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                 type="button"
                 onClick={resetToToday}
                 title="Torna a oggi"
-                className="truncate text-[10px] font-bold text-zinc-900 hover:text-indigo-600 dark:text-zinc-100 dark:hover:text-indigo-300 cursor-pointer"
+                className="truncate text-[10px] font-bold text-zinc-900 wdi-accent-hover-text text-zinc-900 dark:text-zinc-100 cursor-pointer"
               >
                 {monthTitle}
               </button>
@@ -585,7 +585,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                     ? "Mese successivo"
                     : "Settimana successiva"
                 }
-                className="flex h-5 w-5 items-center justify-center rounded-md text-[11px] font-bold opacity-70 transition hover:bg-indigo-500/15 hover:opacity-100 cursor-pointer"
+                className="flex h-5 w-5 items-center justify-center rounded-md text-[11px] font-bold opacity-70 transition wdi-accent-row-hover hover:opacity-100 cursor-pointer"
               >
                 ›
               </button>
@@ -597,7 +597,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                 onClick={() => setCalendarView("month")}
                 className={`rounded-md px-1.5 py-0.5 transition cursor-pointer ${
                   calendarView === "month"
-                    ? "bg-indigo-500 text-white shadow-xs"
+                    ? "wdi-accent-solid shadow-xs"
                     : "opacity-70 hover:opacity-100"
                 }`}
               >
@@ -608,7 +608,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                 onClick={() => setCalendarView("week")}
                 className={`rounded-md px-1.5 py-0.5 transition cursor-pointer ${
                   calendarView === "week"
-                    ? "bg-indigo-500 text-white shadow-xs"
+                    ? "wdi-accent-solid shadow-xs"
                     : "opacity-70 hover:opacity-100"
                 }`}
               >
@@ -637,9 +637,9 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                       onClick={() => handleSelectDate(cell.iso)}
                       className={`relative mx-auto flex h-5 w-5 flex-col items-center justify-center rounded-full text-[9.5px] tabular-nums transition cursor-pointer ${
                         isToday
-                          ? "bg-indigo-500 font-bold text-white shadow-xs"
+                          ? "wdi-accent-solid font-bold shadow-xs"
                           : isSelected
-                          ? "bg-indigo-500/20 font-bold text-indigo-700 ring-1 ring-indigo-500/50 dark:text-indigo-200"
+                          ? "wdi-accent-chip wdi-accent-ring font-bold"
                           : cell.inMonth
                           ? "font-medium hover:bg-black/8 dark:hover:bg-white/10"
                           : "opacity-30 hover:opacity-60"
@@ -647,7 +647,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                     >
                       <span>{cell.date.getDate()}</span>
                       {hasEvents && !isToday && (
-                        <span className="absolute bottom-0.5 h-1 w-1 rounded-full bg-indigo-500 dark:bg-indigo-400" />
+                        <span className="wdi-accent-bg absolute bottom-0.5 h-1 w-1 rounded-full" />
                       )}
                     </button>
                   );
@@ -669,9 +669,9 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                       onClick={() => handleSelectDate(day.iso)}
                       className={`flex flex-col items-center rounded-xl py-1.5 transition cursor-pointer ${
                         isToday
-                          ? "bg-indigo-500 text-white shadow-xs"
+                          ? "wdi-accent-solid shadow-xs"
                           : isSelected
-                          ? "bg-indigo-500/20 text-indigo-700 ring-1 ring-indigo-500/50 dark:text-indigo-200"
+                          ? "wdi-accent-chip wdi-accent-ring"
                           : "bg-black/[0.03] hover:bg-black/[0.08] dark:bg-white/[0.04] dark:hover:bg-white/10"
                       }`}
                     >
@@ -686,7 +686,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                           evCount > 0
                             ? isToday
                               ? "bg-white"
-                              : "bg-indigo-500 dark:bg-indigo-400"
+                              : "wdi-accent-bg"
                             : "opacity-0"
                         }`}
                       />
@@ -695,13 +695,13 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                 })}
               </div>
 
-              <div className="flex items-center justify-between rounded-lg bg-indigo-500/[0.07] px-2 py-1 text-[9px]">
+              <div className="flex items-center justify-between rounded-lg wdi-accent-soft px-2 py-1 text-[9px]">
                 <span className="font-semibold opacity-80">
                   {isTodaySelected
                     ? "Oggi"
                     : formatShortItalianDate(selectedIso)}
                 </span>
-                <span className="font-bold text-indigo-600 dark:text-indigo-300">
+                <span className="font-bold wdi-accent-text">
                   {eventsCountByDate.get(selectedIso) ?? 0} eventi
                 </span>
               </div>
@@ -710,11 +710,11 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
         </div>
 
         {/* SEZIONE DI DESTRA: Appuntamenti + Creazione rapida evento */}
-        <div className="flex min-w-0 flex-col justify-between rounded-xl border border-indigo-500/15 bg-white/70 p-2 dark:border-white/10 dark:bg-zinc-900/65">
+        <div className="flex min-w-0 flex-col justify-between rounded-xl border wdi-accent-border bg-white/70 p-2 dark:border-white/10 dark:bg-zinc-900/65">
           <div>
             <div className="mb-1 flex items-center justify-between gap-1">
               <div className="flex items-center gap-1 min-w-0">
-                <span className="truncate text-[9px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
+                <span className="truncate text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
                   {isTodaySelected
                     ? "Appuntamenti"
                     : formatShortItalianDate(selectedIso)}
@@ -723,7 +723,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                   <button
                     type="button"
                     onClick={resetToToday}
-                    className="shrink-0 rounded bg-indigo-500/15 px-1 py-0.2 text-[8px] font-bold text-indigo-700 hover:bg-indigo-500/25 dark:text-indigo-300 cursor-pointer"
+                    className="wdi-accent-chip wdi-accent-chip-hover shrink-0 rounded px-1 py-0.2 text-[8px] font-bold cursor-pointer"
                   >
                     Oggi
                   </button>
@@ -740,7 +740,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                       className={`rounded-md px-1.5 py-0.5 text-[8.5px] font-bold transition cursor-pointer ${
                         showCreateForm
                           ? "bg-zinc-500/20 text-zinc-700 dark:text-zinc-200"
-                          : "bg-indigo-500 text-white shadow-2xs hover:bg-indigo-400"
+                          : "wdi-accent-solid shadow-2xs"
                       }`}
                     >
                       {showCreateForm ? "Annulla" : "+ Nuovo"}
@@ -750,10 +750,10 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                     type="button"
                     onClick={onRefresh}
                     title="Aggiorna eventi"
-                    className="rounded-full p-0.5 opacity-75 transition hover:bg-indigo-500/15 hover:opacity-100 cursor-pointer"
+                    className="rounded-full p-0.5 opacity-75 transition wdi-accent-row-hover hover:opacity-100 cursor-pointer"
                   >
                     <svg
-                      className={`h-3 w-3 ${isSyncing ? "animate-spin text-indigo-500" : ""}`}
+                      className={`h-3 w-3 ${isSyncing ? "animate-spin wdi-accent-icon" : ""}`}
                       fill="none"
                       stroke="currentColor"
                       strokeWidth="2"
@@ -795,7 +795,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                     setShowCreateForm(false);
                   }
                 }}
-                className="mb-1.5 space-y-1.5 rounded-xl border border-indigo-500/30 bg-white/85 p-2 shadow-2xs dark:border-indigo-400/25 dark:bg-zinc-900/90"
+                className="mb-1.5 space-y-1.5 rounded-xl border wdi-accent-border-strong bg-white/85 p-2 shadow-2xs dark:bg-zinc-900/90"
               >
                 <input
                   type="text"
@@ -803,7 +803,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
                   placeholder="Titolo appuntamento..."
-                  className="w-full rounded-lg border border-indigo-500/25 bg-white px-2 py-1 text-[10.5px] font-medium outline-none focus:border-indigo-500 dark:bg-zinc-950"
+                  className="w-full rounded-lg border wdi-accent-border wdi-accent-border-focus bg-white px-2 py-1 text-[10.5px] font-medium outline-none dark:bg-zinc-950"
                 />
 
                 {writableCalendars.length > 1 && (!editingEventId || canMoveEditingEvent) && (
@@ -847,7 +847,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                     onClick={() => setNewAllDay((v) => !v)}
                     className={`shrink-0 rounded-lg px-1.5 py-0.5 text-[9px] font-semibold transition cursor-pointer ${
                       newAllDay
-                        ? "bg-indigo-500 text-white"
+                        ? "wdi-accent-solid"
                         : "bg-black/5 opacity-75 hover:opacity-100 dark:bg-white/10"
                     }`}
                   >
@@ -876,7 +876,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                           onClick={() => setNewDuration(d.mins)}
                           className={`flex-1 rounded py-0.5 text-[8.5px] font-bold transition cursor-pointer ${
                             newDuration === d.mins
-                              ? "bg-indigo-500/20 text-indigo-700 ring-1 ring-indigo-500/40 dark:text-indigo-200"
+                              ? "wdi-accent-chip wdi-accent-ring"
                               : "bg-black/5 opacity-70 hover:opacity-100 dark:bg-white/10"
                           }`}
                         >
@@ -909,7 +909,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                   <button
                     type="submit"
                     disabled={!newTitle.trim() || creatingEvent}
-                    className="rounded-lg bg-indigo-500 px-2.5 py-1 text-[9.5px] font-bold text-white shadow-sm transition hover:bg-indigo-400 disabled:opacity-40 cursor-pointer"
+                    className="rounded-lg wdi-accent-solid px-2.5 py-1 text-[9.5px] font-bold shadow-sm transition disabled:opacity-40 cursor-pointer"
                   >
                     {creatingEvent
                       ? "Salvataggio..."
@@ -926,7 +926,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                       <button
                         type="button"
                         onClick={onConnect}
-                        className="rounded bg-indigo-500 px-2 py-0.5 text-[8.5px] font-bold text-white hover:bg-indigo-400 cursor-pointer"
+                        className="rounded wdi-accent-solid px-2 py-0.5 text-[8.5px] font-bold cursor-pointer"
                       >
                         Riautorizza Google
                       </button>
@@ -944,19 +944,19 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                     value={clientId}
                     onChange={(e) => setClientId(e.target.value)}
                     placeholder="Client ID (...apps.googleusercontent.com)"
-                    className="w-full rounded border border-indigo-400/40 bg-white px-1.5 py-0.5 text-[10px] outline-none dark:bg-zinc-900"
+                    className="w-full rounded border wdi-accent-border-strong bg-white px-1.5 py-0.5 text-[10px] outline-none dark:bg-zinc-900"
                   />
                   <input
                     type="password"
                     value={clientSecret}
                     onChange={(e) => setClientSecret(e.target.value)}
                     placeholder="Client Secret (GOCSPX-...)"
-                    className="w-full rounded border border-indigo-400/40 bg-white px-1.5 py-0.5 text-[10px] outline-none dark:bg-zinc-900"
+                    className="w-full rounded border wdi-accent-border-strong bg-white px-1.5 py-0.5 text-[10px] outline-none dark:bg-zinc-900"
                   />
                   <button
                     type="submit"
                     disabled={!clientId.trim() || google.authInProgress}
-                    className="rounded-lg bg-indigo-500 px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm transition hover:bg-indigo-400 disabled:opacity-40 cursor-pointer"
+                    className="rounded-lg wdi-accent-solid px-2 py-0.5 text-[10px] font-semibold shadow-sm transition disabled:opacity-40 cursor-pointer"
                   >
                     Salva e Connetti
                   </button>
@@ -978,7 +978,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                       type="button"
                       onClick={onConnect}
                       disabled={google.authInProgress}
-                      className="rounded-lg bg-indigo-500 px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm transition hover:bg-indigo-400 disabled:opacity-50 cursor-pointer"
+                      className="rounded-lg wdi-accent-solid px-2 py-0.5 text-[10px] font-semibold shadow-sm transition disabled:opacity-50 cursor-pointer"
                     >
                       {google.authInProgress ? "Browser..." : "Connetti"}
                     </button>
@@ -999,7 +999,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
               )
             ) : displayedEvents.length === 0 ? (
               !showCreateForm && (
-                <div className="my-2 flex flex-col items-center gap-1 rounded-xl border border-dashed border-indigo-500/25 px-2.5 py-3 text-center">
+                <div className="my-2 flex flex-col items-center gap-1 rounded-xl border border-dashed wdi-accent-border px-2.5 py-3 text-center">
                   <div className="text-[10.5px] opacity-70">
                     {!isTodaySelected
                       ? "Nessun evento in questa data."
@@ -1011,7 +1011,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                     <button
                       type="button"
                       onClick={handleToggleCreateForm}
-                      className="mt-0.5 rounded-lg bg-indigo-500/15 px-2 py-0.5 text-[9.5px] font-semibold text-indigo-700 hover:bg-indigo-500/25 dark:text-indigo-300 cursor-pointer"
+                      className="wdi-accent-chip wdi-accent-chip-hover mt-0.5 rounded-lg px-2 py-0.5 text-[9.5px] font-semibold cursor-pointer"
                     >
                       + Aggiungi appuntamento
                     </button>
@@ -1028,20 +1028,20 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                   <div
                     key={ev.id}
                     onClick={() => onOpenUrl(ev.meetLink || ev.htmlLink)}
-                    className={`group flex items-center justify-between gap-1.5 rounded-lg bg-white/60 px-2 py-1 transition hover:bg-indigo-500/15 dark:bg-white/[0.04] cursor-pointer ${
+                    className={`group flex items-center justify-between gap-1.5 rounded-lg bg-white/60 px-2 py-1 transition wdi-accent-row-hover dark:bg-white/[0.04] cursor-pointer ${
                       ev.isPast ? "opacity-55" : ""
                     }`}
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span
                         title={ev.calendarName || "Calendario principale"}
-                        style={{ backgroundColor: ev.calendarColor || "#6366f1" }}
+                        style={{ backgroundColor: ev.calendarColor || "var(--wdi-accent)" }}
                         className="h-1.5 w-1.5 shrink-0 rounded-full"
                       />
-                      <span className="shrink-0 text-[9.5px] font-semibold tabular-nums text-indigo-600 dark:text-indigo-300">
+                      <span className="shrink-0 text-[9.5px] font-semibold tabular-nums wdi-accent-text">
                         {ev.isAllDay ? "Giorno" : ev.timeRange.split(" - ")[0]}
                       </span>
-                      <span className="truncate text-[10.5px] font-medium group-hover:text-indigo-600 dark:group-hover:text-indigo-300">
+                      <span className="truncate text-[10.5px] font-medium wdi-group-hover-accent-text">
                         {ev.title}
                       </span>
                     </div>
@@ -1060,7 +1060,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                           type="button"
                           onClick={() => handleStartEditEvent(ev)}
                           title="Modifica evento"
-                          className="rounded px-1 py-0.2 text-[8.5px] font-bold opacity-0 transition hover:bg-indigo-500/20 group-hover:opacity-85 hover:!opacity-100 cursor-pointer"
+                          className="rounded px-1 py-0.2 text-[8.5px] font-bold opacity-0 transition wdi-accent-soft-hover group-hover:opacity-85 hover:!opacity-100 cursor-pointer"
                         >
                           ✎
                         </button>

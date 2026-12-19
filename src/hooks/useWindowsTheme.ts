@@ -9,7 +9,7 @@ import {
   loadSavedJson,
   savePrefJson,
 } from "../utils/preferences";
-import { getAccentMeta, resolveScrollbarVars } from "../utils/themeSkins";
+import { resolveAccentCssVars, resolveScrollbarVars } from "../utils/themeSkins";
 
 export type AppTheme = "light" | "dark";
 
@@ -125,10 +125,10 @@ export function useWindowsTheme() {
     const appliedAccentId = isSettingsWin ? "sky" : appearance.accentColor;
     const appliedSurface = isSettingsWin ? "adaptive" : appearance.surfaceTheme;
 
-    const accent = getAccentMeta(appliedAccentId);
-    html.style.setProperty("--wdi-accent", accent.hex);
-    html.style.setProperty("--wdi-accent-soft", accent.softHex);
-    html.style.setProperty("--wdi-accent-strong", accent.strongHex);
+    const accentVars = resolveAccentCssVars(appliedAccentId);
+    for (const [key, value] of Object.entries(accentVars)) {
+      html.style.setProperty(key, value);
+    }
 
     const scrollVars = resolveScrollbarVars(
       appliedSurface,

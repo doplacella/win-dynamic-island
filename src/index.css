@@ -25,6 +25,27 @@
   --wdi-accent: #0ea5e9;
   --wdi-accent-soft: rgba(14, 165, 233, 0.16);
   --wdi-accent-strong: #0284c7;
+  --wdi-accent-text-light: #0369a1;
+  --wdi-accent-text-dark: #7dd3fc;
+  --wdi-accent-icon-light: #0284c7;
+  --wdi-accent-icon-dark: #38bdf8;
+  --wdi-accent-surface-light: rgba(14, 165, 233, 0.06);
+  --wdi-accent-surface-dark: rgba(14, 165, 233, 0.09);
+  --wdi-accent-surface-strong-light: rgba(14, 165, 233, 0.14);
+  --wdi-accent-surface-strong-dark: rgba(14, 165, 233, 0.2);
+  --wdi-accent-surface-hover-light: rgba(14, 165, 233, 0.22);
+  --wdi-accent-surface-hover-dark: rgba(14, 165, 233, 0.28);
+  --wdi-accent-border-light: rgba(14, 165, 233, 0.2);
+  --wdi-accent-border-dark: rgba(14, 165, 233, 0.26);
+  --wdi-accent-border-strong-light: rgba(14, 165, 233, 0.44);
+  --wdi-accent-border-strong-dark: rgba(14, 165, 233, 0.5);
+  --wdi-accent-text: var(--wdi-accent-text-light);
+  --wdi-accent-icon: var(--wdi-accent-icon-light);
+  --wdi-accent-surface: var(--wdi-accent-surface-light);
+  --wdi-accent-surface-strong: var(--wdi-accent-surface-strong-light);
+  --wdi-accent-surface-hover: var(--wdi-accent-surface-hover-light);
+  --wdi-accent-border: var(--wdi-accent-border-light);
+  --wdi-accent-border-strong: var(--wdi-accent-border-strong-light);
   --wdi-scroll-track: rgba(15, 23, 42, 0.09);
   --wdi-scroll-track-border: rgba(15, 23, 42, 0.08);
   --wdi-scroll-thumb: rgba(14, 165, 233, 0.62);
@@ -348,4 +369,137 @@ html.no-animations .wdi-liquid-caustic {
 html.dark .wdi-bar-icons .wdi-bar-divider,
 .wdi-surface-dark .wdi-bar-icons .wdi-bar-divider {
   background-color: var(--wdi-bar-divider-color, rgba(255, 255, 255, 0.15));
+}
+
+/* Token accento adattivi: rispettano sempre la polarità chiara/scura reale della superficie della notch */
+:is(.dark, .wdi-surface-dark):not(:where(.wdi-surface-light, .wdi-surface-light *)) {
+  --wdi-accent-text: var(--wdi-accent-text-dark);
+  --wdi-accent-icon: var(--wdi-accent-icon-dark);
+  --wdi-accent-surface: var(--wdi-accent-surface-dark);
+  --wdi-accent-surface-strong: var(--wdi-accent-surface-strong-dark);
+  --wdi-accent-surface-hover: var(--wdi-accent-surface-hover-dark);
+  --wdi-accent-border: var(--wdi-accent-border-dark);
+  --wdi-accent-border-strong: var(--wdi-accent-border-strong-dark);
+}
+
+.wdi-surface-light {
+  --wdi-accent-text: var(--wdi-accent-text-light);
+  --wdi-accent-icon: var(--wdi-accent-icon-light);
+  --wdi-accent-surface: var(--wdi-accent-surface-light);
+  --wdi-accent-surface-strong: var(--wdi-accent-surface-strong-light);
+  --wdi-accent-surface-hover: var(--wdi-accent-surface-hover-light);
+  --wdi-accent-border: var(--wdi-accent-border-light);
+  --wdi-accent-border-strong: var(--wdi-accent-border-strong-light);
+}
+
+/* Utility uniformi collegate a --wdi-accent per pannelli, widget e icone */
+.wdi-accent-card {
+  background-color: var(--wdi-accent-surface);
+  border-color: var(--wdi-accent-border);
+}
+
+.wdi-accent-soft {
+  background-color: var(--wdi-accent-surface-strong);
+}
+
+.wdi-accent-soft-hover:hover:not(:disabled) {
+  background-color: var(--wdi-accent-surface-hover);
+}
+
+.wdi-accent-row-hover:hover:not(:disabled) {
+  background-color: var(--wdi-accent-surface-strong);
+}
+
+.wdi-accent-chip {
+  background-color: var(--wdi-accent-surface-strong);
+  color: var(--wdi-accent-text);
+}
+
+.wdi-accent-chip-hover:hover:not(:disabled) {
+  background-color: var(--wdi-accent-surface-hover);
+}
+
+.wdi-accent-solid {
+  background-color: var(--wdi-accent);
+  color: #ffffff;
+}
+
+.wdi-accent-solid:hover:not(:disabled) {
+  background-color: var(--wdi-accent-strong);
+}
+
+.wdi-accent-bg {
+  background-color: var(--wdi-accent);
+}
+
+.wdi-accent-text {
+  color: var(--wdi-accent-text);
+}
+
+.wdi-accent-icon {
+  color: var(--wdi-accent-icon);
+}
+
+.wdi-accent-border {
+  border-color: var(--wdi-accent-border);
+}
+
+.wdi-accent-border-strong {
+  border-color: var(--wdi-accent-border-strong);
+}
+
+.wdi-accent-border-focus:focus {
+  border-color: var(--wdi-accent);
+}
+
+.wdi-accent-ring {
+  box-shadow: 0 0 0 1px var(--wdi-accent-border-strong);
+}
+
+.wdi-accent-ring-2 {
+  box-shadow: 0 0 0 2px var(--wdi-accent);
+}
+
+.wdi-accent-divider {
+  border-color: var(--wdi-accent-border);
+}
+
+.wdi-accent-tile {
+  border-color: var(--wdi-accent-border);
+  background-color: var(--wdi-accent-surface);
+  color: var(--wdi-accent-text);
+}
+
+.wdi-accent-tile:hover:not(:disabled) {
+  background-color: var(--wdi-accent-surface-strong);
+  border-color: var(--wdi-accent-border-strong);
+}
+
+.wdi-accent-dashed {
+  border-color: var(--wdi-accent-border-strong);
+  background-color: var(--wdi-accent-surface);
+}
+
+.wdi-accent-dashed:hover:not(:disabled) {
+  background-color: var(--wdi-accent-surface-strong);
+}
+
+.wdi-accent-hover-text:hover:not(:disabled) {
+  color: var(--wdi-accent-text);
+}
+
+.wdi-accent-hover-border:hover:not(:disabled) {
+  border-color: var(--wdi-accent-border-strong);
+}
+
+.group:hover .wdi-group-hover-accent {
+  color: var(--wdi-accent-icon);
+}
+
+.group:hover .wdi-group-hover-accent-text {
+  color: var(--wdi-accent-text);
+}
+
+.group:hover .wdi-group-hover-accent-bg {
+  background-color: var(--wdi-accent);
 }

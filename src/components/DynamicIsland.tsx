@@ -1995,7 +1995,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           >
             <span className="wdi-icon-glyph flex items-center justify-center">
               <svg
-                className="h-4 w-4 transition-colors duration-200 group-hover:text-indigo-500 dark:group-hover:text-indigo-400"
+                className="wdi-group-hover-accent h-4 w-4 transition-colors duration-200"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="2"
@@ -2027,7 +2027,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           >
             <span className="wdi-icon-glyph flex items-center justify-center">
               <svg
-                className="h-4 w-4 transition-all duration-300 group-hover:rotate-45 group-hover:text-sky-500 dark:group-hover:text-sky-400"
+                className="wdi-group-hover-accent h-4 w-4 transition-all duration-300 group-hover:rotate-45"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="2"
@@ -2114,9 +2114,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 lyricsOffsetMs: mediaPrefs.lyricsOffsetMs,
                 dynamicMediaBackground: appearancePrefs.dynamicMediaBackground ?? true,
                 animationsEnabled: appearancePrefs.animationsEnabled,
-                audioOutputDevices: volume?.outputDevices ?? [],
-                activeAudioDeviceId: volume?.activeDeviceId ?? "",
-                onSelectAudioOutputDevice: selectOutputDevice,
+
                 onToggleLyrics: () => {
                   onUpdateMediaPrefs({
                     ...mediaPrefs,

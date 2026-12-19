@@ -4,7 +4,7 @@ import { SysMonPayload, SysMonPreferences } from "../../types/plugins";
 function loadColor(pct: number): string {
   if (pct >= 85) return "bg-rose-500";
   if (pct >= 60) return "bg-amber-500";
-  return "bg-teal-400";
+  return "wdi-accent-bg";
 }
 
 function loadStroke(pct: number): string {
@@ -87,20 +87,20 @@ export const SysMonExpandedCard: React.FC<{
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl bg-teal-500/[0.06] p-2.5 dark:bg-teal-400/[0.08]"
+      className="flex flex-col justify-between rounded-2xl wdi-accent-card border p-2.5"
     >
       <div className="mb-1.5 flex items-center justify-between">
-        <span className="text-[9px] font-bold uppercase tracking-wider text-teal-600 dark:text-teal-300">
+        <span className="text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
           Risorse PC
         </span>
-        <span className="rounded bg-teal-500/15 px-1.5 py-0.2 text-[8px] font-bold text-teal-600 dark:text-teal-300">
+        <span className="rounded wdi-accent-chip px-1.5 py-0.2 text-[8px] font-bold">
           LIVE
         </span>
       </div>
 
       {/* CPU & RAM con sparkline */}
       <div className="grid grid-cols-2 gap-1.5">
-        <div className="rounded-xl border border-teal-500/20 bg-teal-500/[0.05] px-2.5 py-1.5">
+        <div className="rounded-xl border wdi-accent-card px-2.5 py-1.5">
           <div className="flex items-center justify-between text-[9.5px] tabular-nums">
             <span className="font-semibold opacity-75">CPU</span>
             <span className="font-bold">
@@ -121,7 +121,7 @@ export const SysMonExpandedCard: React.FC<{
           )}
         </div>
 
-        <div className="rounded-xl border border-teal-500/20 bg-teal-500/[0.05] px-2.5 py-1.5">
+        <div className="rounded-xl border wdi-accent-card px-2.5 py-1.5">
           <div className="flex items-center justify-between text-[9.5px] tabular-nums">
             <span className="font-semibold opacity-75">RAM</span>
             <span className="font-bold">
@@ -144,7 +144,7 @@ export const SysMonExpandedCard: React.FC<{
 
       {/* SUPPORTO MULTI-DISCO (Unità fisse ed esterne collegate) */}
       {showDisk && disks.length > 0 && (
-        <div className="mt-1.5 rounded-xl border border-teal-500/20 bg-teal-500/[0.05] px-2.5 py-1.5">
+        <div className="mt-1.5 rounded-xl border wdi-accent-card px-2.5 py-1.5">
           <div className="mb-1 flex items-center justify-between text-[8.5px] font-bold uppercase tracking-wider opacity-65">
             <span>Unità Archiviazione ({disks.length})</span>
             <span>Usato / Residuo</span>
@@ -158,7 +158,7 @@ export const SysMonExpandedCard: React.FC<{
                   </span>
                   <span className="shrink-0 font-bold">
                     {d.usedGb.toFixed(0)}/{d.totalGb.toFixed(0)} GB ·{" "}
-                    <span className="text-teal-700 dark:text-teal-300">
+                    <span className="wdi-accent-text">
                       {d.freeGb.toFixed(0)} GB liberi
                     </span>
                   </span>
@@ -177,7 +177,7 @@ export const SysMonExpandedCard: React.FC<{
 
       {/* TOP 3 PROCESSI PER CPU O RAM + CHIUSURA RAPIDA */}
       {showProcs && topProcesses.length > 0 && (
-        <div className="mt-1.5 rounded-xl border border-teal-500/20 bg-teal-500/[0.05] px-2.5 py-1.5">
+        <div className="mt-1.5 rounded-xl border wdi-accent-card px-2.5 py-1.5">
           <div className="mb-1 flex items-center justify-between">
             <span className="text-[8.5px] font-bold uppercase tracking-wider opacity-65">
               Top 3 Processi
@@ -188,7 +188,7 @@ export const SysMonExpandedCard: React.FC<{
                 onClick={() => setProcSort("cpu")}
                 className={`rounded px-1.5 py-0.2 transition cursor-pointer ${
                   procSort === "cpu"
-                    ? "bg-teal-500 text-white"
+                    ? "wdi-accent-solid"
                     : "opacity-70 hover:opacity-100"
                 }`}
               >
@@ -199,7 +199,7 @@ export const SysMonExpandedCard: React.FC<{
                 onClick={() => setProcSort("ram")}
                 className={`rounded px-1.5 py-0.2 transition cursor-pointer ${
                   procSort === "ram"
-                    ? "bg-teal-500 text-white"
+                    ? "wdi-accent-solid"
                     : "opacity-70 hover:opacity-100"
                 }`}
               >

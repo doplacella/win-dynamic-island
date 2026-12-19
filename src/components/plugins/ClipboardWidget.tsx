@@ -46,15 +46,15 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex h-full min-w-0 flex-col justify-between rounded-2xl border border-orange-500/15 bg-orange-500/[0.06] p-2.5 dark:border-orange-400/15 dark:bg-orange-400/[0.08]"
+      className="flex h-full min-w-0 flex-col justify-between rounded-2xl border wdi-accent-card p-2.5"
     >
       {/* Intestazione */}
       <div className="flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5">
-          <span className="truncate text-[9px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-300">
+          <span className="truncate text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
             Appunti
           </span>
-          <span className="rounded bg-orange-500/15 px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums text-orange-700 dark:text-orange-300">
+          <span className="rounded wdi-accent-chip px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums">
             {clipboard.items.length}/{clipboard.maxItems}
           </span>
         </div>
@@ -86,14 +86,14 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filtra testi o scrivi 'img'..."
-            className="w-full rounded-lg border border-orange-500/30 bg-white/85 px-2 py-1 text-[10.5px] outline-none placeholder:opacity-55 focus:border-orange-500 dark:border-white/15 dark:bg-zinc-900/90"
+            className="w-full rounded-lg border wdi-accent-border-strong wdi-accent-border-focus bg-white/85 px-2 py-1 text-[10.5px] outline-none placeholder:opacity-55 dark:border-white/15 dark:bg-zinc-900/90"
           />
         </div>
       )}
 
       {/* Elenco testi e immagini salvati */}
       {filteredItems.length === 0 ? (
-        <div className="my-1.5 flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-orange-500/35 bg-orange-500/[0.04] px-3 py-4 text-center">
+        <div className="my-1.5 flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed wdi-accent-dashed px-3 py-4 text-center">
           <div className="text-[11px] font-semibold opacity-80">
             {q ? "Nessun risultato" : "Cronologia appunti vuota"}
           </div>
@@ -123,8 +123,8 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                   isFeedback
                     ? "border-emerald-500/60 bg-emerald-500/15"
                     : item.pinned
-                    ? "border-orange-500/40 bg-orange-500/[0.08] hover:bg-orange-500/[0.15]"
-                    : "border-black/5 bg-black/[0.03] hover:bg-orange-500/12 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-orange-500/15"
+                    ? "wdi-accent-border-strong wdi-accent-soft wdi-accent-soft-hover"
+                    : "border-black/5 bg-black/[0.03] wdi-accent-row-hover dark:border-white/10 dark:bg-white/[0.04]"
                 }`}
               >
                 <div className="min-w-0 flex-1">
@@ -143,7 +143,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                         </div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[8.5px] opacity-75">
                           {item.pinned && (
-                            <span className="font-bold text-orange-600 dark:text-orange-300">
+                            <span className="font-bold wdi-accent-text">
                               Fissato
                             </span>
                           )}
@@ -166,7 +166,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                       </div>
                       <div className="mt-0.5 flex items-center gap-1.5 text-[9px] opacity-75">
                         {item.pinned && (
-                          <span className="font-bold text-orange-600 dark:text-orange-300">
+                          <span className="font-bold wdi-accent-text">
                             Fissato
                           </span>
                         )}
@@ -198,7 +198,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                     title={item.pinned ? "Rimuovi fissaggio" : "Fissa in alto"}
                     className={`rounded p-1 text-[10px] transition cursor-pointer ${
                       item.pinned
-                        ? "text-orange-600 opacity-100 dark:text-orange-300"
+                        ? "wdi-accent-text opacity-100"
                         : "opacity-65 hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
                     }`}
                   >
@@ -244,7 +244,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                       type="button"
                       onClick={() => onSendToNotes(item.text)}
                       title="Invia testo come nota in Focus"
-                      className="rounded px-1 py-0.5 text-[8px] font-bold text-yellow-700 opacity-70 transition hover:bg-yellow-500/20 hover:opacity-100 dark:text-yellow-300 cursor-pointer"
+                      className="rounded px-1 py-0.5 text-[8px] font-bold wdi-accent-text wdi-accent-soft-hover opacity-75 transition hover:opacity-100 cursor-pointer"
                     >
                       →Note
                     </button>
@@ -255,7 +255,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                       type="button"
                       onClick={() => onSendImageToShelf(item.imageFilePath!)}
                       title="Aggiungi immagine all'Area di Appoggio File"
-                      className="rounded px-1 py-0.5 text-[8px] font-bold text-cyan-700 opacity-75 transition hover:bg-cyan-500/20 hover:opacity-100 dark:text-cyan-300 cursor-pointer"
+                      className="rounded px-1 py-0.5 text-[8px] font-bold wdi-accent-text wdi-accent-soft-hover opacity-80 transition hover:opacity-100 cursor-pointer"
                     >
                       →Mensola
                     </button>

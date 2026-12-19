@@ -119,41 +119,36 @@ const TOOL_CARDS: Array<{
     id: "resize",
     title: "Ridimensiona & Comprimi",
     subtitle: "Scala % · Qualità %",
-    toneClass:
-      "border-cyan-500/25 bg-cyan-500/[0.08] hover:bg-cyan-500/[0.15] text-cyan-800 dark:text-cyan-200",
-    badgeClass: "bg-cyan-500/20 text-cyan-700 dark:text-cyan-300",
+    toneClass: "wdi-accent-tile",
+    badgeClass: "wdi-accent-chip",
   },
   {
     id: "convert",
     title: "Converti Formato",
     subtitle: "JPG · PNG · WebP · BMP",
-    toneClass:
-      "border-emerald-500/25 bg-emerald-500/[0.08] hover:bg-emerald-500/[0.15] text-emerald-800 dark:text-emerald-200",
-    badgeClass: "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300",
+    toneClass: "wdi-accent-tile",
+    badgeClass: "wdi-accent-chip",
   },
   {
     id: "img2pdf",
     title: "Immagini → PDF",
     subtitle: "A4 o adatta al foglio",
-    toneClass:
-      "border-rose-500/25 bg-rose-500/[0.08] hover:bg-rose-500/[0.15] text-rose-800 dark:text-rose-200",
-    badgeClass: "bg-rose-500/20 text-rose-700 dark:text-rose-300",
+    toneClass: "wdi-accent-tile",
+    badgeClass: "wdi-accent-chip",
   },
   {
     id: "rename",
     title: "Rinomina in blocco",
     subtitle: "Prefisso · Data · N°",
-    toneClass:
-      "border-amber-500/25 bg-amber-500/[0.08] hover:bg-amber-500/[0.15] text-amber-800 dark:text-amber-200",
-    badgeClass: "bg-amber-500/20 text-amber-700 dark:text-amber-300",
+    toneClass: "wdi-accent-tile",
+    badgeClass: "wdi-accent-chip",
   },
   {
     id: "pdf",
     title: "PDF Rapido",
     subtitle: "Unisci · Estrai pagine",
-    toneClass:
-      "border-violet-500/25 bg-violet-500/[0.08] hover:bg-violet-500/[0.15] text-violet-800 dark:text-violet-200",
-    badgeClass: "bg-violet-500/20 text-violet-700 dark:text-violet-300",
+    toneClass: "wdi-accent-tile",
+    badgeClass: "wdi-accent-chip",
   },
 ];
 
@@ -269,7 +264,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
         onClick={(e) => e.stopPropagation()}
         className={`flex flex-col rounded-2xl p-2.5 transition-colors ${
           isDragOver
-            ? "bg-sky-500/20 ring-2 ring-sky-400"
+            ? "wdi-accent-soft wdi-accent-ring-2"
             : "bg-zinc-500/[0.06] dark:bg-white/[0.05]"
         }`}
       >
@@ -338,7 +333,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
       onClick={(e) => e.stopPropagation()}
       className={`flex flex-col rounded-2xl p-2.5 transition-colors ${
         isDragOver
-          ? "bg-sky-500/20 ring-2 ring-sky-400"
+          ? "wdi-accent-soft wdi-accent-ring-2"
           : "bg-zinc-500/[0.06] dark:bg-white/[0.05]"
       }`}
     >
@@ -401,12 +396,12 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
         </div>
       )}
       {isBusy && progress && (
-        <div className="mb-1.5 rounded-lg border border-sky-500/25 bg-sky-500/[0.09] px-2.5 py-1.5 text-[9.5px]">
+        <div className="wdi-accent-card mb-1.5 rounded-lg border px-2.5 py-1.5 text-[9.5px]">
           <div className="flex items-center justify-between gap-2">
-            <span className="min-w-0 flex-1 truncate font-semibold text-sky-800 dark:text-sky-200">
+            <span className="wdi-accent-text min-w-0 flex-1 truncate font-semibold">
               {progress.fileName}
             </span>
-            <span className="shrink-0 font-bold tabular-nums text-sky-700 dark:text-sky-300">
+            <span className="wdi-accent-text shrink-0 font-bold tabular-nums">
               {progress.current}/{progress.total} · {progress.percent}%
             </span>
           </div>
@@ -417,7 +412,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
               aria-valuemax={100}
               aria-valuenow={progress.percent}
               style={{ width: `${Math.max(4, progress.percent)}%` }}
-              className="h-full rounded-full bg-sky-500 transition-[width] duration-150"
+              className="wdi-accent-bg h-full rounded-full transition-[width] duration-150"
             />
           </div>
         </div>
@@ -445,7 +440,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
                   type="button"
                   onClick={() => onSendToShelf(result.outputPaths)}
                   title="Invia i file elaborati all'Area di Appoggio File"
-                  className="rounded-md bg-cyan-600 px-2 py-0.5 text-[8.5px] font-bold text-white transition hover:bg-cyan-500 cursor-pointer"
+                  className="wdi-accent-solid rounded-md px-2 py-0.5 text-[8.5px] font-bold transition cursor-pointer"
                 >
                   → Mensola
                 </button>
@@ -526,7 +521,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
           onClick={onPickFiles}
           className={`mb-2 flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-3 py-3 text-center transition cursor-pointer ${
             isDragOver
-              ? "border-sky-400 bg-sky-500/15"
+              ? "wdi-accent-border-strong wdi-accent-soft"
               : "border-black/15 bg-white/45 hover:bg-white/75 dark:border-white/15 dark:bg-white/[0.03] dark:hover:bg-white/[0.06]"
           }`}
         >
@@ -692,7 +687,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
                   onClick={() => setScalePct(v)}
                   className={`rounded px-1.5 py-0.5 text-[8.5px] font-bold cursor-pointer ${
                     scalePct === v
-                      ? "bg-cyan-600 text-white"
+                      ? "wdi-accent-solid"
                       : "bg-black/[0.06] opacity-75 hover:opacity-100 dark:bg-white/10"
                   }`}
                 >
@@ -733,8 +728,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
             type="button"
             disabled={isBusy || count === 0}
             onClick={() => onRunResizeCompress(scalePct, qualityPct, convertToJpeg)}
-            style={{ backgroundColor: "var(--wdi-accent)" }}
-            className="w-full rounded-xl py-1.5 text-[10px] font-bold text-white shadow-xs transition hover:opacity-90 disabled:opacity-40 cursor-pointer"
+            className="wdi-accent-solid w-full rounded-xl py-1.5 text-[10px] font-bold shadow-xs transition disabled:opacity-40 cursor-pointer"
           >
             {isBusy
               ? "Elaborazione in corso..."
@@ -753,7 +747,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
                 onClick={() => setTargetFormat(fmt)}
                 className={`rounded-lg py-1.5 text-[10px] font-bold uppercase transition cursor-pointer ${
                   targetFormat === fmt
-                    ? "bg-emerald-600 text-white shadow-xs"
+                    ? "wdi-accent-solid shadow-xs"
                     : "bg-black/[0.06] opacity-75 hover:opacity-100 dark:bg-white/10"
                 }`}
               >
@@ -783,7 +777,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
             type="button"
             disabled={isBusy || count === 0}
             onClick={() => onRunConvertFormat(targetFormat, convertQuality)}
-            className="w-full rounded-xl bg-emerald-600 py-1.5 text-[10px] font-bold text-white shadow-xs transition hover:bg-emerald-500 disabled:opacity-40 cursor-pointer"
+            className="wdi-accent-solid w-full rounded-xl py-1.5 text-[10px] font-bold shadow-xs transition disabled:opacity-40 cursor-pointer"
           >
             {isBusy
               ? "Conversione..."
@@ -800,7 +794,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
               onClick={() => setPdfPageMode("a4")}
               className={`rounded-lg py-1 text-[9.5px] font-bold cursor-pointer ${
                 pdfPageMode === "a4"
-                  ? "bg-rose-600 text-white"
+                  ? "wdi-accent-solid"
                   : "bg-black/[0.06] opacity-75 dark:bg-white/10"
               }`}
             >
@@ -811,7 +805,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
               onClick={() => setPdfPageMode("fit")}
               className={`rounded-lg py-1 text-[9.5px] font-bold cursor-pointer ${
                 pdfPageMode === "fit"
-                  ? "bg-rose-600 text-white"
+                  ? "wdi-accent-solid"
                   : "bg-black/[0.06] opacity-75 dark:bg-white/10"
               }`}
             >
@@ -838,7 +832,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
             type="button"
             disabled={isBusy || count === 0}
             onClick={() => onRunImagesToPdf(pdfPageMode, imgPdfQuality)}
-            className="w-full rounded-xl bg-rose-600 py-1.5 text-[10px] font-bold text-white shadow-xs transition hover:bg-rose-500 disabled:opacity-40 cursor-pointer"
+            className="wdi-accent-solid w-full rounded-xl py-1.5 text-[10px] font-bold shadow-xs transition disabled:opacity-40 cursor-pointer"
           >
             {isBusy
               ? "Creazione PDF..."
@@ -944,7 +938,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
                 <div key={i} className="truncate">
                   <span className="opacity-70">{row.oldName}</span>
                   <span className="mx-1 opacity-65">→</span>
-                  <span className="font-bold text-amber-700 dark:text-amber-300">
+                  <span className="wdi-accent-text font-bold">
                     {row.newName}
                   </span>
                 </div>
@@ -956,7 +950,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
             type="button"
             disabled={isBusy || count === 0}
             onClick={() => onRunBatchRename(renameOpts)}
-            className="w-full rounded-xl bg-amber-600 py-1.5 text-[10px] font-bold text-white shadow-xs transition hover:bg-amber-500 disabled:opacity-40 cursor-pointer"
+            className="wdi-accent-solid w-full rounded-xl py-1.5 text-[10px] font-bold shadow-xs transition disabled:opacity-40 cursor-pointer"
           >
             {isBusy ? "Rinomina..." : `Rinomina ${count} file`}
           </button>
@@ -971,7 +965,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
               onClick={() => setPdfSubMode("merge")}
               className={`rounded-lg py-1 text-[9.5px] font-bold cursor-pointer ${
                 pdfSubMode === "merge"
-                  ? "bg-violet-600 text-white"
+                  ? "wdi-accent-solid"
                   : "bg-black/[0.06] opacity-75 dark:bg-white/10"
               }`}
             >
@@ -982,7 +976,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
               onClick={() => setPdfSubMode("extract")}
               className={`rounded-lg py-1 text-[9.5px] font-bold cursor-pointer ${
                 pdfSubMode === "extract"
-                  ? "bg-violet-600 text-white"
+                  ? "wdi-accent-solid"
                   : "bg-black/[0.06] opacity-75 dark:bg-white/10"
               }`}
             >
@@ -995,7 +989,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
               type="button"
               disabled={isBusy || count < 2}
               onClick={onRunMergePdfs}
-              className="w-full rounded-xl bg-violet-600 py-1.5 text-[10px] font-bold text-white shadow-xs transition hover:bg-violet-500 disabled:opacity-40 cursor-pointer"
+              className="wdi-accent-solid w-full rounded-xl py-1.5 text-[10px] font-bold shadow-xs transition disabled:opacity-40 cursor-pointer"
             >
               {isBusy
                 ? "Unione PDF..."
@@ -1026,7 +1020,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
                 type="button"
                 disabled={isBusy || count === 0}
                 onClick={() => onRunExtractPdfPages(pageRange)}
-                className="w-full rounded-xl bg-violet-600 py-1.5 text-[10px] font-bold text-white shadow-xs transition hover:bg-violet-500 disabled:opacity-40 cursor-pointer"
+                className="wdi-accent-solid w-full rounded-xl py-1.5 text-[10px] font-bold shadow-xs transition disabled:opacity-40 cursor-pointer"
               >
                 {isBusy ? "Estrazione..." : "Estrai pagine e salva"}
               </button>

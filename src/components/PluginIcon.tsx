@@ -65,8 +65,8 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
   switch (id) {
     case "spotlight": {
       const colorClass = isHighlighted
-        ? "text-sky-500 dark:text-sky-400"
-        : `${MONO_BASE} group-hover:text-sky-500 dark:group-hover:text-sky-400`;
+        ? "wdi-accent-icon"
+        : `${MONO_BASE} wdi-group-hover-accent`;
 
       return (
         <div className="relative flex items-center justify-center">
@@ -86,8 +86,8 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
 
     case "quickactions": {
       const colorClass = isHighlighted
-        ? "text-amber-500 dark:text-amber-400"
-        : `${MONO_BASE} group-hover:text-amber-500 dark:group-hover:text-amber-400`;
+        ? "wdi-accent-icon"
+        : `${MONO_BASE} wdi-group-hover-accent`;
 
       return (
         <div className="relative flex items-center justify-center">
@@ -112,8 +112,8 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       const playing = Boolean(media?.isPlaying);
       const colorClass =
         playing || isHighlighted
-          ? "text-emerald-500 dark:text-emerald-400"
-          : `${MONO_BASE} group-hover:text-emerald-500 dark:group-hover:text-emerald-400`;
+          ? "wdi-accent-icon"
+          : `${MONO_BASE} wdi-group-hover-accent`;
 
       return (
         <div className="relative flex items-center justify-center">
@@ -143,8 +143,8 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       const colorClass = muted
         ? "text-rose-500"
         : isHighlighted
-        ? "text-sky-500 dark:text-sky-400"
-        : `${MONO_BASE} group-hover:text-sky-500 dark:group-hover:text-sky-400`;
+        ? "wdi-accent-icon"
+        : `${MONO_BASE} wdi-group-hover-accent`;
 
       return (
         <div className="relative flex items-center justify-center">
@@ -202,8 +202,8 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
         : micInUse
         ? "text-amber-500 dark:text-amber-400"
         : isHighlighted
-        ? "text-violet-500 dark:text-violet-400"
-        : `${MONO_BASE} group-hover:text-violet-500 dark:group-hover:text-violet-400`;
+        ? "wdi-accent-icon"
+        : `${MONO_BASE} wdi-group-hover-accent`;
 
       return (
         <div className="relative flex items-center justify-center">
@@ -249,8 +249,8 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       const hasUnreadMail = gmailUnreadCount > 0;
       const colorClass =
         calendarHasUpcoming || isHighlighted
-          ? "text-indigo-500 dark:text-indigo-400"
-          : `${MONO_BASE} group-hover:text-indigo-500 dark:group-hover:text-indigo-400`;
+          ? "wdi-accent-icon"
+          : `${MONO_BASE} wdi-group-hover-accent`;
       const mailBadgeLabel =
         gmailUnreadCount > 99 ? "99+" : gmailUnreadCount > 9 ? "9+" : String(gmailUnreadCount);
 
@@ -275,11 +275,11 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             </span>
           ) : (
             calendarHasUpcoming && (
-              <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-indigo-400" />
+              <span className="wdi-accent-bg absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full" />
             )
           )}
           {hasUnreadMail && calendarHasUpcoming && (
-            <span className="absolute -bottom-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-indigo-400 ring-1 ring-white/70 dark:ring-zinc-900" />
+            <span className="wdi-accent-bg absolute -bottom-0.5 -right-0.5 h-1.5 w-1.5 rounded-full ring-1 ring-white/70 dark:ring-zinc-900" />
           )}
         </div>
       );
@@ -287,8 +287,8 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
 
     case "filetools": {
       const colorClass = isHighlighted
-        ? "text-sky-500 dark:text-sky-400"
-        : `${MONO_BASE} group-hover:text-sky-500 dark:group-hover:text-sky-400`;
+        ? "wdi-accent-icon"
+        : `${MONO_BASE} wdi-group-hover-accent`;
 
       return (
         <div className="relative flex items-center justify-center">
@@ -310,8 +310,8 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
 
     case "drive": {
       const colorClass = isHighlighted
-        ? "text-violet-500 dark:text-violet-400"
-        : `${MONO_BASE} group-hover:text-violet-500 dark:group-hover:text-violet-400`;
+        ? "wdi-accent-icon"
+        : `${MONO_BASE} wdi-group-hover-accent`;
 
       return (
         <div className="relative flex items-center justify-center">
@@ -334,8 +334,8 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
 
     case "screenshot": {
       const colorClass = isHighlighted
-        ? "text-cyan-600 dark:text-cyan-400"
-        : `${MONO_BASE} group-hover:text-cyan-600 dark:group-hover:text-cyan-400`;
+        ? "wdi-accent-icon"
+        : `${MONO_BASE} wdi-group-hover-accent`;
 
       return (
         <div className="relative flex items-center justify-center">
@@ -354,7 +354,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             <circle cx="12" cy="13" r="4" fill="currentColor" fillOpacity={isHighlighted ? "0.24" : "0.10"} />
           </svg>
           {screenshotCount > 0 && isHighlighted && (
-            <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-cyan-400" />
+            <span className="wdi-accent-bg absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full" />
           )}
         </div>
       );
@@ -362,13 +362,10 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
 
     case "clipboard": {
       const hasShelfFiles = dropshelfCount > 0;
-      const colorClass = isDropTargetOver
-        ? "text-cyan-500 dark:text-cyan-400"
-        : isHighlighted
-        ? "text-orange-500 dark:text-orange-400"
-        : hasShelfFiles
-        ? "text-cyan-500 dark:text-cyan-400"
-        : `${MONO_BASE} group-hover:text-orange-500 dark:group-hover:text-orange-400`;
+      const colorClass =
+        isDropTargetOver || isHighlighted || hasShelfFiles
+          ? "wdi-accent-icon"
+          : `${MONO_BASE} wdi-group-hover-accent`;
 
       return (
         <div className="relative flex items-center justify-center">
@@ -388,10 +385,10 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             <path strokeLinecap="round" d="M8 12h8M8 16h5" />
           </svg>
           {(hasShelfFiles || isDropTargetOver) ? (
-            <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-cyan-400" />
+            <span className="wdi-accent-bg absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full" />
           ) : (
             clipboardCount > 0 && isHighlighted && (
-              <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-orange-400" />
+              <span className="wdi-accent-bg absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full" />
             )
           )}
         </div>
@@ -407,8 +404,8 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
           ? "text-emerald-500 dark:text-emerald-400"
           : "text-rose-500 dark:text-rose-400"
         : hasPending || isHighlighted
-        ? "text-yellow-600 dark:text-yellow-400"
-        : `${MONO_BASE} group-hover:text-yellow-600 dark:group-hover:text-yellow-400`;
+        ? "wdi-accent-icon"
+        : `${MONO_BASE} wdi-group-hover-accent`;
 
       return (
         <div className="relative flex items-center justify-center">
@@ -438,7 +435,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             />
           ) : (
             hasPending && (
-              <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-yellow-400" />
+              <span className="wdi-accent-bg absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full" />
             )
           )}
         </div>
@@ -460,18 +457,9 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
         );
       }
 
-      const classicColorClass =
-        cond === "clear" && !isDay
-          ? isHighlighted
-            ? "text-indigo-500 dark:text-indigo-300"
-            : `${MONO_BASE} group-hover:text-indigo-500 dark:group-hover:text-indigo-300`
-          : cond === "rain" || cond === "storm"
-          ? isHighlighted
-            ? "text-sky-500 dark:text-sky-400"
-            : `${MONO_BASE} group-hover:text-sky-500 dark:group-hover:text-sky-400`
-          : isHighlighted
-          ? "text-amber-500 dark:text-amber-400"
-          : `${MONO_BASE} group-hover:text-amber-500 dark:group-hover:text-amber-400`;
+      const classicColorClass = isHighlighted
+        ? "wdi-accent-icon"
+        : `${MONO_BASE} wdi-group-hover-accent`;
 
       return (
         <WeatherConditionGraphic
@@ -489,8 +477,8 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       const colorClass = hasUnread
         ? "text-emerald-500 dark:text-emerald-400"
         : isHighlighted
-        ? "text-sky-500 dark:text-sky-400"
-        : `${MONO_BASE} group-hover:text-sky-500 dark:group-hover:text-sky-400`;
+        ? "wdi-accent-icon"
+        : `${MONO_BASE} wdi-group-hover-accent`;
 
       return (
         <div className="relative flex items-center justify-center">
@@ -533,8 +521,8 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
           : charging
           ? "text-emerald-500 dark:text-emerald-400"
           : isHighlighted
-          ? "text-teal-500 dark:text-teal-400"
-          : `${MONO_BASE} group-hover:text-teal-500 dark:group-hover:text-teal-400`;
+          ? "wdi-accent-icon"
+          : `${MONO_BASE} wdi-group-hover-accent`;
 
       return (
         <div className="relative flex items-center justify-center">

@@ -37,12 +37,12 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl bg-violet-500/[0.06] p-2.5 dark:bg-violet-400/[0.08]"
+      className="flex flex-col justify-between rounded-2xl wdi-accent-card border p-2.5"
     >
       {/* Intestazione */}
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <span className="text-[9px] font-bold uppercase tracking-wider text-violet-700 dark:text-violet-300">
+          <span className="text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
             Riunioni & Privacy
           </span>
           {(meetings.micInUse || meetings.cameraInUse) && (
@@ -57,7 +57,7 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
           type="button"
           onClick={onRefresh}
           title="Aggiorna stato microfono e fotocamera"
-          className="rounded-full p-1 opacity-75 transition hover:bg-violet-500/15 hover:opacity-100 cursor-pointer"
+          className="rounded-full p-1 opacity-75 transition wdi-accent-row-hover hover:opacity-100 cursor-pointer"
         >
           <svg
             className="h-3 w-3"
@@ -134,14 +134,14 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
 
       {/* CONTROLLO RAPIDO MICROFONO (MUTE UNIVERSALE & GUADAGNO) */}
       {meetings.micAvailable && (
-        <div className="mt-1.5 flex items-center gap-2 rounded-xl border border-violet-500/15 bg-white/70 px-2.5 py-1.5 dark:border-white/10 dark:bg-zinc-900/75">
+        <div className="mt-1.5 flex items-center gap-2 rounded-xl border wdi-accent-border bg-white/70 px-2.5 py-1.5 dark:border-white/10 dark:bg-zinc-900/75">
           <button
             type="button"
             onClick={onToggleMicMute}
             className={`flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[9.5px] font-bold transition cursor-pointer ${
               meetings.micMuted
                 ? "bg-rose-500 text-white shadow-xs hover:bg-rose-600"
-                : "bg-violet-500/15 text-violet-700 hover:bg-violet-500/25 dark:text-violet-300"
+                : "wdi-accent-chip wdi-accent-chip-hover"
             }`}
           >
             <svg

@@ -1,7 +1,6 @@
 import React, { useMemo } from "react";
 import { motion } from "motion/react";
 import {
-  AudioOutputDevice,
   KaraokeFontSize,
   KaraokeHighlightMode,
   LyricsPayload,
@@ -33,7 +32,7 @@ export const MediaCompact: React.FC<MediaCompactProps> = ({ media }) => {
         <img
           src={media.thumbnail}
           alt=""
-          className="h-3.5 w-3.5 shrink-0 rounded-full object-cover ring-1 ring-emerald-400/60"
+          className="wdi-accent-ring h-3.5 w-3.5 shrink-0 rounded-full object-cover"
         />
       ) : (
         <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
@@ -60,7 +59,7 @@ export const MediaCompact: React.FC<MediaCompactProps> = ({ media }) => {
                 : { duration: 0.2 }
             }
             style={{ originY: 1 }}
-            className="h-2.5 w-[2px] rounded-full bg-emerald-500"
+            className="wdi-accent-bg h-2.5 w-[2px] rounded-full"
           />
         ))}
       </div>
@@ -79,9 +78,6 @@ interface MediaExpandedCardProps {
   lyricsOffsetMs?: number;
   dynamicMediaBackground?: boolean;
   animationsEnabled?: boolean;
-  audioOutputDevices?: AudioOutputDevice[];
-  activeAudioDeviceId?: string;
-  onSelectAudioOutputDevice?: (deviceId: string) => void;
   onToggleLyrics: () => void;
   onToggleRadio: () => void;
   onTogglePlayPause: () => void;
@@ -122,9 +118,6 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
   lyricsOffsetMs = 0,
   dynamicMediaBackground = true,
   animationsEnabled = true,
-  audioOutputDevices = [],
-  activeAudioDeviceId = "",
-  onSelectAudioOutputDevice,
   onToggleLyrics,
   onToggleRadio,
   onTogglePlayPause,
@@ -265,11 +258,8 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
         radioIsBuffering={radioIsBuffering}
         radioError={radioError}
         radioVolumePercent={radioVolumePercent}
-        audioOutputDevices={audioOutputDevices}
-        activeAudioDeviceId={activeAudioDeviceId}
         dynamicMediaBackground={dynamicMediaBackground}
         animationsEnabled={animationsEnabled}
-        onSelectAudioOutputDevice={onSelectAudioOutputDevice}
         onToggleLyrics={onToggleLyrics}
         onToggleRadio={onToggleRadio}
         onTogglePlayPause={onTogglePlayPause}

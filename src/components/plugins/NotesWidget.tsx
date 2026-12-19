@@ -90,15 +90,15 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex h-full min-w-0 flex-col justify-between rounded-2xl border border-yellow-500/15 bg-yellow-500/[0.07] p-2.5 dark:border-yellow-400/15 dark:bg-yellow-400/[0.08]"
+      className="flex h-full min-w-0 flex-col justify-between rounded-2xl border wdi-accent-card p-2.5"
     >
       <div className="flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className="truncate text-[9px] font-bold uppercase tracking-wider text-yellow-700 dark:text-yellow-300">
+          <span className="truncate text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
             Note & To-Do
           </span>
           {pendingTodosCount > 0 && (
-            <span className="shrink-0 rounded bg-yellow-500/20 px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums text-yellow-800 dark:text-yellow-300">
+            <span className="shrink-0 rounded wdi-accent-chip px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums">
               {pendingTodosCount}
             </span>
           )}
@@ -136,7 +136,7 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
               ? "Modalità To-Do (clicca per Nota semplice)"
               : "Modalità Nota semplice (clicca per To-Do)"
           }
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-yellow-500/35 bg-yellow-500/15 text-[10px] font-bold text-yellow-800 transition hover:bg-yellow-500/25 dark:text-yellow-300 cursor-pointer"
+          className="wdi-accent-border-strong wdi-accent-chip wdi-accent-chip-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border text-[10px] font-bold transition cursor-pointer"
         >
           {isTodo ? "☑" : "✎"}
         </button>
@@ -153,12 +153,12 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={isTodo ? "Nuova attività..." : "Nota veloce..."}
-          className="w-full min-w-0 rounded-lg border border-yellow-500/35 bg-white/90 px-2 py-1 text-[10.5px] outline-none placeholder:opacity-55 focus:border-yellow-500 dark:border-white/15 dark:bg-zinc-900/90"
+          className="w-full min-w-0 rounded-lg border wdi-accent-border-strong wdi-accent-border-focus bg-white/90 px-2 py-1 text-[10.5px] outline-none placeholder:opacity-55 dark:border-white/15 dark:bg-zinc-900/90"
         />
         <button
           type="submit"
           disabled={!draft.trim()}
-          className="shrink-0 rounded-lg bg-yellow-500 px-2 py-1 text-[10.5px] font-bold text-zinc-950 shadow-sm transition hover:bg-yellow-400 disabled:opacity-35 cursor-pointer"
+          className="shrink-0 rounded-lg wdi-accent-solid px-2 py-1 text-[10.5px] font-bold shadow-sm transition disabled:opacity-35 cursor-pointer"
         >
           +
         </button>
@@ -175,7 +175,7 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
                 onClick={() => setTagFilter(tf)}
                 className={`rounded px-1.5 py-0.2 text-[8px] font-bold transition cursor-pointer ${
                   active
-                    ? "bg-yellow-500 text-zinc-950"
+                    ? "wdi-accent-solid"
                     : "bg-black/[0.05] opacity-75 hover:opacity-100 dark:bg-white/10"
                 }`}
               >
@@ -187,7 +187,7 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
       )}
 
       {visibleItems.length === 0 ? (
-        <div className="my-2 flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-yellow-500/35 bg-yellow-500/[0.04] px-3 py-3.5 text-center">
+        <div className="my-2 flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed wdi-accent-dashed px-3 py-3.5 text-center">
           <div className="text-[11px] font-semibold opacity-80">
             {tagFilter === "all" ? "Nessuna nota o attività" : "Nessuna voce con questo tag"}
           </div>
@@ -204,7 +204,7 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
                 key={item.id}
                 className={`group flex items-start justify-between gap-1.5 rounded-xl border px-2 py-1.5 transition ${
                   item.pinned
-                    ? "border-yellow-500/45 bg-yellow-500/[0.09]"
+                    ? "wdi-accent-border-strong wdi-accent-soft"
                     : "border-black/5 bg-black/[0.03] dark:border-white/10 dark:bg-white/[0.04]"
                 }`}
               >
@@ -221,13 +221,13 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
                       className={`mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border text-[9px] font-bold transition ${
                         item.done
                           ? "border-emerald-500 bg-emerald-500 text-white"
-                          : "border-yellow-600/60 dark:border-yellow-400/60"
+                          : "wdi-accent-border-strong"
                       }`}
                     >
                       {item.done ? "✓" : ""}
                     </span>
                   ) : (
-                    <span className="mt-1 inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-yellow-500" />
+                    <span className="mt-1 inline-block h-1.5 w-1.5 shrink-0 rounded-full wdi-accent-bg" />
                   )}
 
                   <div className="min-w-0 flex-1">
@@ -240,7 +240,7 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[8px] opacity-75">
                       {item.pinned && (
-                        <span className="font-bold text-yellow-700 dark:text-yellow-300">
+                        <span className="font-bold wdi-accent-text">
                           Fissata
                         </span>
                       )}
@@ -271,7 +271,7 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
                     title={item.pinned ? "Rimuovi evidenza" : "Fissa in alto"}
                     className={`rounded p-1 transition cursor-pointer ${
                       item.pinned
-                        ? "text-yellow-600 opacity-100 dark:text-yellow-300"
+                        ? "wdi-accent-text opacity-100"
                         : "opacity-65 hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
                     }`}
                   >

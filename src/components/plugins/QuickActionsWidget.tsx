@@ -49,10 +49,10 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl bg-amber-500/[0.06] p-2.5 dark:bg-amber-400/[0.08]"
+      className="flex flex-col justify-between rounded-2xl wdi-accent-card border p-2.5"
     >
       <div className="mb-1.5 flex items-center justify-between">
-        <span className="text-[9px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+        <span className="text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
           Azioni Rapide & Connettività
         </span>
         <button
@@ -72,14 +72,14 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
             onClick={onToggleBluetooth}
             className={`flex flex-col items-start justify-between rounded-xl border p-2 text-left transition cursor-pointer disabled:opacity-40 ${
               quickActions.bluetoothEnabled
-                ? "border-sky-500/40 bg-sky-500/15 text-sky-900 dark:text-sky-100"
+                ? "wdi-accent-border-strong wdi-accent-soft"
                 : "border-black/8 bg-white/65 hover:bg-black/5 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/10"
             }`}
           >
             <div className="flex w-full items-center justify-between">
               <svg
                 className={`h-4 w-4 ${
-                  quickActions.bluetoothEnabled ? "text-sky-500" : "opacity-70"
+                  quickActions.bluetoothEnabled ? "wdi-accent-icon" : "opacity-70"
                 }`}
                 fill="none"
                 stroke="currentColor"
@@ -94,7 +94,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
               </svg>
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  quickActions.bluetoothEnabled ? "bg-sky-500" : "bg-zinc-400/50"
+                  quickActions.bluetoothEnabled ? "wdi-accent-bg" : "bg-zinc-400/50"
                 }`}
               />
             </div>
@@ -118,14 +118,14 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
             onClick={() => onToggleWifi?.()}
             className={`flex flex-col items-start justify-between rounded-xl border p-2 text-left transition cursor-pointer disabled:opacity-40 ${
               quickActions.wifiEnabled
-                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-900 dark:text-emerald-100"
+                ? "wdi-accent-border-strong wdi-accent-soft"
                 : "border-black/8 bg-white/65 hover:bg-black/5 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/10"
             }`}
           >
             <div className="flex w-full items-center justify-between">
               <svg
                 className={`h-4 w-4 ${
-                  quickActions.wifiEnabled ? "text-emerald-500" : "opacity-70"
+                  quickActions.wifiEnabled ? "wdi-accent-icon" : "opacity-70"
                 }`}
                 fill="none"
                 stroke="currentColor"
@@ -137,7 +137,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
               </svg>
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  quickActions.wifiEnabled ? "bg-emerald-500" : "bg-zinc-400/50"
+                  quickActions.wifiEnabled ? "wdi-accent-bg" : "bg-zinc-400/50"
                 }`}
               />
             </div>
@@ -213,10 +213,10 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
           <button
             type="button"
             onClick={() => onRunSystemAction("display_off")}
-            className="flex flex-col items-start justify-between rounded-xl border border-black/8 bg-white/65 p-2 text-left transition hover:bg-amber-500/15 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-amber-500/15 cursor-pointer"
+            className="flex flex-col items-start justify-between rounded-xl border border-black/8 bg-white/65 p-2 text-left transition wdi-accent-row-hover dark:border-white/10 dark:bg-white/[0.04] cursor-pointer"
           >
             <svg
-              className="h-4 w-4 text-amber-600 dark:text-amber-400"
+              className="h-4 w-4 wdi-accent-icon"
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
@@ -236,10 +236,10 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
           <button
             type="button"
             onClick={() => onRunSystemAction("lock")}
-            className="flex flex-col items-start justify-between rounded-xl border border-black/8 bg-white/65 p-2 text-left transition hover:bg-indigo-500/15 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-indigo-500/15 cursor-pointer"
+            className="flex flex-col items-start justify-between rounded-xl border border-black/8 bg-white/65 p-2 text-left transition wdi-accent-row-hover dark:border-white/10 dark:bg-white/[0.04] cursor-pointer"
           >
             <svg
-              className="h-4 w-4 text-indigo-600 dark:text-indigo-400"
+              className="h-4 w-4 wdi-accent-icon"
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
@@ -264,10 +264,10 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
             type="button"
             disabled={quickActions.recycleBinItems === 0 || busyAction === "recycle"}
             onClick={() => setConfirmAction("recycle")}
-            className="flex flex-col items-start justify-between rounded-xl border border-black/8 bg-white/65 p-2 text-left transition hover:bg-emerald-500/15 disabled:opacity-45 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-emerald-500/15 cursor-pointer"
+            className="flex flex-col items-start justify-between rounded-xl border border-black/8 bg-white/65 p-2 text-left transition wdi-accent-row-hover disabled:opacity-45 dark:border-white/10 dark:bg-white/[0.04] cursor-pointer"
           >
             <svg
-              className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+              className="h-4 w-4 wdi-accent-icon"
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
@@ -294,10 +294,10 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
           <button
             type="button"
             onClick={() => setConfirmAction("sleep")}
-            className="flex flex-col items-start justify-between rounded-xl border border-black/8 bg-white/65 p-2 text-left transition hover:bg-purple-500/15 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-purple-500/15 cursor-pointer"
+            className="flex flex-col items-start justify-between rounded-xl border border-black/8 bg-white/65 p-2 text-left transition wdi-accent-row-hover dark:border-white/10 dark:bg-white/[0.04] cursor-pointer"
           >
             <svg
-              className="h-4 w-4 text-purple-600 dark:text-purple-400"
+              className="h-4 w-4 wdi-accent-icon"
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
@@ -346,10 +346,10 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
           <button
             type="button"
             onClick={() => onRunSystemAction("settings_sound")}
-            className="flex flex-col items-start justify-between rounded-xl border border-black/8 bg-white/65 p-2 text-left transition hover:bg-sky-500/15 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-sky-500/15 cursor-pointer"
+            className="flex flex-col items-start justify-between rounded-xl border border-black/8 bg-white/65 p-2 text-left transition wdi-accent-row-hover dark:border-white/10 dark:bg-white/[0.04] cursor-pointer"
           >
             <svg
-              className="h-4 w-4 text-sky-600 dark:text-sky-400"
+              className="h-4 w-4 wdi-accent-icon"
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
@@ -372,10 +372,10 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
           <button
             type="button"
             onClick={() => onRunSystemAction("settings_focus")}
-            className="flex flex-col items-start justify-between rounded-xl border border-black/8 bg-white/65 p-2 text-left transition hover:bg-violet-500/15 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-violet-500/15 cursor-pointer"
+            className="flex flex-col items-start justify-between rounded-xl border border-black/8 bg-white/65 p-2 text-left transition wdi-accent-row-hover dark:border-white/10 dark:bg-white/[0.04] cursor-pointer"
           >
             <svg
-              className="h-4 w-4 text-violet-600 dark:text-violet-400"
+              className="h-4 w-4 wdi-accent-icon"
               fill="none"
               stroke="currentColor"
               strokeWidth="2"

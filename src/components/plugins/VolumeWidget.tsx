@@ -29,7 +29,7 @@ const SpeakerIcon: React.FC<{
   if (percent < 50) {
     return (
       <svg
-        className={`${className} text-sky-400`}
+        className={`${className} wdi-accent-icon`}
         fill="none"
         stroke="currentColor"
         strokeWidth="2"
@@ -45,7 +45,7 @@ const SpeakerIcon: React.FC<{
   }
   return (
     <svg
-      className={`${className} text-sky-400`}
+      className={`${className} wdi-accent-icon`}
       fill="none"
       stroke="currentColor"
       strokeWidth="2"
@@ -99,15 +99,15 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
     <div
       onClick={(e) => e.stopPropagation()}
       title={`Usa la rotellina del mouse per regolare il volume (±${wheelStep}%)`}
-      className="flex flex-col justify-between rounded-2xl bg-sky-500/[0.06] p-2.5 dark:bg-sky-400/[0.08]"
+      className="wdi-accent-card flex flex-col justify-between rounded-2xl border p-2.5"
     >
       {/* Intestazione */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <span className="text-[9px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-300">
+          <span className="wdi-accent-text text-[9px] font-bold uppercase tracking-wider">
             Volume & Audio
           </span>
-          <span className="rounded bg-sky-500/15 px-1.5 py-0.2 text-[8px] font-semibold text-sky-700 dark:text-sky-300">
+          <span className="wdi-accent-chip rounded px-1.5 py-0.2 text-[8px] font-semibold">
             Rotellina ±{wheelStep}%
           </span>
         </div>
@@ -129,7 +129,7 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
       {devices.length > 0 && (
         <div className="mt-1.5 flex items-center gap-1.5">
           <svg
-            className="h-3.5 w-3.5 shrink-0 text-sky-600 dark:text-sky-300"
+            className="wdi-accent-icon h-3.5 w-3.5 shrink-0"
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
@@ -158,7 +158,7 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
       )}
 
       {/* EQUALIZZATORE GRAFICO SINCRONIZZATO AL FLUSSO AUDIO */}
-      <div className="mt-2 rounded-xl border border-sky-500/15 bg-white/65 px-2.5 pt-2 pb-1.5 dark:border-white/10 dark:bg-zinc-900/75">
+      <div className="wdi-accent-border mt-2 rounded-xl border bg-white/65 px-2.5 pt-2 pb-1.5 dark:bg-zinc-900/75">
         {dynamicCanvasEffects ? (
           <SpectrumCanvas
             bands={rawBands}
@@ -185,10 +185,10 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
                       effectiveLevel <= 2
                         ? "bg-zinc-400/30 dark:bg-white/15"
                         : isHot
-                        ? "bg-gradient-to-t from-sky-500 via-cyan-400 to-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.45)]"
+                        ? "wdi-accent-bg opacity-100 shadow-sm"
                         : isMid
-                        ? "bg-gradient-to-t from-sky-600 via-sky-400 to-cyan-300"
-                        : "bg-gradient-to-t from-sky-600/85 to-sky-400/90"
+                        ? "wdi-accent-bg opacity-85"
+                        : "wdi-accent-bg opacity-65"
                     }`}
                   />
                 </div>
@@ -210,7 +210,7 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
           disabled={!volume}
           onClick={onToggleMute}
           title={muted ? "Riattiva audio" : "Disattiva audio"}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-sky-500/15 transition hover:bg-sky-500/25 disabled:opacity-30 cursor-pointer"
+          className="wdi-accent-soft wdi-accent-soft-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition disabled:opacity-30 cursor-pointer"
         >
           <SpeakerIcon percent={pct} muted={muted} className="h-3.5 w-3.5" />
         </button>
@@ -221,7 +221,6 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
           disabled={!volume}
           value={muted ? 0 : pct}
           onChange={onSetVolumePercent}
-          accentColor="#0ea5e9"
           size="sm"
           formatValue={(v) => `${v}%`}
           ariaLabel="Volume master"
@@ -260,7 +259,7 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
             onClick={btn.action}
             className={`flex-1 rounded-md py-0.5 transition cursor-pointer ${
               btn.active
-                ? "bg-sky-500 text-white shadow-sm"
+                ? "wdi-accent-solid shadow-sm"
                 : "bg-black/5 opacity-80 hover:opacity-100 dark:bg-white/10"
             }`}
           >
@@ -271,7 +270,7 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
 
       {/* MIXER PER SINGOLA APPLICAZIONE */}
       {sessions.length > 0 && (
-        <div className="mt-2 border-t border-sky-500/15 pt-2">
+        <div className="wdi-accent-divider mt-2 border-t pt-2">
           <div className="mb-1 flex items-center justify-between text-[8.5px] font-bold uppercase tracking-wider opacity-60">
             <span>Mixer Applicazioni</span>
             <span>{sessions.length} attive</span>
@@ -309,8 +308,7 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
                   max={100}
                   value={app.isMuted ? 0 : app.volumePercent}
                   onChange={(val) => onSetAppVolumePercent?.(app.pid, val)}
-                  accentColor="#0ea5e9"
-                  size="xs"
+                          size="xs"
                   formatValue={(v) => `${v}%`}
                   ariaLabel={`Volume ${app.name}`}
                   className="flex-1"

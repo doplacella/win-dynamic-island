@@ -467,7 +467,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
               onClick={() => onSelectCity(cityName)}
               className={`rounded-md px-1.5 py-0.2 text-[8px] font-bold transition cursor-pointer ${
                 active
-                  ? "bg-amber-500 text-zinc-950 shadow-2xs"
+                  ? "wdi-accent-solid shadow-2xs"
                   : headerBtnClass
               }`}
             >

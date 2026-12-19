@@ -206,7 +206,7 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
     : media?.thumbnail || null;
 
   return (
-    <div className="relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-emerald-500/15 bg-emerald-500/[0.06] p-2.5 dark:border-emerald-400/15 dark:bg-emerald-400/[0.08]">
+    <div className="wdi-accent-card relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-2.5">
       {dynamicMediaBackground && ambientCover && (
         <div
           aria-hidden="true"
@@ -223,7 +223,7 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
       )}
       <div className="relative z-10 mb-1 flex items-center justify-between gap-1">
         <div className="flex items-center gap-1 min-w-0">
-          <span className="text-[8.5px] font-bold uppercase tracking-wider text-emerald-700/80 dark:text-emerald-300/80">
+          <span className="wdi-accent-text text-[8.5px] font-bold uppercase tracking-wider">
             Karaoke
           </span>
           {hasKaraokeTarget && activeLyrics.status === "synced" && !activeLyrics.instrumental && (

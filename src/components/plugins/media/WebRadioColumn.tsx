@@ -25,14 +25,14 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
   onOpenRadioSettings,
 }) => {
   return (
-    <div className="relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-rose-500/15 bg-rose-500/[0.05] p-2.5 dark:border-rose-400/15 dark:bg-rose-400/[0.07]">
+    <div className="wdi-accent-card relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-2.5">
       <div className="mb-1.5 flex items-center justify-between gap-1">
         <div className="flex items-center gap-1 min-w-0">
-          <span className="truncate text-[8.5px] font-bold uppercase tracking-wider text-rose-700/85 dark:text-rose-300/85">
+          <span className="wdi-accent-text truncate text-[8.5px] font-bold uppercase tracking-wider">
             Web Radio
           </span>
           {radioActiveStation && (radioIsPlaying || radioIsBuffering) && (
-            <span className="shrink-0 rounded bg-rose-500/20 px-1 py-0.2 text-[7px] font-extrabold text-rose-600 dark:text-rose-300">
+            <span className="wdi-accent-chip shrink-0 rounded px-1 py-0.2 text-[7px] font-extrabold">
               {radioIsBuffering ? "..." : "ON"}
             </span>
           )}
@@ -103,7 +103,7 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
                 }
                 className={`flex w-full items-center gap-1.5 rounded-xl px-1.5 py-1 text-left transition cursor-pointer ${
                   isSelected
-                    ? "bg-rose-500/18 ring-1 ring-rose-500/40 dark:bg-rose-400/20"
+                    ? "wdi-accent-soft wdi-accent-ring"
                     : "bg-white/60 hover:bg-white/95 dark:bg-white/[0.045] dark:hover:bg-white/[0.1]"
                 }`}
               >
@@ -149,7 +149,7 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
                   </span>
                 ) : isPausedSel ? (
                   <svg
-                    className="h-3 w-3 shrink-0 text-rose-500 dark:text-rose-300"
+                    className="wdi-accent-icon h-3 w-3 shrink-0"
                     fill="currentColor"
                     viewBox="0 0 24 24"
                   >

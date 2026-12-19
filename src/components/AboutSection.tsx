@@ -82,7 +82,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     summary:
       "Controlla la riproduzione multimediale, visualizza i testi sincronizzati e regola l'audio per singola applicazione.",
     steps: [
-      "Media Control (SMTC) mostra tre sezioni simmetriche: controlli player a sinistra (incluso supporto HLS .m3u8 tramite hls.js), palco Karaoke sincronizzato al centro ed elenco Web Radio italiane (icone maginetweb-arch/TVITALIA) a destra. Selezionando una radio in elenco, la riproduzione si sposta nel Player a sinistra (con pausa, stop, cambio stazione e volume) e il palco Karaoke centrale legge automaticamente titolo/artista trasmessi dallo stream (metadati ICY) mostrando il testo su LRCLIB; clicca su una strofa o usa −/+ per sincronizzare la diretta, oppure usa ✎ per cercare manualmente.",
+      "Media Control (SMTC) mostra tre sezioni simmetriche: controlli player a sinistra con toggle Karaoke e Web Radio raggruppati entrambi a destra (incluso supporto HLS .m3u8 tramite hls.js; selezione uscita audio nel widget Volume), palco Karaoke sincronizzato al centro ed elenco Web Radio italiane (icone maginetweb-arch/TVITALIA) a destra. Selezionando una radio in elenco, la riproduzione si sposta nel Player a sinistra (con pausa, stop, cambio stazione e volume) e il palco Karaoke centrale legge automaticamente titolo/artista trasmessi dallo stream (metadati ICY) mostrando il testo su LRCLIB; clicca su una strofa o usa −/+ per sincronizzare la diretta, oppure usa ✎ per cercare manualmente.",
       "In Impostazioni → Media Control puoi scegliere quali lettori controllare, sincronizzare le icone TVITALIA e decidere quali stazioni radio lasciare nella tendina Media.",
       "Controlli Volume offre lo spettro audio in tempo reale, il cambio rapido del dispositivo di uscita e lo slider indipendente per ogni applicazione con audio attivo.",
     ],
@@ -181,7 +181,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     summary:
       "Personalizza estetica, colore d'accento, fisica delle animazioni ed esporta le tue impostazioni.",
     steps: [
-      "In Aspetto & Motion puoi attivare la sfocatura Acrylic reale dietro la barra curva (DirectComposition), regolare intensità e morbidezza dell'ombra, gestire gli effetti GPU di Step 3 (sfondi meteo WebGL2/Canvas 2D, spettro audio con peak-hold, copertina sfocata dinamica nel Player/Karaoke e morphing liquido SVG), scegliere tra 6 stili di superficie e trasparenza 0%–100% (con interruttore dedicato per il rinforzo automatico di tratto, alone e micro-capsule delle icone ad alta trasparenza). La finestra Impostazioni mantiene invece sempre lo sfondo solido e i colori chiari/scuri del dispositivo.",
+      "In Aspetto & Motion puoi attivare la sfocatura Acrylic reale dietro la barra curva (DirectComposition), regolare intensità e morbidezza dell'ombra, gestire gli effetti GPU di Step 3 (sfondi meteo WebGL2/Canvas 2D, spettro audio con peak-hold, copertina sfocata dinamica nel Player/Karaoke e morphing liquido SVG), scegliere un colore d'accento uniforme applicato a tutti i pannelli, widget, icone in hover e spettro audio (lasciando distinti gli indicatori semantici di stato, i LED privacy, il badge mail e i colori dei calendari Google), 6 stili di superficie e trasparenza 0%–100% (con interruttore dedicato per il rinforzo automatico di tratto, alone e micro-capsule delle icone ad alta trasparenza). La finestra Impostazioni mantiene invece sempre lo sfondo solido e i colori chiari/scuri del dispositivo.",
       "Nel widget Meteo Locale trovi il meteo di oggi affiancato all'arco solare e il pulsante '7 giorni' per aprire le previsioni settimanali con barra termica; nelle impostazioni puoi scegliere tra le Icone Lineari Attuali e il set colorato Meteocons.",
       "In Avvio, Risparmio & Backup puoi attivare l'avvio automatico con Windows, nascondere la barra nelle app a schermo intero ed esportare/importare l'intera configurazione in JSON.",
     ],
@@ -201,7 +201,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onNavigateSection,
   onOpenExternalUrl,
 }) => {
-  const [appVersion, setAppVersion] = useState<string>("0.66.1");
+  const [appVersion, setAppVersion] = useState<string>("0.67.0");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
   const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");

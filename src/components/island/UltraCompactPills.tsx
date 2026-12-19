@@ -357,7 +357,7 @@ export const UltraGooglePills: React.FC<{
             onWakeToCalendar();
           }}
           title={`${nextEvent.title} (${nextEvent.timeRange}) · Clicca per aprire Calendar`}
-          className="mx-[3px] flex h-[18px] max-w-[140px] shrink-0 items-center gap-1 rounded-full bg-indigo-500/20 px-1.5 text-[9px] font-bold text-indigo-800 transition hover:bg-indigo-500/30 dark:text-indigo-200 cursor-pointer"
+          className="wdi-accent-chip wdi-accent-chip-hover mx-[3px] flex h-[18px] max-w-[140px] shrink-0 items-center gap-1 rounded-full px-1.5 text-[9px] font-bold transition cursor-pointer"
         >
           <svg
             className="h-2.5 w-2.5 shrink-0"
@@ -429,7 +429,7 @@ export const UltraBatteryPill: React.FC<{
     ? "bg-emerald-500/20 text-emerald-800 dark:text-emerald-200"
     : isLow
     ? "bg-rose-500/25 text-rose-800 dark:text-rose-200"
-    : "bg-lime-500/18 text-lime-900 dark:text-lime-200";
+    : "wdi-accent-chip";
 
   return (
     <button

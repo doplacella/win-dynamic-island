@@ -96,15 +96,15 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
       className="grid grid-cols-2 items-stretch gap-2.5"
     >
       {/* SEZIONE DI SINISTRA: Titolo/contatore, Stato vuoto / Palco Cover-Flow 3D, Puntini e Barra inferiore */}
-      <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-cyan-500/15 bg-cyan-500/[0.06] p-2.5 dark:border-cyan-400/15 dark:bg-cyan-400/[0.08]">
+      <div className="flex min-w-0 flex-col justify-between rounded-2xl border wdi-accent-card p-2.5">
         {/* Intestazione sinistra: Titolo + contatore */}
         <div className="mb-1.5 flex items-center justify-between gap-1.5">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-[9px] font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
+            <span className="text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
               Screenshot
             </span>
             {visibleItems.length > 0 && (
-              <span className="shrink-0 rounded bg-cyan-500/15 px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums text-cyan-700 dark:text-cyan-300">
+              <span className="shrink-0 rounded wdi-accent-chip px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums">
                 {selectedIndex + 1}/{visibleItems.length}
               </span>
             )}
@@ -113,7 +113,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
 
         {/* GALLERIA STILE RACCOLTA CD (COVER FLOW) */}
         {visibleItems.length === 0 ? (
-          <div className="my-auto flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-cyan-500/35 bg-cyan-500/[0.04] px-3 py-4 text-center">
+          <div className="my-auto flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed wdi-accent-dashed px-3 py-4 text-center">
             <div className="text-[11px] font-semibold opacity-80">
               Nessuno screenshot salvato
             </div>
@@ -197,7 +197,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
                     }
                     className={`absolute flex h-[84px] w-[134px] overflow-hidden rounded-lg border shadow-lg cursor-pointer select-none ${
                       isCenter
-                        ? "border-cyan-400/90 ring-2 ring-cyan-400/35 shadow-black/35"
+                        ? "wdi-accent-border-strong wdi-accent-ring-2 shadow-black/35"
                         : "border-white/25 shadow-black/25"
                     }`}
                   >
@@ -231,7 +231,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
                     aria-label={`Screenshot ${idx + 1}`}
                     className={`h-1.5 rounded-full transition-all cursor-pointer ${
                       idx === selectedIndex
-                        ? "w-4 bg-cyan-500"
+                        ? "wdi-accent-bg w-4"
                         : "w-1.5 bg-zinc-400/45 hover:bg-zinc-400"
                     }`}
                   />
@@ -241,7 +241,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
 
             {/* Barra metadati + azioni rapide sullo screenshot selezionato */}
             {currentItem && (
-              <div className="mt-1.5 space-y-1 border-t border-cyan-500/20 pt-1.5">
+              <div className="mt-1.5 space-y-1 border-t wdi-accent-divider pt-1.5">
                 <div className="flex items-center justify-between gap-1.5">
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[10px] font-semibold leading-tight">
@@ -260,7 +260,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
                       className={`rounded-lg px-2 py-0.5 text-[9px] font-bold transition cursor-pointer ${
                         copiedId === currentItem.id
                           ? "bg-emerald-500 text-white"
-                          : "bg-cyan-500/15 text-cyan-700 hover:bg-cyan-500/25 dark:text-cyan-300"
+                          : "wdi-accent-chip wdi-accent-chip-hover"
                       }`}
                     >
                       {copiedId === currentItem.id ? "Copiato!" : "Copia"}
@@ -281,7 +281,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
                       <button
                         type="button"
                         onClick={() => onSendToShelf(currentItem.filePath)}
-                        className="flex-1 rounded-md bg-cyan-500/12 px-1.5 py-0.5 text-[8px] font-bold text-cyan-800 transition hover:bg-cyan-500/25 dark:text-cyan-200 cursor-pointer"
+                        className="flex-1 rounded-md wdi-accent-chip wdi-accent-chip-hover px-1.5 py-0.5 text-[8px] font-bold transition cursor-pointer"
                       >
                         → Mensola
                       </button>
@@ -327,9 +327,9 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
       </div>
 
       {/* SEZIONE DI DESTRA: Tile pulsanti Cattura, Apri cartella e Aggiorna */}
-      <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-cyan-500/15 bg-cyan-500/[0.06] p-2.5 dark:border-cyan-400/15 dark:bg-cyan-400/[0.08]">
+      <div className="flex min-w-0 flex-col justify-between rounded-2xl border wdi-accent-card p-2.5">
         <div className="mb-1.5 flex items-center justify-between gap-1.5">
-          <span className="text-[9px] font-bold uppercase tracking-wider text-cyan-700/80 dark:text-cyan-300/80">
+          <span className="text-[9px] font-bold uppercase tracking-wider wdi-accent-text opacity-85">
             Azioni Rapide
           </span>
         </div>
@@ -340,9 +340,9 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
             type="button"
             onClick={onCaptureNow}
             title="Avvia Strumento di cattura (Win + Shift + S)"
-            className="group col-span-2 flex items-center gap-3 rounded-xl border border-cyan-500/35 bg-cyan-500/15 px-3 py-2.5 text-left transition hover:bg-cyan-500/25 active:scale-[0.99] dark:border-cyan-400/30 dark:bg-cyan-400/15 dark:hover:bg-cyan-400/25 cursor-pointer"
+            className="wdi-accent-border-strong wdi-accent-soft wdi-accent-soft-hover group col-span-2 flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition active:scale-[0.99] cursor-pointer"
           >
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cyan-500 text-white shadow-sm shadow-cyan-500/30 transition-transform group-hover:scale-105">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl wdi-accent-solid shadow-sm transition-transform group-hover:scale-105">
               <svg
                 className="h-6 w-6"
                 fill="none"
@@ -359,7 +359,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
               </svg>
             </div>
             <div className="min-w-0">
-              <div className="text-[11px] font-bold leading-tight text-cyan-900 dark:text-cyan-100">
+              <div className="text-[11px] font-bold leading-tight wdi-accent-text">
                 Cattura
               </div>
               <div className="mt-0.5 text-[9px] leading-tight opacity-70">
@@ -373,9 +373,9 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
             type="button"
             onClick={onOpenFolder}
             title="Apri cartella Screenshot"
-            className="group flex flex-col items-center justify-center rounded-xl border border-black/8 bg-white/65 p-2.5 text-center transition hover:border-cyan-500/30 hover:bg-white/95 active:scale-[0.98] dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-cyan-400/30 dark:hover:bg-white/[0.09] cursor-pointer"
+            className="wdi-accent-hover-border group flex flex-col items-center justify-center rounded-xl border border-black/8 bg-white/65 p-2.5 text-center transition hover:bg-white/95 active:scale-[0.98] dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.09] cursor-pointer"
           >
-            <div className="mb-1.5 flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-700 transition-transform group-hover:scale-105 dark:text-cyan-300">
+            <div className="wdi-accent-chip mb-1.5 flex h-10 w-10 items-center justify-center rounded-xl transition-transform group-hover:scale-105">
               <svg
                 className="h-5 w-5"
                 fill="none"
@@ -401,9 +401,9 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
             type="button"
             onClick={onRefresh}
             title="Aggiorna raccolta"
-            className="group flex flex-col items-center justify-center rounded-xl border border-black/8 bg-white/65 p-2.5 text-center transition hover:border-cyan-500/30 hover:bg-white/95 active:scale-[0.98] dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-cyan-400/30 dark:hover:bg-white/[0.09] cursor-pointer"
+            className="wdi-accent-hover-border group flex flex-col items-center justify-center rounded-xl border border-black/8 bg-white/65 p-2.5 text-center transition hover:bg-white/95 active:scale-[0.98] dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.09] cursor-pointer"
           >
-            <div className="mb-1.5 flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-700 transition-transform group-hover:scale-105 dark:text-cyan-300">
+            <div className="wdi-accent-chip mb-1.5 flex h-10 w-10 items-center justify-center rounded-xl transition-transform group-hover:scale-105">
               <svg
                 className="h-5 w-5"
                 fill="none"

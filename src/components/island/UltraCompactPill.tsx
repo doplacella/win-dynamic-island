@@ -833,9 +833,9 @@ export const UltraCompactPill: React.FC<{
               className="wdi-icon-chip mx-[3px] flex h-[18px] shrink-0 items-center gap-1.5 rounded-full px-1.5"
             >
               <span className="wdi-icon-glyph flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-zinc-500 transition-colors group-hover:bg-sky-500 dark:bg-zinc-300 dark:group-hover:bg-sky-400" />
+                <span className="wdi-group-hover-accent-bg h-1.5 w-1.5 rounded-full bg-zinc-500 transition-colors dark:bg-zinc-300" />
                 <svg
-                  className="h-3.5 w-3.5 text-zinc-800 transition-transform duration-200 group-hover:scale-110 group-hover:text-sky-500 dark:text-zinc-100 dark:group-hover:text-sky-400"
+                  className="wdi-group-hover-accent h-3.5 w-3.5 text-zinc-800 transition-transform duration-200 group-hover:scale-110 dark:text-zinc-100"
                   fill="none"
                   stroke="currentColor"
                   strokeWidth="2.2"

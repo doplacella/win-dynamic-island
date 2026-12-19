@@ -44,11 +44,11 @@ export const BatteryExpandedCard: React.FC<BatteryExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl bg-lime-500/[0.07] p-2.5 dark:bg-lime-400/[0.08]"
+      className="flex flex-col justify-between rounded-2xl wdi-accent-card border p-2.5"
     >
       {/* Intestazione */}
       <div className="flex items-center justify-between gap-1.5">
-        <span className="text-[9px] font-bold uppercase tracking-wider text-lime-700 dark:text-lime-300">
+        <span className="text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
           Energia & Schermo
         </span>
         {battery?.batterySaverActive && (
@@ -107,12 +107,12 @@ export const BatteryExpandedCard: React.FC<BatteryExpandedCardProps> = ({
           }
         }}
         title="Scorri la rotellina per regolare la luminosità dello schermo"
-        className="mt-2 rounded-xl border border-lime-500/20 bg-white/60 p-2 dark:border-white/10 dark:bg-zinc-900/60"
+        className="mt-2 rounded-xl border wdi-accent-border bg-white/60 p-2 dark:bg-zinc-900/60"
       >
         <div className="flex items-center justify-between text-[9.5px]">
           <div className="flex items-center gap-1 font-semibold">
             <svg
-              className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400"
+              className="h-3.5 w-3.5 wdi-accent-icon"
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
@@ -137,7 +137,6 @@ export const BatteryExpandedCard: React.FC<BatteryExpandedCardProps> = ({
             max={100}
             value={brightness ?? 70}
             onChange={(val) => onSetBrightness?.(val)}
-            accentColor="#f59e0b"
             size="sm"
             formatValue={(v) => `${v}%`}
             ariaLabel="Luminosità monitor"
@@ -153,7 +152,7 @@ export const BatteryExpandedCard: React.FC<BatteryExpandedCardProps> = ({
               onClick={() => onSetBrightness?.(val)}
               className={`flex-1 rounded py-0.5 transition cursor-pointer ${
                 brightness === val
-                  ? "bg-amber-500 text-zinc-950 shadow-xs"
+                  ? "wdi-accent-solid shadow-xs"
                   : "bg-black/5 opacity-75 hover:opacity-100 dark:bg-white/10"
               }`}
             >
@@ -190,7 +189,7 @@ export const BatteryExpandedCard: React.FC<BatteryExpandedCardProps> = ({
                 onClick={() => onSelectProfile(plan.id)}
                 className={`rounded-lg py-1 transition cursor-pointer ${
                   active
-                    ? "bg-lime-600 text-white shadow-sm dark:bg-lime-500 dark:text-zinc-950"
+                    ? "wdi-accent-solid shadow-sm"
                     : "opacity-75 hover:opacity-100"
                 }`}
               >
