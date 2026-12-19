@@ -50,6 +50,10 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
 
 Il workflow `.github/workflows/build-windows.yml` esegue `typecheck`, test unitari frontend e Rust, analisi `clippy` (in modalità informativa) e build release Windows su push e pull request verso `main`.
 
+### Architettura modulare principale
+- **`src/components/island/`:** sotto-componenti estratti da `DynamicIsland.tsx` (`constants.ts`, `NotchBackdropSvg.tsx`, `IslandOverflowDrawer.tsx`, `IslandExpandedPanel.tsx`, `UltraCompactPills.tsx`, `UltraCompactPill.tsx`).
+- **`src-tauri/src/plugins/google/`:** modulo Google Workspace suddiviso per dominio (`mod.rs`, `models.rs`, `auth.rs`, `calendar.rs`, `contacts.rs`, `drive.rs`, `gmail.rs`).
+
 ## Autore & Repository
 
 - **Autore:** Domenico Placella

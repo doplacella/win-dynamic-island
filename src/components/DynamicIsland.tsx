@@ -84,17 +84,15 @@ import {
   getContentMotionProps,
   getUltraMorphTransition,
 } from "../utils/motionPresets";
-import { getAccentMeta, opacityToTransparencyPercent, resolveBarShadowFilter, resolveIconVisibility, resolveScrollbarVars, resolveSurfaceVisuals } from "../utils/themeSkins";
-import { WDI_NOISE_DATA_URI } from "../utils/noiseTexture";
 import {
-  ULTRA_SIDE_ORDER,
-  UltraSidePillId,
-  UltraSlotId,
-  getDefaultUltraSideOrder,
-  partitionUltraSidePills,
-} from "../utils/ultraLayout";
+  getAccentMeta,
+  opacityToTransparencyPercent,
+  resolveBarShadowFilter,
+  resolveIconVisibility,
+  resolveScrollbarVars,
+  resolveSurfaceVisuals,
+} from "../utils/themeSkins";
 import { PluginIcon } from "./PluginIcon";
-import { WeatherConditionGraphic } from "./WeatherConditionGraphic";
 import { useSmtcMedia } from "../hooks/useSmtcMedia";
 import { useWebRadio } from "../hooks/useWebRadio";
 import { useSysMon } from "../hooks/useSysMon";
@@ -115,47 +113,25 @@ import { useBattery } from "../hooks/useBattery";
 import { useQuickActions } from "../hooks/useQuickActions";
 import { useNotes } from "../hooks/useNotes";
 import { SystemSettingsPayload } from "../hooks/useSystemSettings";
-import { MediaExpandedCard } from "./plugins/MediaWidget";
-import { SystemTelemetryExpandedCard, TelemetryTab } from "./plugins/SystemTelemetryWidget";
-import { VolumeExpandedCard } from "./plugins/VolumeWidget";
-import { WeatherExpandedCard } from "./plugins/WeatherWidget";
-import { MeetingsExpandedCard } from "./plugins/MeetingsWidget";
-import { ContactsExpandedCard } from "./plugins/WhatsAppWidget";
-import { CalendarExpandedCard } from "./plugins/CalendarWidget";
-import { DriveExpandedCard } from "./plugins/DriveWidget";
-import { FileToolsExpandedCard } from "./plugins/FileToolsWidget";
-import { ScreenshotExpandedCard } from "./plugins/ScreenshotWidget";
-import { ClipboardDropShelfExpandedCard } from "./plugins/ClipboardDropShelfWidget";
-import { QuickActionsExpandedCard } from "./plugins/QuickActionsWidget";
-import { SpotlightExpandedCard } from "./plugins/SpotlightWidget";
-import { FocusExpandedCard } from "./plugins/FocusWidget";
-
-const COLLAPSED_HEIGHT = 36;
-const ULTRA_COMPACT_HEIGHT = 26;
-const EAR_RADIUS = 16;
-const ULTRA_EAR_RADIUS = 12;
-const BOTTOM_RADIUS = 20;
-const ULTRA_BOTTOM_RADIUS = 13;
-
-const ULTRA_WHEEL_THRESHOLD = 48;
-const ULTRA_WHEEL_COOLDOWN_MS = 620;
-const ULTRA_COLLAPSE_COMMIT_MS = 380;
-const ULTRA_EXIT_LEAD_MS = 140;
-const ULTRA_PILL_GAP_PX = 6;
-const ULTRA_EDGE_PAD_PX = 9; // + 3px di margine esterno della prima/ultima pillola = 12px visivi
-
-type UltraSlotRefFn = (el: HTMLElement | null) => void;
-
-interface UltraMorphGeometry {
-  width: number;
-  height: number;
-}
-
-function normalizeWheelDeltaY(e: React.WheelEvent): number {
-  if (e.deltaMode === 1) return e.deltaY * 33;
-  if (e.deltaMode === 2) return e.deltaY * 360;
-  return e.deltaY;
-}
+import type { TelemetryTab } from "./plugins/SystemTelemetryWidget";
+import {
+  BOTTOM_RADIUS,
+  COLLAPSED_HEIGHT,
+  EAR_RADIUS,
+  ULTRA_BOTTOM_RADIUS,
+  ULTRA_COLLAPSE_COMMIT_MS,
+  ULTRA_COMPACT_HEIGHT,
+  ULTRA_EAR_RADIUS,
+  ULTRA_WHEEL_COOLDOWN_MS,
+  ULTRA_WHEEL_THRESHOLD,
+  UltraMorphGeometry,
+  getPluginTabWidth,
+  normalizeWheelDeltaY,
+} from "./island/constants";
+import { NotchBackdropSvg } from "./island/NotchBackdropSvg";
+import { IslandOverflowDrawer } from "./island/IslandOverflowDrawer";
+import { IslandExpandedPanel } from "./island/IslandExpandedPanel";
+import { UltraCompactPill } from "./island/UltraCompactPill";
 
 interface ActiveWorkspaceProps {
   effectiveTheme: "light" | "dark";
@@ -1220,41 +1196,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     googleContacts.contactsError,
   ]);
 
-  const getTabWidth = (pluginId: PluginId): number => {
-    switch (pluginId) {
-      case "drive":
-        return 496;
-      case "clipboard":
-        return 520;
-      case "notes":
-        return 520;
-      case "filetools":
-        return 504;
-      case "meetings":
-        return 436;
-      case "calendar":
-        return 496;
-      case "weather":
-        return 480;
-      case "screenshot":
-        return 496;
-      case "media": {
-        const showR = mediaPrefs.showRadio ?? true;
-        const showL = mediaPrefs.showLyrics;
-        if (showL && showR) return 708;
-        if (showL || showR) return 496;
-        return 340;
-      }
-      case "whatsapp":
-        return 520;
-      case "spotlight":
-        return 476;
-      case "sysmon":
-        return 432;
-      default:
-        return 360;
-    }
-  };
+
+  const getTabWidth = (pluginId: PluginId): number =>
+    getPluginTabWidth(pluginId, mediaPrefs);
 
   // Larghezza adattiva: da chiusa occupa solo la riga icone reale, espandendosi orizzontalmente solo quando serve
   const collapsedWidth = Math.max(96, iconsRowWidth);
@@ -1770,158 +1714,25 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
             : "wdi-surface-light text-zinc-900"
         } ${isHighTransparency ? "wdi-surface-high-transparency" : ""}`}
       >
-        <svg
-          width={svgW}
-          height={svgH}
-          viewBox={`0 0 ${svgW} ${svgH}`}
-          style={{ left: -activeEarR, top: 0, filter: notchShadowFilter }}
-          className="pointer-events-none absolute -z-10 overflow-visible"
-        >
-          <defs>
-            <clipPath id="wdi-notch-clip">
-              <path d={notchFillPath} />
-            </clipPath>
-            <linearGradient
-              id="wdi-notch-rim-grad"
-              x1="0%"
-              y1="0%"
-              x2="0%"
-              y2="100%"
-            >
-              <stop offset="0%" stopColor={surfaceVisuals.innerRimTopColor} stopOpacity="0" />
-              <stop offset="18%" stopColor={surfaceVisuals.innerRimTopColor} stopOpacity="1" />
-              <stop
-                offset="100%"
-                stopColor={surfaceVisuals.innerRimBottomColor}
-              />
-            </linearGradient>
-            <linearGradient id="wdi-notch-sheen" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor={surfaceVisuals.topSheenColor} stopOpacity="1" />
-              <stop offset="55%" stopColor={surfaceVisuals.topSheenColor} stopOpacity="0" />
-            </linearGradient>
-            <linearGradient id="wdi-liquid-caustic-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor={surfaceVisuals.spotlightColor} stopOpacity="0" />
-              <stop offset="50%" stopColor={surfaceVisuals.spotlightColor} stopOpacity="0.85" />
-              <stop offset="100%" stopColor={surfaceVisuals.spotlightColor} stopOpacity="0" />
-            </linearGradient>
-            <radialGradient id="wdi-notch-cursor-glow" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor={surfaceVisuals.spotlightColor} stopOpacity="1" />
-              <stop offset="100%" stopColor={surfaceVisuals.spotlightColor} stopOpacity="0" />
-            </radialGradient>
-            <filter id="wdi-liquid-goo" x="-25%" y="-35%" width="150%" height="190%">
-              <feGaussianBlur in="SourceGraphic" stdDeviation="4.5" result="blur" />
-              <feColorMatrix
-                in="blur"
-                mode="matrix"
-                values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7"
-                result="goo"
-              />
-            </filter>
-            <clipPath id="wdi-liquid-top-guard">
-              <rect x="-40" y="0" width={svgW + 80} height={svgH + 64} />
-            </clipPath>
-            <pattern
-              id="wdi-notch-noise"
-              width="48"
-              height="48"
-              patternUnits="userSpaceOnUse"
-            >
-              <image href={WDI_NOISE_DATA_URI} width="48" height="48" />
-            </pattern>
-          </defs>
-          {(appearancePrefs.liquidMorph ?? true) &&
-            appearancePrefs.animationsEnabled &&
-            (isCollapsingToUltra || isEnteringFromUltra) &&
-            surfaceVisuals.fillOpacity > 0.08 && (
-              <g clipPath="url(#wdi-liquid-top-guard)">
-                <g filter="url(#wdi-liquid-goo)">
-                  <rect
-                    x={activeEarR + 2}
-                    y={-28}
-                    width={Math.max(24, safeW - 4)}
-                    height={Math.max(32, svgH + 24)}
-                    rx={activeBotR}
-                    fill={surfaceVisuals.fillColor}
-                    fillOpacity={surfaceVisuals.fillOpacity}
-                  />
-                  <motion.ellipse
-                    cx={svgW / 2}
-                    initial={
-                      isCollapsingToUltra
-                        ? { cy: svgH - 6, rx: Math.min(48, safeW * 0.24), ry: 7, opacity: 0.9 }
-                        : { cy: svgH + 10, rx: 22, ry: 8, opacity: 0.85 }
-                    }
-                    animate={
-                      isCollapsingToUltra
-                        ? { cy: ULTRA_COMPACT_HEIGHT + 4, rx: 14, ry: 5, opacity: 0 }
-                        : { cy: svgH - 6, rx: Math.min(54, safeW * 0.28), ry: 6, opacity: 0 }
-                    }
-                    transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
-                    fill={surfaceVisuals.fillColor}
-                    fillOpacity={surfaceVisuals.fillOpacity}
-                  />
-                </g>
-              </g>
-            )}
-          <path
-            d={notchFillPath}
-            fill={surfaceVisuals.fillColor}
-            fillOpacity={surfaceVisuals.fillOpacity}
-            className="transition-colors duration-200"
-          />
-          {(appearancePrefs.glassEffects ?? true) && surfaceVisuals.fillOpacity > 0.04 && (
-            <g clipPath="url(#wdi-notch-clip)">
-              <rect x="0" y="0" width={svgW} height={svgH} fill="url(#wdi-notch-sheen)" />
-              <rect
-                x="0"
-                y="0"
-                width={svgW}
-                height={svgH}
-                fill="url(#wdi-notch-noise)"
-                opacity={surfaceVisuals.noiseOpacity}
-              />
-              {(appearancePrefs.liquidMorph ?? true) &&
-                appearancePrefs.animationsEnabled &&
-                (activePlugin || isOverflowDrawerVisible || isEnteringFromUltra) && (
-                  <rect
-                    key={activePlugin ?? (isOverflowDrawerVisible ? "overflow" : "wake")}
-                    x="0"
-                    y="0"
-                    width={Math.max(120, svgW * 0.45)}
-                    height={svgH}
-                    fill="url(#wdi-liquid-caustic-grad)"
-                    className="wdi-liquid-caustic"
-                  />
-                )}
-              <circle
-                ref={notchSpotlightRef}
-                cx={svgW / 2}
-                cy={16}
-                r="138"
-                fill="url(#wdi-notch-cursor-glow)"
-                opacity="0"
-                style={{ transition: "opacity 220ms ease" }}
-              />
-            </g>
-          )}
-          <g clipPath="url(#wdi-notch-clip)">
-            <path
-              d={innerNotchRimPath}
-              fill="none"
-              strokeWidth="0.9"
-              stroke="url(#wdi-notch-rim-grad)"
-              strokeOpacity={surfaceVisuals.fillOpacity}
-            />
-          </g>
-          <path
-            d={notchStrokePath}
-            fill="none"
-            strokeWidth="1.25"
-            stroke={surfaceVisuals.strokeColor}
-            strokeOpacity={surfaceVisuals.strokeOpacity}
-            className="transition-colors duration-200"
-          />
-        </svg>
+        <NotchBackdropSvg
+          svgW={svgW}
+          svgH={svgH}
+          safeW={safeW}
+          activeEarR={activeEarR}
+          activeBotR={activeBotR}
+          notchShadowFilter={notchShadowFilter}
+          notchFillPath={notchFillPath}
+          notchStrokePath={notchStrokePath}
+          innerNotchRimPath={innerNotchRimPath}
+          surfaceVisuals={surfaceVisuals}
+          appearancePrefs={appearancePrefs}
+          isCollapsingToUltra={isCollapsingToUltra}
+          isEnteringFromUltra={isEnteringFromUltra}
+          activePlugin={activePlugin}
+          isOverflowDrawerVisible={isOverflowDrawerVisible}
+          notchSpotlightRef={notchSpotlightRef}
+        />
+
 
         {/* RIGA SUPERIORE DELLE ICONE */}
         <div
@@ -2254,1709 +2065,389 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           className="w-full overflow-hidden rounded-b-[20px]"
         >
           {isOverflowDrawerVisible && (
-            <motion.div
-              key="wdi-overflow-drawer"
-              ref={setExpandedInnerEl}
-              initial={contentMotion.initial}
-              animate={contentMotion.animate}
-              transition={contentMotion.transition}
-              className="px-3.5 pb-3 pt-1"
-            >
-              <div className="mb-2 h-px w-full bg-black/10 dark:bg-white/10" />
-              <div className="grid grid-cols-4 gap-1.5">
-                {overflowBarPlugins.map((plugin) => (
-                  <button
-                    key={plugin.id}
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setOverflowOpen(false);
-                      clearLiveActivityTimer();
-                      setLiveActivityPlugin(null);
-                      setPinnedPlugin(plugin.id);
-                    }}
-                    className="group flex flex-col items-center justify-center gap-1 rounded-xl border border-black/8 bg-black/[0.03] px-1.5 py-2 text-center transition hover:bg-black/[0.08] dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.1] cursor-pointer"
-                  >
-                    <PluginIcon
-                      id={plugin.id}
-                      media={media}
-                      volume={volume}
-                      pomodoro={pomodoro}
-                      weather={weather}
-                      sysmon={sysmon}
-                      network={network}
-                      battery={battery}
-                      calendarHasUpcoming={calendarHasUpcoming}
-                      isHighlighted={false}
-                      screenshotCount={screenshots.items.length}
-                      clipboardCount={clipboard.items.length}
-                      pendingNotesCount={pendingNotesCount}
-                      whatsappUnreadCount={whatsapp.unreadCount}
-                    gmailUnreadCount={gmailUnreadCount}
-                      dropshelfCount={dropShelf.items.length}
-                      isDropTargetOver={isDragOverBar}
-                      micInUse={meetings.micInUse}
-                      cameraInUse={meetings.cameraInUse}
-                      micMuted={meetings.micMuted}
-                      weatherIconStyle={appearancePrefs.weatherIconStyle}
-                    />
-                    <span className="line-clamp-1 w-full text-[8.5px] font-semibold leading-tight opacity-85">
-                      {plugin.label}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </motion.div>
+            <IslandOverflowDrawer
+              overflowBarPlugins={overflowBarPlugins}
+              contentMotion={contentMotion}
+              setExpandedInnerEl={setExpandedInnerEl}
+              onSelectPlugin={(pluginId) => {
+                setOverflowOpen(false);
+                clearLiveActivityTimer();
+                setLiveActivityPlugin(null);
+                setPinnedPlugin(pluginId);
+              }}
+              iconData={{
+                media,
+                volume,
+                pomodoro,
+                weather,
+                sysmon,
+                network,
+                battery,
+                calendarHasUpcoming,
+                screenshotCount: screenshots.items.length,
+                clipboardCount: clipboard.items.length,
+                pendingNotesCount,
+                whatsappUnreadCount: whatsapp.unreadCount,
+                gmailUnreadCount,
+                dropshelfCount: dropShelf.items.length,
+                isDropTargetOver: isDragOverBar,
+                micInUse: meetings.micInUse,
+                cameraInUse: meetings.cameraInUse,
+                micMuted: meetings.micMuted,
+                weatherIconStyle: appearancePrefs.weatherIconStyle,
+              }}
+            />
           )}
           {activePlugin && (
-            <motion.div
-              key={activePlugin}
-              ref={setExpandedInnerEl}
-              initial={contentMotion.initial}
-              animate={contentMotion.animate}
-              transition={contentMotion.transition}
-              className="w-full px-3.5 pb-3.5 pt-0.5"
-            >
-                <div className="mb-2 h-px w-full bg-black/10 dark:bg-white/10" />
-
-                {activePlugin === "media" && (
-                  <MediaExpandedCard
-                    media={media}
-                    lyrics={lyrics}
-                    livePositionMs={livePositionMs}
-                    showLyrics={mediaPrefs.showLyrics}
-                    showRadio={mediaPrefs.showRadio ?? true}
-                    karaokeHighlightMode={mediaPrefs.karaokeHighlightMode}
-                    karaokeFontSize={mediaPrefs.karaokeFontSize}
-                    lyricsOffsetMs={mediaPrefs.lyricsOffsetMs}
-                    dynamicMediaBackground={appearancePrefs.dynamicMediaBackground ?? true}
-                    animationsEnabled={appearancePrefs.animationsEnabled}
-                    audioOutputDevices={volume?.outputDevices ?? []}
-                    activeAudioDeviceId={volume?.activeDeviceId ?? ""}
-                    onSelectAudioOutputDevice={selectOutputDevice}
-                    onToggleLyrics={() => {
-                      onUpdateMediaPrefs({
-                        ...mediaPrefs,
-                        showLyrics: !mediaPrefs.showLyrics,
-                      });
-                    }}
-                    onToggleRadio={() => {
-                      onUpdateMediaPrefs({
-                        ...mediaPrefs,
-                        showRadio: !(mediaPrefs.showRadio ?? true),
-                      });
-                    }}
-                    onTogglePlayPause={togglePlayPause}
-                    onNext={nextTrack}
-                    onPrev={prevTrack}
-                    onSeekMs={seekToMs}
-                    onChangeOffsetMs={(nextOffset) => {
-                      onUpdateMediaPrefs({
-                        ...mediaPrefs,
-                        lyricsOffsetMs: nextOffset,
-                      });
-                    }}
-                    onRetryLyrics={retryLyrics}
-                    radioStations={webRadio.enabledStations}
-                    radioActiveStation={webRadio.activeStation}
-                    radioIsPlaying={webRadio.isPlaying}
-                    radioIsBuffering={webRadio.isBuffering}
-                    radioError={webRadio.errorMsg}
-                    radioVolumePercent={webRadio.prefs.volumePercent}
-                    isSyncingRadioIcons={webRadio.isSyncingIcons}
-                    onSelectRadioStation={(station) => {
-                      if (media?.isPlaying) {
-                        togglePlayPause();
-                      }
-                      webRadio.selectStation(station);
-                    }}
-                    onToggleRadioPlayPause={() => {
-                      if (!webRadio.isPlaying && !webRadio.isBuffering && media?.isPlaying) {
-                        togglePlayPause();
-                      }
-                      webRadio.togglePlayPauseRadio();
-                    }}
-                    onStopRadio={webRadio.stopRadio}
-                    onSkipRadioStation={(delta) => {
-                      if (media?.isPlaying) {
-                        togglePlayPause();
-                      }
-                      webRadio.skipStation(delta);
-                    }}
-                    onChangeRadioVolume={webRadio.setVolumePercent}
-                    onSyncRadioIcons={() => webRadio.syncIconsFromTvItalia(false)}
-                    onOpenRadioSettings={() => openSettings("media")}
-                    radioNowPlaying={webRadio.nowPlaying}
-                    radioLyrics={webRadio.radioLyrics}
-                    radioLivePositionMs={webRadio.radioLivePositionMs}
-                    onSeekRadioLyricsMs={webRadio.seekRadioLyricsMs}
-                    onRetryRadioLyrics={webRadio.retryRadioLyrics}
-                  />
-                )}
-
-                {activePlugin === "spotlight" && (
-                  <SpotlightExpandedCard
-                    clipboard={clipboard}
-                    notes={notes}
-                    recentFiles={recentFiles}
-                    dropShelf={dropShelf}
-                    google={google}
-                    drivePrefs={drivePrefs}
-                    whatsapp={whatsapp}
-                    onTriggerClipboard={handleTriggerClipboard}
-                    onToggleNoteDone={toggleNoteDone}
-                    onOpenRecentFile={openRecentLocalFile}
-                    onOpenUrl={openUrl}
-                    onOpenWhatsApp={(msgId) => {
-                      clearCloseTimer();
-                      setHoveredPlugin(null);
-                      setPinnedPlugin(null);
-                      setLiveActivityPlugin(null);
-                      openWhatsApp(msgId);
-                    }}
-                    onRunSystemAction={runSystemAction}
-                    onToggleMicMute={toggleMicMute}
-                    onLaunchMeetingPlatform={launchMeetingPlatform}
-                    onCaptureScreenshot={handleTriggerCapture}
-                    onOpenSettings={openSettings}
-                    onCloseSpotlight={() => {
-                      clearCloseTimer();
-                      setHoveredPlugin(null);
-                      setPinnedPlugin(null);
-                      setLiveActivityPlugin(null);
-                    }}
-                  />
-                )}
-
-                {activePlugin === "volume" && (
-                  <VolumeExpandedCard
-                    volume={volume}
-                    spectrum={spectrum}
-                    wheelStep={volumePrefs.wheelStep}
-                    dynamicCanvasEffects={appearancePrefs.dynamicCanvasEffects ?? true}
-                    animationsEnabled={appearancePrefs.animationsEnabled}
-                    onSetVolumePercent={setVolumePercent}
-                    onToggleMute={toggleMute}
-                    onSelectOutputDevice={selectOutputDevice}
-                    onSetAppVolumePercent={setAppVolumePercent}
-                    onToggleAppMute={toggleAppMute}
-                  />
-                )}
-
-                {activePlugin === "meetings" && (
-                  <MeetingsExpandedCard
-                    meetings={meetings}
-                    upcomingMeetEvent={upcomingMeetEvent}
-                    onOpenCalendar={() => {
-                      clearLiveActivityTimer();
-                      setLiveActivityPlugin(null);
-                      setPinnedPlugin("calendar");
-                      setHoveredPlugin("calendar");
-                    }}
-                    onToggleMicMute={toggleMicMute}
-                    onSetMicVolume={setMicVolume}
-                    onLaunchPlatform={launchMeetingPlatform}
-                    onRefresh={refreshMeetings}
-                  />
-                )}
-
-                {activePlugin === "calendar" && (
-                  <CalendarExpandedCard
-                    google={google}
-                    prefs={calendarPrefs}
-                    isSyncing={isGoogleSyncing}
-                    onConnect={connectGoogle}
-                    onRefresh={refreshGoogle}
-                    onSaveCredentialsAndConnect={saveCredentialsAndConnect}
-                    onCreateEvent={createCalendarEvent}
-                    onUpdateEvent={updateCalendarEvent}
-                    onDeleteEvent={deleteCalendarEvent}
-                    onOpenUrl={openUrl}
-                  />
-                )}
-
-                {activePlugin === "filetools" && (
-                  <FileToolsExpandedCard
-                    prefs={fileToolsPrefs}
-                    onUpdatePrefs={(patch) => {
-                      setFileToolsPrefs((prev) => {
-                        const next = { ...prev, ...patch };
-                        savePrefJson(FILETOOLS_PREFS_KEY, next);
-                        return next;
-                      });
-                    }}
-                    activeTool={fileTools.activeTool}
-                    filePaths={fileTools.filePaths}
-                    isDragOver={fileTools.isDragOver}
-                    isBusy={fileTools.isBusy}
-                    progress={fileTools.progress}
-                    result={fileTools.result}
-                    errorMsg={fileTools.errorMsg}
-                    pdfPageCount={fileTools.pdfPageCount}
-                    onSelectTool={fileTools.selectTool}
-                    onPickFiles={fileTools.pickFiles}
-                    onRemoveFileAt={fileTools.removeFileAt}
-                    onMoveFile={fileTools.moveFile}
-                    onClearFiles={fileTools.clearFiles}
-                    onOpenFolder={fileTools.openFolder}
-                    onSendToShelf={(paths) => {
-                      addPathsToDropShelf(paths);
-                      setPinnedPlugin("clipboard");
-                      setHoveredPlugin("clipboard");
-                    }}
-                    onRunResizeCompress={fileTools.runResizeCompress}
-                    onRunConvertFormat={fileTools.runConvertFormat}
-                    onRunImagesToPdf={fileTools.runImagesToPdf}
-                    onRunBatchRename={fileTools.runBatchRename}
-                    onRunMergePdfs={fileTools.runMergePdfs}
-                    onRunExtractPdfPages={fileTools.runExtractPdfPages}
-                  />
-                )}
-
-                {activePlugin === "drive" && (
-                  <DriveExpandedCard
-                    recentFiles={recentFiles}
-                    recentPrefs={recentFilesPrefs}
-                    isRefreshingRecent={isRefreshingRecentFiles}
-                    onRefreshRecent={refreshRecentFiles}
-                    onOpenRecentFile={openRecentLocalFile}
-                    onOpenRecentLocation={openRecentLocalFileLocation}
-                    onAddToShelf={(fp) => {
-                      addPathsToDropShelf([fp]);
-                    }}
-                    google={google}
-                    drivePrefs={drivePrefs}
-                    isSyncingGoogle={isGoogleSyncing}
-                    onConnectGoogle={connectGoogle}
-                    onRefreshGoogle={refreshGoogle}
-                    onOpenUrl={openUrl}
-                    onOpenDriveSettings={() => openSettings("drive:google")}
-                  />
-                )}
-
-                {activePlugin === "screenshot" && (
-                  <ScreenshotExpandedCard
-                    screenshots={screenshots}
-                    prefs={screenshotPrefs}
-                    copiedId={copiedId}
-                    onCaptureNow={handleTriggerCapture}
-                    onRefresh={refreshScreenshots}
-                    onOpenFolder={openScreenshotsFolder}
-                    onOpenFile={openScreenshotFile}
-                    onDeleteFile={deleteScreenshotFile}
-                    onSendToShelf={(fp) => {
-                      addPathsToDropShelf([fp]);
-                      setPinnedPlugin("clipboard");
-                      setHoveredPlugin("clipboard");
-                    }}
-                    onSendToFileTools={(fp) => {
-                      fileTools.loadFilesFromExternal([fp]);
-                      setPinnedPlugin("filetools");
-                      setHoveredPlugin("filetools");
-                    }}
-                    onCopyToClipboard={copyScreenshotToClipboard}
-                  />
-                )}
-
-                {activePlugin === "clipboard" && (
-                  <ClipboardDropShelfExpandedCard
-                    clipboard={clipboard}
-                    clipboardPrefs={clipboardPrefs}
-                    clipboardFeedbackId={clipboardFeedbackId}
-                    onTriggerClipboardItem={handleTriggerClipboard}
-                    onTogglePinClipboard={togglePinClipboardItem}
-                    onDeleteClipboardItem={deleteClipboardItem}
-                    onClearClipboardHistory={() => clearClipboardHistory(false)}
-                    onSendClipboardToNotes={(text) => {
-                      addNoteItem(text, true);
-                      setPinnedPlugin("notes");
-                      setHoveredPlugin("notes");
-                    }}
-                    onSendClipboardImageToShelf={(fp) => {
-                      addPathsToDropShelf([fp]);
-                    }}
-                    shelf={dropShelf}
-                    isDragOverBar={isDragOverBar}
-                    isDropShelfBusy={isDropShelfBusy}
-                    dropShelfFeedbackMsg={dropShelfFeedback}
-                    dropShelfErrorMsg={dropShelfError}
-                    onPickFiles={pickFilesForDropShelf}
-                    onRemoveShelfItem={removeDropShelfItem}
-                    onClearShelf={clearDropShelf}
-                    onOpenShelfItem={openDropShelfItem}
-                    onRevealShelfItem={revealDropShelfItem}
-                    onCopyFilesToClipboard={copyDropShelfToClipboard}
-                    onCreateZipArchive={createDropShelfZip}
-                    onSendToFileTools={(paths) => {
-                      if (paths.length > 0) {
-                        fileTools.loadFilesFromExternal(paths);
-                        setPinnedPlugin("filetools");
-                        setHoveredPlugin("filetools");
-                      }
-                    }}
-                  />
-                )}
-
-                {activePlugin === "notes" && (
-                  <FocusExpandedCard
-                    notes={notes}
-                    notesPrefs={notesPrefs}
-                    onAddNote={addNoteItem}
-                    onToggleNoteDone={toggleNoteDone}
-                    onToggleNotePin={toggleNotePin}
-                    onSetNoteTag={setNoteTag}
-                    onDeleteNote={deleteNoteItem}
-                    onClearCompletedNotes={clearCompletedNotes}
-                    pomodoro={pomodoro}
-                    pomodoroPrefs={pomodoroPrefs}
-                    onPomodoroToggleRunning={onPomodoroToggleRunning}
-                    onPomodoroReset={onPomodoroReset}
-                    onPomodoroSwitchPhase={onPomodoroSwitchPhase}
-                  />
-                )}
-
-                {activePlugin === "weather" && (
-                  <WeatherExpandedCard
-                    weather={weather}
-                    prefs={weatherPrefs}
-                    iconStyle={appearancePrefs.weatherIconStyle}
-                    dynamicCanvasEffects={appearancePrefs.dynamicCanvasEffects ?? true}
-                    animationsEnabled={appearancePrefs.animationsEnabled}
-                    onRefresh={refresh}
-                    onSelectCity={(cityName) => {
-                      setCity(cityName);
-                      onUpdateWeatherPrefs({ ...weatherPrefs, city: cityName });
-                    }}
-                  />
-                )}
-
-                {activePlugin === "whatsapp" && (
-                  <ContactsExpandedCard
-                    contacts={googleContacts}
-                    contactsPrefs={contactsPrefs}
-                    googleAuthenticated={google.authenticated}
-                    hasGoogleCredentials={google.hasClientCredentials}
-                    isRefreshingContacts={isRefreshingContacts}
-                    onRefreshContacts={refreshContacts}
-                    onConnectGoogle={connectGoogle}
-                    onOpenGoogleSettings={() => openSettings("whatsapp")}
-                    onUpdateContactsPrefs={(patch) => {
-                      setContactsPrefs((prev) => {
-                        const next = { ...prev, ...patch };
-                        savePrefJson(CONTACTS_PREFS_KEY, next);
-                        return next;
-                      });
-                    }}
-                    onContactAction={(scheme, value) => {
-                      openContactAction(scheme, value);
-                    }}
-                    whatsapp={whatsapp}
-                    whatsappPrefs={whatsappPrefs}
-                    isRefreshingWhatsApp={isRefreshingWhatsApp}
-                    onRefreshWhatsApp={refreshWhatsApp}
-                    onOpenWhatsApp={(msgId) => {
-                      clearCloseTimer();
-                      setHoveredPlugin(null);
-                      setPinnedPlugin(null);
-                      setLiveActivityPlugin(null);
-                      openWhatsApp(msgId);
-                    }}
-                    onMarkAsRead={markWhatsAppRead}
-                    onMarkAllAsRead={markAllWhatsAppRead}
-                    onClearAll={clearAllWhatsApp}
-                  />
-                )}
-
-                {activePlugin === "quickactions" && (
-                  <QuickActionsExpandedCard
-                    quickActions={quickActions}
-                    enabledActions={quickActionsPrefs.enabledActions}
-                    actionError={quickActionError}
-                    busyAction={quickBusyAction}
-                    onToggleBluetooth={toggleBluetooth}
-                    onToggleWifi={toggleWifi}
-                    onToggleAirplaneMode={toggleAirplaneMode}
-                    onEmptyRecycleBin={emptyRecycleBin}
-                    onRunSystemAction={runSystemAction}
-                  />
-                )}
-
-                {activePlugin === "sysmon" && (
-                  <SystemTelemetryExpandedCard
-                    activeTab={telemetryTab}
-                    onSelectTab={setTelemetryTab}
-                    sysmon={sysmon}
-                    sysMonPrefs={sysMonPrefs}
-                    cpuHistory={cpuHistory}
-                    ramHistory={ramHistory}
-                    killError={killError}
-                    onTerminateProcess={terminateProcess}
-                    network={network}
-                    networkPrefs={networkPrefs}
-                    dlHistory={dlHistory}
-                    ulHistory={ulHistory}
-                    onResetNetworkSession={resetNetworkSession}
-                    battery={battery}
-                    profileError={profileError}
-                    brightnessError={brightnessError}
-                    onSelectPowerProfile={selectPowerProfile}
-                    onSetBrightness={setBrightnessPercent}
-                  />
-                )}
-            </motion.div>
-          )}
-        </div>
-      </motion.div>
-    </div>
-  );
-};
-
-// Sotto-pillole modulari in modalità Ultra-compatta: ogni hook si attiva SOLO se la relativa pillola è abilitata
-const UltraPrivacyPill: React.FC<{
-  slotRef?: UltraSlotRefFn;
-  slotStyle?: React.CSSProperties;
-  onWakeToMeetings: () => void;
-}> = ({ slotRef, slotStyle, onWakeToMeetings }) => {
-  const { meetings, toggleMicMute } = useMeetings();
-  if (!meetings.micInUse && !meetings.cameraInUse) return null;
-
-  return (
-    <button
-      ref={slotRef}
-      style={slotStyle}
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        if (e.shiftKey) {
-          toggleMicMute();
-          return;
-        }
-        onWakeToMeetings();
-      }}
-      title={`${
-        meetings.cameraInUse
-          ? `Fotocamera attiva (${meetings.cameraApps.join(", ")}) · `
-          : ""
-      }${
-        meetings.micInUse
-          ? `Microfono ${meetings.micMuted ? "muto" : "attivo"} (${meetings.micApps.join(", ")})`
-          : ""
-      } · Clicca per aprire Riunioni & Privacy (Shift+Clic per mute)`}
-      className="mx-[3px] flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-black/[0.08] px-1.5 transition hover:bg-black/15 dark:bg-white/[0.1] dark:hover:bg-white/20 cursor-pointer"
-    >
-      {meetings.micInUse && (
-        <span
-          className={`h-1.5 w-1.5 rounded-full ${
-            meetings.micMuted ? "bg-rose-500" : "animate-pulse bg-amber-500"
-          }`}
-        />
-      )}
-      {meetings.cameraInUse && (
-        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-      )}
-    </button>
-  );
-};
-
-const UltraMediaPill: React.FC<{
-  mediaPrefs: MediaPreferences;
-  radioName: string | null;
-  radioPlaying: boolean;
-  slotRef?: UltraSlotRefFn;
-  slotStyle?: React.CSSProperties;
-  onWakeToMedia: () => void;
-}> = ({ mediaPrefs, radioName, radioPlaying, slotRef, slotStyle, onWakeToMedia }) => {
-  const { media, lyrics, livePositionMs } = useSmtcMedia({
-    positionTickMs: !radioPlaying && mediaPrefs.showCompactLyricLine ? 200 : 0,
-    skipApps: true,
-  });
-
-  if (radioPlaying && radioName) {
-    return (
-      <button
-        ref={slotRef}
-        style={slotStyle}
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          onWakeToMedia();
-        }}
-        title={`${radioName} · In diretta · Clicca per aprire Media Control`}
-        className="mx-[3px] flex h-[18px] max-w-[140px] shrink-0 items-center gap-1 rounded-full bg-rose-500/15 px-1.5 text-[9.5px] text-rose-700 transition hover:bg-rose-500/25 dark:text-rose-300 cursor-pointer"
-      >
-        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
-        <span className="min-w-0 truncate font-semibold leading-none">
-          {radioName}
-        </span>
-        <span
-          aria-hidden="true"
-          className="flex h-2 shrink-0 items-end gap-[1.5px]"
-        >
-          {[0, 0.22, 0.44].map((delay, idx) => (
-            <span
-              key={idx}
-              style={{
-                animationDelay: `${delay}s`,
-                backgroundColor: "#f43f5e",
+            <IslandExpandedPanel
+              activePlugin={activePlugin}
+              contentMotion={contentMotion}
+              setExpandedInnerEl={setExpandedInnerEl}
+              mediaProps={{
+                media,
+                lyrics,
+                livePositionMs,
+                showLyrics: mediaPrefs.showLyrics,
+                showRadio: mediaPrefs.showRadio ?? true,
+                karaokeHighlightMode: mediaPrefs.karaokeHighlightMode,
+                karaokeFontSize: mediaPrefs.karaokeFontSize,
+                lyricsOffsetMs: mediaPrefs.lyricsOffsetMs,
+                dynamicMediaBackground: appearancePrefs.dynamicMediaBackground ?? true,
+                animationsEnabled: appearancePrefs.animationsEnabled,
+                audioOutputDevices: volume?.outputDevices ?? [],
+                activeAudioDeviceId: volume?.activeDeviceId ?? "",
+                onSelectAudioOutputDevice: selectOutputDevice,
+                onToggleLyrics: () => {
+                  onUpdateMediaPrefs({
+                    ...mediaPrefs,
+                    showLyrics: !mediaPrefs.showLyrics,
+                  });
+                },
+                onToggleRadio: () => {
+                  onUpdateMediaPrefs({
+                    ...mediaPrefs,
+                    showRadio: !(mediaPrefs.showRadio ?? true),
+                  });
+                },
+                onTogglePlayPause: togglePlayPause,
+                onNext: nextTrack,
+                onPrev: prevTrack,
+                onSeekMs: seekToMs,
+                onChangeOffsetMs: (nextOffset) => {
+                  onUpdateMediaPrefs({
+                    ...mediaPrefs,
+                    lyricsOffsetMs: nextOffset,
+                  });
+                },
+                onRetryLyrics: retryLyrics,
+                radioStations: webRadio.enabledStations,
+                radioActiveStation: webRadio.activeStation,
+                radioIsPlaying: webRadio.isPlaying,
+                radioIsBuffering: webRadio.isBuffering,
+                radioError: webRadio.errorMsg,
+                radioVolumePercent: webRadio.prefs.volumePercent,
+                isSyncingRadioIcons: webRadio.isSyncingIcons,
+                onSelectRadioStation: (station) => {
+                  if (media?.isPlaying) {
+                    togglePlayPause();
+                  }
+                  webRadio.selectStation(station);
+                },
+                onToggleRadioPlayPause: () => {
+                  if (!webRadio.isPlaying && !webRadio.isBuffering && media?.isPlaying) {
+                    togglePlayPause();
+                  }
+                  webRadio.togglePlayPauseRadio();
+                },
+                onStopRadio: webRadio.stopRadio,
+                onSkipRadioStation: (delta) => {
+                  if (media?.isPlaying) {
+                    togglePlayPause();
+                  }
+                  webRadio.skipStation(delta);
+                },
+                onChangeRadioVolume: webRadio.setVolumePercent,
+                onSyncRadioIcons: () => webRadio.syncIconsFromTvItalia(false),
+                onOpenRadioSettings: () => openSettings("media"),
+                radioNowPlaying: webRadio.nowPlaying,
+                radioLyrics: webRadio.radioLyrics,
+                radioLivePositionMs: webRadio.radioLivePositionMs,
+                onSeekRadioLyricsMs: webRadio.seekRadioLyricsMs,
+                onRetryRadioLyrics: webRadio.retryRadioLyrics,
               }}
-              className="wdi-eq-active h-2 w-[1.5px] rounded-full"
+              spotlightProps={{
+                clipboard,
+                notes,
+                recentFiles,
+                dropShelf,
+                google,
+                drivePrefs,
+                whatsapp,
+                onTriggerClipboard: handleTriggerClipboard,
+                onToggleNoteDone: toggleNoteDone,
+                onOpenRecentFile: openRecentLocalFile,
+                onOpenUrl: openUrl,
+                onOpenWhatsApp: (msgId) => {
+                  clearCloseTimer();
+                  setHoveredPlugin(null);
+                  setPinnedPlugin(null);
+                  setLiveActivityPlugin(null);
+                  openWhatsApp(msgId);
+                },
+                onRunSystemAction: runSystemAction,
+                onToggleMicMute: toggleMicMute,
+                onLaunchMeetingPlatform: launchMeetingPlatform,
+                onCaptureScreenshot: handleTriggerCapture,
+                onOpenSettings: openSettings,
+                onCloseSpotlight: () => {
+                  clearCloseTimer();
+                  setHoveredPlugin(null);
+                  setPinnedPlugin(null);
+                  setLiveActivityPlugin(null);
+                },
+              }}
+              volumeProps={{
+                volume,
+                spectrum,
+                wheelStep: volumePrefs.wheelStep,
+                dynamicCanvasEffects: appearancePrefs.dynamicCanvasEffects ?? true,
+                animationsEnabled: appearancePrefs.animationsEnabled,
+                onSetVolumePercent: setVolumePercent,
+                onToggleMute: toggleMute,
+                onSelectOutputDevice: selectOutputDevice,
+                onSetAppVolumePercent: setAppVolumePercent,
+                onToggleAppMute: toggleAppMute,
+              }}
+              meetingsProps={{
+                meetings,
+                upcomingMeetEvent,
+                onOpenCalendar: () => {
+                  clearLiveActivityTimer();
+                  setLiveActivityPlugin(null);
+                  setPinnedPlugin("calendar");
+                  setHoveredPlugin("calendar");
+                },
+                onToggleMicMute: toggleMicMute,
+                onSetMicVolume: setMicVolume,
+                onLaunchPlatform: launchMeetingPlatform,
+                onRefresh: refreshMeetings,
+              }}
+              calendarProps={{
+                google,
+                prefs: calendarPrefs,
+                isSyncing: isGoogleSyncing,
+                onConnect: connectGoogle,
+                onRefresh: refreshGoogle,
+                onSaveCredentialsAndConnect: saveCredentialsAndConnect,
+                onCreateEvent: createCalendarEvent,
+                onUpdateEvent: updateCalendarEvent,
+                onDeleteEvent: deleteCalendarEvent,
+                onOpenUrl: openUrl,
+              }}
+              fileToolsProps={{
+                prefs: fileToolsPrefs,
+                onUpdatePrefs: (patch) => {
+                  setFileToolsPrefs((prev) => {
+                    const next = { ...prev, ...patch };
+                    savePrefJson(FILETOOLS_PREFS_KEY, next);
+                    return next;
+                  });
+                },
+                activeTool: fileTools.activeTool,
+                filePaths: fileTools.filePaths,
+                isDragOver: fileTools.isDragOver,
+                isBusy: fileTools.isBusy,
+                progress: fileTools.progress,
+                result: fileTools.result,
+                errorMsg: fileTools.errorMsg,
+                pdfPageCount: fileTools.pdfPageCount,
+                onSelectTool: fileTools.selectTool,
+                onPickFiles: fileTools.pickFiles,
+                onRemoveFileAt: fileTools.removeFileAt,
+                onMoveFile: fileTools.moveFile,
+                onClearFiles: fileTools.clearFiles,
+                onOpenFolder: fileTools.openFolder,
+                onSendToShelf: (paths) => {
+                  addPathsToDropShelf(paths);
+                  setPinnedPlugin("clipboard");
+                  setHoveredPlugin("clipboard");
+                },
+                onRunResizeCompress: fileTools.runResizeCompress,
+                onRunConvertFormat: fileTools.runConvertFormat,
+                onRunImagesToPdf: fileTools.runImagesToPdf,
+                onRunBatchRename: fileTools.runBatchRename,
+                onRunMergePdfs: fileTools.runMergePdfs,
+                onRunExtractPdfPages: fileTools.runExtractPdfPages,
+              }}
+              driveProps={{
+                recentFiles,
+                recentPrefs: recentFilesPrefs,
+                isRefreshingRecent: isRefreshingRecentFiles,
+                onRefreshRecent: refreshRecentFiles,
+                onOpenRecentFile: openRecentLocalFile,
+                onOpenRecentLocation: openRecentLocalFileLocation,
+                onAddToShelf: (fp) => {
+                  addPathsToDropShelf([fp]);
+                },
+                google,
+                drivePrefs,
+                isSyncingGoogle: isGoogleSyncing,
+                onConnectGoogle: connectGoogle,
+                onRefreshGoogle: refreshGoogle,
+                onOpenUrl: openUrl,
+                onOpenDriveSettings: () => openSettings("drive:google"),
+              }}
+              screenshotProps={{
+                screenshots,
+                prefs: screenshotPrefs,
+                copiedId,
+                onCaptureNow: handleTriggerCapture,
+                onRefresh: refreshScreenshots,
+                onOpenFolder: openScreenshotsFolder,
+                onOpenFile: openScreenshotFile,
+                onDeleteFile: deleteScreenshotFile,
+                onSendToShelf: (fp) => {
+                  addPathsToDropShelf([fp]);
+                  setPinnedPlugin("clipboard");
+                  setHoveredPlugin("clipboard");
+                },
+                onSendToFileTools: (fp) => {
+                  fileTools.loadFilesFromExternal([fp]);
+                  setPinnedPlugin("filetools");
+                  setHoveredPlugin("filetools");
+                },
+                onCopyToClipboard: copyScreenshotToClipboard,
+              }}
+              clipboardProps={{
+                clipboard,
+                clipboardPrefs,
+                clipboardFeedbackId,
+                onTriggerClipboardItem: handleTriggerClipboard,
+                onTogglePinClipboard: togglePinClipboardItem,
+                onDeleteClipboardItem: deleteClipboardItem,
+                onClearClipboardHistory: () => clearClipboardHistory(false),
+                onSendClipboardToNotes: (text) => {
+                  addNoteItem(text, true);
+                  setPinnedPlugin("notes");
+                  setHoveredPlugin("notes");
+                },
+                onSendClipboardImageToShelf: (fp) => {
+                  addPathsToDropShelf([fp]);
+                },
+                shelf: dropShelf,
+                isDragOverBar,
+                isDropShelfBusy,
+                dropShelfFeedbackMsg: dropShelfFeedback,
+                dropShelfErrorMsg: dropShelfError,
+                onPickFiles: pickFilesForDropShelf,
+                onRemoveShelfItem: removeDropShelfItem,
+                onClearShelf: clearDropShelf,
+                onOpenShelfItem: openDropShelfItem,
+                onRevealShelfItem: revealDropShelfItem,
+                onCopyFilesToClipboard: copyDropShelfToClipboard,
+                onCreateZipArchive: createDropShelfZip,
+                onSendToFileTools: (paths) => {
+                  if (paths.length > 0) {
+                    fileTools.loadFilesFromExternal(paths);
+                    setPinnedPlugin("filetools");
+                    setHoveredPlugin("filetools");
+                  }
+                },
+              }}
+              notesProps={{
+                notes,
+                notesPrefs,
+                onAddNote: addNoteItem,
+                onToggleNoteDone: toggleNoteDone,
+                onToggleNotePin: toggleNotePin,
+                onSetNoteTag: setNoteTag,
+                onDeleteNote: deleteNoteItem,
+                onClearCompletedNotes: clearCompletedNotes,
+                pomodoro,
+                pomodoroPrefs,
+                onPomodoroToggleRunning,
+                onPomodoroReset,
+                onPomodoroSwitchPhase,
+              }}
+              weatherProps={{
+                weather,
+                prefs: weatherPrefs,
+                iconStyle: appearancePrefs.weatherIconStyle,
+                dynamicCanvasEffects: appearancePrefs.dynamicCanvasEffects ?? true,
+                animationsEnabled: appearancePrefs.animationsEnabled,
+                onRefresh: refresh,
+                onSelectCity: (cityName) => {
+                  setCity(cityName);
+                  onUpdateWeatherPrefs({ ...weatherPrefs, city: cityName });
+                },
+              }}
+              contactsProps={{
+                contacts: googleContacts,
+                contactsPrefs,
+                googleAuthenticated: google.authenticated,
+                hasGoogleCredentials: google.hasClientCredentials,
+                isRefreshingContacts,
+                onRefreshContacts: refreshContacts,
+                onConnectGoogle: connectGoogle,
+                onOpenGoogleSettings: () => openSettings("whatsapp"),
+                onUpdateContactsPrefs: (patch) => {
+                  setContactsPrefs((prev) => {
+                    const next = { ...prev, ...patch };
+                    savePrefJson(CONTACTS_PREFS_KEY, next);
+                    return next;
+                  });
+                },
+                onContactAction: (scheme, value) => {
+                  openContactAction(scheme, value);
+                },
+                whatsapp,
+                whatsappPrefs,
+                isRefreshingWhatsApp,
+                onRefreshWhatsApp: refreshWhatsApp,
+                onOpenWhatsApp: (msgId) => {
+                  clearCloseTimer();
+                  setHoveredPlugin(null);
+                  setPinnedPlugin(null);
+                  setLiveActivityPlugin(null);
+                  openWhatsApp(msgId);
+                },
+                onMarkAsRead: markWhatsAppRead,
+                onMarkAllAsRead: markAllWhatsAppRead,
+                onClearAll: clearAllWhatsApp,
+              }}
+              quickActionsProps={{
+                quickActions,
+                enabledActions: quickActionsPrefs.enabledActions,
+                actionError: quickActionError,
+                busyAction: quickBusyAction,
+                onToggleBluetooth: toggleBluetooth,
+                onToggleWifi: toggleWifi,
+                onToggleAirplaneMode: toggleAirplaneMode,
+                onEmptyRecycleBin: emptyRecycleBin,
+                onRunSystemAction: runSystemAction,
+              }}
+              telemetryProps={{
+                activeTab: telemetryTab,
+                onSelectTab: setTelemetryTab,
+                sysmon,
+                sysMonPrefs,
+                cpuHistory,
+                ramHistory,
+                killError,
+                onTerminateProcess: terminateProcess,
+                network,
+                networkPrefs,
+                dlHistory,
+                ulHistory,
+                onResetNetworkSession: resetNetworkSession,
+                battery,
+                profileError,
+                brightnessError,
+                onSelectPowerProfile: selectPowerProfile,
+                onSetBrightness: setBrightnessPercent,
+              }}
             />
-          ))}
-        </span>
-      </button>
-    );
-  }
-
-  if (!media || !media.isPlaying) return null;
-  if (
-    media.title.trim().toLowerCase() === "dynamic island" &&
-    (!media.artist.trim() ||
-      media.artist.toLowerCase().includes("win dynamic island"))
-  ) {
-    return null;
-  }
-
-  let activeCompactLyric: string | null = null;
-  if (
-    mediaPrefs.showCompactLyricLine &&
-    lyrics.status === "synced" &&
-    !lyrics.instrumental &&
-    lyrics.lines.length > 0
-  ) {
-    const effPos = Math.max(0, livePositionMs + (mediaPrefs.lyricsOffsetMs ?? 0));
-    if (effPos + 140 >= lyrics.lines[0].timeMs) {
-      let found = lyrics.lines[0].text;
-      for (let i = 0; i < lyrics.lines.length; i++) {
-        if (effPos + 140 >= lyrics.lines[i].timeMs) {
-          found = lyrics.lines[i].text;
-        } else {
-          break;
-        }
-      }
-      activeCompactLyric = found;
-    }
-  }
-
-  const displayText = activeCompactLyric || media.title;
-
-  return (
-    <button
-      ref={slotRef}
-      style={slotStyle}
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        onWakeToMedia();
-      }}
-      title={`${media.title}${media.artist ? ` · ${media.artist}` : ""}${
-        activeCompactLyric ? `\n♪ ${activeCompactLyric}` : ""
-      } · Clicca per aprire Media Control`}
-      className={`mx-[3px] flex h-[18px] ${
-        activeCompactLyric ? "max-w-[168px]" : "max-w-[130px]"
-      } shrink-0 items-center gap-1 rounded-full bg-black/[0.06] px-1.5 text-[9.5px] transition hover:bg-black/12 dark:bg-white/[0.09] dark:hover:bg-white/15 cursor-pointer`}
-    >
-      {media.thumbnail ? (
-        <img
-          src={media.thumbnail}
-          alt=""
-          className="h-3 w-3 shrink-0 rounded-[4px] object-cover ring-1 ring-black/10 dark:ring-white/15"
-        />
-      ) : (
-        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
-      )}
-      <span
-        style={activeCompactLyric ? { color: "var(--wdi-accent)" } : undefined}
-        className="min-w-0 truncate font-semibold leading-none"
-      >
-        {displayText}
-      </span>
-      <span
-        aria-hidden="true"
-        className="flex h-2 shrink-0 items-end gap-[1.5px]"
-      >
-        {[0, 0.22, 0.44].map((delay, idx) => (
-          <span
-            key={idx}
-            style={{
-              animationDelay: `${delay}s`,
-              backgroundColor: "#10b981",
-            }}
-            className="wdi-eq-active h-2 w-[1.5px] rounded-full"
-          />
-        ))}
-      </span>
-    </button>
-  );
-};
-
-const UltraPomodoroPill: React.FC<{
-  pomodoro: PomodoroState;
-  slotRef?: UltraSlotRefFn;
-  slotStyle?: React.CSSProperties;
-  onWakeToPomodoro: () => void;
-}> = ({ pomodoro, slotRef, slotStyle, onWakeToPomodoro }) => {
-  if (!pomodoro.isRunning) return null;
-
-  const ratio =
-    pomodoro.totalSeconds > 0
-      ? Math.max(0, Math.min(1, pomodoro.secondsLeft / pomodoro.totalSeconds))
-      : 0;
-  const ringR = 4.5;
-  const ringC = 2 * Math.PI * ringR;
-  const ringOffset = ringC * (1 - ratio);
-
-  return (
-    <button
-      ref={slotRef}
-      style={slotStyle}
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        onWakeToPomodoro();
-      }}
-      title="Timer Pomodoro attivo · Clicca per aprire"
-      className="mx-[3px] flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-rose-500/15 px-1.5 text-[9.5px] font-bold tabular-nums text-rose-600 transition hover:bg-rose-500/25 dark:text-rose-300 cursor-pointer"
-    >
-      <svg className="h-3 w-3 -rotate-90 shrink-0" viewBox="0 0 12 12">
-        <circle
-          cx="6"
-          cy="6"
-          r={ringR}
-          fill="none"
-          stroke="currentColor"
-          strokeOpacity="0.25"
-          strokeWidth="1.8"
-        />
-        <circle
-          cx="6"
-          cy="6"
-          r={ringR}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeDasharray={ringC}
-          strokeDashoffset={ringOffset}
-        />
-      </svg>
-      <span className="leading-none">
-        {String(Math.floor(pomodoro.secondsLeft / 60)).padStart(2, "0")}:
-        {String(pomodoro.secondsLeft % 60).padStart(2, "0")}
-      </span>
-    </button>
-  );
-};
-
-const UltraWeatherPill: React.FC<{
-  weatherPrefs: WeatherPreferences;
-  weatherIconStyle: AppearancePreferences["weatherIconStyle"];
-  slotRef?: UltraSlotRefFn;
-  slotStyle?: React.CSSProperties;
-  onWakeToWeather: () => void;
-}> = ({ weatherPrefs, weatherIconStyle, slotRef, slotStyle, onWakeToWeather }) => {
-  const { weather } = useWeather(weatherPrefs.city);
-  if (!weather) return null;
-
-  const tempVal = Math.round(
-    weatherPrefs.unit === "F" ? (weather.tempC * 9) / 5 + 32 : weather.tempC
-  );
-
-  return (
-    <button
-      ref={slotRef}
-      style={slotStyle}
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        onWakeToWeather();
-      }}
-      title={`${weather.city}: ${weather.conditionLabel} · Clicca per aprire Meteo`}
-      className="mx-[3px] flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-black/[0.06] px-1.5 text-[9.5px] font-bold tabular-nums transition hover:bg-black/12 dark:bg-white/[0.09] dark:hover:bg-white/15 cursor-pointer"
-    >
-      <WeatherConditionGraphic
-        condition={weather.condition}
-        isDay={weather.isDay}
-        style={weatherIconStyle}
-        className="h-3 w-3 shrink-0"
-      />
-      <span className="leading-none">{tempVal}°</span>
-    </button>
-  );
-};
-
-const UltraGooglePills: React.FC<{
-  showUnreadMail: boolean;
-  showCalendarEvent: boolean;
-  mailSlotRef?: UltraSlotRefFn;
-  mailSlotStyle?: React.CSSProperties;
-  calendarSlotRef?: UltraSlotRefFn;
-  calendarSlotStyle?: React.CSSProperties;
-  onWakeToCalendar: () => void;
-}> = ({
-  showUnreadMail,
-  showCalendarEvent,
-  mailSlotRef,
-  mailSlotStyle,
-  calendarSlotRef,
-  calendarSlotStyle,
-  onWakeToCalendar,
-}) => {
-  const { google, openUrl } = useGoogleWorkspace();
-  if (!google.authenticated) return null;
-
-  const unreadCount = google.unreadMailCount ?? 0;
-  const d = new Date();
-  const todayIso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
-    2,
-    "0"
-  )}-${String(d.getDate()).padStart(2, "0")}`;
-  const nextEvent = showCalendarEvent
-    ? google.events.find((e) => !e.isPast && e.dateIso === todayIso) ?? null
-    : null;
-
-  const renderMail = showUnreadMail && google.hasGmailAccess && unreadCount > 0;
-  if (!renderMail && !nextEvent) return null;
-
-  return (
-    <>
-      {renderMail && (
-        <button
-          ref={mailSlotRef}
-          style={mailSlotStyle}
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            openUrl("https://mail.google.com");
-          }}
-          title={`${unreadCount} email non lette in Gmail · Clicca per aprire la casella`}
-          className="mx-[3px] flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-amber-500/20 px-1.5 text-[9.5px] font-bold tabular-nums text-amber-800 transition hover:bg-amber-500/30 dark:text-amber-200 cursor-pointer"
-        >
-          <svg
-            className="h-2.5 w-2.5 shrink-0"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            viewBox="0 0 24 24"
-          >
-            <rect x="2" y="4" width="20" height="16" rx="2" />
-            <path strokeLinecap="round" strokeLinejoin="round" d="m22 7-10 6L2 7" />
-          </svg>
-          <span className="leading-none">{unreadCount > 99 ? "99+" : unreadCount}</span>
-        </button>
-      )}
-      {nextEvent && (
-        <button
-          ref={calendarSlotRef}
-          style={calendarSlotStyle}
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onWakeToCalendar();
-          }}
-          title={`${nextEvent.title} (${nextEvent.timeRange}) · Clicca per aprire Calendar`}
-          className="mx-[3px] flex h-[18px] max-w-[140px] shrink-0 items-center gap-1 rounded-full bg-indigo-500/20 px-1.5 text-[9px] font-bold text-indigo-800 transition hover:bg-indigo-500/30 dark:text-indigo-200 cursor-pointer"
-        >
-          <svg
-            className="h-2.5 w-2.5 shrink-0"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            viewBox="0 0 24 24"
-          >
-            <rect x="3" y="4" width="18" height="18" rx="2" />
-            <path strokeLinecap="round" d="M16 2v4M8 2v4M3 10h18" />
-          </svg>
-          <span className="truncate leading-none">
-            {nextEvent.isAllDay ? nextEvent.title : `${nextEvent.timeRange.split(" - ")[0]} ${nextEvent.title}`}
-          </span>
-        </button>
-      )}
-    </>
-  );
-};
-
-const UltraWhatsAppPill: React.FC<{
-  slotRef?: UltraSlotRefFn;
-  slotStyle?: React.CSSProperties;
-  onWakeToWhatsApp: () => void;
-}> = ({ slotRef, slotStyle, onWakeToWhatsApp }) => {
-  const { whatsapp } = useWhatsApp();
-  if (whatsapp.unreadCount <= 0) return null;
-
-  return (
-    <button
-      ref={slotRef}
-      style={slotStyle}
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        onWakeToWhatsApp();
-      }}
-      title={`${whatsapp.unreadCount} messaggi WhatsApp non letti · Clicca per aprire`}
-      className="mx-[3px] flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-emerald-500/20 px-1.5 text-[9.5px] font-bold tabular-nums text-emerald-800 transition hover:bg-emerald-500/30 dark:text-emerald-200 cursor-pointer"
-    >
-      <svg
-        className="h-2.5 w-2.5 shrink-0"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        viewBox="0 0 24 24"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"
-        />
-      </svg>
-      <span className="leading-none">{whatsapp.unreadCount}</span>
-    </button>
-  );
-};
-
-const UltraBatteryPill: React.FC<{
-  slotRef?: UltraSlotRefFn;
-  slotStyle?: React.CSSProperties;
-  onWakeToBattery: () => void;
-}> = ({ slotRef, slotStyle, onWakeToBattery }) => {
-  const { battery } = useBattery();
-  if (!battery || !battery.hasBattery) return null;
-
-  const isLow = battery.percent <= 20 && !battery.isCharging;
-  const toneClass = battery.isCharging
-    ? "bg-emerald-500/20 text-emerald-800 dark:text-emerald-200"
-    : isLow
-    ? "bg-rose-500/25 text-rose-800 dark:text-rose-200"
-    : "bg-lime-500/18 text-lime-900 dark:text-lime-200";
-
-  return (
-    <button
-      ref={slotRef}
-      style={slotStyle}
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        onWakeToBattery();
-      }}
-      title={`Batteria ${battery.percent}%${battery.isCharging ? " (In carica)" : ""} · Clicca per aprire Batteria`}
-      className={`mx-[3px] flex h-[18px] shrink-0 items-center gap-1 rounded-full px-1.5 text-[9.5px] font-bold tabular-nums transition hover:opacity-85 cursor-pointer ${toneClass}`}
-    >
-      <svg
-        className="h-2.5 w-3 shrink-0"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        viewBox="0 0 24 24"
-      >
-        <rect x="2" y="7" width="18" height="10" rx="2" />
-        <path strokeLinecap="round" d="M22 10v4" />
-      </svg>
-      <span className="leading-none">
-        {battery.percent}%{battery.isCharging ? "⚡" : ""}
-      </span>
-    </button>
-  );
-};
-
-// Modalità "Ultra-compatta": mostra solo le pillole attive/in uso (se abilitate) e il pulsante per riaprire la barra
-const UltraCompactPill: React.FC<{
-  effectiveTheme: "light" | "dark";
-  appearancePrefs: AppearancePreferences;
-  compactPrefs: CompactIndicatorsPreferences;
-  barBehaviorPrefs: BarBehaviorPreferences;
-  mediaPrefs: MediaPreferences;
-  weatherPrefs: WeatherPreferences;
-  pomodoro: PomodoroState;
-  radioName: string | null;
-  radioPlaying: boolean;
-  morphFromBar: UltraMorphGeometry | null;
-  expandTargetWidth: number;
-  externalExpandSeq: number;
-  onReportPillWidth: (width: number) => void;
-  onFinishExpandToNormal: (
-    from: UltraMorphGeometry,
-    pluginId?: PluginId,
-    tab?: TelemetryTab
-  ) => void;
-  onNotifyWheelToggleAttempt: () => boolean;
-}> = ({
-  effectiveTheme,
-  appearancePrefs,
-  compactPrefs,
-  barBehaviorPrefs,
-  mediaPrefs,
-  weatherPrefs,
-  pomodoro,
-  radioName,
-  radioPlaying,
-  morphFromBar,
-  expandTargetWidth,
-  externalExpandSeq,
-  onReportPillWidth,
-  onFinishExpandToNormal,
-  onNotifyWheelToggleAttempt,
-}) => {
-  const pillRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const ultraSpotRef = useRef<SVGCircleElement>(null);
-  const startW = morphFromBar ? Math.max(74, Math.min(720, morphFromBar.width)) : 74;
-  const [ultraLayout, setUltraLayout] = useState<{
-    hasCenter: boolean;
-    left: UltraSidePillId[];
-    right: UltraSidePillId[];
-    extraLeft: number;
-    extraRight: number;
-    measuredWidth: number;
-  }>({
-    hasCenter: false,
-    left: [],
-    right: [],
-    extraLeft: 0,
-    extraRight: 0,
-    measuredWidth: startW,
-  });
-  const slotElsRef = useRef<Partial<Record<UltraSlotId, HTMLElement | null>>>({});
-  const slotCallbacksRef = useRef<Partial<Record<UltraSlotId, UltraSlotRefFn>>>({});
-  const slotResizeObserverRef = useRef<ResizeObserver | null>(null);
-  const measureRafRef = useRef<number | null>(null);
-  const [liveW, setLiveW] = useState<number>(startW);
-  const [liveH, setLiveH] = useState<number>(ULTRA_COMPACT_HEIGHT);
-  const [isExiting, setIsExiting] = useState<boolean>(false);
-  const isExitingRef = useRef<boolean>(false);
-  const exitTimerRef = useRef<number | null>(null);
-  const wheelAccumRef = useRef<number>(0);
-  const wheelResetTimerRef = useRef<number | null>(null);
-  const wheelStretchActiveRef = useRef<boolean>(false);
-  const wheelTransformResetTimerRef = useRef<number | null>(null);
-  const lastExternalExpandSeqRef = useRef<number>(externalExpandSeq);
-  const liveWRef = useRef<number>(startW);
-  liveWRef.current = liveW;
-  const liveHRef = useRef<number>(ULTRA_COMPACT_HEIGHT);
-  liveHRef.current = liveH;
-  const reportPillWidthRef = useRef(onReportPillWidth);
-  reportPillWidthRef.current = onReportPillWidth;
-  const finishExpandRef = useRef(onFinishExpandToNormal);
-  finishExpandRef.current = onFinishExpandToNormal;
-  const animationsEnabledRef = useRef(appearancePrefs.animationsEnabled);
-  animationsEnabledRef.current = appearancePrefs.animationsEnabled;
-  const lastBoundsRef = useRef<{ x: number; width: number; height: number }>({
-    x: -1,
-    width: -1,
-    height: -1,
-  });
-  const lastUltraBackdropRef = useRef<{
-    x: number;
-    width: number;
-    height: number;
-    ear: number;
-    bot: number;
-    visible: boolean;
-  }>({ x: -1, width: -1, height: -1, ear: -1, bot: -1, visible: false });
-  const ultraAcrylicVisible = Boolean(
-    (appearancePrefs.nativeAcrylic ?? true) &&
-      appearancePrefs.barOpacity >= 5 &&
-      appearancePrefs.barOpacity <= 98
-  );
-
-  const resetWheelStretch = useCallback((animated: boolean) => {
-    wheelAccumRef.current = 0;
-    wheelStretchActiveRef.current = false;
-    if (wheelResetTimerRef.current !== null) {
-      window.clearTimeout(wheelResetTimerRef.current);
-      wheelResetTimerRef.current = null;
-    }
-    if (wheelTransformResetTimerRef.current !== null) {
-      window.clearTimeout(wheelTransformResetTimerRef.current);
-      wheelTransformResetTimerRef.current = null;
-    }
-    const el = pillRef.current;
-    if (el) {
-      el.style.transition = animated
-        ? "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)"
-        : "";
-      el.style.transform = "";
-      if (animated) {
-        wheelTransformResetTimerRef.current = window.setTimeout(() => {
-          wheelTransformResetTimerRef.current = null;
-          if (pillRef.current && !wheelStretchActiveRef.current) {
-            pillRef.current.style.transition = "";
-          }
-        }, 230);
-      }
-    }
-  }, []);
-
-  const beginSmoothExpandToNormal = useCallback(
-    (pluginId?: PluginId, tab?: TelemetryTab) => {
-      if (isExitingRef.current) return;
-      isExitingRef.current = true;
-      resetWheelStretch(false);
-
-      const snapshot: UltraMorphGeometry = {
-        width: liveWRef.current,
-        height: liveHRef.current,
-      };
-      if (!animationsEnabledRef.current) {
-        finishExpandRef.current(snapshot, pluginId, tab);
-        return;
-      }
-
-      setIsExiting(true);
-      if (exitTimerRef.current !== null) {
-        window.clearTimeout(exitTimerRef.current);
-      }
-      exitTimerRef.current = window.setTimeout(() => {
-        exitTimerRef.current = null;
-        finishExpandRef.current(
-          {
-            width: liveWRef.current,
-            height: liveHRef.current,
-          },
-          pluginId,
-          tab
-        );
-      }, ULTRA_EXIT_LEAD_MS);
-    },
-    [resetWheelStretch]
-  );
-
-  useEffect(() => {
-    if (externalExpandSeq !== lastExternalExpandSeqRef.current) {
-      lastExternalExpandSeqRef.current = externalExpandSeq;
-      beginSmoothExpandToNormal();
-    }
-  }, [externalExpandSeq, beginSmoothExpandToNormal]);
-
-  useEffect(() => {
-    return () => {
-      if (exitTimerRef.current !== null) {
-        window.clearTimeout(exitTimerRef.current);
-      }
-      if (wheelResetTimerRef.current !== null) {
-        window.clearTimeout(wheelResetTimerRef.current);
-      }
-      if (wheelTransformResetTimerRef.current !== null) {
-        window.clearTimeout(wheelTransformResetTimerRef.current);
-      }
-    };
-  }, []);
-
-  const naturalPillW = Math.max(74, Math.min(720, ultraLayout.measuredWidth));
-  const targetPillW = isExiting
-    ? Math.max(
-        naturalPillW,
-        Math.min(expandTargetWidth, naturalPillW + Math.round((expandTargetWidth - naturalPillW) * 0.28))
-      )
-    : naturalPillW;
-  const targetPillH = isExiting ? ULTRA_COMPACT_HEIGHT + 5 : ULTRA_COMPACT_HEIGHT;
-
-  const pillW = Math.max(74, liveW);
-  const pillH = Math.max(ULTRA_COMPACT_HEIGHT, liveH);
-  const expandT = Math.min(
-    1,
-    Math.max(0, (pillH - ULTRA_COMPACT_HEIGHT) / (COLLAPSED_HEIGHT - ULTRA_COMPACT_HEIGHT))
-  );
-  const ear = ULTRA_EAR_RADIUS + (EAR_RADIUS - ULTRA_EAR_RADIUS) * expandT;
-  const bot = ULTRA_BOTTOM_RADIUS + (BOTTOM_RADIUS - ULTRA_BOTTOM_RADIUS) * expandT;
-  const svgW = pillW + ear * 2;
-  const rightIn = pillW + ear;
-  const vEnd = Math.max(ear, pillH - bot);
-  const rBot = rightIn - bot;
-  const lBot = ear + bot;
-
-  const fillD = `M 0 -1 L ${svgW} -1 L ${svgW} 0 A ${ear} ${ear} 0 0 0 ${rightIn} ${ear} L ${rightIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pillH} L ${lBot} ${pillH} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0 Z`;
-  const strokeD = `M ${svgW} 0 A ${ear} ${ear} 0 0 0 ${rightIn} ${ear} L ${rightIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pillH - 0.5} L ${lBot} ${pillH - 0.5} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0`;
-
-  const measureLayout = useCallback(() => {
-    if (isExitingRef.current || wheelStretchActiveRef.current) return;
-    const els = slotElsRef.current;
-    const expandEl = els.expand;
-    const expandW =
-      expandEl && expandEl.offsetWidth > 0
-        ? expandEl.offsetWidth + ULTRA_PILL_GAP_PX
-        : 0;
-    const privacyEl = els.privacy;
-    const hasCenter = Boolean(privacyEl && privacyEl.offsetWidth > 0);
-    const centerW = hasCenter ? privacyEl!.offsetWidth + ULTRA_PILL_GAP_PX : 0;
-
-    const activeSideIds = ULTRA_SIDE_ORDER.filter((id) => {
-      const el = els[id];
-      return Boolean(el && el.offsetWidth > 0);
-    });
-
-    const { left, right } = hasCenter
-      ? partitionUltraSidePills(activeSideIds, expandW > 0)
-      : { left: activeSideIds, right: [] as UltraSidePillId[] };
-
-    const leftTotalW = left.reduce((sum, id) => {
-      const el = els[id];
-      return sum + (el && el.offsetWidth > 0 ? el.offsetWidth + ULTRA_PILL_GAP_PX : 0);
-    }, 0);
-
-    const rightPillsW = right.reduce((sum, id) => {
-      const el = els[id];
-      return sum + (el && el.offsetWidth > 0 ? el.offsetWidth + ULTRA_PILL_GAP_PX : 0);
-    }, 0);
-    const rightTotalW = rightPillsW + expandW;
-
-    let extraLeft = 0;
-    let extraRight = 0;
-    let totalW = ULTRA_EDGE_PAD_PX * 2 + leftTotalW + rightTotalW;
-
-    if (hasCenter) {
-      const sideMax = Math.max(leftTotalW, rightTotalW);
-      extraLeft = sideMax - leftTotalW;
-      extraRight = sideMax - rightTotalW;
-      totalW = ULTRA_EDGE_PAD_PX * 2 + sideMax * 2 + centerW;
-    }
-
-    const roundedTotal = Math.ceil(totalW);
-    if (roundedTotal > 0) {
-      setUltraLayout((prev) => {
-        const sameLeft =
-          prev.left.length === left.length &&
-          prev.left.every((v, i) => v === left[i]);
-        const sameRight =
-          prev.right.length === right.length &&
-          prev.right.every((v, i) => v === right[i]);
-        if (
-          prev.hasCenter === hasCenter &&
-          sameLeft &&
-          sameRight &&
-          Math.abs(prev.extraLeft - extraLeft) < 1 &&
-          Math.abs(prev.extraRight - extraRight) < 1 &&
-          Math.abs(prev.measuredWidth - roundedTotal) < 1
-        ) {
-          return prev;
-        }
-        return {
-          hasCenter,
-          left,
-          right,
-          extraLeft,
-          extraRight,
-          measuredWidth: roundedTotal,
-        };
-      });
-      reportPillWidthRef.current(Math.max(74, Math.min(720, roundedTotal)));
-    }
-  }, []);
-
-  const scheduleMeasure = useCallback(() => {
-    if (measureRafRef.current !== null) return;
-    measureRafRef.current = window.requestAnimationFrame(() => {
-      measureRafRef.current = null;
-      measureLayout();
-    });
-  }, [measureLayout]);
-
-  const getSlotRef = useCallback(
-    (id: UltraSlotId): UltraSlotRefFn => {
-      let cb = slotCallbacksRef.current[id];
-      if (!cb) {
-        cb = (el: HTMLElement | null) => {
-          const prev = slotElsRef.current[id] ?? null;
-          if (prev === el) return;
-          if (prev) {
-            slotResizeObserverRef.current?.unobserve(prev);
-          }
-          slotElsRef.current[id] = el;
-          if (el) {
-            slotResizeObserverRef.current?.observe(el);
-          }
-          scheduleMeasure();
-        };
-        slotCallbacksRef.current[id] = cb;
-      }
-      return cb;
-    },
-    [scheduleMeasure]
-  );
-
-  const getSideSlotStyle = (id: UltraSidePillId): React.CSSProperties => {
-    if (!ultraLayout.hasCenter) {
-      return { order: 10 + ULTRA_SIDE_ORDER.indexOf(id) };
-    }
-    const leftIdx = ultraLayout.left.indexOf(id);
-    if (leftIdx !== -1) {
-      return { order: 10 + leftIdx };
-    }
-    const rightIdx = ultraLayout.right.indexOf(id);
-    if (rightIdx !== -1) {
-      return { order: 60 + rightIdx };
-    }
-    return { order: getDefaultUltraSideOrder(id) };
-  };
-
-  useEffect(() => {
-    const ro = new ResizeObserver(() => {
-      scheduleMeasure();
-    });
-    slotResizeObserverRef.current = ro;
-    for (const el of Object.values(slotElsRef.current)) {
-      if (el) ro.observe(el);
-    }
-    measureLayout();
-    return () => {
-      if (measureRafRef.current !== null) {
-        window.cancelAnimationFrame(measureRafRef.current);
-        measureRafRef.current = null;
-      }
-      ro.disconnect();
-      slotResizeObserverRef.current = null;
-    };
-  }, [measureLayout, scheduleMeasure]);
-
-  useEffect(() => {
-    let rafId = 0;
-    let cancelled = false;
-    let framesAtTarget = 0;
-
-    const syncBounds = () => {
-      if (cancelled) return;
-      if (pillRef.current) {
-        const rect = pillRef.current.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0) {
-          const roundedW = Math.round(rect.width * 2) / 2;
-          const roundedH = Math.round(rect.height * 2) / 2;
-          setLiveW((prev) => (Math.abs(prev - roundedW) > 0.4 ? roundedW : prev));
-          setLiveH((prev) => (Math.abs(prev - roundedH) > 0.25 ? roundedH : prev));
-
-          const curT = Math.min(
-            1,
-            Math.max(0, (roundedH - ULTRA_COMPACT_HEIGHT) / (COLLAPSED_HEIGHT - ULTRA_COMPACT_HEIGHT))
-          );
-          const curEar = ULTRA_EAR_RADIUS + (EAR_RADIUS - ULTRA_EAR_RADIUS) * curT;
-          const curBot = ULTRA_BOTTOM_RADIUS + (BOTTOM_RADIUS - ULTRA_BOTTOM_RADIUS) * curT;
-          const nextX = Math.round((rect.left - curEar) * 2) / 2;
-          const nextW = Math.round((roundedW + curEar * 2) * 2) / 2;
-          const prev = lastBoundsRef.current;
-          if (
-            Math.abs(prev.x - nextX) >= 0.5 ||
-            Math.abs(prev.width - nextW) >= 0.5 ||
-            Math.abs(prev.height - roundedH) >= 0.5
-          ) {
-            lastBoundsRef.current = { x: nextX, width: nextW, height: roundedH };
-            invoke("update_interactive_bounds", {
-              rect: {
-                x: nextX,
-                y: 0,
-                width: nextW,
-                height: roundedH,
-              },
-            }).catch(() => {});
-          }
-
-          const prevA = lastUltraBackdropRef.current;
-          if (
-            prevA.visible !== ultraAcrylicVisible ||
-            (ultraAcrylicVisible &&
-              (Math.abs(prevA.x - nextX) >= 0.5 ||
-                Math.abs(prevA.width - nextW) >= 0.5 ||
-                Math.abs(prevA.height - roundedH) >= 0.5 ||
-                Math.abs(prevA.ear - curEar) >= 0.25 ||
-                Math.abs(prevA.bot - curBot) >= 0.25))
-          ) {
-            lastUltraBackdropRef.current = {
-              x: nextX,
-              width: nextW,
-              height: roundedH,
-              ear: curEar,
-              bot: curBot,
-              visible: ultraAcrylicVisible,
-            };
-            invoke("update_notch_backdrop_geometry", {
-              geom: {
-                x: nextX,
-                y: 0,
-                width: nextW,
-                height: roundedH,
-                earRadius: curEar,
-                bottomRadius: curBot,
-                visible: ultraAcrylicVisible,
-              },
-            }).catch(() => {});
-          }
-
-          if (
-            Math.abs(rect.width - targetPillW) < 0.5 &&
-            Math.abs(rect.height - targetPillH) < 0.35
-          ) {
-            framesAtTarget += 1;
-          } else {
-            framesAtTarget = 0;
-          }
-        }
-      }
-
-      if (framesAtTarget < 3) {
-        rafId = window.requestAnimationFrame(syncBounds);
-      }
-    };
-
-    const handleResize = () => {
-      framesAtTarget = 0;
-      window.cancelAnimationFrame(rafId);
-      rafId = window.requestAnimationFrame(syncBounds);
-    };
-
-    rafId = window.requestAnimationFrame(syncBounds);
-    window.addEventListener("resize", handleResize);
-    return () => {
-      cancelled = true;
-      window.cancelAnimationFrame(rafId);
-      window.removeEventListener("resize", handleResize);
-    };
-  }, [targetPillW, targetPillH, ultraAcrylicVisible]);
-
-  const surfaceVisuals = resolveSurfaceVisuals(
-    appearancePrefs.surfaceTheme,
-    effectiveTheme,
-    appearancePrefs.barOpacity
-  );
-  const ultraShadowFilter = resolveBarShadowFilter(
-    appearancePrefs.barShadowIntensity,
-    appearancePrefs.barShadowBlur,
-    surfaceVisuals.fillOpacity,
-    "ultra"
-  );
-  const isHighTransparency =
-    opacityToTransparencyPercent(appearancePrefs.barOpacity) >= 50;
-  const ultraIconVis = useMemo(
-    () =>
-      resolveIconVisibility(
-        appearancePrefs.barOpacity,
-        surfaceVisuals.isDarkSurface,
-        appearancePrefs.adaptiveIconVisibility ?? true
-      ),
-    [
-      appearancePrefs.barOpacity,
-      surfaceVisuals.isDarkSurface,
-      appearancePrefs.adaptiveIconVisibility,
-    ]
-  );
-  const ultraIconVisStyle = useMemo(
-    () =>
-      ({
-        paddingLeft: `${ULTRA_EDGE_PAD_PX + ultraLayout.extraLeft}px`,
-        paddingRight: `${ULTRA_EDGE_PAD_PX + ultraLayout.extraRight}px`,
-        "--wdi-bar-icon-stroke": String(ultraIconVis.strokeWidth),
-        "--wdi-bar-icon-stroke-bold": String(ultraIconVis.strokeWidthBold),
-        "--wdi-bar-icon-stroke-heavy": String(ultraIconVis.strokeWidthHeavy),
-        "--wdi-bar-icon-fill-opacity": String(ultraIconVis.duotoneFillOpacity ?? 0.18),
-        "--wdi-bar-icon-filter": ultraIconVis.dropShadow ?? "none",
-        "--wdi-bar-chip-bg": ultraIconVis.chipBg ?? "transparent",
-        "--wdi-bar-chip-border": ultraIconVis.chipBorder ?? "transparent",
-      }) as React.CSSProperties,
-    [ultraIconVis, ultraLayout.extraLeft, ultraLayout.extraRight]
-  );
-
-  return (
-    <div className="relative flex h-screen w-screen items-start justify-center pt-0 m-0">
-      <motion.div
-        ref={pillRef}
-        initial={
-          morphFromBar && appearancePrefs.animationsEnabled
-            ? { width: startW, height: ULTRA_COMPACT_HEIGHT }
-            : false
-        }
-        animate={{
-          width: targetPillW,
-          height: targetPillH,
-        }}
-        transition={
-          !appearancePrefs.animationsEnabled
-            ? { duration: 0 }
-            : isExiting
-            ? { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
-            : { duration: 0.32, ease: [0.22, 1, 0.36, 1] }
-        }
-        onClick={() => beginSmoothExpandToNormal()}
-        onPointerMove={(e) => {
-          if (!(appearancePrefs.glassEffects ?? true)) return;
-          const el = pillRef.current;
-          const circle = ultraSpotRef.current;
-          if (!el || !circle) return;
-          const rect = el.getBoundingClientRect();
-          circle.setAttribute("cx", (e.clientX - rect.left + ear).toFixed(1));
-          circle.setAttribute("cy", (e.clientY - rect.top).toFixed(1));
-          circle.setAttribute("opacity", "1");
-        }}
-        onPointerLeave={() => {
-          ultraSpotRef.current?.setAttribute("opacity", "0");
-        }}
-        onWheel={(e) => {
-          if (!(barBehaviorPrefs.wheelToggleUltraCompact ?? true)) return;
-          if (isExitingRef.current) return;
-          const dy = normalizeWheelDeltaY(e);
-          if (dy <= 0) {
-            if (wheelAccumRef.current > 0) {
-              resetWheelStretch(true);
-            }
-            return;
-          }
-          e.stopPropagation();
-          wheelAccumRef.current = Math.max(0, wheelAccumRef.current + dy);
-          const progress = Math.min(1, wheelAccumRef.current / ULTRA_WHEEL_THRESHOLD);
-
-          if (progress >= 1) {
-            if (onNotifyWheelToggleAttempt()) {
-              beginSmoothExpandToNormal();
-            } else {
-              resetWheelStretch(true);
-            }
-            return;
-          }
-
-          if (appearancePrefs.animationsEnabled && pillRef.current) {
-            wheelStretchActiveRef.current = true;
-            const scaleX = 1 + progress * 0.06;
-            const scaleY = 1 + progress * 0.14;
-            const shiftY = progress * 1.2;
-            pillRef.current.style.transition = "transform 70ms linear";
-            pillRef.current.style.transform = `translateY(${shiftY.toFixed(2)}px) scale(${scaleX.toFixed(3)}, ${scaleY.toFixed(3)})`;
-          }
-
-          if (wheelResetTimerRef.current !== null) {
-            window.clearTimeout(wheelResetTimerRef.current);
-          }
-          wheelResetTimerRef.current = window.setTimeout(() => {
-            resetWheelStretch(true);
-          }, 160);
-        }}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          beginSmoothExpandToNormal();
-        }}
-        title="Modalità Ultra-compatta attiva · Clicca, tasto destro o scorri giù per riaprire la barra"
-        style={{ transformOrigin: "top center" }}
-        className={`group relative z-30 flex items-center justify-center overflow-visible cursor-pointer ${
-          surfaceVisuals.isDarkSurface
-            ? "dark wdi-surface-dark text-zinc-50"
-            : "wdi-surface-light text-zinc-900"
-        } ${isHighTransparency ? "wdi-surface-high-transparency" : ""}`}
-      >
-        <svg
-          width={svgW}
-          height={pillH}
-          viewBox={`0 0 ${svgW} ${pillH}`}
-          style={{ left: -ear, top: 0, filter: ultraShadowFilter }}
-          className="pointer-events-none absolute -z-10 overflow-visible"
-        >
-          <defs>
-            <clipPath id="wdi-ultra-clip">
-              <path d={fillD} />
-            </clipPath>
-            <linearGradient id="wdi-ultra-sheen" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor={surfaceVisuals.topSheenColor} stopOpacity="1" />
-              <stop offset="100%" stopColor={surfaceVisuals.topSheenColor} stopOpacity="0" />
-            </linearGradient>
-            <radialGradient id="wdi-ultra-cursor-glow" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor={surfaceVisuals.spotlightColor} stopOpacity="1" />
-              <stop offset="100%" stopColor={surfaceVisuals.spotlightColor} stopOpacity="0" />
-            </radialGradient>
-            <filter id="wdi-ultra-liquid-goo" x="-30%" y="-40%" width="160%" height="200%">
-              <feGaussianBlur in="SourceGraphic" stdDeviation="3.5" result="blur" />
-              <feColorMatrix
-                in="blur"
-                mode="matrix"
-                values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7"
-                result="goo"
-              />
-            </filter>
-            <clipPath id="wdi-ultra-top-guard">
-              <rect x="-32" y="0" width={svgW + 64} height={pillH + 40} />
-            </clipPath>
-            <pattern
-              id="wdi-ultra-noise"
-              width="48"
-              height="48"
-              patternUnits="userSpaceOnUse"
-            >
-              <image href={WDI_NOISE_DATA_URI} width="48" height="48" />
-            </pattern>
-          </defs>
-          {(appearancePrefs.liquidMorph ?? true) &&
-            appearancePrefs.animationsEnabled &&
-            (isExiting || Boolean(morphFromBar)) &&
-            surfaceVisuals.fillOpacity > 0.08 && (
-              <g clipPath="url(#wdi-ultra-top-guard)">
-                <g filter="url(#wdi-ultra-liquid-goo)">
-                  <rect
-                    x={ear + 1}
-                    y={-22}
-                    width={Math.max(20, pillW - 2)}
-                    height={Math.max(24, pillH + 18)}
-                    rx={bot}
-                    fill={surfaceVisuals.fillColor}
-                    fillOpacity={surfaceVisuals.fillOpacity}
-                  />
-                  <motion.ellipse
-                    cx={svgW / 2}
-                    initial={
-                      isExiting
-                        ? { cy: pillH - 4, rx: 14, ry: 4, opacity: 0.9 }
-                        : { cy: pillH + 5, rx: 18, ry: 5, opacity: 0.7 }
-                    }
-                    animate={
-                      isExiting
-                        ? { cy: pillH + 9, rx: 22, ry: 7, opacity: 0 }
-                        : { cy: pillH - 4, rx: 10, ry: 3, opacity: 0 }
-                    }
-                    transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                    fill={surfaceVisuals.fillColor}
-                    fillOpacity={surfaceVisuals.fillOpacity}
-                  />
-                </g>
-              </g>
-            )}
-          <path
-            d={fillD}
-            fill={surfaceVisuals.fillColor}
-            fillOpacity={surfaceVisuals.fillOpacity}
-            className="transition-colors duration-200"
-          />
-          {(appearancePrefs.glassEffects ?? true) && surfaceVisuals.fillOpacity > 0.04 && (
-            <g clipPath="url(#wdi-ultra-clip)">
-              <rect x="0" y="0" width={svgW} height={pillH} fill="url(#wdi-ultra-sheen)" />
-              <rect
-                x="0"
-                y="0"
-                width={svgW}
-                height={pillH}
-                fill="url(#wdi-ultra-noise)"
-                opacity={surfaceVisuals.noiseOpacity}
-              />
-              <circle
-                ref={ultraSpotRef}
-                cx={svgW / 2}
-                cy={pillH / 2}
-                r="72"
-                fill="url(#wdi-ultra-cursor-glow)"
-                opacity="0"
-                style={{ transition: "opacity 200ms ease" }}
-              />
-            </g>
           )}
-          <path
-            d={strokeD}
-            fill="none"
-            strokeWidth="1.25"
-            stroke={surfaceVisuals.strokeColor}
-            strokeOpacity={surfaceVisuals.strokeOpacity}
-            className="transition-colors duration-200"
-          />
-        </svg>
-
-        <div className="flex h-full w-full items-center justify-center overflow-hidden">
-          <motion.div
-            ref={contentRef}
-            initial={
-              morphFromBar && appearancePrefs.animationsEnabled
-                ? { opacity: 0, scale: 0.9, y: -2, filter: "blur(1.5px)" }
-                : false
-            }
-            animate={
-              isExiting
-                ? { opacity: 0, scale: 0.9, y: 2, filter: "blur(1.5px)" }
-                : { opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }
-            }
-            transition={
-              !appearancePrefs.animationsEnabled
-                ? { duration: 0 }
-                : isExiting
-                ? { duration: 0.13, ease: [0.4, 0, 1, 1] }
-                : { duration: 0.22, delay: morphFromBar ? 0.04 : 0, ease: [0.22, 1, 0.36, 1] }
-            }
-            style={ultraIconVisStyle}
-            className={`wdi-bar-icons flex h-full shrink-0 items-center justify-center gap-0 whitespace-nowrap ${
-              ultraIconVis.duotoneFillOpacity !== undefined ? "wdi-duotone-boosted" : ""
-            }`}
-          >
-            {compactPrefs.enabled && compactPrefs.showPrivacyLeds && (
-              <UltraPrivacyPill
-                slotRef={getSlotRef("privacy")}
-                slotStyle={{ order: 50 }}
-                onWakeToMeetings={() => beginSmoothExpandToNormal("meetings")}
-              />
-            )}
-            {compactPrefs.enabled && compactPrefs.showMedia && (
-              <UltraMediaPill
-                mediaPrefs={mediaPrefs}
-                radioName={radioName}
-                radioPlaying={radioPlaying}
-                slotRef={getSlotRef("media")}
-                slotStyle={getSideSlotStyle("media")}
-                onWakeToMedia={() => beginSmoothExpandToNormal("media")}
-              />
-            )}
-            {compactPrefs.enabled && compactPrefs.showPomodoro && (
-              <UltraPomodoroPill
-                pomodoro={pomodoro}
-                slotRef={getSlotRef("pomodoro")}
-                slotStyle={getSideSlotStyle("pomodoro")}
-                onWakeToPomodoro={() => beginSmoothExpandToNormal("notes")}
-              />
-            )}
-            {compactPrefs.enabled && compactPrefs.showWeather && (
-              <UltraWeatherPill
-                weatherPrefs={weatherPrefs}
-                weatherIconStyle={appearancePrefs.weatherIconStyle}
-                slotRef={getSlotRef("weather")}
-                slotStyle={getSideSlotStyle("weather")}
-                onWakeToWeather={() => beginSmoothExpandToNormal("weather")}
-              />
-            )}
-            {compactPrefs.enabled &&
-              ((compactPrefs.showUnreadMail ?? true) ||
-                Boolean(compactPrefs.showCalendarEvent)) && (
-                <UltraGooglePills
-                  showUnreadMail={compactPrefs.showUnreadMail ?? true}
-                  showCalendarEvent={Boolean(compactPrefs.showCalendarEvent)}
-                  mailSlotRef={getSlotRef("mail")}
-                  mailSlotStyle={getSideSlotStyle("mail")}
-                  calendarSlotRef={getSlotRef("calendar")}
-                  calendarSlotStyle={getSideSlotStyle("calendar")}
-                  onWakeToCalendar={() => beginSmoothExpandToNormal("calendar")}
-                />
-              )}
-            {compactPrefs.enabled && Boolean(compactPrefs.showWhatsApp) && (
-              <UltraWhatsAppPill
-                slotRef={getSlotRef("whatsapp")}
-                slotStyle={getSideSlotStyle("whatsapp")}
-                onWakeToWhatsApp={() => beginSmoothExpandToNormal("whatsapp")}
-              />
-            )}
-            {compactPrefs.enabled && Boolean(compactPrefs.showBattery) && (
-              <UltraBatteryPill
-                slotRef={getSlotRef("battery")}
-                slotStyle={getSideSlotStyle("battery")}
-                onWakeToBattery={() => beginSmoothExpandToNormal("sysmon", "battery")}
-              />
-            )}
-
-            <div
-              ref={getSlotRef("expand")}
-              style={{ order: 99 }}
-              className="wdi-icon-chip mx-[3px] flex h-[18px] shrink-0 items-center gap-1.5 rounded-full px-1.5"
-            >
-              <span className="wdi-icon-glyph flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-zinc-500 transition-colors group-hover:bg-sky-500 dark:bg-zinc-300 dark:group-hover:bg-sky-400" />
-                <svg
-                  className="h-3.5 w-3.5 text-zinc-800 transition-transform duration-200 group-hover:scale-110 group-hover:text-sky-500 dark:text-zinc-100 dark:group-hover:text-sky-400"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"
-                  />
-                </svg>
-              </span>
-            </div>
-          </motion.div>
         </div>
       </motion.div>
     </div>
