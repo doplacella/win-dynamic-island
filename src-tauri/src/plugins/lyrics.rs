@@ -659,6 +659,7 @@ fn parse_enhanced_lrc_words(raw_text: &str, line_start_ms: u64) -> (String, Vec<
     let mut current_ts = line_start_ms;
     let mut current_chunk = String::new();
     let mut rest = raw_text;
+    let mut has_word_timestamps = false;
 
     while let Some(open_idx) = rest.find('<') {
         let before = &rest[..open_idx];
@@ -671,6 +672,7 @@ fn parse_enhanced_lrc_words(raw_text: &str, line_start_ms: u64) -> (String, Vec<
         if let Some(close_idx) = after_open.find('>') {
             let tag = &after_open[..close_idx];
             if let Some(ts) = parse_lrc_timestamp(tag) {
+                has_word_timestamps = true;
                 let trimmed_chunk = current_chunk.trim();
                 if !trimmed_chunk.is_empty() {
                     words.push(LyricWord {
@@ -697,7 +699,7 @@ fn parse_enhanced_lrc_words(raw_text: &str, line_start_ms: u64) -> (String, Vec<
     }
 
     let final_chunk = current_chunk.trim();
-    if !final_chunk.is_empty() {
+    if has_word_timestamps && !final_chunk.is_empty() {
         words.push(LyricWord {
             time_ms: current_ts,
             text: final_chunk.to_string(),

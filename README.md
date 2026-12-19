@@ -48,11 +48,13 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
 ```
 
-Il workflow `.github/workflows/build-windows.yml` esegue `typecheck`, test unitari frontend (`tests/`, 20 test) e Rust (`#[cfg(test)]`, 23 test), analisi `clippy --all-targets -- -D warnings` (bloccante) e build release Windows su push e pull request verso `main`.
+Il workflow `.github/workflows/build-windows.yml` esegue `typecheck`, test unitari frontend (`tests/`, 28 test) e Rust (`#[cfg(test)]`, 23 test), analisi `clippy --all-targets -- -D warnings` (bloccante), installazione riproducibile via `npm ci` (quando `package-lock.json` è committato, altrimenti fallback con avviso a `npm install`) e build release Windows su push e pull request verso `main`.
 
 ### Architettura modulare principale
 - **`src/components/island/`:** sotto-componenti estratti da `DynamicIsland.tsx` (`constants.ts`, `NotchBackdropSvg.tsx`, `IslandOverflowDrawer.tsx`, `IslandExpandedPanel.tsx`, `UltraCompactPills.tsx`, `UltraCompactPill.tsx`).
 - **`src-tauri/src/plugins/google/`:** modulo Google Workspace suddiviso per dominio (`mod.rs`, `models.rs`, `auth.rs`, `calendar.rs`, `contacts.rs`, `drive.rs`, `gmail.rs`).
+- **`src-tauri/src/plugins/filetools/`:** modulo *Strumenti File* suddiviso per dominio (`mod.rs`, `models.rs`, `helpers.rs`, `images.rs`, `rename.rs`, `pdf.rs`).
+- **`src/utils/webRadioCore.ts` + `src/utils/webRadio.ts`:** logica pura Web Radio (preset, merge preferenze, normalizzazione e matching icone TVITALIA) separata da `localStorage` ed emissione eventi Tauri.
 
 ## Autore & Repository
 
