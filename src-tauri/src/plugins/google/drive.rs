@@ -279,3 +279,17 @@ pub(super) fn set_google_shared_drive_filter(
     *state.drive_filter.lock().unwrap() = next_filter;
     state.refresh_notify.notify_one();
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_relative_minutes_in_italian() {
+        assert_eq!(format_relative_minutes(0), "Adesso");
+        assert_eq!(format_relative_minutes(-3), "Adesso");
+        assert_eq!(format_relative_minutes(15), "15m");
+        assert_eq!(format_relative_minutes(125), "2h");
+        assert_eq!(format_relative_minutes(3 * 24 * 60 + 10), "3g");
+    }
+}

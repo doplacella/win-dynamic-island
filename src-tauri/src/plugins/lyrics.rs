@@ -758,3 +758,47 @@ fn parse_lrc_lines(lrc: &str) -> Vec<LyricLine> {
     parsed.sort_by_key(|line| line.time_ms);
     parsed
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_lrc_timestamps_with_optional_fractions() {
+        assert_eq!(parse_lrc_timestamp("00:05"), Some(5_000));
+        assert_eq!(parse_lrc_timestamp("01:02.3"), Some(62_300));
+        assert_eq!(parse_lrc_timestamp("01:02.34"), Some(62_340));
+        assert_eq!(parse_lrc_timestamp("01:02.345"), Some(62_345));
+        assert_eq!(parse_lrc_timestamp("ar:Artista"), None);
+    }
+
+    #[test]
+    fn parses_enhanced_lrc_words_and_preserves_invalid_brackets() {
+        let (clean, words) = parse_enhanced_lrc_words("Ciao <00:01.20>mondo <00:02.00>ok", 1_000);
+        assert_eq!(clean, "Ciao mondo ok");
+        assert_eq!(words.len(), 3);
+        assert_eq!(words[0].time_ms, 1_000);
+        assert_eq!(words[0].text, "Ciao");
+        assert_eq!(words[1].time_ms, 1_200);
+        assert_eq!(words[1].text, "mondo");
+        assert_eq!(words[2].time_ms, 2_000);
+        assert_eq!(words[2].text, "ok");
+
+        let (plain_angle, empty_words) = parse_enhanced_lrc_words("a < b", 0);
+        assert_eq!(plain_angle, "a < b");
+        assert!(empty_words.is_empty());
+    }
+
+    #[test]
+    fn parses_and_sorts_multi_timestamp_lrc_lines() {
+        let sample = "[ar:Test]\n[00:10.00][00:02.50]Ritornello\n[00:05.00]   \n[00:04.00]Prima riga";
+        let lines = parse_lrc_lines(sample);
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[0].time_ms, 2_500);
+        assert_eq!(lines[0].text, "Ritornello");
+        assert_eq!(lines[1].time_ms, 4_000);
+        assert_eq!(lines[1].text, "Prima riga");
+        assert_eq!(lines[2].time_ms, 10_000);
+        assert_eq!(lines[2].text, "Ritornello");
+    }
+}

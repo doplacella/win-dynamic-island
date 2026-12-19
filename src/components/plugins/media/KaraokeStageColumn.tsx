@@ -370,8 +370,7 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
             </button>
             <button
               type="submit"
-              style={{ backgroundColor: "var(--wdi-accent)" }}
-              className="rounded-md px-2.5 py-0.5 text-[9px] font-bold text-white cursor-pointer"
+              className="wdi-accent-solid rounded-md px-2.5 py-0.5 text-[9px] font-bold cursor-pointer"
             >
               Cerca
             </button>

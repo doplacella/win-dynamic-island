@@ -521,8 +521,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
               <button
                 type="button"
                 onClick={hasGoogleCredentials ? onConnectGoogle : onOpenGoogleSettings}
-                style={{ backgroundColor: "var(--wdi-accent)" }}
-                className="mt-2 rounded-lg px-2.5 py-1 text-[9.5px] font-bold text-white shadow-2xs transition hover:opacity-90 cursor-pointer"
+                className="wdi-accent-solid mt-2 rounded-lg px-2.5 py-1 text-[9.5px] font-bold shadow-2xs transition cursor-pointer"
               >
                 {hasGoogleCredentials ? "Collega Google" : "Configura Google"}
               </button>
@@ -732,8 +731,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                     <button
                       type="button"
                       onClick={onRefreshContacts}
-                      style={{ backgroundColor: "var(--wdi-accent)" }}
-                      className="mt-2 rounded-lg px-2.5 py-1 text-[9px] font-bold text-white shadow-2xs transition hover:opacity-90 cursor-pointer"
+                      className="wdi-accent-solid mt-2 rounded-lg px-2.5 py-1 text-[9px] font-bold shadow-2xs transition cursor-pointer"
                     >
                       Aggiorna
                     </button>
@@ -849,8 +847,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                   onClick={() =>
                     onContactAction("mailto", selectedContact.email!)
                   }
-                  style={{ backgroundColor: "var(--wdi-accent)" }}
-                  className="flex-1 rounded-lg px-1.5 py-0.5 text-[8.5px] font-bold text-white transition hover:opacity-90 cursor-pointer"
+                  className="wdi-accent-solid flex-1 rounded-lg px-1.5 py-0.5 text-[8.5px] font-bold transition cursor-pointer"
                 >
                   Email
                 </button>

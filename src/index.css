@@ -39,6 +39,9 @@
   --wdi-accent-border-dark: rgba(14, 165, 233, 0.26);
   --wdi-accent-border-strong-light: rgba(14, 165, 233, 0.44);
   --wdi-accent-border-strong-dark: rgba(14, 165, 233, 0.5);
+  --wdi-accent-on-solid: #09090b;
+  --wdi-accent-on-solid-soft: rgba(9, 9, 11, 0.14);
+  --wdi-accent-solid-hover: #38bdf8;
   --wdi-accent-text: var(--wdi-accent-text-light);
   --wdi-accent-icon: var(--wdi-accent-icon-light);
   --wdi-accent-surface: var(--wdi-accent-surface-light);
@@ -421,11 +424,16 @@ html.dark .wdi-bar-icons .wdi-bar-divider,
 
 .wdi-accent-solid {
   background-color: var(--wdi-accent);
-  color: #ffffff;
+  color: var(--wdi-accent-on-solid);
 }
 
 .wdi-accent-solid:hover:not(:disabled) {
-  background-color: var(--wdi-accent-strong);
+  background-color: var(--wdi-accent-solid-hover);
+}
+
+.wdi-accent-on-solid-badge {
+  background-color: var(--wdi-accent-on-solid-soft);
+  color: var(--wdi-accent-on-solid);
 }
 
 .wdi-accent-bg {

@@ -343,3 +343,17 @@ pub fn set_network_ping_target(target: String, state: State<'_, NetworkState>) {
 pub fn reset_network_session(state: State<'_, NetworkState>) {
     *state.session_totals.lock().unwrap() = (0, 0);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filters_virtual_and_kernel_network_adapters() {
+        assert!(is_virtual_or_filter_desc("hyper-v virtual ethernet adapter"));
+        assert!(is_virtual_or_filter_desc("wan miniport (ip)"));
+        assert!(is_virtual_or_filter_desc("bluetooth device (personal area network)"));
+        assert!(!is_virtual_or_filter_desc("intel(r) wi-fi 6 ax201 160mhz"));
+        assert!(!is_virtual_or_filter_desc("realtek pcie gbe family controller"));
+    }
+}

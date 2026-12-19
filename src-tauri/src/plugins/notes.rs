@@ -236,3 +236,57 @@ pub fn clear_completed_notes(
     let _ = app.emit("notes:update", &payload);
     payload
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_note(id: &str, pinned: bool, done: bool, created_at_unix: i64) -> NoteItem {
+        NoteItem {
+            id: id.to_string(),
+            text: id.to_string(),
+            is_todo: true,
+            done,
+            pinned,
+            tag: "none".to_string(),
+            created_at_unix,
+            time_label: String::new(),
+        }
+    }
+
+    #[test]
+    fn normalizes_note_tags_case_insensitively() {
+        assert_eq!(normalize_note_tag(Some("  Lavoro ".to_string())), "lavoro");
+        assert_eq!(normalize_note_tag(Some("PERSONALE".to_string())), "personale");
+        assert_eq!(normalize_note_tag(Some("Urgente".to_string())), "urgente");
+        assert_eq!(normalize_note_tag(Some("altro".to_string())), "none");
+        assert_eq!(normalize_note_tag(None), "none");
+    }
+
+    #[test]
+    fn sorts_notes_by_pinned_then_undone_then_newest() {
+        let now = Utc::now().timestamp();
+        let mut items = [
+            sample_note("old_undone", false, false, now - 300),
+            sample_note("done_recent", false, true, now - 10),
+            sample_note("pinned_done", true, true, now - 200),
+            sample_note("new_undone", false, false, now - 20),
+            sample_note("pinned_undone", true, false, now - 400),
+        ];
+
+        sort_and_refresh(&mut items);
+
+        let ordered_ids: Vec<&str> = items.iter().map(|n| n.id.as_str()).collect();
+        assert_eq!(
+            ordered_ids,
+            [
+                "pinned_undone",
+                "pinned_done",
+                "new_undone",
+                "old_undone",
+                "done_recent",
+            ]
+        );
+        assert!(items.iter().all(|n| !n.time_label.is_empty()));
+    }
+}

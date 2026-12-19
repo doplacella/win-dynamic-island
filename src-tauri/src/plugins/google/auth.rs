@@ -849,3 +849,74 @@ pub(super) async fn handle_oauth_callback(
         client_id: Some(client_id.to_string()),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checks_contacts_and_gmail_oauth_scopes() {
+        assert!(token_grants_contacts_scope(None));
+        assert!(token_grants_contacts_scope(Some("")));
+        assert!(token_grants_contacts_scope(Some(
+            "openid email https://www.googleapis.com/auth/contacts.readonly"
+        )));
+        assert!(!token_grants_contacts_scope(Some("openid email profile")));
+
+        assert!(!token_grants_gmail_scope(None));
+        assert!(!token_grants_gmail_scope(Some("openid email")));
+        assert!(token_grants_gmail_scope(Some(
+            "https://www.googleapis.com/auth/gmail.readonly"
+        )));
+        assert!(token_grants_gmail_scope(Some("https://mail.google.com/")));
+    }
+
+    #[test]
+    fn cleans_and_previews_oauth_credentials() {
+        assert_eq!(clean_credential("  'abc123'  "), "abc123");
+        assert_eq!(clean_credential(" \"secret\" "), "secret");
+        assert_eq!(preview_client_id("short-id"), "short-id");
+        assert_eq!(
+            preview_client_id("1234567890-abcdef123456.apps.googleusercontent.com"),
+            "12345678...ontent.com"
+        );
+    }
+
+    #[test]
+    fn extracts_google_project_number_from_client_id() {
+        assert_eq!(
+            extract_project_number_from_client_id("  123456789-abc.apps.googleusercontent.com"),
+            Some("123456789".to_string())
+        );
+        assert_eq!(extract_project_number_from_client_id("12345-abc"), None);
+        assert_eq!(extract_project_number_from_client_id("abc123456-xyz"), None);
+    }
+
+    #[test]
+    fn parses_google_api_error_details_and_fallback_errors() {
+        let details_body = r#"{
+            "error": {
+                "message": " API has not been used ",
+                "details": [
+                    {
+                        "reason": "SERVICE_DISABLED",
+                        "metadata": { "consumer": "projects/987654321" }
+                    }
+                ]
+            }
+        }"#;
+        let parsed = parse_google_api_error(details_body);
+        assert_eq!(parsed.message.as_deref(), Some("API has not been used"));
+        assert_eq!(parsed.reason.as_deref(), Some("SERVICE_DISABLED"));
+        assert_eq!(parsed.consumer_project.as_deref(), Some("987654321"));
+
+        let fallback_body = r#"{
+            "error": {
+                "errors": [{ "reason": "insufficientPermissions" }]
+            }
+        }"#;
+        let fallback = parse_google_api_error(fallback_body);
+        assert_eq!(fallback.reason.as_deref(), Some("insufficientPermissions"));
+        assert_eq!(fallback.consumer_project, None);
+    }
+}

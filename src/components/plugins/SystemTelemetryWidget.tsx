@@ -93,12 +93,9 @@ export const SystemTelemetryExpandedCard: React.FC<
               key={tab.id}
               type="button"
               onClick={() => onSelectTab(tab.id)}
-              style={
-                isSelected ? { backgroundColor: "var(--wdi-accent)" } : undefined
-              }
               className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-[10px] font-bold transition cursor-pointer ${
                 isSelected
-                  ? "text-white shadow-xs"
+                  ? "wdi-accent-solid shadow-xs"
                   : "opacity-75 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10"
               }`}
             >
@@ -106,7 +103,7 @@ export const SystemTelemetryExpandedCard: React.FC<
               <span
                 className={`shrink-0 rounded px-1 py-0.2 text-[8.5px] font-bold tabular-nums ${
                   isSelected
-                    ? "bg-white/25 text-white"
+                    ? "wdi-accent-on-solid-badge"
                     : "bg-black/10 opacity-85 dark:bg-white/10"
                 }`}
               >

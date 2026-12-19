@@ -461,3 +461,28 @@ pub(super) async fn fetch_google_contacts(
 
     Ok((collected, truncated))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_contact_names_last_first_with_fallbacks() {
+        assert_eq!(
+            format_contact_last_first(Some("Rossi, Mario"), Some("Mario"), Some("Rossi"), "Mario Rossi"),
+            "Rossi Mario"
+        );
+        assert_eq!(
+            format_contact_last_first(None, Some("Elena"), Some("Bianchi"), "Elena Bianchi"),
+            "Bianchi Elena"
+        );
+        assert_eq!(
+            format_contact_last_first(Some("  SoloNome  "), None, None, "Fallback"),
+            "SoloNome"
+        );
+        assert_eq!(
+            format_contact_last_first(None, None, None, "Display Only"),
+            "Display Only"
+        );
+    }
+}

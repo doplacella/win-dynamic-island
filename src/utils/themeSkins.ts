@@ -20,6 +20,8 @@ export interface AccentColorMeta {
   textDarkHex: string;
   iconLightHex: string;
   iconDarkHex: string;
+  onSolidHex: string;
+  solidHoverHex: string;
 }
 
 export const BAR_SURFACE_THEMES: BarSurfaceThemeMeta[] = [
@@ -91,6 +93,8 @@ export const ACCENT_COLOR_PRESETS: AccentColorMeta[] = [
     textDarkHex: "#7dd3fc",
     iconLightHex: "#0284c7",
     iconDarkHex: "#38bdf8",
+    onSolidHex: "#09090b",
+    solidHoverHex: "#38bdf8",
   },
   {
     id: "indigo",
@@ -102,6 +106,8 @@ export const ACCENT_COLOR_PRESETS: AccentColorMeta[] = [
     textDarkHex: "#a5b4fc",
     iconLightHex: "#4f46e5",
     iconDarkHex: "#818cf8",
+    onSolidHex: "#ffffff",
+    solidHoverHex: "#4f46e5",
   },
   {
     id: "graphite",
@@ -113,6 +119,8 @@ export const ACCENT_COLOR_PRESETS: AccentColorMeta[] = [
     textDarkHex: "#cbd5e1",
     iconLightHex: "#475569",
     iconDarkHex: "#cbd5e1",
+    onSolidHex: "#ffffff",
+    solidHoverHex: "#475569",
   },
   {
     id: "emerald",
@@ -124,6 +132,8 @@ export const ACCENT_COLOR_PRESETS: AccentColorMeta[] = [
     textDarkHex: "#6ee7b7",
     iconLightHex: "#059669",
     iconDarkHex: "#34d399",
+    onSolidHex: "#09090b",
+    solidHoverHex: "#34d399",
   },
   {
     id: "amber",
@@ -135,6 +145,8 @@ export const ACCENT_COLOR_PRESETS: AccentColorMeta[] = [
     textDarkHex: "#fcd34d",
     iconLightHex: "#d97706",
     iconDarkHex: "#fbbf24",
+    onSolidHex: "#09090b",
+    solidHoverHex: "#fbbf24",
   },
   {
     id: "rose",
@@ -146,6 +158,8 @@ export const ACCENT_COLOR_PRESETS: AccentColorMeta[] = [
     textDarkHex: "#fda4af",
     iconLightHex: "#e11d48",
     iconDarkHex: "#fb7185",
+    onSolidHex: "#09090b",
+    solidHoverHex: "#fb7185",
   },
 ];
 
@@ -173,10 +187,14 @@ export interface AccentCssVars {
   "--wdi-accent-border-dark": string;
   "--wdi-accent-border-strong-light": string;
   "--wdi-accent-border-strong-dark": string;
+  "--wdi-accent-on-solid": string;
+  "--wdi-accent-on-solid-soft": string;
+  "--wdi-accent-solid-hover": string;
 }
 
 export function resolveAccentCssVars(id: AccentColorId | undefined): AccentCssVars {
   const accent = getAccentMeta(id);
+  const darkOnSolid = accent.onSolidHex.toLowerCase() === "#09090b";
   return {
     "--wdi-accent": accent.hex,
     "--wdi-accent-soft": accent.softHex,
@@ -195,6 +213,11 @@ export function resolveAccentCssVars(id: AccentColorId | undefined): AccentCssVa
     "--wdi-accent-border-dark": hexToRgba(accent.hex, 0.26),
     "--wdi-accent-border-strong-light": hexToRgba(accent.hex, 0.44),
     "--wdi-accent-border-strong-dark": hexToRgba(accent.hex, 0.5),
+    "--wdi-accent-on-solid": accent.onSolidHex,
+    "--wdi-accent-on-solid-soft": darkOnSolid
+      ? "rgba(9, 9, 11, 0.14)"
+      : "rgba(255, 255, 255, 0.24)",
+    "--wdi-accent-solid-hover": accent.solidHoverHex,
   };
 }
 
