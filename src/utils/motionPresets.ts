@@ -109,3 +109,22 @@ export function getContentMotionProps(enabled: boolean, preset: MotionPreset) {
     transition: syncedTransition,
   };
 }
+
+export function getUltraMorphTransition(
+  enabled: boolean,
+  direction: "collapse" | "expand"
+): Transition {
+  if (!enabled) {
+    return { duration: 0 };
+  }
+  if (direction === "collapse") {
+    return {
+      duration: 0.38,
+      ease: [0.32, 0.72, 0, 1],
+    };
+  }
+  return {
+    duration: 0.4,
+    ease: [0.22, 1, 0.36, 1],
+  };
+}

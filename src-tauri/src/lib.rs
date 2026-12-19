@@ -16,8 +16,8 @@ use hotkeys::{
     spawn_global_hotkeys, HotkeyBindings,
 };
 use plugins::battery::{
-    get_battery_state, init_battery, restore_neutral_gamma, set_battery_detailed_active,
-    set_battery_live_in_ultra, set_monitor_brightness, set_power_profile,
+    get_battery_state, init_battery, set_battery_detailed_active, set_battery_live_in_ultra,
+    set_monitor_brightness, set_power_profile,
 };
 use plugins::clipboard::{
     clear_clipboard_history, delete_clipboard_item, get_clipboard_state, init_clipboard,
@@ -636,7 +636,6 @@ fn update_interactive_bounds(rect: LogicalRect, state: State<'_, AppState>) {
 
 pub fn exit_application(app: &AppHandle) {
     LOCK_ACTIVE.store(false, Ordering::SeqCst);
-    restore_neutral_gamma();
     app.exit(0);
 }
 
@@ -944,7 +943,6 @@ pub fn run() {
         if let RunEvent::Exit = event {
             LOCK_ACTIVE.store(false, Ordering::SeqCst);
             clear_dropshelf_on_exit(app_handle);
-            restore_neutral_gamma();
         }
     });
 }

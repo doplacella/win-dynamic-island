@@ -299,7 +299,7 @@ export const BarSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = ({
                     Rotella del mouse per ridurre/espandere Ultra-compatta
                   </div>
                   <div className="text-[11px] opacity-60">
-                    Scorri verso l'alto sulla riga icone (senza pannelli aperti) per ridurre; scorri verso il basso sulla pillola per riaprire. Sull'icona Volume la rotellina continua a regolare l'audio.
+                    Scorri verso l'alto sulla riga icone (anche con pannello aperto in hover) per ridurre con transizione fluida; scorri verso il basso sulla pillola per espandere. Sull'icona Volume la rotellina continua a regolare l'audio.
                   </div>
                 </div>
                 <button

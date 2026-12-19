@@ -55,7 +55,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
       "Riduci la barra a una pillola minimale mettendo in pausa il rilevamento in background.",
     steps: [
       "Premi l'icona di riduzione nella parte destra della barra (oppure usa la scorciatoia globale o il menu della System Tray).",
-      "Scorri la rotellina verso l'alto sulla riga icone (senza pannelli aperti) per ridurre a Ultra-compatta e verso il basso sulla pillola per espandere. Dalla sezione dedicata Pillole Ultra-compatta puoi scegliere quali indicatori mostrare (Privacy, Media/Karaoke, Pomodoro, Meteo, Mail non lette Gmail e opzionalmente WhatsApp, Prossimo evento Calendar e Batteria).",
+      "Scorri la rotellina verso l'alto sulla riga icone (anche con un pannello aperto) per ridurre a Ultra-compatta con morph fluido, e verso il basso sulla pillola per riaprire la barra. Dalla sezione dedicata Pillole Ultra-compatta puoi scegliere quali indicatori mostrare (Privacy, Media/Karaoke, Pomodoro, Meteo, Mail non lette Gmail e opzionalmente WhatsApp, Prossimo evento Calendar e Batteria).",
       "Fai clic sulla pillola superiore per riattivare istantaneamente la barra completa.",
     ],
     targetSection: "system",
@@ -187,7 +187,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onNavigateSection,
   onOpenExternalUrl,
 }) => {
-  const [appVersion, setAppVersion] = useState<string>("0.59.0");
+  const [appVersion, setAppVersion] = useState<string>("0.59.4");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
   const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");

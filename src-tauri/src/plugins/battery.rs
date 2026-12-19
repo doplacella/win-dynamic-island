@@ -1,8 +1,11 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::ffi::c_void;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 static BATTERY_DETAILED_CONSUMERS: AtomicU32 = AtomicU32::new(0);
 static BATTERY_LIVE_IN_ULTRA: AtomicBool = AtomicBool::new(false);
@@ -10,7 +13,6 @@ static BATTERY_LIVE_IN_ULTRA: AtomicBool = AtomicBool::new(false);
 pub fn set_battery_live_in_ultra(enabled: bool) {
     BATTERY_LIVE_IN_ULTRA.store(enabled, Ordering::SeqCst);
 }
-use tauri::{AppHandle, Emitter, State};
 use windows::core::{w, BSTR, GUID, VARIANT};
 use windows::Win32::Devices::Display::{
     DestroyPhysicalMonitors, GetMonitorBrightness, GetNumberOfPhysicalMonitorsFromHMONITOR,
@@ -77,9 +79,44 @@ pub struct BatteryPayload {
     pub brightness_percent: Option<u8>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredBrightnessConfig {
+    software_active: bool,
+    software_percent: u8,
+}
+
+impl Default for StoredBrightnessConfig {
+    fn default() -> Self {
+        Self {
+            software_active: false,
+            software_percent: 100,
+        }
+    }
+}
+
+fn load_brightness_config(path: &Path) -> StoredBrightnessConfig {
+    let mut cfg: StoredBrightnessConfig = fs::read_to_string(path)
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default();
+    cfg.software_percent = cfg.software_percent.min(100);
+    if cfg.software_percent >= 100 {
+        cfg.software_active = false;
+    }
+    cfg
+}
+
+fn save_brightness_config(path: &Path, cfg: &StoredBrightnessConfig) {
+    if let Ok(json) = serde_json::to_string_pretty(cfg) {
+        let _ = fs::write(path, json);
+    }
+}
+
 pub struct BatteryState {
     pub current: Arc<Mutex<Option<BatteryPayload>>>,
     pub cached_brightness: Arc<Mutex<Option<u8>>>,
+    config_path: PathBuf,
 }
 
 unsafe fn connect_wmi_root() -> windows::core::Result<IWbemServices> {
@@ -373,14 +410,6 @@ unsafe fn apply_software_gamma_brightness(percent: u8) -> Result<(), String> {
     }
 }
 
-pub fn restore_neutral_gamma() {
-    if SOFTWARE_BRIGHTNESS_ACTIVE.load(Ordering::SeqCst) {
-        unsafe {
-            let _ = apply_software_gamma_brightness(100);
-        }
-    }
-}
-
 unsafe fn read_monitor_brightness_cached(
     cached_wmi: &mut Option<IWbemServices>,
     wmi_supported: &mut Option<bool>,
@@ -474,16 +503,39 @@ unsafe fn read_battery_payload(brightness_percent: Option<u8>) -> Option<Battery
 }
 
 pub fn init_battery(app: AppHandle) -> BatteryState {
+    let data_dir = app
+        .path()
+        .app_data_dir()
+        .unwrap_or_else(|_| std::env::temp_dir());
+    let _ = fs::create_dir_all(&data_dir);
+    let config_path = data_dir.join("brightness_state.json");
+    let initial_cfg = load_brightness_config(&config_path);
+
+    SOFTWARE_BRIGHTNESS_PERCENT.store(initial_cfg.software_percent, Ordering::SeqCst);
+    SOFTWARE_BRIGHTNESS_ACTIVE.store(
+        initial_cfg.software_active && initial_cfg.software_percent < 100,
+        Ordering::SeqCst,
+    );
+
+    let initial_cached = if initial_cfg.software_active && initial_cfg.software_percent < 100 {
+        Some(initial_cfg.software_percent)
+    } else {
+        None
+    };
+
     let current: Arc<Mutex<Option<BatteryPayload>>> = Arc::new(Mutex::new(None));
-    let cached_brightness: Arc<Mutex<Option<u8>>> = Arc::new(Mutex::new(None));
+    let cached_brightness: Arc<Mutex<Option<u8>>> = Arc::new(Mutex::new(initial_cached));
     let current_clone = current.clone();
     let bright_clone = cached_brightness.clone();
+    let config_path_clone = config_path.clone();
 
     std::thread::spawn(move || unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let mut cached_wmi: Option<IWbemServices> = None;
         let mut wmi_supported: Option<bool> = None;
         let mut ddcci_supported: Option<bool> = None;
+        let mut pending_software_restore =
+            initial_cfg.software_active && initial_cfg.software_percent < 100;
         let mut last_bright_poll = Instant::now() - Duration::from_secs(120);
         let mut last_probe_retry = Instant::now();
 
@@ -530,11 +582,30 @@ pub fn init_battery(app: AppHandle) -> BatteryState {
 
             let brightness = if last_bright_poll.elapsed() >= bright_interval {
                 last_bright_poll = Instant::now();
-                let b = read_monitor_brightness_cached(
+                let mut b = read_monitor_brightness_cached(
                     &mut cached_wmi,
                     &mut wmi_supported,
                     &mut ddcci_supported,
                 );
+                if pending_software_restore {
+                    if wmi_supported == Some(false) && ddcci_supported == Some(false) {
+                        // Ri-applica la luminosità software salvata se non esiste controllo hardware WMI/DDC/CI
+                        if apply_software_gamma_brightness(initial_cfg.software_percent).is_ok() {
+                            b = Some(initial_cfg.software_percent);
+                        }
+                        pending_software_restore = false;
+                    } else if wmi_supported == Some(true) || ddcci_supported == Some(true) {
+                        // Il monitor supporta ora il controllo hardware: azzera il vecchio fallback gamma
+                        if SOFTWARE_BRIGHTNESS_ACTIVE.load(Ordering::SeqCst) {
+                            let _ = apply_software_gamma_brightness(100);
+                        }
+                        save_brightness_config(
+                            &config_path_clone,
+                            &StoredBrightnessConfig::default(),
+                        );
+                        pending_software_restore = false;
+                    }
+                }
                 *bright_clone.lock().unwrap() = b;
                 b
             } else {
@@ -559,6 +630,7 @@ pub fn init_battery(app: AppHandle) -> BatteryState {
     BatteryState {
         current,
         cached_brightness,
+        config_path,
     }
 }
 
@@ -620,17 +692,32 @@ pub fn set_monitor_brightness(
 ) -> Result<Option<BatteryPayload>, String> {
     let clamped = percent.min(100);
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let com_ok = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
         let wmi_res = set_wmi_brightness(clamped);
         let ddcci_res = if wmi_res.is_ok() {
             Ok(())
         } else {
             set_ddcci_brightness(clamped)
         };
-        CoUninitialize();
+        if com_ok {
+            CoUninitialize();
+        }
 
         if ddcci_res.is_err() {
             apply_software_gamma_brightness(clamped)?;
+            save_brightness_config(
+                &state.config_path,
+                &StoredBrightnessConfig {
+                    software_active: clamped < 100,
+                    software_percent: clamped,
+                },
+            );
+        } else {
+            // Controllo hardware riuscito: disattiva eventuale vecchio fallback software gamma
+            if SOFTWARE_BRIGHTNESS_ACTIVE.load(Ordering::SeqCst) {
+                let _ = apply_software_gamma_brightness(100);
+            }
+            save_brightness_config(&state.config_path, &StoredBrightnessConfig::default());
         }
     }
 

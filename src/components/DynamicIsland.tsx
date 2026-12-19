@@ -82,6 +82,7 @@ import {
 import {
   getContainerTransition,
   getContentMotionProps,
+  getUltraMorphTransition,
 } from "../utils/motionPresets";
 import { getAccentMeta, opacityToTransparencyPercent, resolveScrollbarVars, resolveSurfaceVisuals } from "../utils/themeSkins";
 import { WDI_NOISE_DATA_URI } from "../utils/noiseTexture";
@@ -129,6 +130,22 @@ const ULTRA_EAR_RADIUS = 12;
 const BOTTOM_RADIUS = 20;
 const ULTRA_BOTTOM_RADIUS = 13;
 
+const ULTRA_WHEEL_THRESHOLD = 48;
+const ULTRA_WHEEL_COOLDOWN_MS = 620;
+const ULTRA_COLLAPSE_COMMIT_MS = 380;
+const ULTRA_EXIT_LEAD_MS = 140;
+
+interface UltraMorphGeometry {
+  width: number;
+  height: number;
+}
+
+function normalizeWheelDeltaY(e: React.WheelEvent): number {
+  if (e.deltaMode === 1) return e.deltaY * 33;
+  if (e.deltaMode === 2) return e.deltaY * 360;
+  return e.deltaY;
+}
+
 interface ActiveWorkspaceProps {
   effectiveTheme: "light" | "dark";
   appearancePrefs: AppearancePreferences;
@@ -145,8 +162,12 @@ interface ActiveWorkspaceProps {
   initialOpenPlugin: PluginId | null;
   initialTelemetryTab?: TelemetryTab | null;
   onConsumedInitialPlugin: () => void;
-  onEnterUltraCompact: () => void;
-  onWheelEnterUltraCompact: () => void;
+  morphFromUltra: UltraMorphGeometry | null;
+  collapseTargetWidth: number;
+  externalCollapseSeq: number;
+  onReportBarWidth: (width: number) => void;
+  onFinishCollapseToUltra: (finalWidth: number) => void;
+  onNotifyWheelToggleAttempt: () => boolean;
 }
 
 const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
@@ -165,8 +186,12 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   initialOpenPlugin,
   initialTelemetryTab = null,
   onConsumedInitialPlugin,
-  onEnterUltraCompact,
-  onWheelEnterUltraCompact,
+  morphFromUltra,
+  collapseTargetWidth,
+  externalCollapseSeq,
+  onReportBarWidth,
+  onFinishCollapseToUltra,
+  onNotifyWheelToggleAttempt,
 }) => {
   const [plugins, setPlugins] = useState<PluginConfig[]>(loadSavedPlugins);
   const [hoveredPlugin, setHoveredPlugin] = useState<PluginId | null>(null);
@@ -182,10 +207,18 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const [dragOffsetX, setDragOffsetX] = useState<number>(0);
 
   const [iconsRowWidth, setIconsRowWidth] = useState<number>(420);
-  const [liveWidth, setLiveWidth] = useState<number>(420);
+  const [liveWidth, setLiveWidth] = useState<number>(
+    morphFromUltra ? morphFromUltra.width : 420
+  );
   const [contentHeight, setContentHeight] = useState<number>(0);
-  const [liveHeight, setLiveHeight] = useState<number>(COLLAPSED_HEIGHT);
+  const [liveHeight, setLiveHeight] = useState<number>(
+    morphFromUltra ? morphFromUltra.height : COLLAPSED_HEIGHT
+  );
   const [overflowOpen, setOverflowOpen] = useState<boolean>(false);
+  const [isCollapsingToUltra, setIsCollapsingToUltra] = useState<boolean>(false);
+  const [isEnteringFromUltra, setIsEnteringFromUltra] = useState<boolean>(
+    Boolean(morphFromUltra)
+  );
   const [telemetryTab, setTelemetryTab] = useState<TelemetryTab>("sysmon");
   const [barBehaviorPrefs, setBarBehaviorPrefs] =
     useState<BarBehaviorPreferences>(() =>
@@ -437,12 +470,139 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const suppressHoverUntilRef = useRef<number>(
     initialOpenPlugin ? Date.now() + 750 : 0
   );
+  const isCollapsingRef = useRef<boolean>(false);
+  const collapseTimerRef = useRef<number | null>(null);
+  const enterMorphTimerRef = useRef<number | null>(null);
+  const wheelAccumRef = useRef<number>(0);
+  const wheelResetTimerRef = useRef<number | null>(null);
+  const wheelSqueezeActiveRef = useRef<boolean>(false);
+  const wheelTransformResetTimerRef = useRef<number | null>(null);
+  const lastExternalCollapseSeqRef = useRef<number>(externalCollapseSeq);
+  const finishCollapseRef = useRef(onFinishCollapseToUltra);
+  finishCollapseRef.current = onFinishCollapseToUltra;
+  const reportBarWidthRef = useRef(onReportBarWidth);
+  reportBarWidthRef.current = onReportBarWidth;
+  const collapseTargetWidthRef = useRef(collapseTargetWidth);
+  collapseTargetWidthRef.current = collapseTargetWidth;
+  const animationsEnabledRef = useRef(appearancePrefs.animationsEnabled);
+  animationsEnabledRef.current = appearancePrefs.animationsEnabled;
 
   const clearLiveActivityTimer = useCallback(() => {
     if (liveActivityTimerRef.current !== null) {
       window.clearTimeout(liveActivityTimerRef.current);
       liveActivityTimerRef.current = null;
     }
+  }, []);
+
+  const resetWheelSqueeze = useCallback((animated: boolean) => {
+    wheelAccumRef.current = 0;
+    wheelSqueezeActiveRef.current = false;
+    if (wheelResetTimerRef.current !== null) {
+      window.clearTimeout(wheelResetTimerRef.current);
+      wheelResetTimerRef.current = null;
+    }
+    if (wheelTransformResetTimerRef.current !== null) {
+      window.clearTimeout(wheelTransformResetTimerRef.current);
+      wheelTransformResetTimerRef.current = null;
+    }
+    const el = notchRef.current;
+    if (el) {
+      el.style.transition = animated
+        ? "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)"
+        : "";
+      el.style.transform = "";
+      if (animated) {
+        wheelTransformResetTimerRef.current = window.setTimeout(() => {
+          wheelTransformResetTimerRef.current = null;
+          if (notchRef.current && !wheelSqueezeActiveRef.current) {
+            notchRef.current.style.transition = "";
+          }
+        }, 230);
+      }
+    }
+  }, []);
+
+  const beginSmoothCollapseToUltra = useCallback(() => {
+    if (isCollapsingRef.current) return;
+    isCollapsingRef.current = true;
+    resetWheelSqueeze(false);
+    if (enterMorphTimerRef.current !== null) {
+      window.clearTimeout(enterMorphTimerRef.current);
+      enterMorphTimerRef.current = null;
+    }
+    setIsEnteringFromUltra(false);
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    clearLiveActivityTimer();
+    setOverflowOpen(false);
+    setHoveredPlugin(null);
+    setPinnedPlugin(null);
+    setLiveActivityPlugin(null);
+    if (notchSpotlightRafRef.current !== null) {
+      window.cancelAnimationFrame(notchSpotlightRafRef.current);
+      notchSpotlightRafRef.current = null;
+    }
+    notchSpotlightRef.current?.setAttribute("opacity", "0");
+
+    const finalTargetW = Math.max(74, Math.min(720, collapseTargetWidthRef.current));
+    if (!animationsEnabledRef.current) {
+      finishCollapseRef.current(finalTargetW);
+      return;
+    }
+
+    setIsCollapsingToUltra(true);
+    if (collapseTimerRef.current !== null) {
+      window.clearTimeout(collapseTimerRef.current);
+    }
+    collapseTimerRef.current = window.setTimeout(() => {
+      collapseTimerRef.current = null;
+      finishCollapseRef.current(finalTargetW);
+    }, ULTRA_COLLAPSE_COMMIT_MS);
+  }, [clearLiveActivityTimer, resetWheelSqueeze]);
+
+  useEffect(() => {
+    if (!morphFromUltra) return;
+    if (!appearancePrefs.animationsEnabled) {
+      setIsEnteringFromUltra(false);
+      return;
+    }
+    setIsEnteringFromUltra(true);
+    enterMorphTimerRef.current = window.setTimeout(() => {
+      enterMorphTimerRef.current = null;
+      setIsEnteringFromUltra(false);
+    }, 430);
+    return () => {
+      if (enterMorphTimerRef.current !== null) {
+        window.clearTimeout(enterMorphTimerRef.current);
+        enterMorphTimerRef.current = null;
+      }
+    };
+  }, [morphFromUltra, appearancePrefs.animationsEnabled]);
+
+  useEffect(() => {
+    if (externalCollapseSeq !== lastExternalCollapseSeqRef.current) {
+      lastExternalCollapseSeqRef.current = externalCollapseSeq;
+      beginSmoothCollapseToUltra();
+    }
+  }, [externalCollapseSeq, beginSmoothCollapseToUltra]);
+
+  useEffect(() => {
+    return () => {
+      if (collapseTimerRef.current !== null) {
+        window.clearTimeout(collapseTimerRef.current);
+      }
+      if (enterMorphTimerRef.current !== null) {
+        window.clearTimeout(enterMorphTimerRef.current);
+      }
+      if (wheelResetTimerRef.current !== null) {
+        window.clearTimeout(wheelResetTimerRef.current);
+      }
+      if (wheelTransformResetTimerRef.current !== null) {
+        window.clearTimeout(wheelTransformResetTimerRef.current);
+      }
+    };
   }, []);
 
   const triggerLiveActivity = useCallback(
@@ -732,6 +892,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   };
 
   const handleIconEnter = (id: PluginId) => {
+    if (isCollapsingRef.current) return;
     if (dragSessionRef.current?.activated) return;
     if (Date.now() < suppressHoverUntilRef.current) return;
     clearCloseTimer();
@@ -966,9 +1127,13 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
 
   useEffect(() => {
     const measureInner = () => {
+      if (isCollapsingRef.current || wheelSqueezeActiveRef.current) return;
       if (iconsRowRef.current) {
-        const w = Math.ceil(iconsRowRef.current.getBoundingClientRect().width);
-        if (w > 0) setIconsRowWidth(w);
+        const w = Math.ceil(iconsRowRef.current.scrollWidth);
+        if (w > 0) {
+          setIconsRowWidth(w);
+          reportBarWidthRef.current(Math.max(96, w));
+        }
       }
       if ((activePlugin || isOverflowDrawerVisible) && expandedInnerEl) {
         const h = Math.ceil(expandedInnerEl.getBoundingClientRect().height);
@@ -1067,15 +1232,19 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
 
   // Larghezza adattiva: da chiusa occupa solo la riga icone reale, espandendosi orizzontalmente solo quando serve
   const collapsedWidth = Math.max(96, iconsRowWidth);
-  const targetWidth = activePlugin
+  const safeCollapseW = Math.max(74, Math.min(720, collapseTargetWidth));
+  const targetWidth = isCollapsingToUltra
+    ? safeCollapseW
+    : activePlugin
     ? Math.max(collapsedWidth, getTabWidth(activePlugin))
     : isOverflowDrawerVisible
     ? Math.max(collapsedWidth, 300)
     : collapsedWidth;
-  const targetHeight =
-    (activePlugin || isOverflowDrawerVisible) && contentHeight > 0
-      ? COLLAPSED_HEIGHT + contentHeight
-      : COLLAPSED_HEIGHT;
+  const targetHeight = isCollapsingToUltra
+    ? ULTRA_COMPACT_HEIGHT
+    : (activePlugin || isOverflowDrawerVisible) && contentHeight > 0
+    ? COLLAPSED_HEIGHT + contentHeight
+    : COLLAPSED_HEIGHT;
 
   // Attiva cattura spettro audio e telemetria dettagliata solo quando i rispettivi pannelli sono aperti
   useEffect(() => {
@@ -1217,8 +1386,13 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
             Math.abs(prev - roundedInnerW) > 0.5 ? roundedInnerW : prev
           );
 
-          const nextX = Math.round((rect.left - EAR_RADIUS) * 2) / 2;
-          const nextW = Math.round((roundedInnerW + EAR_RADIUS * 2) * 2) / 2;
+          const curCompactT = Math.min(
+            1,
+            Math.max(0, (COLLAPSED_HEIGHT - roundedH) / (COLLAPSED_HEIGHT - ULTRA_COMPACT_HEIGHT))
+          );
+          const curEarR = EAR_RADIUS + (ULTRA_EAR_RADIUS - EAR_RADIUS) * curCompactT;
+          const nextX = Math.round((rect.left - curEarR) * 2) / 2;
+          const nextW = Math.round((roundedInnerW + curEarR * 2) * 2) / 2;
           const prevB = lastSentBoundsRef.current;
 
           if (
@@ -1303,58 +1477,72 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     (i) => i.isTodo && !i.done
   ).length;
 
-  const containerTransition = getContainerTransition(
-    appearancePrefs.animationsEnabled,
-    appearancePrefs.motionPreset
-  );
+  const containerTransition = isCollapsingToUltra
+    ? getUltraMorphTransition(appearancePrefs.animationsEnabled, "collapse")
+    : isEnteringFromUltra
+    ? getUltraMorphTransition(appearancePrefs.animationsEnabled, "expand")
+    : getContainerTransition(
+        appearancePrefs.animationsEnabled,
+        appearancePrefs.motionPreset
+      );
 
   const contentMotion = getContentMotionProps(
     appearancePrefs.animationsEnabled,
     appearancePrefs.motionPreset
   );
 
-  const safeW = Math.max(80, liveWidth);
-  const safeH = Math.max(COLLAPSED_HEIGHT, liveHeight);
-  const svgW = safeW + EAR_RADIUS * 2;
+  const minNotchH =
+    isCollapsingToUltra || isEnteringFromUltra || liveHeight < COLLAPSED_HEIGHT
+      ? ULTRA_COMPACT_HEIGHT
+      : COLLAPSED_HEIGHT;
+  const safeW = Math.max(74, liveWidth);
+  const safeH = Math.max(minNotchH, liveHeight);
+  const compactT = Math.min(
+    1,
+    Math.max(0, (COLLAPSED_HEIGHT - safeH) / (COLLAPSED_HEIGHT - ULTRA_COMPACT_HEIGHT))
+  );
+  const activeEarR = EAR_RADIUS + (ULTRA_EAR_RADIUS - EAR_RADIUS) * compactT;
+  const activeBotR = BOTTOM_RADIUS + (ULTRA_BOTTOM_RADIUS - BOTTOM_RADIUS) * compactT;
+  const svgW = safeW + activeEarR * 2;
   const svgH = safeH;
-  const rightInnerX = safeW + EAR_RADIUS;
-  const verticalEndY = Math.max(EAR_RADIUS, svgH - BOTTOM_RADIUS);
+  const rightInnerX = safeW + activeEarR;
+  const verticalEndY = Math.max(activeEarR, svgH - activeBotR);
   const rightBottomFlatX = Math.max(
-    EAR_RADIUS + BOTTOM_RADIUS,
-    rightInnerX - BOTTOM_RADIUS
+    activeEarR + activeBotR,
+    rightInnerX - activeBotR
   );
   const leftBottomFlatX = Math.min(
     rightBottomFlatX,
-    EAR_RADIUS + BOTTOM_RADIUS
+    activeEarR + activeBotR
   );
 
   const notchFillPath = [
     `M 0 0`,
     `L ${svgW} 0`,
-    `A ${EAR_RADIUS} ${EAR_RADIUS} 0 0 0 ${rightInnerX} ${EAR_RADIUS}`,
+    `A ${activeEarR} ${activeEarR} 0 0 0 ${rightInnerX} ${activeEarR}`,
     `L ${rightInnerX} ${verticalEndY}`,
-    `A ${BOTTOM_RADIUS} ${BOTTOM_RADIUS} 0 0 1 ${rightBottomFlatX} ${svgH}`,
+    `A ${activeBotR} ${activeBotR} 0 0 1 ${rightBottomFlatX} ${svgH}`,
     `L ${leftBottomFlatX} ${svgH}`,
-    `A ${BOTTOM_RADIUS} ${BOTTOM_RADIUS} 0 0 1 ${EAR_RADIUS} ${verticalEndY}`,
-    `L ${EAR_RADIUS} ${EAR_RADIUS}`,
-    `A ${EAR_RADIUS} ${EAR_RADIUS} 0 0 0 0 0`,
+    `A ${activeBotR} ${activeBotR} 0 0 1 ${activeEarR} ${verticalEndY}`,
+    `L ${activeEarR} ${activeEarR}`,
+    `A ${activeEarR} ${activeEarR} 0 0 0 0 0`,
     `Z`,
   ].join(" ");
 
   const notchStrokePath = [
     `M ${svgW} 0`,
-    `A ${EAR_RADIUS} ${EAR_RADIUS} 0 0 0 ${rightInnerX} ${EAR_RADIUS}`,
+    `A ${activeEarR} ${activeEarR} 0 0 0 ${rightInnerX} ${activeEarR}`,
     `L ${rightInnerX} ${verticalEndY}`,
-    `A ${BOTTOM_RADIUS} ${BOTTOM_RADIUS} 0 0 1 ${rightBottomFlatX} ${svgH - 0.5}`,
+    `A ${activeBotR} ${activeBotR} 0 0 1 ${rightBottomFlatX} ${svgH - 0.5}`,
     `L ${leftBottomFlatX} ${svgH - 0.5}`,
-    `A ${BOTTOM_RADIUS} ${BOTTOM_RADIUS} 0 0 1 ${EAR_RADIUS} ${verticalEndY}`,
-    `L ${EAR_RADIUS} ${EAR_RADIUS}`,
-    `A ${EAR_RADIUS} ${EAR_RADIUS} 0 0 0 0 0`,
+    `A ${activeBotR} ${activeBotR} 0 0 1 ${activeEarR} ${verticalEndY}`,
+    `L ${activeEarR} ${activeEarR}`,
+    `A ${activeEarR} ${activeEarR} 0 0 0 0 0`,
   ].join(" ");
 
-  const innerEar = EAR_RADIUS + 1;
+  const innerEar = activeEarR + 1;
   const innerRightX = rightInnerX - 1;
-  const innerBotR = Math.max(4, BOTTOM_RADIUS - 1);
+  const innerBotR = Math.max(4, activeBotR - 1);
   const innerVertEndY = Math.max(innerEar, svgH - 1.5 - innerBotR);
   const innerRightFlatX = Math.max(
     innerEar + innerBotR,
@@ -1400,7 +1588,11 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     >
       <motion.div
         ref={notchRef}
-        initial={false}
+        initial={
+          morphFromUltra && appearancePrefs.animationsEnabled
+            ? { width: morphFromUltra.width, height: morphFromUltra.height }
+            : false
+        }
         style={
           {
             "--wdi-scroll-track": notchScrollVars.track,
@@ -1408,6 +1600,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
             "--wdi-scroll-thumb": notchScrollVars.thumb,
             "--wdi-scroll-thumb-hover": notchScrollVars.thumbHover,
             "--wdi-scroll-thumb-active": notchScrollVars.thumbActive,
+            transformOrigin: "top center",
           } as React.CSSProperties
         }
         animate={{
@@ -1430,7 +1623,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           notchSpotlightRafRef.current = window.requestAnimationFrame(() => {
             notchSpotlightRafRef.current = null;
             const rect = el.getBoundingClientRect();
-            const cx = clientX - rect.left + EAR_RADIUS;
+            const cx = clientX - rect.left + activeEarR;
             const cy = clientY - rect.top;
             circle.setAttribute("cx", cx.toFixed(1));
             circle.setAttribute("cy", cy.toFixed(1));
@@ -1456,12 +1649,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         }}
         onContextMenu={(e) => {
           e.preventDefault();
-          clearCloseTimer();
-          clearLiveActivityTimer();
-          setHoveredPlugin(null);
-          setPinnedPlugin(null);
-          setLiveActivityPlugin(null);
-          onEnterUltraCompact();
+          beginSmoothCollapseToUltra();
         }}
         onClick={(e) => e.stopPropagation()}
         className={`relative z-30 flex flex-col items-center overflow-visible ${
@@ -1474,7 +1662,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           width={svgW}
           height={svgH}
           viewBox={`0 0 ${svgW} ${svgH}`}
-          style={{ left: -EAR_RADIUS, top: 0 }}
+          style={{ left: -activeEarR, top: 0 }}
           className={`pointer-events-none absolute -z-10 overflow-visible ${
             surfaceVisuals.fillOpacity >= 0.1
               ? "drop-shadow-[0_4px_10px_rgba(0,0,0,0.22)]"
@@ -1545,7 +1733,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           )}
           {surfaceVisuals.specularColor && (
             <line
-              x1={EAR_RADIUS + 4}
+              x1={activeEarR + 4}
               y1="0.75"
               x2={rightInnerX - 4}
               y2="0.75"
@@ -1572,18 +1760,72 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
 
         {/* RIGA SUPERIORE DELLE ICONE */}
         <div
-          ref={iconsRowRef}
-          onWheel={(e) => {
-            if (!(barBehaviorPrefs.wheelToggleUltraCompact ?? true)) return;
-            if (activePlugin !== null) return;
-            if (e.deltaY < -10) {
-              e.stopPropagation();
-              onWheelEnterUltraCompact();
-            }
-          }}
-          style={{ height: COLLAPSED_HEIGHT }}
-          className="flex shrink-0 items-center justify-center gap-1 px-4"
+          className={`relative flex w-full shrink-0 items-center justify-center ${
+            isCollapsingToUltra || isEnteringFromUltra ? "overflow-hidden" : ""
+          }`}
+          style={{ height: safeH < COLLAPSED_HEIGHT ? safeH : COLLAPSED_HEIGHT }}
         >
+          <motion.div
+            ref={iconsRowRef}
+            initial={
+              morphFromUltra && appearancePrefs.animationsEnabled
+                ? { opacity: 0, scale: 0.92, y: -2, filter: "blur(1.5px)" }
+                : false
+            }
+            animate={
+              isCollapsingToUltra
+                ? { opacity: 0, scale: 0.88, y: -3, filter: "blur(2px)" }
+                : { opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }
+            }
+            transition={
+              !appearancePrefs.animationsEnabled
+                ? { duration: 0 }
+                : isCollapsingToUltra
+                ? { duration: 0.16, ease: [0.4, 0, 1, 1] }
+                : { duration: 0.24, delay: isEnteringFromUltra ? 0.05 : 0, ease: [0.22, 1, 0.36, 1] }
+            }
+            onWheel={(e) => {
+              if (!(barBehaviorPrefs.wheelToggleUltraCompact ?? true)) return;
+              if (isCollapsingRef.current) return;
+              const dy = normalizeWheelDeltaY(e);
+              if (dy >= 0) {
+                if (wheelAccumRef.current < 0) {
+                  resetWheelSqueeze(true);
+                }
+                return;
+              }
+              e.stopPropagation();
+              wheelAccumRef.current = Math.min(0, wheelAccumRef.current + dy);
+              const progress = Math.min(1, Math.abs(wheelAccumRef.current) / ULTRA_WHEEL_THRESHOLD);
+
+              if (progress >= 1) {
+                if (onNotifyWheelToggleAttempt()) {
+                  beginSmoothCollapseToUltra();
+                } else {
+                  resetWheelSqueeze(true);
+                }
+                return;
+              }
+
+              if (appearancePrefs.animationsEnabled && notchRef.current) {
+                wheelSqueezeActiveRef.current = true;
+                const scaleY = 1 - progress * 0.12;
+                const scaleX = 1 - progress * 0.035;
+                const shiftY = -progress * 1.5;
+                notchRef.current.style.transition = "transform 70ms linear";
+                notchRef.current.style.transform = `translateY(${shiftY.toFixed(2)}px) scale(${scaleX.toFixed(3)}, ${scaleY.toFixed(3)})`;
+              }
+
+              if (wheelResetTimerRef.current !== null) {
+                window.clearTimeout(wheelResetTimerRef.current);
+              }
+              wheelResetTimerRef.current = window.setTimeout(() => {
+                resetWheelSqueeze(true);
+              }, 160);
+            }}
+            style={{ height: COLLAPSED_HEIGHT }}
+            className="flex shrink-0 items-center justify-center gap-1 px-4"
+          >
           {primaryBarPlugins.length === 0 ? (
             <span className="px-1.5 text-[11px] font-semibold opacity-70">
               Dynamic Island
@@ -1755,12 +1997,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
             }}
             onClick={(e) => {
               e.stopPropagation();
-              clearCloseTimer();
-              clearLiveActivityTimer();
-              setHoveredPlugin(null);
-              setPinnedPlugin(null);
-              setLiveActivityPlugin(null);
-              onEnterUltraCompact();
+              beginSmoothCollapseToUltra();
             }}
             className="group flex h-7 w-7 items-center justify-center rounded-full text-zinc-900 transition-all cursor-pointer hover:bg-black/10 dark:text-white dark:hover:bg-white/15"
           >
@@ -1809,6 +2046,19 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
               />
             </svg>
           </button>
+          </motion.div>
+          {isCollapsingToUltra && (
+            <motion.span
+              initial={{ opacity: 0, scale: 0.5 }}
+              animate={{ opacity: 0.85, scale: 1 }}
+              transition={
+                appearancePrefs.animationsEnabled
+                  ? { duration: 0.22, delay: 0.12, ease: [0.22, 1, 0.36, 1] }
+                  : { duration: 0 }
+              }
+              className="pointer-events-none absolute h-1.5 w-1.5 rounded-full bg-zinc-400 dark:bg-zinc-500"
+            />
+          )}
         </div>
 
         {/* CONTENUTO DEL PLUGIN ESPANSO SINCRONIZZATO ALL'APERTURA DELLA LINGUETTA */}
@@ -2676,9 +2926,16 @@ const UltraCompactPill: React.FC<{
   pomodoro: PomodoroState;
   radioName: string | null;
   radioPlaying: boolean;
-  onExitUltraCompact: () => void;
-  onWheelExitUltraCompact: () => void;
-  onWakeToPlugin: (pluginId: PluginId, tab?: TelemetryTab) => void;
+  morphFromBar: UltraMorphGeometry | null;
+  expandTargetWidth: number;
+  externalExpandSeq: number;
+  onReportPillWidth: (width: number) => void;
+  onFinishExpandToNormal: (
+    from: UltraMorphGeometry,
+    pluginId?: PluginId,
+    tab?: TelemetryTab
+  ) => void;
+  onNotifyWheelToggleAttempt: () => boolean;
 }> = ({
   effectiveTheme,
   appearancePrefs,
@@ -2689,24 +2946,144 @@ const UltraCompactPill: React.FC<{
   pomodoro,
   radioName,
   radioPlaying,
-  onExitUltraCompact,
-  onWheelExitUltraCompact,
-  onWakeToPlugin,
+  morphFromBar,
+  expandTargetWidth,
+  externalExpandSeq,
+  onReportPillWidth,
+  onFinishExpandToNormal,
+  onNotifyWheelToggleAttempt,
 }) => {
   const pillRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const ultraSpotRef = useRef<SVGCircleElement>(null);
-  const [measuredWidth, setMeasuredWidth] = useState<number>(74);
+  const startW = morphFromBar ? Math.max(74, Math.min(720, morphFromBar.width)) : 74;
+  const [measuredWidth, setMeasuredWidth] = useState<number>(startW);
+  const [liveW, setLiveW] = useState<number>(startW);
+  const [liveH, setLiveH] = useState<number>(ULTRA_COMPACT_HEIGHT);
+  const [isExiting, setIsExiting] = useState<boolean>(false);
+  const isExitingRef = useRef<boolean>(false);
+  const exitTimerRef = useRef<number | null>(null);
+  const wheelAccumRef = useRef<number>(0);
+  const wheelResetTimerRef = useRef<number | null>(null);
+  const wheelStretchActiveRef = useRef<boolean>(false);
+  const wheelTransformResetTimerRef = useRef<number | null>(null);
+  const lastExternalExpandSeqRef = useRef<number>(externalExpandSeq);
+  const liveWRef = useRef<number>(startW);
+  liveWRef.current = liveW;
+  const liveHRef = useRef<number>(ULTRA_COMPACT_HEIGHT);
+  liveHRef.current = liveH;
+  const reportPillWidthRef = useRef(onReportPillWidth);
+  reportPillWidthRef.current = onReportPillWidth;
+  const finishExpandRef = useRef(onFinishExpandToNormal);
+  finishExpandRef.current = onFinishExpandToNormal;
+  const animationsEnabledRef = useRef(appearancePrefs.animationsEnabled);
+  animationsEnabledRef.current = appearancePrefs.animationsEnabled;
   const lastBoundsRef = useRef<{ x: number; width: number; height: number }>({
     x: -1,
     width: -1,
     height: -1,
   });
 
-  const pillW = Math.max(74, Math.min(720, measuredWidth));
-  const pillH = ULTRA_COMPACT_HEIGHT;
-  const ear = ULTRA_EAR_RADIUS;
-  const bot = ULTRA_BOTTOM_RADIUS;
+  const resetWheelStretch = useCallback((animated: boolean) => {
+    wheelAccumRef.current = 0;
+    wheelStretchActiveRef.current = false;
+    if (wheelResetTimerRef.current !== null) {
+      window.clearTimeout(wheelResetTimerRef.current);
+      wheelResetTimerRef.current = null;
+    }
+    if (wheelTransformResetTimerRef.current !== null) {
+      window.clearTimeout(wheelTransformResetTimerRef.current);
+      wheelTransformResetTimerRef.current = null;
+    }
+    const el = pillRef.current;
+    if (el) {
+      el.style.transition = animated
+        ? "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)"
+        : "";
+      el.style.transform = "";
+      if (animated) {
+        wheelTransformResetTimerRef.current = window.setTimeout(() => {
+          wheelTransformResetTimerRef.current = null;
+          if (pillRef.current && !wheelStretchActiveRef.current) {
+            pillRef.current.style.transition = "";
+          }
+        }, 230);
+      }
+    }
+  }, []);
+
+  const beginSmoothExpandToNormal = useCallback(
+    (pluginId?: PluginId, tab?: TelemetryTab) => {
+      if (isExitingRef.current) return;
+      isExitingRef.current = true;
+      resetWheelStretch(false);
+
+      const snapshot: UltraMorphGeometry = {
+        width: liveWRef.current,
+        height: liveHRef.current,
+      };
+      if (!animationsEnabledRef.current) {
+        finishExpandRef.current(snapshot, pluginId, tab);
+        return;
+      }
+
+      setIsExiting(true);
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+      }
+      exitTimerRef.current = window.setTimeout(() => {
+        exitTimerRef.current = null;
+        finishExpandRef.current(
+          {
+            width: liveWRef.current,
+            height: liveHRef.current,
+          },
+          pluginId,
+          tab
+        );
+      }, ULTRA_EXIT_LEAD_MS);
+    },
+    [resetWheelStretch]
+  );
+
+  useEffect(() => {
+    if (externalExpandSeq !== lastExternalExpandSeqRef.current) {
+      lastExternalExpandSeqRef.current = externalExpandSeq;
+      beginSmoothExpandToNormal();
+    }
+  }, [externalExpandSeq, beginSmoothExpandToNormal]);
+
+  useEffect(() => {
+    return () => {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+      }
+      if (wheelResetTimerRef.current !== null) {
+        window.clearTimeout(wheelResetTimerRef.current);
+      }
+      if (wheelTransformResetTimerRef.current !== null) {
+        window.clearTimeout(wheelTransformResetTimerRef.current);
+      }
+    };
+  }, []);
+
+  const naturalPillW = Math.max(74, Math.min(720, measuredWidth));
+  const targetPillW = isExiting
+    ? Math.max(
+        naturalPillW,
+        Math.min(expandTargetWidth, naturalPillW + Math.round((expandTargetWidth - naturalPillW) * 0.28))
+      )
+    : naturalPillW;
+  const targetPillH = isExiting ? ULTRA_COMPACT_HEIGHT + 5 : ULTRA_COMPACT_HEIGHT;
+
+  const pillW = Math.max(74, liveW);
+  const pillH = Math.max(ULTRA_COMPACT_HEIGHT, liveH);
+  const expandT = Math.min(
+    1,
+    Math.max(0, (pillH - ULTRA_COMPACT_HEIGHT) / (COLLAPSED_HEIGHT - ULTRA_COMPACT_HEIGHT))
+  );
+  const ear = ULTRA_EAR_RADIUS + (EAR_RADIUS - ULTRA_EAR_RADIUS) * expandT;
+  const bot = ULTRA_BOTTOM_RADIUS + (BOTTOM_RADIUS - ULTRA_BOTTOM_RADIUS) * expandT;
   const svgW = pillW + ear * 2;
   const rightIn = pillW + ear;
   const vEnd = Math.max(ear, pillH - bot);
@@ -2717,49 +3094,92 @@ const UltraCompactPill: React.FC<{
   const strokeD = `M ${svgW} 0 A ${ear} ${ear} 0 0 0 ${rightIn} ${ear} L ${rightIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pillH - 0.5} L ${lBot} ${pillH - 0.5} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0`;
 
   useEffect(() => {
-    const syncBounds = () => {
+    const measureContent = () => {
+      if (isExitingRef.current || wheelStretchActiveRef.current) return;
       if (contentRef.current) {
-        const w = Math.ceil(contentRef.current.getBoundingClientRect().width);
+        const w = Math.ceil(contentRef.current.scrollWidth);
         if (w > 0) {
           setMeasuredWidth((prev) => (Math.abs(prev - w) >= 1 ? w : prev));
-        }
-      }
-      if (!pillRef.current) return;
-      const rect = pillRef.current.getBoundingClientRect();
-      if (rect.width > 0) {
-        const nextX = Math.round((rect.left - ear) * 2) / 2;
-        const nextW = Math.round((rect.width + ear * 2) * 2) / 2;
-        const nextH = Math.round(rect.height * 2) / 2;
-        const prev = lastBoundsRef.current;
-        if (
-          Math.abs(prev.x - nextX) >= 0.5 ||
-          Math.abs(prev.width - nextW) >= 0.5 ||
-          Math.abs(prev.height - nextH) >= 0.5
-        ) {
-          lastBoundsRef.current = { x: nextX, width: nextW, height: nextH };
-          invoke("update_interactive_bounds", {
-            rect: {
-              x: nextX,
-              y: 0,
-              width: nextW,
-              height: nextH,
-            },
-          }).catch(() => {});
+          reportPillWidthRef.current(Math.max(74, Math.min(720, w)));
         }
       }
     };
 
-    syncBounds();
-    const ro = new ResizeObserver(syncBounds);
+    measureContent();
+    const ro = new ResizeObserver(measureContent);
     if (contentRef.current) ro.observe(contentRef.current);
-    if (pillRef.current) ro.observe(pillRef.current);
-    window.addEventListener("resize", syncBounds);
+    return () => ro.disconnect();
+  }, []);
 
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", syncBounds);
+  useEffect(() => {
+    let rafId = 0;
+    let cancelled = false;
+    let framesAtTarget = 0;
+
+    const syncBounds = () => {
+      if (cancelled) return;
+      if (pillRef.current) {
+        const rect = pillRef.current.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const roundedW = Math.round(rect.width * 2) / 2;
+          const roundedH = Math.round(rect.height * 2) / 2;
+          setLiveW((prev) => (Math.abs(prev - roundedW) > 0.4 ? roundedW : prev));
+          setLiveH((prev) => (Math.abs(prev - roundedH) > 0.25 ? roundedH : prev));
+
+          const curT = Math.min(
+            1,
+            Math.max(0, (roundedH - ULTRA_COMPACT_HEIGHT) / (COLLAPSED_HEIGHT - ULTRA_COMPACT_HEIGHT))
+          );
+          const curEar = ULTRA_EAR_RADIUS + (EAR_RADIUS - ULTRA_EAR_RADIUS) * curT;
+          const nextX = Math.round((rect.left - curEar) * 2) / 2;
+          const nextW = Math.round((roundedW + curEar * 2) * 2) / 2;
+          const prev = lastBoundsRef.current;
+          if (
+            Math.abs(prev.x - nextX) >= 0.5 ||
+            Math.abs(prev.width - nextW) >= 0.5 ||
+            Math.abs(prev.height - roundedH) >= 0.5
+          ) {
+            lastBoundsRef.current = { x: nextX, width: nextW, height: roundedH };
+            invoke("update_interactive_bounds", {
+              rect: {
+                x: nextX,
+                y: 0,
+                width: nextW,
+                height: roundedH,
+              },
+            }).catch(() => {});
+          }
+
+          if (
+            Math.abs(rect.width - targetPillW) < 0.5 &&
+            Math.abs(rect.height - targetPillH) < 0.35
+          ) {
+            framesAtTarget += 1;
+          } else {
+            framesAtTarget = 0;
+          }
+        }
+      }
+
+      if (framesAtTarget < 3) {
+        rafId = window.requestAnimationFrame(syncBounds);
+      }
     };
-  }, [ear, pillW]);
+
+    const handleResize = () => {
+      framesAtTarget = 0;
+      window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(syncBounds);
+    };
+
+    rafId = window.requestAnimationFrame(syncBounds);
+    window.addEventListener("resize", handleResize);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", handleResize);
+    };
+  }, [targetPillW, targetPillH]);
 
   const surfaceVisuals = resolveSurfaceVisuals(
     appearancePrefs.surfaceTheme,
@@ -2771,9 +3191,25 @@ const UltraCompactPill: React.FC<{
 
   return (
     <div className="relative flex h-screen w-screen items-start justify-center pt-0 m-0">
-      <div
+      <motion.div
         ref={pillRef}
-        onClick={onExitUltraCompact}
+        initial={
+          morphFromBar && appearancePrefs.animationsEnabled
+            ? { width: startW, height: ULTRA_COMPACT_HEIGHT }
+            : false
+        }
+        animate={{
+          width: targetPillW,
+          height: targetPillH,
+        }}
+        transition={
+          !appearancePrefs.animationsEnabled
+            ? { duration: 0 }
+            : isExiting
+            ? { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
+            : { duration: 0.32, ease: [0.22, 1, 0.36, 1] }
+        }
+        onClick={() => beginSmoothExpandToNormal()}
         onPointerMove={(e) => {
           if (!(appearancePrefs.glassEffects ?? true)) return;
           const el = pillRef.current;
@@ -2789,18 +3225,50 @@ const UltraCompactPill: React.FC<{
         }}
         onWheel={(e) => {
           if (!(barBehaviorPrefs.wheelToggleUltraCompact ?? true)) return;
-          if (e.deltaY > 10) {
-            e.stopPropagation();
-            onWheelExitUltraCompact();
+          if (isExitingRef.current) return;
+          const dy = normalizeWheelDeltaY(e);
+          if (dy <= 0) {
+            if (wheelAccumRef.current > 0) {
+              resetWheelStretch(true);
+            }
+            return;
           }
+          e.stopPropagation();
+          wheelAccumRef.current = Math.max(0, wheelAccumRef.current + dy);
+          const progress = Math.min(1, wheelAccumRef.current / ULTRA_WHEEL_THRESHOLD);
+
+          if (progress >= 1) {
+            if (onNotifyWheelToggleAttempt()) {
+              beginSmoothExpandToNormal();
+            } else {
+              resetWheelStretch(true);
+            }
+            return;
+          }
+
+          if (appearancePrefs.animationsEnabled && pillRef.current) {
+            wheelStretchActiveRef.current = true;
+            const scaleX = 1 + progress * 0.06;
+            const scaleY = 1 + progress * 0.14;
+            const shiftY = progress * 1.2;
+            pillRef.current.style.transition = "transform 70ms linear";
+            pillRef.current.style.transform = `translateY(${shiftY.toFixed(2)}px) scale(${scaleX.toFixed(3)}, ${scaleY.toFixed(3)})`;
+          }
+
+          if (wheelResetTimerRef.current !== null) {
+            window.clearTimeout(wheelResetTimerRef.current);
+          }
+          wheelResetTimerRef.current = window.setTimeout(() => {
+            resetWheelStretch(true);
+          }, 160);
         }}
         onContextMenu={(e) => {
           e.preventDefault();
-          onExitUltraCompact();
+          beginSmoothExpandToNormal();
         }}
         title="Modalità Ultra-compatta attiva · Clicca, tasto destro o scorri giù per riaprire la barra"
-        style={{ width: pillW, height: pillH }}
-        className={`group relative z-30 flex items-center justify-center cursor-pointer ${
+        style={{ transformOrigin: "top center" }}
+        className={`group relative z-30 flex items-center justify-center overflow-visible cursor-pointer ${
           surfaceVisuals.isDarkSurface
             ? "dark wdi-surface-dark text-zinc-50"
             : "wdi-surface-light text-zinc-900"
@@ -2889,74 +3357,93 @@ const UltraCompactPill: React.FC<{
           />
         </svg>
 
-        <div
-          ref={contentRef}
-          className="flex h-full items-center justify-center gap-1.5 px-3 whitespace-nowrap"
-        >
-          {compactPrefs.enabled && compactPrefs.showPrivacyLeds && (
-            <UltraPrivacyPill
-              onWakeToMeetings={() => onWakeToPlugin("meetings")}
-            />
-          )}
-          {compactPrefs.enabled && compactPrefs.showMedia && (
-            <UltraMediaPill
-              mediaPrefs={mediaPrefs}
-              radioName={radioName}
-              radioPlaying={radioPlaying}
-              onWakeToMedia={() => onWakeToPlugin("media")}
-            />
-          )}
-          {compactPrefs.enabled && compactPrefs.showPomodoro && (
-            <UltraPomodoroPill
-              pomodoro={pomodoro}
-              onWakeToPomodoro={() => onWakeToPlugin("notes")}
-            />
-          )}
-          {compactPrefs.enabled && compactPrefs.showWeather && (
-            <UltraWeatherPill
-              weatherPrefs={weatherPrefs}
-              weatherIconStyle={appearancePrefs.weatherIconStyle}
-              onWakeToWeather={() => onWakeToPlugin("weather")}
-            />
-          )}
-          {compactPrefs.enabled &&
-            ((compactPrefs.showUnreadMail ?? true) ||
-              Boolean(compactPrefs.showCalendarEvent)) && (
-              <UltraGooglePills
-                showUnreadMail={compactPrefs.showUnreadMail ?? true}
-                showCalendarEvent={Boolean(compactPrefs.showCalendarEvent)}
-                onWakeToCalendar={() => onWakeToPlugin("calendar")}
+        <div className="flex h-full w-full items-center justify-center overflow-hidden">
+          <motion.div
+            ref={contentRef}
+            initial={
+              morphFromBar && appearancePrefs.animationsEnabled
+                ? { opacity: 0, scale: 0.9, y: -2, filter: "blur(1.5px)" }
+                : false
+            }
+            animate={
+              isExiting
+                ? { opacity: 0, scale: 0.9, y: 2, filter: "blur(1.5px)" }
+                : { opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }
+            }
+            transition={
+              !appearancePrefs.animationsEnabled
+                ? { duration: 0 }
+                : isExiting
+                ? { duration: 0.13, ease: [0.4, 0, 1, 1] }
+                : { duration: 0.22, delay: morphFromBar ? 0.04 : 0, ease: [0.22, 1, 0.36, 1] }
+            }
+            className="flex h-full shrink-0 items-center justify-center gap-1.5 px-3 whitespace-nowrap"
+          >
+            {compactPrefs.enabled && compactPrefs.showPrivacyLeds && (
+              <UltraPrivacyPill
+                onWakeToMeetings={() => beginSmoothExpandToNormal("meetings")}
               />
             )}
-          {compactPrefs.enabled && Boolean(compactPrefs.showWhatsApp) && (
-            <UltraWhatsAppPill
-              onWakeToWhatsApp={() => onWakeToPlugin("whatsapp")}
-            />
-          )}
-          {compactPrefs.enabled && Boolean(compactPrefs.showBattery) && (
-            <UltraBatteryPill
-              onWakeToBattery={() => onWakeToPlugin("sysmon", "battery")}
-            />
-          )}
-
-          <div className="flex items-center gap-1.5 pl-0.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-zinc-400 transition-colors group-hover:bg-sky-500 dark:bg-zinc-500 dark:group-hover:bg-sky-400" />
-            <svg
-              className="h-3.5 w-3.5 text-zinc-700 transition-transform duration-200 group-hover:scale-110 group-hover:text-sky-500 dark:text-zinc-300 dark:group-hover:text-sky-400"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"
+            {compactPrefs.enabled && compactPrefs.showMedia && (
+              <UltraMediaPill
+                mediaPrefs={mediaPrefs}
+                radioName={radioName}
+                radioPlaying={radioPlaying}
+                onWakeToMedia={() => beginSmoothExpandToNormal("media")}
               />
-            </svg>
-          </div>
+            )}
+            {compactPrefs.enabled && compactPrefs.showPomodoro && (
+              <UltraPomodoroPill
+                pomodoro={pomodoro}
+                onWakeToPomodoro={() => beginSmoothExpandToNormal("notes")}
+              />
+            )}
+            {compactPrefs.enabled && compactPrefs.showWeather && (
+              <UltraWeatherPill
+                weatherPrefs={weatherPrefs}
+                weatherIconStyle={appearancePrefs.weatherIconStyle}
+                onWakeToWeather={() => beginSmoothExpandToNormal("weather")}
+              />
+            )}
+            {compactPrefs.enabled &&
+              ((compactPrefs.showUnreadMail ?? true) ||
+                Boolean(compactPrefs.showCalendarEvent)) && (
+                <UltraGooglePills
+                  showUnreadMail={compactPrefs.showUnreadMail ?? true}
+                  showCalendarEvent={Boolean(compactPrefs.showCalendarEvent)}
+                  onWakeToCalendar={() => beginSmoothExpandToNormal("calendar")}
+                />
+              )}
+            {compactPrefs.enabled && Boolean(compactPrefs.showWhatsApp) && (
+              <UltraWhatsAppPill
+                onWakeToWhatsApp={() => beginSmoothExpandToNormal("whatsapp")}
+              />
+            )}
+            {compactPrefs.enabled && Boolean(compactPrefs.showBattery) && (
+              <UltraBatteryPill
+                onWakeToBattery={() => beginSmoothExpandToNormal("sysmon", "battery")}
+              />
+            )}
+
+            <div className="flex items-center gap-1.5 pl-0.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-zinc-400 transition-colors group-hover:bg-sky-500 dark:bg-zinc-500 dark:group-hover:bg-sky-400" />
+              <svg
+                className="h-3.5 w-3.5 text-zinc-700 transition-transform duration-200 group-hover:scale-110 group-hover:text-sky-500 dark:text-zinc-300 dark:group-hover:text-sky-400"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"
+                />
+              </svg>
+            </div>
+          </motion.div>
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 };
@@ -2976,6 +3463,15 @@ export const DynamicIsland: React.FC<{
   const [pendingTelemetryTabAfterWake, setPendingTelemetryTabAfterWake] =
     useState<TelemetryTab | null>(null);
   const lastUltraWheelToggleRef = useRef<number>(0);
+  const lastBarWidthRef = useRef<number>(420);
+  const lastPillWidthRef = useRef<number>(112);
+  const morphFromBarRef = useRef<UltraMorphGeometry | null>(null);
+  const morphFromUltraRef = useRef<UltraMorphGeometry | null>(null);
+  const expectedUltraRef = useRef<boolean | null>(null);
+  const ultraCompactRef = useRef<boolean>(false);
+  ultraCompactRef.current = ultraCompact;
+  const [externalCollapseSeq, setExternalCollapseSeq] = useState<number>(0);
+  const [externalExpandSeq, setExternalExpandSeq] = useState<number>(0);
   const [rootBarBehaviorPrefs, setRootBarBehaviorPrefs] =
     useState<BarBehaviorPreferences>(() =>
       loadSavedJson(BAR_BEHAVIOR_PREFS_KEY, DEFAULT_BAR_BEHAVIOR_PREFS)
@@ -3041,22 +3537,35 @@ export const DynamicIsland: React.FC<{
 
     invoke<SystemSettingsPayload>("get_system_settings")
       .then((sys) => {
+        morphFromBarRef.current = null;
+        morphFromUltraRef.current = null;
+        expectedUltraRef.current = sys.ultraCompactActive;
         setUltraCompact(sys.ultraCompactActive);
       })
       .catch(console.error);
 
     listen<boolean>("system:ultra-compact", (event) => {
-      setUltraCompact(Boolean(event.payload));
+      const next = Boolean(event.payload);
+      if (expectedUltraRef.current === next) {
+        expectedUltraRef.current = null;
+        return;
+      }
+      if (next === ultraCompactRef.current) return;
+      if (next) {
+        setExternalCollapseSeq((s) => s + 1);
+      } else {
+        setExternalExpandSeq((s) => s + 1);
+      }
     }).then((fn) => {
       unlistenUltra = fn;
     });
 
     listen("hotkey:toggle-ultra-compact", () => {
-      setUltraCompact((prev) => {
-        const next = !prev;
-        invoke("set_ultra_compact_mode", { enabled: next }).catch(console.error);
-        return next;
-      });
+      if (ultraCompactRef.current) {
+        setExternalExpandSeq((s) => s + 1);
+      } else {
+        setExternalCollapseSeq((s) => s + 1);
+      }
     }).then((fn) => {
       unlistenHotkeyToggle = fn;
     });
@@ -3073,16 +3582,19 @@ export const DynamicIsland: React.FC<{
           : raw
       ) as PluginId;
       if (!target) return;
-      setUltraCompact((wasUltra) => {
-        if (wasUltra) {
-          setPendingPluginAfterWake(target);
-          invoke("set_ultra_compact_mode", { enabled: false }).catch(
-            console.error
-          );
-          return false;
-        }
-        return false;
-      });
+      if (ultraCompactRef.current) {
+        morphFromUltraRef.current = {
+          width: lastPillWidthRef.current,
+          height: ULTRA_COMPACT_HEIGHT,
+        };
+        morphFromBarRef.current = null;
+        expectedUltraRef.current = false;
+        setPendingPluginAfterWake(target);
+        setUltraCompact(false);
+        invoke("set_ultra_compact_mode", { enabled: false }).catch(
+          console.error
+        );
+      }
     }).then((fn) => {
       unlistenHotkeyPlugin = fn;
     });
@@ -3135,38 +3647,45 @@ export const DynamicIsland: React.FC<{
     savePrefJson(WEATHER_PREFS_KEY, next);
   }, []);
 
-  const handleEnterUltraCompact = useCallback(() => {
+  const handleReportBarWidth = useCallback((w: number) => {
+    if (w > 0) lastBarWidthRef.current = w;
+  }, []);
+
+  const handleReportPillWidth = useCallback((w: number) => {
+    if (w > 0) lastPillWidthRef.current = w;
+  }, []);
+
+  const handleNotifyWheelToggleAttempt = useCallback((): boolean => {
+    const now = Date.now();
+    if (now - lastUltraWheelToggleRef.current < ULTRA_WHEEL_COOLDOWN_MS) {
+      return false;
+    }
+    lastUltraWheelToggleRef.current = now;
+    return true;
+  }, []);
+
+  const handleFinishCollapseToUltra = useCallback((finalWidth: number) => {
     lastUltraWheelToggleRef.current = Date.now();
+    morphFromBarRef.current = {
+      width: finalWidth,
+      height: ULTRA_COMPACT_HEIGHT,
+    };
+    morphFromUltraRef.current = null;
+    expectedUltraRef.current = true;
     setUltraCompact(true);
     invoke("set_ultra_compact_mode", { enabled: true }).catch(console.error);
   }, []);
 
-  const handleExitUltraCompact = useCallback(() => {
-    lastUltraWheelToggleRef.current = Date.now();
-    setUltraCompact(false);
-    invoke("set_ultra_compact_mode", { enabled: false }).catch(console.error);
-  }, []);
-
-  const handleWheelEnterUltraCompact = useCallback(() => {
-    const now = Date.now();
-    if (now - lastUltraWheelToggleRef.current < 420) return;
-    lastUltraWheelToggleRef.current = now;
-    setUltraCompact(true);
-    invoke("set_ultra_compact_mode", { enabled: true }).catch(console.error);
-  }, []);
-
-  const handleWheelExitUltraCompact = useCallback(() => {
-    const now = Date.now();
-    if (now - lastUltraWheelToggleRef.current < 420) return;
-    lastUltraWheelToggleRef.current = now;
-    setUltraCompact(false);
-    invoke("set_ultra_compact_mode", { enabled: false }).catch(console.error);
-  }, []);
-
-  const handleWakeToPlugin = useCallback(
-    (pluginId: PluginId, tab?: TelemetryTab) => {
-      setPendingTelemetryTabAfterWake(tab ?? null);
-      setPendingPluginAfterWake(pluginId);
+  const handleFinishExpandToNormal = useCallback(
+    (from: UltraMorphGeometry, pluginId?: PluginId, tab?: TelemetryTab) => {
+      lastUltraWheelToggleRef.current = Date.now();
+      morphFromUltraRef.current = from;
+      morphFromBarRef.current = null;
+      if (pluginId) {
+        setPendingTelemetryTabAfterWake(tab ?? null);
+        setPendingPluginAfterWake(pluginId);
+      }
+      expectedUltraRef.current = false;
       setUltraCompact(false);
       invoke("set_ultra_compact_mode", { enabled: false }).catch(console.error);
     },
@@ -3196,9 +3715,12 @@ export const DynamicIsland: React.FC<{
             : webRadio.activeStation?.name ?? null
         }
         radioPlaying={webRadio.isPlaying || webRadio.isBuffering}
-        onExitUltraCompact={handleExitUltraCompact}
-        onWheelExitUltraCompact={handleWheelExitUltraCompact}
-        onWakeToPlugin={handleWakeToPlugin}
+        morphFromBar={morphFromBarRef.current}
+        expandTargetWidth={lastBarWidthRef.current}
+        externalExpandSeq={externalExpandSeq}
+        onReportPillWidth={handleReportPillWidth}
+        onFinishExpandToNormal={handleFinishExpandToNormal}
+        onNotifyWheelToggleAttempt={handleNotifyWheelToggleAttempt}
       />
     );
   }
@@ -3220,8 +3742,12 @@ export const DynamicIsland: React.FC<{
       initialOpenPlugin={pendingPluginAfterWake}
       initialTelemetryTab={pendingTelemetryTabAfterWake}
       onConsumedInitialPlugin={handleConsumedInitialPlugin}
-      onEnterUltraCompact={handleEnterUltraCompact}
-      onWheelEnterUltraCompact={handleWheelEnterUltraCompact}
+      morphFromUltra={morphFromUltraRef.current}
+      collapseTargetWidth={lastPillWidthRef.current}
+      externalCollapseSeq={externalCollapseSeq}
+      onReportBarWidth={handleReportBarWidth}
+      onFinishCollapseToUltra={handleFinishCollapseToUltra}
+      onNotifyWheelToggleAttempt={handleNotifyWheelToggleAttempt}
     />
   );
 };
