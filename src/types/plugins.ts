@@ -88,6 +88,7 @@ export interface AppearancePreferences {
   motionPreset: MotionPreset;
   barOpacity: number;
   glassEffects?: boolean;
+  nativeAcrylic?: boolean;
   settingsVibrancy?: SettingsVibrancyMode;
 }
 

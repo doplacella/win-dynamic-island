@@ -1,3 +1,4 @@
+mod acrylic;
 mod autostart;
 mod hit_test;
 mod hotkeys;
@@ -102,6 +103,7 @@ use tauri::{
     State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 use tray::setup_system_tray;
+use acrylic::{get_notch_acrylic_status, shutdown_notch_backdrop, sync_backdrop_window_transform, update_notch_backdrop_geometry};
 use vibrancy::{apply_settings_vibrancy_on_window, set_settings_window_vibrancy};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -428,6 +430,16 @@ fn apply_monitor_layout(
         };
     }
 
+    sync_backdrop_window_transform(
+        Some(window.app_handle()),
+        hwnd_raw,
+        win_x_px,
+        win_y_px,
+        canvas_width_px,
+        canvas_height_px,
+        scale_factor,
+    );
+
     let persisted = state.settings.lock().unwrap().clone();
     Ok(build_system_payload(
         &monitors_list,
@@ -636,6 +648,7 @@ fn update_interactive_bounds(rect: LogicalRect, state: State<'_, AppState>) {
 
 pub fn exit_application(app: &AppHandle) {
     LOCK_ACTIVE.store(false, Ordering::SeqCst);
+    shutdown_notch_backdrop();
     app.exit(0);
 }
 
@@ -664,6 +677,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_settings_window,
             set_settings_window_vibrancy,
+            get_notch_acrylic_status,
+            update_notch_backdrop_geometry,
             update_interactive_bounds,
             quit_app,
             get_system_settings,
@@ -942,6 +957,7 @@ pub fn run() {
     app.run(|app_handle, event| {
         if let RunEvent::Exit = event {
             LOCK_ACTIVE.store(false, Ordering::SeqCst);
+            shutdown_notch_backdrop();
             clear_dropshelf_on_exit(app_handle);
         }
     });

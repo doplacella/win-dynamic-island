@@ -516,6 +516,19 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           wheelTransformResetTimerRef.current = null;
           if (notchRef.current && !wheelSqueezeActiveRef.current) {
             notchRef.current.style.transition = "";
+            if (lastSentBackdropRef.current.visible) {
+              invoke("update_notch_backdrop_geometry", {
+                geom: {
+                  x: lastSentBackdropRef.current.x,
+                  y: 0,
+                  width: lastSentBackdropRef.current.width,
+                  height: lastSentBackdropRef.current.height,
+                  earRadius: lastSentBackdropRef.current.ear,
+                  bottomRadius: lastSentBackdropRef.current.bot,
+                  visible: true,
+                },
+              }).catch(() => {});
+            }
           }
         }, 230);
       }
@@ -1366,6 +1379,19 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     width: number;
     height: number;
   }>({ x: -1, width: -1, height: -1 });
+  const lastSentBackdropRef = useRef<{
+    x: number;
+    width: number;
+    height: number;
+    ear: number;
+    bot: number;
+    visible: boolean;
+  }>({ x: -1, width: -1, height: -1, ear: -1, bot: -1, visible: false });
+  const nativeAcrylicVisible = Boolean(
+    (appearancePrefs.nativeAcrylic ?? true) &&
+      appearancePrefs.barOpacity >= 5 &&
+      appearancePrefs.barOpacity <= 98
+  );
 
   useEffect(() => {
     let rafId = 0;
@@ -1391,6 +1417,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
             Math.max(0, (COLLAPSED_HEIGHT - roundedH) / (COLLAPSED_HEIGHT - ULTRA_COMPACT_HEIGHT))
           );
           const curEarR = EAR_RADIUS + (ULTRA_EAR_RADIUS - EAR_RADIUS) * curCompactT;
+          const curBotR = BOTTOM_RADIUS + (ULTRA_BOTTOM_RADIUS - BOTTOM_RADIUS) * curCompactT;
           const nextX = Math.round((rect.left - curEarR) * 2) / 2;
           const nextW = Math.round((roundedInnerW + curEarR * 2) * 2) / 2;
           const prevB = lastSentBoundsRef.current;
@@ -1411,6 +1438,37 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 y: 0,
                 width: nextW,
                 height: roundedH,
+              },
+            }).catch(() => {});
+          }
+
+          const prevA = lastSentBackdropRef.current;
+          if (
+            prevA.visible !== nativeAcrylicVisible ||
+            (nativeAcrylicVisible &&
+              (Math.abs(prevA.x - nextX) >= 0.5 ||
+                Math.abs(prevA.width - nextW) >= 0.5 ||
+                Math.abs(prevA.height - roundedH) >= 0.5 ||
+                Math.abs(prevA.ear - curEarR) >= 0.25 ||
+                Math.abs(prevA.bot - curBotR) >= 0.25))
+          ) {
+            lastSentBackdropRef.current = {
+              x: nextX,
+              width: nextW,
+              height: roundedH,
+              ear: curEarR,
+              bot: curBotR,
+              visible: nativeAcrylicVisible,
+            };
+            invoke("update_notch_backdrop_geometry", {
+              geom: {
+                x: nextX,
+                y: 0,
+                width: nextW,
+                height: roundedH,
+                earRadius: curEarR,
+                bottomRadius: curBotR,
+                visible: nativeAcrylicVisible,
               },
             }).catch(() => {});
           }
@@ -1445,7 +1503,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", handleResize);
     };
-  }, [targetWidth, targetHeight]);
+  }, [targetWidth, targetHeight, nativeAcrylicVisible]);
 
   const todayIsoStr = (() => {
     const d = new Date();
@@ -1814,6 +1872,22 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 const shiftY = -progress * 1.5;
                 notchRef.current.style.transition = "transform 70ms linear";
                 notchRef.current.style.transform = `translateY(${shiftY.toFixed(2)}px) scale(${scaleX.toFixed(3)}, ${scaleY.toFixed(3)})`;
+                if (nativeAcrylicVisible) {
+                  const sRect = notchRef.current.getBoundingClientRect();
+                  const sW = sRect.width + activeEarR * 2;
+                  const sX = sRect.left - activeEarR;
+                  invoke("update_notch_backdrop_geometry", {
+                    geom: {
+                      x: Math.round(sX * 2) / 2,
+                      y: 0,
+                      width: Math.round(sW * 2) / 2,
+                      height: Math.round(sRect.height * 2) / 2,
+                      earRadius: activeEarR,
+                      bottomRadius: activeBotR,
+                      visible: true,
+                    },
+                  }).catch(() => {});
+                }
               }
 
               if (wheelResetTimerRef.current !== null) {
@@ -2983,6 +3057,19 @@ const UltraCompactPill: React.FC<{
     width: -1,
     height: -1,
   });
+  const lastUltraBackdropRef = useRef<{
+    x: number;
+    width: number;
+    height: number;
+    ear: number;
+    bot: number;
+    visible: boolean;
+  }>({ x: -1, width: -1, height: -1, ear: -1, bot: -1, visible: false });
+  const ultraAcrylicVisible = Boolean(
+    (appearancePrefs.nativeAcrylic ?? true) &&
+      appearancePrefs.barOpacity >= 5 &&
+      appearancePrefs.barOpacity <= 98
+  );
 
   const resetWheelStretch = useCallback((animated: boolean) => {
     wheelAccumRef.current = 0;
@@ -3131,6 +3218,7 @@ const UltraCompactPill: React.FC<{
             Math.max(0, (roundedH - ULTRA_COMPACT_HEIGHT) / (COLLAPSED_HEIGHT - ULTRA_COMPACT_HEIGHT))
           );
           const curEar = ULTRA_EAR_RADIUS + (EAR_RADIUS - ULTRA_EAR_RADIUS) * curT;
+          const curBot = ULTRA_BOTTOM_RADIUS + (BOTTOM_RADIUS - ULTRA_BOTTOM_RADIUS) * curT;
           const nextX = Math.round((rect.left - curEar) * 2) / 2;
           const nextW = Math.round((roundedW + curEar * 2) * 2) / 2;
           const prev = lastBoundsRef.current;
@@ -3146,6 +3234,37 @@ const UltraCompactPill: React.FC<{
                 y: 0,
                 width: nextW,
                 height: roundedH,
+              },
+            }).catch(() => {});
+          }
+
+          const prevA = lastUltraBackdropRef.current;
+          if (
+            prevA.visible !== ultraAcrylicVisible ||
+            (ultraAcrylicVisible &&
+              (Math.abs(prevA.x - nextX) >= 0.5 ||
+                Math.abs(prevA.width - nextW) >= 0.5 ||
+                Math.abs(prevA.height - roundedH) >= 0.5 ||
+                Math.abs(prevA.ear - curEar) >= 0.25 ||
+                Math.abs(prevA.bot - curBot) >= 0.25))
+          ) {
+            lastUltraBackdropRef.current = {
+              x: nextX,
+              width: nextW,
+              height: roundedH,
+              ear: curEar,
+              bot: curBot,
+              visible: ultraAcrylicVisible,
+            };
+            invoke("update_notch_backdrop_geometry", {
+              geom: {
+                x: nextX,
+                y: 0,
+                width: nextW,
+                height: roundedH,
+                earRadius: curEar,
+                bottomRadius: curBot,
+                visible: ultraAcrylicVisible,
               },
             }).catch(() => {});
           }
@@ -3179,7 +3298,7 @@ const UltraCompactPill: React.FC<{
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", handleResize);
     };
-  }, [targetPillW, targetPillH]);
+  }, [targetPillW, targetPillH, ultraAcrylicVisible]);
 
   const surfaceVisuals = resolveSurfaceVisuals(
     appearancePrefs.surfaceTheme,

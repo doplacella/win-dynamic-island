@@ -140,8 +140,10 @@ pub fn spawn_cursor_hit_tester(
 
                 if want_hide && !hidden_for_fullscreen && window.hide().is_ok() {
                     hidden_for_fullscreen = true;
+                    crate::acrylic::set_backdrop_fullscreen_hidden(true);
                 } else if !want_hide && hidden_for_fullscreen && window.show().is_ok() {
                     hidden_for_fullscreen = false;
+                    crate::acrylic::set_backdrop_fullscreen_hidden(false);
                 }
             }
 

@@ -104,6 +104,7 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePreferences = {
   motionPreset: "elastic",
   barOpacity: 100,
   glassEffects: true,
+  nativeAcrylic: true,
   settingsVibrancy: "mica",
 };
 

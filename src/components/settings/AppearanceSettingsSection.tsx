@@ -1,4 +1,6 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { motion } from "motion/react";
 import { MotionPreset, SettingsVibrancyMode, ThemeMode } from "../../types/plugins";
 import { WDI_NOISE_DATA_URI } from "../../utils/noiseTexture";
@@ -27,6 +29,41 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
     previewExpanded,
     setPreviewExpanded
   } = ctx;
+
+  const [acrylicStatus, setAcrylicStatus] = useState<{
+    supported: boolean;
+    active: boolean;
+    backend: string;
+    reason: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    invoke<{
+      supported: boolean;
+      active: boolean;
+      backend: string;
+      reason: string;
+    }>("get_notch_acrylic_status")
+      .then(setAcrylicStatus)
+      .catch(() => {});
+    listen<{
+      supported: boolean;
+      active: boolean;
+      backend: string;
+      reason: string;
+    }>("system:acrylic-status", (event) => {
+      setAcrylicStatus(event.payload);
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, []);
+
+  const nativeAcrylicOn = appearance.nativeAcrylic ?? true;
+  const curTransPct = opacityToTransparencyPercent(appearance.barOpacity);
 
   return (
     <>
@@ -370,6 +407,82 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                 >
                   <ToggleSwitch checked={appearance.glassEffects ?? true} />
                 </button>
+              </div>
+
+              <div className="space-y-2 border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-semibold">
+                        Sfocatura Acrylic reale dietro la barra (DirectComposition)
+                      </span>
+                      {acrylicStatus && (
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[9.5px] font-bold ${
+                            !nativeAcrylicOn
+                              ? "bg-zinc-200/80 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"
+                              : acrylicStatus.supported
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                          }`}
+                        >
+                          {!nativeAcrylicOn
+                            ? "Disattivato"
+                            : acrylicStatus.supported
+                            ? acrylicStatus.active
+                              ? "DirectComposition · Attivo"
+                              : "DirectComposition · Pronto"
+                            : "Fallback SVG"}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-0.5 text-[11px] opacity-60">
+                      Sfoca realmente il desktop e le finestre dietro la silhouette curva della notch tramite Windows Composition API e maschera Direct2D antialiasata.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateAppearance({
+                        nativeAcrylic: !nativeAcrylicOn,
+                      })
+                    }
+                    className="shrink-0 cursor-pointer"
+                  >
+                    <ToggleSwitch checked={nativeAcrylicOn} />
+                  </button>
+                </div>
+
+                {nativeAcrylicOn && acrylicStatus && !acrylicStatus.supported && (
+                  <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.08] px-2.5 py-1.5 text-[10.5px] opacity-90">
+                    Modalità fallback attiva: {acrylicStatus.reason}.
+                  </div>
+                )}
+
+                {nativeAcrylicOn && (curTransPct === 0 || curTransPct >= 96) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-500/25 bg-sky-500/[0.08] px-2.5 py-1.5 text-[10.5px]">
+                    <span className="min-w-0 flex-1 opacity-85">
+                      {curTransPct === 0
+                        ? "Con trasparenza 0% (Opaca) il riempimento copre la sfocatura reale: imposta 25%–75% per vederla."
+                        : "Con trasparenza 100% la sfocatura viene nascosta per lasciare il vetro completamente trasparente."}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateAppearance({
+                          surfaceTheme: "frosted-glass",
+                          barOpacity: transparencyPercentToOpacity(45),
+                        })
+                      }
+                      style={{
+                        backgroundColor: "var(--wdi-accent)",
+                      }}
+                      className="shrink-0 rounded-lg px-2.5 py-1 text-[10.5px] font-bold text-white transition hover:opacity-90 cursor-pointer"
+                    >
+                      Vetro 45%
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="space-y-2 border-t border-zinc-200 pt-3.5 dark:border-zinc-800">

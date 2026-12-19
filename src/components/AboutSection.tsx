@@ -167,7 +167,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     summary:
       "Personalizza estetica, colore d'accento, fisica delle animazioni ed esporta le tue impostazioni.",
     steps: [
-      "In Aspetto & Motion scegli tra 6 stili di superficie con grana materica e riflesso cursore (disattivabili), trasparenza esatta 0%–100%, materiale nativo della finestra Impostazioni (Mica, Acrylic o Solido su Windows 11) e nuovi controlli Glass (slider e menu sfocati).",
+      "In Aspetto & Motion puoi attivare la sfocatura Acrylic reale del desktop dietro la silhouette curva della barra (Windows Composition API + DirectComposition + maschera Direct2D), scegliere tra 6 stili di superficie con riflesso cursore, trasparenza esatta 0%–100%, materiale nativo Mica/Acrylic/Solido per le Impostazioni e controlli Glass.",
       "Nel widget Meteo Locale trovi il meteo di oggi affiancato all'arco solare e il pulsante '7 giorni' per aprire le previsioni settimanali con barra termica; nelle impostazioni puoi scegliere tra le Icone Lineari Attuali e il set colorato Meteocons.",
       "In Avvio, Risparmio & Backup puoi attivare l'avvio automatico con Windows, nascondere la barra nelle app a schermo intero ed esportare/importare l'intera configurazione in JSON.",
     ],
@@ -187,7 +187,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onNavigateSection,
   onOpenExternalUrl,
 }) => {
-  const [appVersion, setAppVersion] = useState<string>("0.59.4");
+  const [appVersion, setAppVersion] = useState<string>("0.60.0");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
   const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");
