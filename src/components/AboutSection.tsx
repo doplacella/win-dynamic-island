@@ -167,7 +167,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     summary:
       "Personalizza estetica, colore d'accento, fisica delle animazioni ed esporta le tue impostazioni.",
     steps: [
-      "In Aspetto & Motion puoi attivare la sfocatura Acrylic reale dietro la barra curva (DirectComposition), regolare intensità e morbidezza dell'ombra, gestire gli effetti GPU di Step 3 (sfondi meteo WebGL2/Canvas 2D, spettro audio con peak-hold, copertina sfocata dinamica nel Player/Karaoke e morphing liquido SVG), scegliere tra 6 stili di superficie, trasparenza 0%–100% e materiale nativo Mica/Acrylic/Solido per le Impostazioni.",
+      "In Aspetto & Motion puoi attivare la sfocatura Acrylic reale dietro la barra curva (DirectComposition), regolare intensità e morbidezza dell'ombra, gestire gli effetti GPU di Step 3 (sfondi meteo WebGL2/Canvas 2D, spettro audio con peak-hold, copertina sfocata dinamica nel Player/Karaoke e morphing liquido SVG), scegliere tra 6 stili di superficie e trasparenza 0%–100%. La finestra Impostazioni mantiene invece sempre lo sfondo solido e i colori chiari/scuri del dispositivo.",
       "Nel widget Meteo Locale trovi il meteo di oggi affiancato all'arco solare e il pulsante '7 giorni' per aprire le previsioni settimanali con barra termica; nelle impostazioni puoi scegliere tra le Icone Lineari Attuali e il set colorato Meteocons.",
       "In Avvio, Risparmio & Backup puoi attivare l'avvio automatico con Windows, nascondere la barra nelle app a schermo intero ed esportare/importare l'intera configurazione in JSON.",
     ],
@@ -187,7 +187,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onNavigateSection,
   onOpenExternalUrl,
 }) => {
-  const [appVersion, setAppVersion] = useState<string>("0.62.0");
+  const [appVersion, setAppVersion] = useState<string>("0.63.0");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
   const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");

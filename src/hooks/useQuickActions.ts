@@ -6,6 +6,9 @@ import { QuickActionsPayload } from "../types/plugins";
 const EMPTY_QA: QuickActionsPayload = {
   bluetoothAvailable: false,
   bluetoothEnabled: false,
+  wifiAvailable: false,
+  wifiEnabled: false,
+  airplaneModeActive: false,
   recycleBinItems: 0,
   recycleBinSizeMb: 0,
 };
@@ -80,12 +83,40 @@ export function useQuickActions() {
       .catch(() => {});
   }, []);
 
+  const toggleWifi = useCallback(async () => {
+    try {
+      setActionError(null);
+      setBusyAction("wifi");
+      const next = await invoke<QuickActionsPayload>("toggle_wifi_radio");
+      setQuickActions(next);
+    } catch (err) {
+      setActionError(String(err));
+    } finally {
+      setBusyAction(null);
+    }
+  }, []);
+
+  const toggleAirplaneMode = useCallback(async () => {
+    try {
+      setActionError(null);
+      setBusyAction("airplane");
+      const next = await invoke<QuickActionsPayload>("toggle_airplane_mode");
+      setQuickActions(next);
+    } catch (err) {
+      setActionError(String(err));
+    } finally {
+      setBusyAction(null);
+    }
+  }, []);
+
   return {
     quickActions,
     actionError,
     busyAction,
     refreshQuickActions,
     toggleBluetooth,
+    toggleWifi,
+    toggleAirplaneMode,
     emptyRecycleBin,
     runSystemAction,
   };

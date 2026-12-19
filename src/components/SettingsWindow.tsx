@@ -274,6 +274,7 @@ export const SettingsWindow: React.FC = () => {
     resetLocalCredentials,
     refreshGoogle,
     syncSharedDriveFilter,
+    syncCalendarFilter,
     openUrl,
   } = useGoogleWorkspace();
   const {
@@ -339,6 +340,8 @@ export const SettingsWindow: React.FC = () => {
     actionError: quickActionError,
     busyAction: quickBusyAction,
     toggleBluetooth,
+    toggleWifi,
+    toggleAirplaneMode,
     emptyRecycleBin,
     runSystemAction,
   } = useQuickActions();
@@ -595,6 +598,29 @@ export const SettingsWindow: React.FC = () => {
     });
   };
 
+  const toggleSingleCalendar = (calendarId: string) => {
+    const allCals = google.calendars ?? [];
+    if (allCals.length === 0) return;
+    const defaultIds = allCals
+      .filter((c) => c.selected || c.primary)
+      .map((c) => (c.primary ? "primary" : c.id));
+    const currentSet = new Set(
+      google.enabledCalendarIds === null || google.enabledCalendarIds === undefined
+        ? defaultIds.length > 0
+          ? defaultIds
+          : [allCals[0].primary ? "primary" : allCals[0].id]
+        : google.enabledCalendarIds
+    );
+    if (currentSet.has(calendarId)) {
+      if (currentSet.size <= 1) return;
+      currentSet.delete(calendarId);
+    } else {
+      currentSet.add(calendarId);
+    }
+    const nextIds = Array.from(currentSet);
+    syncCalendarFilter(nextIds);
+  };
+
   const toggleSingleSharedDrive = (driveId: string) => {
     const allIds = google.sharedDrives.map((d) => d.id);
     const currentSet = new Set(
@@ -616,7 +642,7 @@ export const SettingsWindow: React.FC = () => {
 
   const handleExportBackup = async () => {
     try {
-      let appVersion = "0.62.0";
+      let appVersion = "0.63.0";
       try {
         const runtimeVer = await getVersion();
         if (runtimeVer && runtimeVer.trim()) {
@@ -971,6 +997,7 @@ export const SettingsWindow: React.FC = () => {
     launchMeetingPlatform,
     calendarPrefs,
     updateCalendarPrefs,
+    toggleSingleCalendar,
     drivePrefs,
     updateDrivePrefs,
     recentFiles,
@@ -1071,6 +1098,8 @@ export const SettingsWindow: React.FC = () => {
     quickActionError,
     quickBusyAction,
     toggleBluetooth,
+    toggleWifi,
+    toggleAirplaneMode,
     emptyRecycleBin,
     runSystemAction,
     sysmon,

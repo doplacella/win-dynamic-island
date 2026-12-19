@@ -5,7 +5,7 @@ import {
   WebRadioStation,
 } from "../../../types/plugins";
 import { StationIcon } from "../../StationIcon";
-import { formatTime, isHlsStreamUrl } from "./mediaUtils";
+import { formatTime, isHlsStreamUrl, isLegacyPlaylistUrl } from "./mediaUtils";
 import { GlassSelect } from "../../ui/GlassSelect";
 import { GlassSlider } from "../../ui/GlassSlider";
 
@@ -111,6 +111,8 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
     : Boolean(media?.isPlaying);
   const isCurrentHls =
     showingRadioInLeftCard && isHlsStreamUrl(radioActiveStation?.streamUrl);
+  const isCurrentLegacyPlaylist =
+    showingRadioInLeftCard && isLegacyPlaylistUrl(radioActiveStation?.streamUrl);
 
   return (
     <div className="relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-emerald-500/15 bg-emerald-500/[0.06] p-2.5 dark:border-emerald-400/15 dark:bg-emerald-400/[0.08]">
@@ -185,10 +187,18 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
           <div className="flex items-center gap-1">
             {isCurrentHls && (
               <span
-                title="Flusso HLS (.m3u8) non supportato direttamente da WebView2 <audio>"
+                title="Flusso HLS (.m3u8) riprodotto tramite hls.js"
+                className="rounded bg-sky-500/20 px-1 py-0.2 text-[7px] font-extrabold text-sky-700 dark:text-sky-300"
+              >
+                HLS
+              </span>
+            )}
+            {isCurrentLegacyPlaylist && (
+              <span
+                title="Playlist legacy (.pls/.asx): usa un URL MP3/AAC/M3U8 diretto se non parte"
                 className="rounded bg-amber-500/20 px-1 py-0.2 text-[7px] font-extrabold text-amber-800 dark:text-amber-300"
               >
-                HLS!
+                PLS!
               </span>
             )}
             <span className="rounded bg-rose-500/20 px-1.5 py-0.2 text-[7.5px] font-extrabold text-rose-600 dark:text-rose-300">

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { GlassSelect } from "../ui/GlassSelect";
 import {
   CalendarEventItem,
   CalendarPreferences,
@@ -139,7 +140,7 @@ interface CalendarExpandedCardProps {
   onSaveCredentialsAndConnect: (clientId: string, clientSecret: string) => void;
   onCreateEvent?: (input: CreateCalendarEventInput) => Promise<CalendarEventItem>;
   onUpdateEvent?: (input: UpdateCalendarEventInput) => Promise<CalendarEventItem>;
-  onDeleteEvent?: (eventId: string) => Promise<void>;
+  onDeleteEvent?: (eventId: string, calendarId?: string | null) => Promise<void>;
   onOpenUrl: (url: string | null) => void;
 }
 
@@ -169,6 +170,8 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
   // Stato creazione/modifica/eliminazione rapida evento
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [editingCalendarId, setEditingCalendarId] = useState<string>("primary");
+  const [newCalendarId, setNewCalendarId] = useState<string>("primary");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState("");
   const [newDateIso, setNewDateIso] = useState<string>(() =>
@@ -336,6 +339,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
     setCreateSuccess(null);
     setConfirmDeleteId(null);
     setEditingEventId(ev.id);
+    setEditingCalendarId(ev.calendarId || "primary");
     setNewTitle(ev.title);
     setNewDateIso(ev.dateIso);
     setNewAllDay(ev.isAllDay);
@@ -349,11 +353,11 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
     setShowCreateForm(true);
   };
 
-  const handleDeleteConfirm = async (eventId: string) => {
+  const handleDeleteConfirm = async (eventId: string, calendarId?: string) => {
     if (!onDeleteEvent) return;
     try {
       setCreateError(null);
-      await onDeleteEvent(eventId);
+      await onDeleteEvent(eventId, calendarId || "primary");
       setConfirmDeleteId(null);
       if (editingEventId === eventId) {
         setEditingEventId(null);
@@ -375,6 +379,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
       if (editingEventId && onUpdateEvent) {
         await onUpdateEvent({
           eventId: editingEventId,
+          calendarId: editingCalendarId || "primary",
           title: newTitle.trim(),
           dateIso: newDateIso || selectedIso,
           startTime: newAllDay ? null : newStartTime,
@@ -384,6 +389,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
         setCreateSuccess("Evento aggiornato!");
       } else if (onCreateEvent) {
         await onCreateEvent({
+          calendarId: newCalendarId || "primary",
           title: newTitle.trim(),
           dateIso: newDateIso || selectedIso,
           startTime: newAllDay ? null : newStartTime,
@@ -415,19 +421,108 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
     setShowConfig(false);
   };
 
+  const unreadMailCount =
+    google.authenticated && google.hasGmailAccess
+      ? google.unreadMailCount ?? 0
+      : 0;
+  const unreadBadgeStr = unreadMailCount > 99 ? "99+" : String(unreadMailCount);
+  const writableCalendars = (google.calendars ?? []).filter(
+    (c) => c.accessRole === "owner" || c.accessRole === "writer"
+  );
+
   return (
     <div
       onClick={(e) => e.stopPropagation()}
       className="flex flex-col rounded-2xl bg-indigo-500/[0.06] p-2.5 dark:bg-indigo-400/[0.08]"
     >
-      {/* INTESTAZIONE CENTRATA: DATA ESTESA E ORA */}
-      <div className="mb-2 flex flex-col items-center justify-center border-b border-indigo-500/15 pb-2 text-center">
-        <div className="text-lg font-extrabold leading-none tracking-tight tabular-nums text-zinc-950 dark:text-white">
-          {timeString}
+      {/* INTESTAZIONE: ORA GRANDE + DATA A SINISTRA, EMAIL NON LETTE A DESTRA */}
+      <div className="mb-2 flex items-center justify-between gap-3 border-b border-indigo-500/15 pb-2">
+        <div className="min-w-0 text-left">
+          <div className="text-[28px] font-extrabold leading-none tracking-tight tabular-nums text-zinc-950 dark:text-white">
+            {timeString}
+          </div>
+          <div className="mt-1 truncate text-[10.5px] font-semibold text-indigo-700 dark:text-indigo-300">
+            {extendedDateString}
+          </div>
         </div>
-        <div className="mt-1 text-[10.5px] font-semibold text-indigo-700 dark:text-indigo-300">
-          {extendedDateString}
-        </div>
+
+        {google.authenticated ? (
+          google.hasGmailAccess ? (
+            <button
+              type="button"
+              onClick={() => onOpenUrl("https://mail.google.com")}
+              title={
+                unreadMailCount > 0
+                  ? `${unreadMailCount} email non lette in Gmail · Clicca per aprire la posta`
+                  : "Nessuna email non letta in Gmail · Clicca per aprire la posta"
+              }
+              className={`flex shrink-0 items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left transition cursor-pointer ${
+                unreadMailCount > 0
+                  ? "border-rose-500/35 bg-rose-500/12 text-rose-800 hover:bg-rose-500/20 dark:border-rose-400/30 dark:bg-rose-500/18 dark:text-rose-200 dark:hover:bg-rose-500/25"
+                  : "border-black/8 bg-white/65 text-zinc-700 hover:bg-white/90 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:bg-white/[0.08]"
+              }`}
+            >
+              <svg
+                className="h-4 w-4 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                viewBox="0 0 24 24"
+              >
+                <rect x="2" y="4" width="20" height="16" rx="2.5" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="m22 7-10 6L2 7" />
+              </svg>
+              <div className="leading-tight">
+                <div className="text-[11px] font-extrabold tabular-nums">
+                  {unreadBadgeStr}{" "}
+                  {unreadMailCount === 1 ? "Email non letta" : "Email non lette"}
+                </div>
+                <div className="text-[8.5px] font-medium opacity-75">
+                  Apri Gmail ↗
+                </div>
+              </div>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onConnect}
+              title={
+                google.gmailError ||
+                "Permesso Gmail non concesso: clicca per ricollegare Google"
+              }
+              className="flex shrink-0 items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/12 px-2.5 py-1.5 text-left text-amber-800 transition hover:bg-amber-500/20 dark:border-amber-400/25 dark:text-amber-200 cursor-pointer"
+            >
+              <svg
+                className="h-3.5 w-3.5 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                viewBox="0 0 24 24"
+              >
+                <rect x="2" y="4" width="20" height="16" rx="2.5" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="m22 7-10 6L2 7" />
+              </svg>
+              <div className="leading-tight">
+                <div className="text-[9.5px] font-bold">Gmail disattivo</div>
+                <div className="text-[8px] opacity-75">Ricollega account</div>
+              </div>
+            </button>
+          )
+        ) : (
+          <div className="flex shrink-0 items-center gap-1.5 rounded-xl border border-black/8 bg-white/55 px-2.5 py-1.5 text-[9.5px] font-semibold opacity-70 dark:border-white/10 dark:bg-white/[0.04]">
+            <svg
+              className="h-3.5 w-3.5 shrink-0"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              viewBox="0 0 24 24"
+            >
+              <rect x="2" y="4" width="20" height="16" rx="2.5" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="m22 7-10 6L2 7" />
+            </svg>
+            <span>0 Email · Disconnesso</span>
+          </div>
+        )}
       </div>
 
       {/* DUE SEZIONI SIMMETRICHE (50% / 50%) */}
@@ -685,6 +780,20 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                   className="w-full rounded-lg border border-indigo-500/25 bg-white px-2 py-1 text-[10.5px] font-medium outline-none focus:border-indigo-500 dark:bg-zinc-950"
                 />
 
+                {!editingEventId && writableCalendars.length > 1 && (
+                  <GlassSelect
+                    value={newCalendarId}
+                    onChange={setNewCalendarId}
+                    options={writableCalendars.map((c) => ({
+                      value: c.primary ? "primary" : c.id,
+                      label: c.primary ? `${c.summary} (Principale)` : c.summary,
+                    }))}
+                    ariaLabel="Calendario di destinazione"
+                    size="xs"
+                    className="w-full"
+                  />
+                )}
+
                 <div className="flex items-center gap-1">
                   <input
                     type="date"
@@ -887,6 +996,11 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                     }`}
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        title={ev.calendarName || "Calendario principale"}
+                        style={{ backgroundColor: ev.calendarColor || "#6366f1" }}
+                        className="h-1.5 w-1.5 shrink-0 rounded-full"
+                      />
                       <span className="shrink-0 text-[9.5px] font-semibold tabular-nums text-indigo-600 dark:text-indigo-300">
                         {ev.isAllDay ? "Giorno" : ev.timeRange.split(" - ")[0]}
                       </span>
@@ -918,7 +1032,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                         confirmDeleteId === ev.id ? (
                           <button
                             type="button"
-                            onClick={() => handleDeleteConfirm(ev.id)}
+                            onClick={() => handleDeleteConfirm(ev.id, ev.calendarId)}
                             title="Conferma eliminazione"
                             className="rounded bg-rose-500 px-1 py-0.2 text-[7.5px] font-bold text-white cursor-pointer"
                           >

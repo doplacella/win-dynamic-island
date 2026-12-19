@@ -195,6 +195,8 @@ html.window-main #root {
 html.window-settings,
 html.window-settings body,
 html.window-settings #root {
+  background-color: #f8fafc;
+  color: #09090b;
   margin: 0 !important;
   padding: 0 !important;
   height: 100%;
@@ -204,59 +206,49 @@ html.window-settings #root {
   -webkit-font-smoothing: antialiased;
 }
 
+@media (prefers-color-scheme: dark) {
+  html.window-settings:not(.light),
+  html.window-settings:not(.light) body,
+  html.window-settings:not(.light) #root {
+    background-color: #09090b;
+    color: #fafafa;
+  }
+}
+
+html.window-settings.dark,
+html.window-settings.dark body,
+html.window-settings.dark #root {
+  background-color: #09090b;
+  color: #fafafa;
+}
 
 :root {
   --wdi-card-bevel-light: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(15, 23, 42, 0.05);
-  --wdi-card-bevel-dark: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 2px 8px rgba(0, 0, 0, 0.24);
+  --wdi-card-bevel-dark: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 8px rgba(0, 0, 0, 0.22);
 }
 
-/* Finitura materica Settings Window: traslucida su Windows 11 Mica/Acrylic, opaca su Windows 10 */
+/* Finestra Impostazioni: sempre solida e fedele ai colori del dispositivo (zero artefatti di trasparenza) */
 .wdi-settings-root {
-  background: #f8fafc;
+  background-color: #f8fafc;
   color: #09090b;
   position: relative;
 }
 
 html.dark .wdi-settings-root {
-  background: #09090b;
+  background-color: #09090b;
   color: #fafafa;
 }
 
 .wdi-settings-sidebar {
-  background: rgba(244, 244, 245, 0.92);
-  border-color: rgba(15, 23, 42, 0.08);
+  background-color: #f4f4f5;
+  border-color: #e4e4e7;
 }
 
 html.dark .wdi-settings-sidebar {
-  background: rgba(20, 22, 28, 0.92);
-  border-color: rgba(255, 255, 255, 0.08);
+  background-color: #111114;
+  border-color: #27272a;
 }
 
-html.wdi-native-vibrancy .wdi-settings-root {
-  background: radial-gradient(640px circle at 12% 0%, var(--wdi-accent-soft), transparent 58%),
-              rgba(248, 250, 252, 0.56);
-}
-
-html.dark.wdi-native-vibrancy .wdi-settings-root {
-  background: radial-gradient(680px circle at 12% 0%, var(--wdi-accent-soft), transparent 56%),
-              rgba(10, 12, 18, 0.58);
-}
-
-html.wdi-native-vibrancy .wdi-settings-sidebar {
-  background: rgba(255, 255, 255, 0.42);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  border-color: rgba(15, 23, 42, 0.1);
-}
-
-html.dark.wdi-native-vibrancy .wdi-settings-sidebar {
-  background: rgba(18, 20, 28, 0.44);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  border-color: rgba(255, 255, 255, 0.09);
-}
-
-/* Riflesso interno pulito sulle card delle Impostazioni (senza texture a puntini) */
 html.wdi-glass-enabled .wdi-settings-main section {
   position: relative;
   box-shadow: var(--wdi-card-bevel-light);
@@ -264,26 +256,6 @@ html.wdi-glass-enabled .wdi-settings-main section {
 
 html.dark.wdi-glass-enabled .wdi-settings-main section {
   box-shadow: var(--wdi-card-bevel-dark);
-}
-
-html.wdi-native-vibrancy .wdi-settings-main section {
-  background-color: rgba(255, 255, 255, 0.66) !important;
-  backdrop-filter: blur(14px) saturate(135%);
-  -webkit-backdrop-filter: blur(14px) saturate(135%);
-  border-color: rgba(255, 255, 255, 0.65) !important;
-}
-
-html.dark.wdi-native-vibrancy .wdi-settings-main section {
-  background-color: rgba(24, 24, 30, 0.56) !important;
-  backdrop-filter: blur(14px) saturate(135%);
-  -webkit-backdrop-filter: blur(14px) saturate(135%);
-  border-color: rgba(255, 255, 255, 0.09) !important;
-}
-
-html.window-settings.wdi-native-vibrancy,
-html.window-settings.wdi-native-vibrancy body,
-html.window-settings.wdi-native-vibrancy #root {
-  background: transparent !important;
 }
 
 /* Popover GlassSelect con blur e bordo luminoso */

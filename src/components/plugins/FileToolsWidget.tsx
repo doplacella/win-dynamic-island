@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import {
   BatchRenameOptions,
   FileToolId,
+  FileToolProgressPayload,
   FileToolResult,
   FileToolsPreferences,
   FileToolsPreset,
@@ -162,6 +163,7 @@ interface FileToolsExpandedCardProps {
   filePaths: string[];
   isDragOver: boolean;
   isBusy: boolean;
+  progress?: FileToolProgressPayload | null;
   result: FileToolResult | null;
   errorMsg: string | null;
   pdfPageCount: number | null;
@@ -171,6 +173,7 @@ interface FileToolsExpandedCardProps {
   onMoveFile: (idx: number, dir: -1 | 1) => void;
   onClearFiles: () => void;
   onOpenFolder: (folderPath: string) => void;
+  onSendToShelf?: (filePaths: string[]) => void;
   onRunResizeCompress: (
     scalePercent: number,
     qualityPercent: number,
@@ -190,6 +193,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
   filePaths,
   isDragOver,
   isBusy,
+  progress = null,
   result,
   errorMsg,
   pdfPageCount,
@@ -199,6 +203,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
   onMoveFile,
   onClearFiles,
   onOpenFolder,
+  onSendToShelf,
   onRunResizeCompress,
   onRunConvertFormat,
   onRunImagesToPdf,
@@ -393,30 +398,97 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
           {errorMsg}
         </div>
       )}
+      {isBusy && progress && (
+        <div className="mb-1.5 rounded-lg border border-sky-500/25 bg-sky-500/[0.09] px-2.5 py-1.5 text-[9.5px]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="min-w-0 flex-1 truncate font-semibold text-sky-800 dark:text-sky-200">
+              {progress.fileName}
+            </span>
+            <span className="shrink-0 font-bold tabular-nums text-sky-700 dark:text-sky-300">
+              {progress.current}/{progress.total} · {progress.percent}%
+            </span>
+          </div>
+          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/15">
+            <div
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progress.percent}
+              style={{ width: `${Math.max(4, progress.percent)}%` }}
+              className="h-full rounded-full bg-sky-500 transition-[width] duration-150"
+            />
+          </div>
+        </div>
+      )}
       {result && (
         <div
-          className={`mb-1.5 flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[9.5px] ${
+          className={`mb-1.5 space-y-1.5 rounded-lg px-2.5 py-1.5 text-[9.5px] ${
             result.processedCount > 0
               ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-200"
               : "bg-amber-500/15 text-amber-800 dark:text-amber-200"
           }`}
         >
-          <div className="min-w-0 flex-1">
-            <div className="font-bold">{result.message}</div>
-            {result.errors.length > 0 && (
-              <div className="truncate text-[8.5px] text-rose-600 dark:text-rose-300">
-                {result.errors[0]}
-              </div>
-            )}
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="font-bold">{result.message}</div>
+              {result.errors.length > 0 && (
+                <div className="truncate text-[8.5px] text-rose-600 dark:text-rose-300">
+                  {result.errors[0]}
+                </div>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              {result.outputPaths.length > 0 && onSendToShelf && (
+                <button
+                  type="button"
+                  onClick={() => onSendToShelf(result.outputPaths)}
+                  title="Invia i file elaborati all'Area di Appoggio File"
+                  className="rounded-md bg-cyan-600 px-2 py-0.5 text-[8.5px] font-bold text-white transition hover:bg-cyan-500 cursor-pointer"
+                >
+                  → Mensola
+                </button>
+              )}
+              {result.outputDir && (
+                <button
+                  type="button"
+                  onClick={() => onOpenFolder(result.outputDir!)}
+                  className="rounded-md bg-emerald-600 px-2 py-0.5 text-[8.5px] font-bold text-white transition hover:bg-emerald-500 cursor-pointer"
+                >
+                  Apri cartella
+                </button>
+              )}
+            </div>
           </div>
-          {result.outputDir && (
-            <button
-              type="button"
-              onClick={() => onOpenFolder(result.outputDir!)}
-              className="shrink-0 rounded-md bg-emerald-600 px-2 py-0.5 text-[9px] font-bold text-white transition hover:bg-emerald-500 cursor-pointer"
-            >
-              Apri cartella
-            </button>
+          {result.outputPaths.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1">
+              {result.outputPaths.slice(0, 6).map((outFp) => {
+                const fileUri = `file:///${outFp.replace(/\\/g, "/").replace(/^\/+/, "")}`;
+                return (
+                  <button
+                    key={outFp}
+                    type="button"
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData("text/uri-list", fileUri);
+                      e.dataTransfer.setData("text/plain", outFp);
+                      e.dataTransfer.effectAllowed = "copy";
+                    }}
+                    onClick={() => {
+                      if (result.outputDir) onOpenFolder(result.outputDir);
+                    }}
+                    title={`${outFp} · Trascina verso app compatibili o clicca per aprire la cartella`}
+                    className="max-w-[130px] truncate rounded bg-white/70 px-1.5 py-0.5 text-[8px] font-semibold text-emerald-900 ring-1 ring-emerald-600/20 hover:bg-white dark:bg-zinc-900/60 dark:text-emerald-200 dark:ring-emerald-400/25 cursor-grab active:cursor-grabbing"
+                  >
+                    {baseName(outFp)}
+                  </button>
+                );
+              })}
+              {result.outputPaths.length > 6 && (
+                <span className="text-[8px] font-semibold opacity-75">
+                  +{result.outputPaths.length - 6} altri
+                </span>
+              )}
+            </div>
           )}
         </div>
       )}

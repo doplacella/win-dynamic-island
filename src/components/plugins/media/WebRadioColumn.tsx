@@ -1,7 +1,7 @@
 import React from "react";
 import { WebRadioStation } from "../../../types/plugins";
 import { StationIcon } from "../../StationIcon";
-import { isHlsStreamUrl } from "./mediaUtils";
+import { isHlsStreamUrl, isLegacyPlaylistUrl } from "./mediaUtils";
 
 interface WebRadioColumnProps {
   radioStations: WebRadioStation[];
@@ -84,14 +84,17 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
             const isWait = isSelected && radioIsBuffering;
             const isPausedSel = isSelected && !radioIsPlaying && !radioIsBuffering;
             const isHls = isHlsStreamUrl(st.streamUrl);
+            const isLegacyPl = isLegacyPlaylistUrl(st.streamUrl);
             return (
               <button
                 key={st.id}
                 type="button"
                 onClick={() => onSelectRadioStation(st)}
                 title={
-                  isHls
-                    ? `${st.name} · Attenzione: URL HLS (.m3u8) non supportato nativamente da WebView2 <audio>; modificalo nelle Impostazioni`
+                  isLegacyPl
+                    ? `${st.name} · Playlist legacy (.pls/.asx): usa un URL MP3/AAC o .m3u8 diretto se non parte`
+                    : isHls
+                    ? `${st.name} · Flusso HLS (.m3u8) supportato tramite hls.js`
                     : isLive
                     ? `${st.name} in riproduzione (usa i controlli del Player a sinistra)`
                     : isPausedSel
@@ -114,8 +117,13 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
                 </span>
 
                 {isHls && (
-                  <span className="shrink-0 rounded bg-amber-500/20 px-1 py-0.2 text-[7px] font-extrabold text-amber-800 dark:text-amber-300">
+                  <span className="shrink-0 rounded bg-sky-500/20 px-1 py-0.2 text-[7px] font-extrabold text-sky-700 dark:text-sky-300">
                     HLS
+                  </span>
+                )}
+                {isLegacyPl && (
+                  <span className="shrink-0 rounded bg-amber-500/20 px-1 py-0.2 text-[7px] font-extrabold text-amber-800 dark:text-amber-300">
+                    PLS!
                   </span>
                 )}
 

@@ -10,6 +10,40 @@ use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use tauri::{AppHandle, Emitter};
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileToolProgressPayload {
+    pub tool: String,
+    pub current: usize,
+    pub total: usize,
+    pub file_name: String,
+    pub percent: u8,
+}
+
+fn emit_file_tool_progress(
+    app: &AppHandle,
+    tool: &str,
+    current: usize,
+    total: usize,
+    file_name: &str,
+) {
+    let safe_total = total.max(1);
+    let pct = (((current.min(safe_total) as f64) / (safe_total as f64)) * 100.0)
+        .round()
+        .clamp(0.0, 100.0) as u8;
+    let _ = app.emit(
+        "filetools:progress",
+        &FileToolProgressPayload {
+            tool: tool.to_string(),
+            current: current.min(safe_total),
+            total: safe_total,
+            file_name: file_name.to_string(),
+            percent: pct,
+        },
+    );
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -302,6 +336,7 @@ pub async fn resize_compress_images(
     scale_percent: u32,
     quality_percent: u8,
     convert_to_jpeg: bool,
+    app: AppHandle,
 ) -> Result<FileToolResult, String> {
     if paths.is_empty() {
         return Err("Nessuna immagine selezionata".to_string());
@@ -310,6 +345,7 @@ pub async fn resize_compress_images(
     let quality = quality_percent.clamp(10, 100);
 
     tokio::task::spawn_blocking(move || {
+        let total_files = paths.len();
         let mut processed_count = 0usize;
         let mut failed_count = 0usize;
         let mut output_paths = Vec::new();
@@ -321,8 +357,9 @@ pub async fn resize_compress_images(
         let mut used_fallback = false;
         let mut cancelled = false;
 
-        for raw in paths {
+        for (idx, raw) in paths.into_iter().enumerate() {
             let p = PathBuf::from(&raw);
+            emit_file_tool_progress(&app, "resize", idx + 1, total_files, &file_display_name(&p));
             if !p.exists() || !p.is_file() || !is_image_path(&p) {
                 failed_count += 1;
                 errors.push(format!("{}: formato immagine non valido o mancante", file_display_name(&p)));
@@ -467,6 +504,7 @@ pub async fn convert_images_format(
     paths: Vec<String>,
     target_format: String,
     jpeg_quality: u8,
+    app: AppHandle,
 ) -> Result<FileToolResult, String> {
     if paths.is_empty() {
         return Err("Nessuna immagine selezionata".to_string());
@@ -475,6 +513,7 @@ pub async fn convert_images_format(
     let quality = jpeg_quality.clamp(10, 100);
 
     tokio::task::spawn_blocking(move || {
+        let total_files = paths.len();
         let mut processed_count = 0usize;
         let mut failed_count = 0usize;
         let mut output_paths = Vec::new();
@@ -486,8 +525,9 @@ pub async fn convert_images_format(
         let mut used_fallback = false;
         let mut cancelled = false;
 
-        for raw in paths {
+        for (idx, raw) in paths.into_iter().enumerate() {
             let p = PathBuf::from(&raw);
+            emit_file_tool_progress(&app, "convert", idx + 1, total_files, &file_display_name(&p));
             if !p.exists() || !p.is_file() || !is_image_path(&p) {
                 failed_count += 1;
                 errors.push(format!("{}: immagine non valida", file_display_name(&p)));
@@ -724,6 +764,7 @@ pub async fn images_to_pdf(
     paths: Vec<String>,
     page_mode: String,
     jpeg_quality: u8,
+    app: AppHandle,
 ) -> Result<FileToolResult, String> {
     if paths.is_empty() {
         return Err("Nessuna immagine selezionata".to_string());
@@ -731,13 +772,15 @@ pub async fn images_to_pdf(
     let quality = jpeg_quality.clamp(30, 100);
 
     tokio::task::spawn_blocking(move || {
+        let total_files = paths.len();
         let mut entries: Vec<PdfImageEntry> = Vec::new();
         let mut errors: Vec<String> = Vec::new();
         let mut total_before = 0u64;
         let mut target_dir: Option<PathBuf> = None;
 
-        for raw in paths {
+        for (idx, raw) in paths.into_iter().enumerate() {
             let p = PathBuf::from(&raw);
+            emit_file_tool_progress(&app, "img2pdf", idx + 1, total_files, &file_display_name(&p));
             if !p.exists() || !p.is_file() || !is_image_path(&p) {
                 errors.push(format!("{}: immagine non valida", file_display_name(&p)));
                 continue;
@@ -933,6 +976,7 @@ fn compute_renamed_stem(
 pub async fn batch_rename_files(
     paths: Vec<String>,
     options: BatchRenameOptions,
+    app: AppHandle,
 ) -> Result<FileToolResult, String> {
     if paths.is_empty() {
         return Err("Nessun file selezionato".to_string());
@@ -952,6 +996,7 @@ pub async fn batch_rename_files(
         // Fase 1: usa la cartella di origine se scrivibile (rinomina sul posto), altrimenti chiede dove copiare con i nuovi nomi
         for (idx, raw) in paths.iter().enumerate() {
             let src = PathBuf::from(raw);
+            emit_file_tool_progress(&app, "rename", idx + 1, total, &file_display_name(&src));
             if !src.exists() {
                 errors.push(format!("{}: file non trovato", file_display_name(&src)));
                 continue;
@@ -1227,20 +1272,25 @@ pub async fn inspect_pdf_info(file_path: String) -> Result<PdfInfoPayload, Strin
 }
 
 #[tauri::command]
-pub async fn merge_pdf_files(paths: Vec<String>) -> Result<FileToolResult, String> {
+pub async fn merge_pdf_files(
+    paths: Vec<String>,
+    app: AppHandle,
+) -> Result<FileToolResult, String> {
     if paths.len() < 2 {
         return Err("Seleziona almeno 2 PDF da unire".to_string());
     }
 
     tokio::task::spawn_blocking(move || {
+        let total_files = paths.len();
         let mut max_id: u32 = 1;
         let mut merged_pages: Vec<(ObjectId, Object)> = Vec::new();
         let mut merged_objects: HashMap<ObjectId, Object> = HashMap::new();
         let mut total_before = 0u64;
         let mut first_dir: Option<PathBuf> = None;
 
-        for raw in &paths {
+        for (idx, raw) in paths.iter().enumerate() {
             let p = Path::new(raw);
+            emit_file_tool_progress(&app, "pdf", idx + 1, total_files, &file_display_name(p));
             if !p.exists() {
                 return Err(format!("File non trovato: {}", file_display_name(p)));
             }
@@ -1380,12 +1430,14 @@ pub async fn merge_pdf_files(paths: Vec<String>) -> Result<FileToolResult, Strin
 pub async fn extract_pdf_pages(
     path: String,
     page_range: String,
+    app: AppHandle,
 ) -> Result<FileToolResult, String> {
     tokio::task::spawn_blocking(move || {
         let src = PathBuf::from(&path);
         if !src.exists() {
             return Err("File PDF non trovato".to_string());
         }
+        emit_file_tool_progress(&app, "pdf", 1, 1, &file_display_name(&src));
         let preferred_parent = src.parent().map(PathBuf::from);
         let stem = src
             .file_stem()

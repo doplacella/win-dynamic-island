@@ -338,8 +338,20 @@ export interface WeatherPayload {
   daily?: DailyForecastItem[];
 }
 
+export interface CalendarListItem {
+  id: string;
+  summary: string;
+  backgroundColor: string | null;
+  primary: boolean;
+  accessRole: string;
+  selected: boolean;
+}
+
 export interface CalendarEventItem {
   id: string;
+  calendarId?: string;
+  calendarName?: string | null;
+  calendarColor?: string | null;
   title: string;
   dateIso: string;
   endDateIso: string;
@@ -355,6 +367,7 @@ export interface CalendarPreferences {
   showPastEvents: boolean;
   maxItems: number;
   reminderMinutes?: 2 | 5 | 10 | 15;
+  enabledCalendarIds?: string[] | null;
 }
 
 export interface SharedDriveItem {
@@ -411,6 +424,7 @@ export interface RecentFilesPreferences {
 }
 
 export interface CreateCalendarEventInput {
+  calendarId?: string | null;
   title: string;
   dateIso: string;
   startTime: string | null;
@@ -421,6 +435,7 @@ export interface CreateCalendarEventInput {
 
 export interface UpdateCalendarEventInput {
   eventId: string;
+  calendarId?: string | null;
   title: string;
   dateIso: string;
   startTime: string | null;
@@ -444,6 +459,9 @@ export interface GoogleWorkspacePayload {
   authInProgress: boolean;
   lastError: string | null;
   events: CalendarEventItem[];
+  calendars?: CalendarListItem[];
+  enabledCalendarIds?: string[] | null;
+  hasCalendarListAccess?: boolean;
   recentFiles: DriveFileItem[];
   sharedDrives: SharedDriveItem[];
   sharedDrivesCount: number;
@@ -542,6 +560,8 @@ export interface BatteryPreferences {
 
 export type QuickActionTileId =
   | "bluetooth"
+  | "wifi"
+  | "airplane"
   | "display_off"
   | "lock"
   | "recycle"
@@ -557,6 +577,9 @@ export interface QuickActionsPreferences {
 export interface QuickActionsPayload {
   bluetoothAvailable: boolean;
   bluetoothEnabled: boolean;
+  wifiAvailable?: boolean;
+  wifiEnabled?: boolean;
+  airplaneModeActive?: boolean;
   recycleBinItems: number;
   recycleBinSizeMb: number;
 }
@@ -687,6 +710,14 @@ export interface MeetingsStatePayload {
 }
 
 export type FileToolId = "resize" | "convert" | "img2pdf" | "rename" | "pdf";
+
+export interface FileToolProgressPayload {
+  tool: FileToolId;
+  current: number;
+  total: number;
+  fileName: string;
+  percent: number;
+}
 
 export interface FileToolResult {
   processedCount: number;

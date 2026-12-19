@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import {
   BatchRenameOptions,
   FileToolId,
+  FileToolProgressPayload,
   FileToolResult,
   PdfInfoPayload,
 } from "../types/plugins";
@@ -43,6 +44,7 @@ export function useFileTools(options?: { onFilesDroppedOnTool?: () => void }) {
   const [isDragOver, setIsDragOver] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [result, setResult] = useState<FileToolResult | null>(null);
+  const [progress, setProgress] = useState<FileToolProgressPayload | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [pdfPageCount, setPdfPageCount] = useState<number | null>(null);
 
@@ -136,6 +138,18 @@ export function useFileTools(options?: { onFilesDroppedOnTool?: () => void }) {
         return;
       }
       unlisteners.push(u2);
+
+      const u3 = await listen<FileToolProgressPayload>(
+        "filetools:progress",
+        (event) => {
+          if (!cancelled) setProgress(event.payload);
+        }
+      );
+      if (cancelled) {
+        u3();
+        return;
+      }
+      unlisteners.push(u3);
     };
 
     register().catch(console.error);
@@ -150,6 +164,7 @@ export function useFileTools(options?: { onFilesDroppedOnTool?: () => void }) {
     (tool: FileToolId | null) => {
       setActiveTool(tool);
       setResult(null);
+      setProgress(null);
       setErrorMsg(null);
       if (tool === "resize" || tool === "convert" || tool === "img2pdf") {
         setFilePaths((prev) => prev.filter(isImageFilePath));
@@ -203,6 +218,7 @@ export function useFileTools(options?: { onFilesDroppedOnTool?: () => void }) {
       setErrorMsg(String(err));
     } finally {
       setIsBusy(false);
+      setProgress(null);
     }
   }, [appendPaths]);
 
@@ -239,6 +255,7 @@ export function useFileTools(options?: { onFilesDroppedOnTool?: () => void }) {
   const clearFiles = useCallback(() => {
     setFilePaths([]);
     setResult(null);
+    setProgress(null);
     setErrorMsg(null);
     setPdfPageCount(null);
   }, []);
@@ -268,6 +285,7 @@ export function useFileTools(options?: { onFilesDroppedOnTool?: () => void }) {
         setErrorMsg(String(err));
       } finally {
         setIsBusy(false);
+        setProgress(null);
       }
     },
     [filePaths]
@@ -289,6 +307,7 @@ export function useFileTools(options?: { onFilesDroppedOnTool?: () => void }) {
         setErrorMsg(String(err));
       } finally {
         setIsBusy(false);
+        setProgress(null);
       }
     },
     [filePaths]
@@ -310,6 +329,7 @@ export function useFileTools(options?: { onFilesDroppedOnTool?: () => void }) {
         setErrorMsg(String(err));
       } finally {
         setIsBusy(false);
+        setProgress(null);
       }
     },
     [filePaths]
@@ -333,6 +353,7 @@ export function useFileTools(options?: { onFilesDroppedOnTool?: () => void }) {
         setErrorMsg(String(err));
       } finally {
         setIsBusy(false);
+        setProgress(null);
       }
     },
     [filePaths]
@@ -351,6 +372,7 @@ export function useFileTools(options?: { onFilesDroppedOnTool?: () => void }) {
       setErrorMsg(String(err));
     } finally {
       setIsBusy(false);
+      setProgress(null);
     }
   }, [filePaths]);
 
@@ -370,6 +392,7 @@ export function useFileTools(options?: { onFilesDroppedOnTool?: () => void }) {
         setErrorMsg(String(err));
       } finally {
         setIsBusy(false);
+        setProgress(null);
       }
     },
     [filePaths]
@@ -382,6 +405,7 @@ export function useFileTools(options?: { onFilesDroppedOnTool?: () => void }) {
     isDragOver,
     isBusy,
     result,
+    progress,
     errorMsg,
     pdfPageCount,
     loadFilesFromExternal,

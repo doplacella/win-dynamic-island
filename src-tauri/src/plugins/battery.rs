@@ -13,14 +13,15 @@ static BATTERY_LIVE_IN_ULTRA: AtomicBool = AtomicBool::new(false);
 pub fn set_battery_live_in_ultra(enabled: bool) {
     BATTERY_LIVE_IN_ULTRA.store(enabled, Ordering::SeqCst);
 }
-use windows::core::{w, BSTR, GUID, VARIANT};
+use windows::core::{w, BSTR, GUID, PCWSTR, VARIANT};
 use windows::Win32::Devices::Display::{
     DestroyPhysicalMonitors, GetMonitorBrightness, GetNumberOfPhysicalMonitorsFromHMONITOR,
     GetPhysicalMonitorsFromHMONITOR, SetMonitorBrightness, PHYSICAL_MONITOR,
 };
 use windows::Win32::Foundation::{BOOL, HWND, LPARAM, LocalFree, HLOCAL, RECT};
 use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, GetDC, ReleaseDC, HDC, HMONITOR,
+    CreateDCW, DeleteDC, EnumDisplayMonitors, GetDC, GetMonitorInfoW, ReleaseDC, HDC, HMONITOR,
+    MONITORINFO, MONITORINFOEXW,
 };
 
 #[link(name = "gdi32")]
@@ -392,16 +393,41 @@ unsafe fn apply_software_gamma_brightness(percent: u8) -> Result<(), String> {
         ramp[2][i] = val;
     }
 
-    let desktop_hwnd = HWND(std::ptr::null_mut());
-    let hdc = GetDC(desktop_hwnd);
-    if hdc.0.is_null() {
-        return Err("Impossibile accedere al contesto grafico del display".to_string());
+    // Applica la rampa gamma a tutti i monitor collegati tramite CreateDCW per dispositivo
+    let mut applied_any = false;
+    for hmon in enumerate_all_hmonitors() {
+        let mut info = MONITORINFOEXW::default();
+        info.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
+        if !GetMonitorInfoW(hmon, (&mut info as *mut MONITORINFOEXW).cast::<MONITORINFO>()).as_bool() {
+            continue;
+        }
+        let hdc = CreateDCW(
+            w!("DISPLAY"),
+            PCWSTR(info.szDevice.as_ptr()),
+            PCWSTR::null(),
+            None,
+        );
+        if hdc.0.is_null() {
+            continue;
+        }
+        if SetDeviceGammaRamp(hdc, ramp.as_ptr() as *const c_void).as_bool() {
+            applied_any = true;
+        }
+        let _ = DeleteDC(hdc);
     }
 
-    let ok = SetDeviceGammaRamp(hdc, ramp.as_ptr() as *const c_void).as_bool();
-    let _ = ReleaseDC(desktop_hwnd, hdc);
+    // Fallback al contesto desktop principale se nessun DC per singolo monitor è riuscito
+    if !applied_any {
+        let desktop_hwnd = HWND(std::ptr::null_mut());
+        let hdc = GetDC(desktop_hwnd);
+        if hdc.0.is_null() {
+            return Err("Impossibile accedere al contesto grafico del display".to_string());
+        }
+        applied_any = SetDeviceGammaRamp(hdc, ramp.as_ptr() as *const c_void).as_bool();
+        let _ = ReleaseDC(desktop_hwnd, hdc);
+    }
 
-    if ok {
+    if applied_any {
         SOFTWARE_BRIGHTNESS_PERCENT.store(clamped, Ordering::SeqCst);
         SOFTWARE_BRIGHTNESS_ACTIVE.store(clamped < 100, Ordering::SeqCst);
         Ok(())

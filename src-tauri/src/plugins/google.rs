@@ -21,7 +21,39 @@ use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 const GOOGLE_AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const GOOGLE_USERINFO_URL: &str = "https://www.googleapis.com/oauth2/v2/userinfo";
-const CALENDAR_EVENTS_URL: &str = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+const CALENDAR_LIST_URL: &str = "https://www.googleapis.com/calendar/v3/users/me/calendarList";
+const CALENDAR_EVENTS_BASE_URL: &str = "https://www.googleapis.com/calendar/v3/calendars";
+
+fn encode_path_segment(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for b in raw.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char);
+            }
+            _ => {
+                out.push('%');
+                out.push_str(&format!("{b:02X}"));
+            }
+        }
+    }
+    out
+}
+
+fn calendar_events_url(calendar_id: &str) -> String {
+    format!(
+        "{CALENDAR_EVENTS_BASE_URL}/{}/events",
+        encode_path_segment(calendar_id)
+    )
+}
+
+fn sanitize_calendar_id(raw: Option<&str>) -> String {
+    let clean = raw.map(str::trim).filter(|s| !s.is_empty());
+    match clean {
+        Some(id) if !id.contains("..") => id.to_string(),
+        _ => "primary".to_string(),
+    }
+}
 const DRIVE_FILES_URL: &str = "https://www.googleapis.com/drive/v3/files";
 const DRIVE_SHARED_DRIVES_URL: &str = "https://www.googleapis.com/drive/v3/drives";
 const PEOPLE_CONNECTIONS_URL: &str = "https://people.googleapis.com/v1/people/me/connections";
@@ -64,10 +96,24 @@ struct GoogleUserProfile {
     display_name: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CalendarListItem {
+    pub id: String,
+    pub summary: String,
+    pub background_color: Option<String>,
+    pub primary: bool,
+    pub access_role: String,
+    pub selected: bool,
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct CalendarEventItem {
     pub id: String,
+    pub calendar_id: String,
+    pub calendar_name: Option<String>,
+    pub calendar_color: Option<String>,
     pub title: String,
     pub date_iso: String,
     pub end_date_iso: String,
@@ -118,6 +164,9 @@ pub struct GoogleWorkspacePayload {
     pub auth_in_progress: bool,
     pub last_error: Option<String>,
     pub events: Vec<CalendarEventItem>,
+    pub calendars: Vec<CalendarListItem>,
+    pub enabled_calendar_ids: Option<Vec<String>>,
+    pub has_calendar_list_access: bool,
     pub recent_files: Vec<DriveFileItem>,
     pub shared_drives: Vec<SharedDriveItem>,
     pub shared_drives_count: usize,
@@ -144,6 +193,9 @@ impl Default for GoogleWorkspacePayload {
             auth_in_progress: false,
             last_error: None,
             events: Vec::new(),
+            calendars: Vec::new(),
+            enabled_calendar_ids: None,
+            has_calendar_list_access: true,
             recent_files: Vec::new(),
             shared_drives: Vec::new(),
             shared_drives_count: 0,
@@ -159,6 +211,12 @@ impl Default for GoogleWorkspacePayload {
 struct StoredDriveFilter {
     include_shared_drives: Option<bool>,
     enabled_shared_drive_ids: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct StoredCalendarFilter {
+    enabled_calendar_ids: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -193,7 +251,9 @@ pub struct GoogleState {
     pub contacts: Arc<Mutex<GoogleContactsPayload>>,
     tokens: Arc<Mutex<Option<StoredTokens>>>,
     drive_filter: Arc<Mutex<StoredDriveFilter>>,
+    calendar_filter: Arc<Mutex<StoredCalendarFilter>>,
     filter_path: PathBuf,
+    calendar_filter_path: PathBuf,
     token_path: PathBuf,
     creds_path: PathBuf,
     contacts_path: PathBuf,
@@ -321,6 +381,24 @@ async fn fetch_google_userinfo(
         picture_url,
         display_name,
     })
+}
+
+#[derive(Deserialize)]
+struct UserCalendarsResponse {
+    items: Option<Vec<RawUserCalendar>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawUserCalendar {
+    id: String,
+    summary: Option<String>,
+    summary_override: Option<String>,
+    background_color: Option<String>,
+    primary: Option<bool>,
+    access_role: Option<String>,
+    selected: Option<bool>,
+    deleted: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -688,6 +766,12 @@ fn read_drive_filter_snapshot(drive_filter: &Arc<Mutex<StoredDriveFilter>>) -> S
     drive_filter.lock().unwrap().clone()
 }
 
+fn read_calendar_filter_snapshot(
+    cal_filter: &Arc<Mutex<StoredCalendarFilter>>,
+) -> StoredCalendarFilter {
+    cal_filter.lock().unwrap().clone()
+}
+
 fn save_userinfo_to_tokens(
     tokens: &Arc<Mutex<Option<StoredTokens>>>,
     token_path: &PathBuf,
@@ -727,12 +811,13 @@ fn save_userinfo_to_tokens(
 }
 
 type DriveFilesFetchResult = Result<(Vec<DriveFileItem>, Vec<SharedDriveItem>), String>;
+type CalendarFetchResult = Result<(Vec<CalendarEventItem>, Vec<CalendarListItem>, bool), String>;
 
 fn apply_workspace_update(
     payload: &Arc<Mutex<GoogleWorkspacePayload>>,
     profile: GoogleUserProfile,
     token_project_number: Option<String>,
-    events_res: Option<Result<Vec<CalendarEventItem>, String>>,
+    events_res: Option<CalendarFetchResult>,
     files_res: Option<DriveFilesFetchResult>,
     gmail_res: Option<Result<u32, GmailFetchError>>,
     has_gmail_scope: bool,
@@ -749,8 +834,10 @@ fn apply_workspace_update(
 
     if let Some(res) = events_res {
         match res {
-            Ok(ev) => {
+            Ok((ev, cals, has_list_access)) => {
                 guard.events = ev;
+                guard.calendars = cals;
+                guard.has_calendar_list_access = has_list_access;
                 guard.last_error = None;
             }
             Err(e) => {
@@ -877,6 +964,7 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
     let token_path = data_dir.join("google_oauth.json");
     let creds_path = data_dir.join("google_client_config.json");
     let filter_path = data_dir.join("google_drive_filter.json");
+    let calendar_filter_path = data_dir.join("google_calendar_filter.json");
     let contacts_path = data_dir.join("google_contacts_cache.json");
 
     let mut initial_tokens: Option<StoredTokens> = fs::read_to_string(&token_path)
@@ -894,6 +982,10 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
     }
 
     let initial_filter: StoredDriveFilter = fs::read_to_string(&filter_path)
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default();
+    let initial_cal_filter: StoredCalendarFilter = fs::read_to_string(&calendar_filter_path)
         .ok()
         .and_then(|raw| serde_json::from_str(&raw).ok())
         .unwrap_or_default();
@@ -935,6 +1027,7 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
         authenticated: initial_tokens.is_some(),
         can_write_calendar: true,
         has_gmail_access: initial_has_gmail,
+        enabled_calendar_ids: initial_cal_filter.enabled_calendar_ids.clone(),
         token_project_number: initial_token_proj,
         email: initial_tokens.as_ref().and_then(|t| t.email.clone()),
         picture_url: initial_tokens.as_ref().and_then(|t| t.picture_url.clone()),
@@ -949,6 +1042,7 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
     let contacts = Arc::new(Mutex::new(initial_contacts));
     let tokens = Arc::new(Mutex::new(initial_tokens));
     let drive_filter = Arc::new(Mutex::new(initial_filter));
+    let calendar_filter = Arc::new(Mutex::new(initial_cal_filter));
     let contacts_dirty = Arc::new(AtomicBool::new(initial_contacts_stale));
     let refresh_notify = Arc::new(Notify::new());
 
@@ -957,6 +1051,7 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
     let contacts_clone = contacts.clone();
     let tokens_clone = tokens.clone();
     let filter_clone = drive_filter.clone();
+    let cal_filter_clone = calendar_filter.clone();
     let token_path_clone = token_path.clone();
     let creds_path_clone = creds_path.clone();
     let contacts_path_clone = contacts_path.clone();
@@ -1038,9 +1133,17 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
 
                         let has_gmail_scope =
                             token_grants_gmail_scope(tok.granted_scopes.as_deref());
+                        let cal_filter_snapshot = read_calendar_filter_snapshot(&cal_filter_clone);
                         let (events_res, files_res, gmail_res) = if paused {
                             let ev_opt = if live_cal {
-                                Some(fetch_calendar_events(&client, &access_token).await)
+                                Some(
+                                    fetch_calendar_events(
+                                        &client,
+                                        &access_token,
+                                        &cal_filter_snapshot,
+                                    )
+                                    .await,
+                                )
                             } else {
                                 None
                             };
@@ -1053,7 +1156,11 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                         } else {
                             let filter_snapshot = read_drive_filter_snapshot(&filter_clone);
                             let (ev, fl) = tokio::join!(
-                                fetch_calendar_events(&client, &access_token),
+                                fetch_calendar_events(
+                                    &client,
+                                    &access_token,
+                                    &cal_filter_snapshot,
+                                ),
                                 fetch_drive_files(&client, &access_token, &filter_snapshot)
                             );
                             let gm_opt = if has_gmail_scope {
@@ -1166,7 +1273,9 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
         contacts,
         tokens,
         drive_filter,
+        calendar_filter,
         filter_path,
+        calendar_filter_path,
         token_path,
         creds_path,
         contacts_path,
@@ -1238,39 +1347,97 @@ async fn ensure_valid_token(
     Ok(tokens.access_token.clone())
 }
 
-async fn fetch_calendar_events(
+fn fallback_primary_calendar() -> CalendarListItem {
+    CalendarListItem {
+        id: "primary".to_string(),
+        summary: "Principale".to_string(),
+        background_color: Some("#6366f1".to_string()),
+        primary: true,
+        access_role: "owner".to_string(),
+        selected: true,
+    }
+}
+
+async fn fetch_user_calendars(
     client: &reqwest::Client,
     access_token: &str,
+) -> (Vec<CalendarListItem>, bool) {
+    let Ok(resp) = client
+        .get(CALENDAR_LIST_URL)
+        .bearer_auth(access_token)
+        .query(&[("minAccessRole", "reader"), ("maxResults", "50")])
+        .send()
+        .await
+    else {
+        return (vec![fallback_primary_calendar()], true);
+    };
+
+    let status = resp.status();
+    if status.as_u16() == 403 || status.as_u16() == 401 {
+        return (vec![fallback_primary_calendar()], false);
+    }
+    if !status.is_success() {
+        return (vec![fallback_primary_calendar()], true);
+    }
+
+    let Ok(parsed) = resp.json::<UserCalendarsResponse>().await else {
+        return (vec![fallback_primary_calendar()], true);
+    };
+
+    let mut list: Vec<CalendarListItem> = parsed
+        .items
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|c| !c.deleted.unwrap_or(false))
+        .map(|c| {
+            let summary = c
+                .summary_override
+                .or(c.summary)
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| c.id.clone());
+            let primary = c.primary.unwrap_or(false);
+            CalendarListItem {
+                id: c.id,
+                summary,
+                background_color: c.background_color.filter(|s| !s.trim().is_empty()),
+                primary,
+                access_role: c.access_role.unwrap_or_else(|| "reader".to_string()),
+                selected: c.selected.unwrap_or(primary),
+            }
+        })
+        .collect();
+
+    if list.is_empty() {
+        return (vec![fallback_primary_calendar()], true);
+    }
+
+    list.sort_by(|a, b| {
+        b.primary
+            .cmp(&a.primary)
+            .then_with(|| a.summary.to_lowercase().cmp(&b.summary.to_lowercase()))
+    });
+
+    (list, true)
+}
+
+async fn fetch_events_for_single_calendar(
+    client: &reqwest::Client,
+    access_token: &str,
+    cal: &CalendarListItem,
+    time_min_utc: &str,
+    time_max_utc: &str,
+    now_local: DateTime<Local>,
+    today_naive: NaiveDate,
+    today_iso: &str,
 ) -> Result<Vec<CalendarEventItem>, String> {
-    let now_local = Local::now();
-    let today_naive = now_local.date_naive();
-    let today_iso = today_naive.format("%Y-%m-%d").to_string();
-
-    // Carica da inizio mese corrente fino a +60 giorni per popolare sia lista oggi sia vista mese/settimana
-    let month_start_naive = NaiveDate::from_ymd_opt(
-        chrono::Datelike::year(&today_naive),
-        chrono::Datelike::month(&today_naive),
-        1,
-    )
-    .unwrap_or(today_naive)
-    .and_hms_opt(0, 0, 0)
-    .unwrap();
-
-    let time_min_utc = Local
-        .from_local_datetime(&month_start_naive)
-        .single()
-        .map(|dt| dt.with_timezone(&Utc))
-        .unwrap_or_else(Utc::now)
-        .to_rfc3339();
-
-    let time_max_utc = (Utc::now() + chrono::Duration::days(60)).to_rfc3339();
-
+    let url = calendar_events_url(&cal.id);
     let resp = client
-        .get(CALENDAR_EVENTS_URL)
+        .get(&url)
         .bearer_auth(access_token)
         .query(&[
-            ("timeMin", time_min_utc.as_str()),
-            ("timeMax", time_max_utc.as_str()),
+            ("timeMin", time_min_utc),
+            ("timeMax", time_max_utc),
             ("maxResults", "100"),
             ("singleEvents", "true"),
             ("orderBy", "startTime"),
@@ -1344,8 +1511,8 @@ async fn fetch_calendar_events(
                                 )
                             }
                             _ => (
-                                today_iso.clone(),
-                                today_iso.clone(),
+                                today_iso.to_string(),
+                                today_iso.to_string(),
                                 "In programma".to_string(),
                                 None,
                                 false,
@@ -1361,7 +1528,6 @@ async fn fetch_calendar_events(
 
                         match start_parsed {
                             Some(sd) => {
-                                // Google Calendar usa end.date esclusivo per eventi giornata intera
                                 let ed_inclusive = e_opt
                                     .as_ref()
                                     .and_then(|e| e.date.as_deref())
@@ -1388,8 +1554,8 @@ async fn fetch_calendar_events(
                                 )
                             }
                             None => (
-                                today_iso.clone(),
-                                today_iso.clone(),
+                                today_iso.to_string(),
+                                today_iso.to_string(),
                                 "Tutto il giorno".to_string(),
                                 None,
                                 true,
@@ -1398,8 +1564,8 @@ async fn fetch_calendar_events(
                         }
                     }
                     _ => (
-                        today_iso.clone(),
-                        today_iso.clone(),
+                        today_iso.to_string(),
+                        today_iso.to_string(),
                         "In programma".to_string(),
                         None,
                         false,
@@ -1409,6 +1575,13 @@ async fn fetch_calendar_events(
 
             CalendarEventItem {
                 id: ev.id,
+                calendar_id: if cal.primary {
+                    "primary".to_string()
+                } else {
+                    cal.id.clone()
+                },
+                calendar_name: Some(cal.summary.clone()),
+                calendar_color: cal.background_color.clone(),
                 title,
                 date_iso,
                 end_date_iso,
@@ -1423,6 +1596,99 @@ async fn fetch_calendar_events(
         .collect();
 
     Ok(events)
+}
+
+async fn fetch_calendar_events(
+    client: &reqwest::Client,
+    access_token: &str,
+    filter: &StoredCalendarFilter,
+) -> CalendarFetchResult {
+    let now_local = Local::now();
+    let today_naive = now_local.date_naive();
+    let today_iso = today_naive.format("%Y-%m-%d").to_string();
+
+    let month_start_naive = NaiveDate::from_ymd_opt(
+        chrono::Datelike::year(&today_naive),
+        chrono::Datelike::month(&today_naive),
+        1,
+    )
+    .unwrap_or(today_naive)
+    .and_hms_opt(0, 0, 0)
+    .unwrap();
+
+    let time_min_utc = Local
+        .from_local_datetime(&month_start_naive)
+        .single()
+        .map(|dt| dt.with_timezone(&Utc))
+        .unwrap_or_else(Utc::now)
+        .to_rfc3339();
+
+    let time_max_utc = (Utc::now() + chrono::Duration::days(60)).to_rfc3339();
+
+    let (calendars, has_list_access) = fetch_user_calendars(client, access_token).await;
+
+    let active_calendars: Vec<&CalendarListItem> = match filter.enabled_calendar_ids.as_ref() {
+        Some(ids) => calendars
+            .iter()
+            .filter(|c| ids.iter().any(|id| id == &c.id || (c.primary && id == "primary")))
+            .collect(),
+        None => {
+            let sel: Vec<&CalendarListItem> = calendars.iter().filter(|c| c.selected || c.primary).collect();
+            if sel.is_empty() {
+                calendars.iter().take(1).collect()
+            } else {
+                sel
+            }
+        }
+    };
+
+    if active_calendars.is_empty() {
+        return Ok((Vec::new(), calendars, has_list_access));
+    }
+
+    let mut all_events: Vec<CalendarEventItem> = Vec::new();
+    let mut first_err: Option<String> = None;
+    let mut any_ok = false;
+
+    for cal in active_calendars.into_iter().take(12) {
+        match fetch_events_for_single_calendar(
+            client,
+            access_token,
+            cal,
+            &time_min_utc,
+            &time_max_utc,
+            now_local,
+            today_naive,
+            &today_iso,
+        )
+        .await
+        {
+            Ok(mut evs) => {
+                any_ok = true;
+                all_events.append(&mut evs);
+            }
+            Err(e) => {
+                if first_err.is_none() {
+                    first_err = Some(e);
+                }
+            }
+        }
+    }
+
+    if !any_ok {
+        if let Some(err) = first_err {
+            return Err(err);
+        }
+    }
+
+    all_events.sort_by(|a, b| {
+        a.date_iso
+            .cmp(&b.date_iso)
+            .then_with(|| b.is_all_day.cmp(&a.is_all_day))
+            .then_with(|| a.time_range.cmp(&b.time_range))
+    });
+
+    Ok((all_events, calendars, has_list_access))
 }
 
 async fn fetch_shared_drives_list(
@@ -1688,6 +1954,8 @@ pub fn open_external_url(url: &str) {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateCalendarEventInput {
+    #[serde(default)]
+    pub calendar_id: Option<String>,
     pub title: String,
     pub date_iso: String,
     pub start_time: Option<String>,
@@ -1703,6 +1971,7 @@ pub async fn create_google_calendar_event(
     state: State<'_, GoogleState>,
 ) -> Result<CalendarEventItem, String> {
     let CreateCalendarEventInput {
+        calendar_id,
         title,
         date_iso,
         start_time,
@@ -1710,6 +1979,7 @@ pub async fn create_google_calendar_event(
         is_all_day,
         add_google_meet,
     } = input;
+    let target_cal_id = sanitize_calendar_id(calendar_id.as_deref());
     let clean_title = title.trim().to_string();
     if clean_title.is_empty() {
         return Err("Inserisci il titolo dell'evento.".to_string());
@@ -1822,8 +2092,9 @@ pub async fn create_google_calendar_event(
         });
     }
 
+    let create_url = calendar_events_url(&target_cal_id);
     let mut req_builder = client
-        .post(CALENDAR_EVENTS_URL)
+        .post(&create_url)
         .bearer_auth(&access_token)
         .json(&body);
 
@@ -1849,8 +2120,19 @@ pub async fn create_google_calendar_event(
     }
 
     let created_raw: RawCalendarEvent = resp.json().await.map_err(|e| e.to_string())?;
+    let (cal_name_opt, cal_color_opt) = {
+        let g = state.payload.lock().unwrap();
+        g.calendars
+            .iter()
+            .find(|c| c.id == target_cal_id || (c.primary && target_cal_id == "primary"))
+            .map(|c| (Some(c.summary.clone()), c.background_color.clone()))
+            .unwrap_or((None, None))
+    };
     let created_item = CalendarEventItem {
         id: created_raw.id,
+        calendar_id: target_cal_id,
+        calendar_name: cal_name_opt,
+        calendar_color: cal_color_opt,
         title: created_raw.summary.unwrap_or(clean_title),
         date_iso: parsed_date.format("%Y-%m-%d").to_string(),
         end_date_iso: end_date_iso_out,
@@ -1885,6 +2167,8 @@ pub async fn create_google_calendar_event(
 #[serde(rename_all = "camelCase")]
 pub struct UpdateCalendarEventInput {
     pub event_id: String,
+    #[serde(default)]
+    pub calendar_id: Option<String>,
     pub title: String,
     pub date_iso: String,
     pub start_time: Option<String>,
@@ -1914,6 +2198,7 @@ pub async fn update_google_calendar_event(
 ) -> Result<CalendarEventItem, String> {
     let UpdateCalendarEventInput {
         event_id,
+        calendar_id,
         title,
         date_iso,
         start_time,
@@ -1921,6 +2206,7 @@ pub async fn update_google_calendar_event(
         is_all_day,
     } = input;
     let clean_id = validate_calendar_event_id(&event_id)?;
+    let target_cal_id = sanitize_calendar_id(calendar_id.as_deref());
     let clean_title = title.trim().to_string();
     if clean_title.is_empty() {
         return Err("Inserisci il titolo dell'evento.".to_string());
@@ -2008,7 +2294,7 @@ pub async fn update_google_calendar_event(
         "start": start_obj,
         "end": end_obj,
     });
-    let url = format!("{CALENDAR_EVENTS_URL}/{clean_id}");
+    let url = format!("{}/{clean_id}", calendar_events_url(&target_cal_id));
     let resp = client
         .patch(&url)
         .bearer_auth(&access_token)
@@ -2036,8 +2322,19 @@ pub async fn update_google_calendar_event(
     }
 
     let updated_raw: RawCalendarEvent = resp.json().await.map_err(|e| e.to_string())?;
+    let (cal_name_opt, cal_color_opt) = {
+        let g = state.payload.lock().unwrap();
+        g.calendars
+            .iter()
+            .find(|c| c.id == target_cal_id || (c.primary && target_cal_id == "primary"))
+            .map(|c| (Some(c.summary.clone()), c.background_color.clone()))
+            .unwrap_or((None, None))
+    };
     let updated_item = CalendarEventItem {
         id: updated_raw.id,
+        calendar_id: target_cal_id,
+        calendar_name: cal_name_opt,
+        calendar_color: cal_color_opt,
         title: updated_raw.summary.unwrap_or(clean_title),
         date_iso: parsed_date.format("%Y-%m-%d").to_string(),
         end_date_iso: end_date_iso_out,
@@ -2073,10 +2370,12 @@ pub async fn update_google_calendar_event(
 #[tauri::command]
 pub async fn delete_google_calendar_event(
     event_id: String,
+    calendar_id: Option<String>,
     app: AppHandle,
     state: State<'_, GoogleState>,
 ) -> Result<(), String> {
     let clean_id = validate_calendar_event_id(&event_id)?;
+    let target_cal_id = sanitize_calendar_id(calendar_id.as_deref());
     let mut tok = read_tokens_snapshot(&state.tokens)
         .ok_or_else(|| "Account Google non collegato.".to_string())?;
 
@@ -2108,7 +2407,7 @@ pub async fn delete_google_calendar_event(
     )
     .await?;
 
-    let url = format!("{CALENDAR_EVENTS_URL}/{clean_id}");
+    let url = format!("{}/{clean_id}", calendar_events_url(&target_cal_id));
     let resp = client
         .delete(&url)
         .bearer_auth(&access_token)
@@ -2806,6 +3105,28 @@ pub fn set_google_shared_drive_filter(
 }
 
 #[tauri::command]
+pub fn set_google_calendar_filter(
+    enabled_calendar_ids: Option<Vec<String>>,
+    app: AppHandle,
+    state: State<'_, GoogleState>,
+) {
+    let next_filter = StoredCalendarFilter {
+        enabled_calendar_ids: enabled_calendar_ids.clone(),
+    };
+    if let Ok(json) = serde_json::to_string_pretty(&next_filter) {
+        let _ = fs::write(&state.calendar_filter_path, json);
+    }
+    *state.calendar_filter.lock().unwrap() = next_filter;
+    let ws_snap = {
+        let mut guard = state.payload.lock().unwrap();
+        guard.enabled_calendar_ids = enabled_calendar_ids;
+        guard.clone()
+    };
+    let _ = app.emit("google:update", &ws_snap);
+    state.refresh_notify.notify_one();
+}
+
+#[tauri::command]
 pub fn open_browser_url(url: String) {
     if url.starts_with("https://") || url.starts_with("http://") {
         open_external_url(&url);
@@ -2861,6 +3182,7 @@ pub async fn start_google_oauth(
 
     let scopes = [
         "https://www.googleapis.com/auth/calendar.events",
+        "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
         "https://www.googleapis.com/auth/drive.metadata.readonly",
         "https://www.googleapis.com/auth/contacts.readonly",
         "https://www.googleapis.com/auth/gmail.readonly",

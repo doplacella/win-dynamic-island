@@ -81,6 +81,8 @@ export const UtilitiesSystemSettings: React.FC<{ ctx: SettingsSectionsContext }>
     quickActionError,
     quickBusyAction,
     toggleBluetooth,
+    toggleWifi,
+    toggleAirplaneMode,
     emptyRecycleBin,
     runSystemAction
   } = ctx;
@@ -1585,7 +1587,7 @@ export const UtilitiesSystemSettings: React.FC<{ ctx: SettingsSectionsContext }>
               <div>
                 <h1 className="text-lg font-bold">Azioni Rapide & Connettività</h1>
                 <p className="text-xs opacity-65">
-                  Controlla Bluetooth, spegnimento display, blocco PC, sospensione, riavvio e svuotamento del Cestino.
+                  Controlla Bluetooth, Wi-Fi, Modalità Aereo, spegnimento display, blocco PC, sospensione, riavvio e svuotamento del Cestino.
                 </p>
               </div>
               <button
@@ -1617,6 +1619,49 @@ export const UtilitiesSystemSettings: React.FC<{ ctx: SettingsSectionsContext }>
                   className="cursor-pointer disabled:opacity-40"
                 >
                   <ToggleSwitch checked={quickActions.bluetoothEnabled} />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">Adattatore Wi-Fi</div>
+                  <div className="text-[11px] opacity-60">
+                    {!quickActions.wifiAvailable
+                      ? "Nessun adattatore Wi-Fi rilevato"
+                      : quickActions.wifiEnabled
+                      ? "Attivo"
+                      : "Disattivato"}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={!quickActions.wifiAvailable || quickBusyAction === "wifi"}
+                  onClick={toggleWifi}
+                  className="cursor-pointer disabled:opacity-40"
+                >
+                  <ToggleSwitch checked={Boolean(quickActions.wifiEnabled)} />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">Modalità Aereo (radio wireless)</div>
+                  <div className="text-[11px] opacity-60">
+                    {quickActions.airplaneModeActive
+                      ? "Tutte le radio wireless disattivate"
+                      : "Attiva per spegnere insieme Wi-Fi, Bluetooth e rete mobile"}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={
+                    (!quickActions.wifiAvailable && !quickActions.bluetoothAvailable) ||
+                    quickBusyAction === "airplane"
+                  }
+                  onClick={toggleAirplaneMode}
+                  className="cursor-pointer disabled:opacity-40"
+                >
+                  <ToggleSwitch checked={Boolean(quickActions.airplaneModeActive)} />
                 </button>
               </div>
 
@@ -1667,6 +1712,8 @@ export const UtilitiesSystemSettings: React.FC<{ ctx: SettingsSectionsContext }>
                   {(
                     [
                       { id: "bluetooth", label: "Bluetooth" },
+                      { id: "wifi", label: "Wi-Fi" },
+                      { id: "airplane", label: "Modalità Aereo" },
                       { id: "display_off", label: "Spegni Display" },
                       { id: "lock", label: "Blocca PC" },
                       { id: "recycle", label: "Svuota Cestino" },

@@ -112,6 +112,7 @@ export interface SettingsSectionsContext {
   ) => void;
   calendarPrefs: CalendarPreferences;
   updateCalendarPrefs: (patch: Partial<CalendarPreferences>) => void;
+  toggleSingleCalendar: (calendarId: string) => void;
   drivePrefs: DrivePreferences;
   updateDrivePrefs: (patch: Partial<DrivePreferences>) => void;
   recentFiles: RecentFilesStatePayload;
@@ -212,6 +213,8 @@ export interface SettingsSectionsContext {
   quickActionError: string | null;
   quickBusyAction: string | null;
   toggleBluetooth: () => Promise<void>;
+  toggleWifi: () => Promise<void>;
+  toggleAirplaneMode: () => Promise<void>;
   emptyRecycleBin: () => Promise<void>;
   runSystemAction: (action: string) => Promise<void>;
   sysmon: SysMonPayload | null;

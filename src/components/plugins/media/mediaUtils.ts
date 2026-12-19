@@ -14,5 +14,11 @@ export function formatOffsetLabel(offsetMs: number): string {
 export function isHlsStreamUrl(url: string | undefined | null): boolean {
   if (!url) return false;
   const low = url.trim().toLowerCase();
-  return low.includes(".m3u8") || low.includes(".pls") || low.endsWith(".asx");
+  return low.includes(".m3u8");
+}
+
+export function isLegacyPlaylistUrl(url: string | undefined | null): boolean {
+  if (!url) return false;
+  const low = url.trim().toLowerCase();
+  return low.includes(".pls") || low.endsWith(".asx");
 }

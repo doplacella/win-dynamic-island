@@ -26,6 +26,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
     launchMeetingPlatform,
     calendarPrefs,
     updateCalendarPrefs,
+    toggleSingleCalendar,
     drivePrefs,
     updateDrivePrefs,
     recentFiles,
@@ -554,6 +555,60 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                   ))}
                 </div>
               </div>
+
+              {google.authenticated && (
+                <div className="space-y-2.5 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                  <div>
+                    <div className="text-xs font-semibold">
+                      Calendari secondari visibili
+                    </div>
+                    <div className="text-[11px] opacity-60">
+                      Scegli quali calendari Google mostrare insieme al calendario principale.
+                    </div>
+                  </div>
+                  {google.hasCalendarListAccess === false && (
+                    <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-2.5 py-1.5 text-[10.5px] font-medium text-amber-900 dark:text-amber-200">
+                      Permesso elenco calendari non ancora concesso: premi <span className="font-bold">Ricollega</span> dal pulsante Google in alto a sinistra per mostrare anche i calendari secondari.
+                    </div>
+                  )}
+                  {(google.calendars ?? []).length > 0 && (
+                    <div className="space-y-1.5">
+                      {(google.calendars ?? []).map((cal) => {
+                        const keyId = cal.primary ? "primary" : cal.id;
+                        const activeIds = google.enabledCalendarIds;
+                        const checked =
+                          activeIds === null || activeIds === undefined
+                            ? cal.selected || cal.primary
+                            : activeIds.includes(cal.id) || (cal.primary && activeIds.includes("primary"));
+                        return (
+                          <button
+                            key={cal.id}
+                            type="button"
+                            onClick={() => toggleSingleCalendar(keyId)}
+                            className="flex w-full items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-zinc-50/70 px-3 py-2 text-left transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950/60 dark:hover:bg-zinc-800/70 cursor-pointer"
+                          >
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span
+                                style={{ backgroundColor: cal.backgroundColor || "#6366f1" }}
+                                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              />
+                              <span className="truncate text-xs font-semibold">
+                                {cal.summary}
+                              </span>
+                              {cal.primary && (
+                                <span className="shrink-0 rounded bg-indigo-500/15 px-1.5 py-0.2 text-[9px] font-bold text-indigo-700 dark:text-indigo-300">
+                                  Principale
+                                </span>
+                              )}
+                            </div>
+                            <ToggleSwitch checked={checked} size="sm" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
 
             </section>
           </div>

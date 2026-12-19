@@ -19,6 +19,9 @@ const EMPTY_GOOGLE_STATE: GoogleWorkspacePayload = {
   authInProgress: false,
   lastError: null,
   events: [],
+  calendars: [],
+  enabledCalendarIds: null,
+  hasCalendarListAccess: true,
   recentFiles: [],
   sharedDrives: [],
   sharedDrivesCount: 0,
@@ -158,9 +161,26 @@ export function useGoogleWorkspace() {
     []
   );
 
-  const deleteCalendarEvent = useCallback(async (eventId: string): Promise<void> => {
-    await invoke("delete_google_calendar_event", { eventId });
+  const syncCalendarFilter = useCallback((enabledCalendarIds: string[] | null) => {
+    setIsSyncing(true);
+    invoke("set_google_calendar_filter", {
+      enabledCalendarIds,
+    })
+      .catch(console.error)
+      .finally(() => {
+        window.setTimeout(() => setIsSyncing(false), 600);
+      });
   }, []);
+
+  const deleteCalendarEvent = useCallback(
+    async (eventId: string, calendarId?: string | null): Promise<void> => {
+      await invoke("delete_google_calendar_event", {
+        eventId,
+        calendarId: calendarId ?? null,
+      });
+    },
+    []
+  );
 
   return {
     google,
@@ -171,6 +191,7 @@ export function useGoogleWorkspace() {
     resetLocalCredentials,
     refreshGoogle,
     syncSharedDriveFilter,
+    syncCalendarFilter,
     createCalendarEvent,
     updateCalendarEvent,
     deleteCalendarEvent,

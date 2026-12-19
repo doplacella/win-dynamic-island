@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Hls from "hls.js";
 import { invoke } from "@tauri-apps/api/core";
+import { isHlsStreamUrl } from "../components/plugins/media/mediaUtils";
 import { listen } from "@tauri-apps/api/event";
 import {
   LyricsPayload,
@@ -45,6 +47,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
   const [radioLivePositionMs, setRadioLivePositionMs] = useState<number>(0);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const hlsRef = useRef<Hls | null>(null);
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
   const didAutoSyncIconsRef = useRef(false);
@@ -376,16 +379,34 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     return audio;
   }, [clearConnectTimer]);
 
+  const destroyHls = useCallback(() => {
+    if (hlsRef.current) {
+      try {
+        hlsRef.current.destroy();
+      } catch {
+        // Ignora errori di teardown HLS
+      }
+      hlsRef.current = null;
+    }
+  }, []);
+
   const releaseStreamBuffer = useCallback(() => {
     clearConnectTimer();
     switchingCandidateRef.current = false;
     currentAttemptUrlRef.current = "";
+    destroyHls();
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.removeAttribute("src");
       audioRef.current.load();
     }
-  }, [clearConnectTimer]);
+  }, [clearConnectTimer, destroyHls]);
+
+  useEffect(() => {
+    return () => {
+      destroyHls();
+    };
+  }, [destroyHls]);
 
   const pauseRadio = useCallback(() => {
     attemptTokenRef.current += 1;
@@ -421,8 +442,9 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       triedUrlsRef.current.add(streamUrl.toLowerCase());
       currentAttemptUrlRef.current = streamUrl;
       switchingCandidateRef.current = true;
+      destroyHls();
       audio.pause();
-      audio.src = streamUrl;
+      audio.removeAttribute("src");
       audio.volume = Math.max(0, Math.min(1, prefsRef.current.volumePercent / 100));
 
       connectTimerRef.current = window.setTimeout(() => {
@@ -430,17 +452,53 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
         if (currentAttemptUrlRef.current === streamUrl) {
           onAttemptFailureRef.current(streamUrl);
         }
-      }, 9500);
+      }, 10500);
 
-      audio.play().catch(() => {
-        if (token !== attemptTokenRef.current) return;
-        if (!audio.getAttribute("src") || currentAttemptUrlRef.current !== streamUrl) {
+      const triggerPlay = () => {
+        audio.play().catch(() => {
+          if (token !== attemptTokenRef.current) return;
+          if (currentAttemptUrlRef.current !== streamUrl) {
+            return;
+          }
+          onAttemptFailureRef.current(streamUrl);
+        });
+      };
+
+      if (isHlsStreamUrl(streamUrl)) {
+        if (Hls.isSupported()) {
+          const hls = new Hls({
+            enableWorker: true,
+            lowLatencyMode: true,
+            backBufferLength: 30,
+          });
+          hlsRef.current = hls;
+          hls.on(Hls.Events.MANIFEST_PARSED, () => {
+            if (token !== attemptTokenRef.current) return;
+            triggerPlay();
+          });
+          hls.on(Hls.Events.ERROR, (_evt, data) => {
+            if (token !== attemptTokenRef.current) return;
+            if (data.fatal && currentAttemptUrlRef.current === streamUrl) {
+              onAttemptFailureRef.current(streamUrl);
+            }
+          });
+          hls.loadSource(streamUrl);
+          hls.attachMedia(audio);
+          return;
+        }
+        if (audio.canPlayType("application/vnd.apple.mpegurl")) {
+          audio.src = streamUrl;
+          triggerPlay();
           return;
         }
         onAttemptFailureRef.current(streamUrl);
-      });
+        return;
+      }
+
+      audio.src = streamUrl;
+      triggerPlay();
     },
-    [clearConnectTimer, ensureAudioElement, resetRadioMetadata]
+    [clearConnectTimer, destroyHls, ensureAudioElement, resetRadioMetadata]
   );
 
   const lookupCandidatesAndPlay = useCallback(
@@ -482,7 +540,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
           setIsPlaying(false);
           setIsBuffering(false);
           setErrorMsg(
-            `Nessun flusso MP3/AAC diretto trovato per ${station.name}: impostalo in Impostazioni (✎).`
+            `Nessun flusso MP3/AAC/HLS trovato per ${station.name}: impostalo in Impostazioni (✎).`
           );
         }
       } catch (err) {
@@ -524,7 +582,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     setIsBuffering(false);
     setErrorMsg(
       station
-        ? `Flusso non raggiungibile per ${station.name}: verifica URL MP3/AAC nelle Impostazioni (✎).`
+        ? `Flusso non raggiungibile per ${station.name}: verifica URL MP3/AAC/HLS nelle Impostazioni (✎).`
         : "Flusso non raggiungibile: verifica URL nelle Impostazioni."
     );
   };

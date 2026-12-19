@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { motion } from "motion/react";
-import { MotionPreset, SettingsVibrancyMode, ThemeMode } from "../../types/plugins";
+import { MotionPreset, ThemeMode } from "../../types/plugins";
 import { WDI_NOISE_DATA_URI } from "../../utils/noiseTexture";
 import { GlassSlider } from "../ui/GlassSlider";
 import { MOTION_PRESETS, getContainerTransition } from "../../utils/motionPresets";
@@ -97,11 +97,11 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                     Tema Interfaccia
                   </h2>
                   <p className="text-[11px] opacity-60">
-                    Applicato istantaneamente alla barra superiore e al pannello impostazioni.
+                    Applicato solo alla barra superiore. La finestra Impostazioni mantiene sempre i colori del dispositivo ({osTheme === "dark" ? "Scuro" : "Chiaro"}).
                   </p>
                 </div>
                 <span className="rounded-full bg-black/5 px-2.5 py-0.5 text-[10.5px] font-semibold dark:bg-white/10">
-                  Attivo: {effectiveTheme === "dark" ? "Scuro" : "Chiaro"}
+                  Barra: {effectiveTheme === "dark" ? "Scuro" : "Chiaro"}
                 </span>
               </div>
 
@@ -242,7 +242,7 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                       Colore d'Accento
                     </h2>
                     <p className="text-[11px] opacity-60">
-                      Personalizza il colore principale di interruttori, cursori e indicatori attivi.
+                      Personalizza il colore d'accento della barra superiore e dell'anteprima (le Impostazioni restano sui colori neutri di sistema).
                     </p>
                   </div>
                   <span className="text-[11px] font-semibold opacity-75">
@@ -702,50 +702,11 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                 </div>
               </div>
 
-              <div className="space-y-2 border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
-                <div>
-                  <div className="text-xs font-semibold">
-                    Materiale finestra Impostazioni (Windows 11)
-                  </div>
-                  <div className="text-[11px] opacity-60">
-                    Sfocatura nativa di sistema tramite DWM dietro le Impostazioni (fallback automatico solido su Windows 10).
-                  </div>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {(
-                    [
-                      { id: "mica" as SettingsVibrancyMode, label: "Mica", desc: "Satinato elegante" },
-                      { id: "acrylic" as SettingsVibrancyMode, label: "Acrylic", desc: "Sfocatura intensa" },
-                      { id: "solid" as SettingsVibrancyMode, label: "Solido", desc: "Opaco classico" },
-                    ]
-                  ).map((opt) => {
-                    const active = (appearance.settingsVibrancy ?? "mica") === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => updateAppearance({ settingsVibrancy: opt.id })}
-                        style={
-                          active
-                            ? {
-                                backgroundColor: "var(--wdi-accent-soft)",
-                                borderColor: "var(--wdi-accent)",
-                                color: "var(--wdi-accent)",
-                              }
-                            : undefined
-                        }
-                        className={`rounded-xl border px-2.5 py-2 text-left transition cursor-pointer ${
-                          active
-                            ? ""
-                            : "border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-800/70"
-                        }`}
-                      >
-                        <div className="text-xs font-bold">{opt.label}</div>
-                        <div className="text-[10px] opacity-70">{opt.desc}</div>
-                      </button>
-                    );
-                  })}
-                </div>
+              <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/90 px-3 py-2.5 text-[11px] leading-relaxed dark:border-zinc-800 dark:bg-zinc-950/60">
+                <span className="font-semibold">Finestra Impostazioni:</span>{" "}
+                <span className="opacity-75">
+                  mantiene sempre sfondo solido opaco e tema nativo di Windows ({osTheme === "dark" ? "Scuro" : "Chiaro"}), indipendentemente da tema, skin o accento scelti per la barra, così da evitare artefatti grafici all'apertura.
+                </span>
               </div>
             </section>
 

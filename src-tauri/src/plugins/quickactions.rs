@@ -22,6 +22,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 pub struct QuickActionsPayload {
     pub bluetooth_available: bool,
     pub bluetooth_enabled: bool,
+    pub wifi_available: bool,
+    pub wifi_enabled: bool,
+    pub airplane_mode_active: bool,
     pub recycle_bin_items: u64,
     pub recycle_bin_size_mb: f64,
 }
@@ -45,38 +48,110 @@ fn query_recycle_bin_info() -> (u64, f64) {
     }
 }
 
-fn query_bluetooth_radio() -> (bool, bool) {
+fn query_radios_state() -> (bool, bool, bool, bool, bool) {
     unsafe {
         let com_ok = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
         let res = (|| {
             let op = Radio::GetRadiosAsync().ok()?;
             let radios = op.get().ok()?;
             let count = radios.Size().unwrap_or(0);
+            let mut bt_avail = false;
+            let mut bt_on = false;
+            let mut wifi_avail = false;
+            let mut wifi_on = false;
+            let mut any_radio = false;
+            let mut any_on = false;
+
             for i in 0..count {
                 if let Ok(radio) = radios.GetAt(i) {
-                    if radio.Kind() == Ok(RadioKind::Bluetooth) {
-                        let is_on = radio.State() == Ok(RadioState::On);
-                        return Some((true, is_on));
+                    let is_on = radio.State() == Ok(RadioState::On);
+                    if let Ok(kind) = radio.Kind() {
+                        if kind == RadioKind::Bluetooth {
+                            bt_avail = true;
+                            if is_on {
+                                bt_on = true;
+                            }
+                            any_radio = true;
+                            if is_on {
+                                any_on = true;
+                            }
+                        } else if kind == RadioKind::WiFi {
+                            wifi_avail = true;
+                            if is_on {
+                                wifi_on = true;
+                            }
+                            any_radio = true;
+                            if is_on {
+                                any_on = true;
+                            }
+                        } else if kind == RadioKind::MobileBroadband {
+                            any_radio = true;
+                            if is_on {
+                                any_on = true;
+                            }
+                        }
                     }
                 }
             }
-            Some((false, false))
+            let airplane = any_radio && !any_on;
+            Some((bt_avail, bt_on, wifi_avail, wifi_on, airplane))
         })();
         if com_ok {
             CoUninitialize();
         }
-        res.unwrap_or((false, false))
+        res.unwrap_or((false, false, false, false, false))
     }
 }
 
 fn read_quick_actions_payload() -> QuickActionsPayload {
-    let (bluetooth_available, bluetooth_enabled) = query_bluetooth_radio();
+    let (bluetooth_available, bluetooth_enabled, wifi_available, wifi_enabled, airplane_mode_active) =
+        query_radios_state();
     let (recycle_bin_items, recycle_bin_size_mb) = query_recycle_bin_info();
     QuickActionsPayload {
         bluetooth_available,
         bluetooth_enabled,
+        wifi_available,
+        wifi_enabled,
+        airplane_mode_active,
         recycle_bin_items,
         recycle_bin_size_mb,
+    }
+}
+
+fn toggle_single_radio_kind(kind: RadioKind) -> Result<bool, String> {
+    unsafe {
+        let com_ok = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
+        let inner = (|| -> Result<bool, String> {
+            let op = Radio::GetRadiosAsync()
+                .map_err(|e| format!("Impossibile accedere alle radio di sistema: {e}"))?;
+            let radios = op
+                .get()
+                .map_err(|e| format!("Errore lettura adattatori radio: {e}"))?;
+            let count = radios.Size().unwrap_or(0);
+            let mut toggled = false;
+
+            for i in 0..count {
+                if let Ok(radio) = radios.GetAt(i) {
+                    if radio.Kind() == Ok(kind) {
+                        let currently_on = radio.State() == Ok(RadioState::On);
+                        let target = if currently_on {
+                            RadioState::Off
+                        } else {
+                            RadioState::On
+                        };
+                        if let Ok(set_op) = radio.SetStateAsync(target) {
+                            let _ = set_op.get();
+                            toggled = true;
+                        }
+                    }
+                }
+            }
+            Ok(toggled)
+        })();
+        if com_ok {
+            CoUninitialize();
+        }
+        inner
     }
 }
 
@@ -118,7 +193,37 @@ pub fn toggle_bluetooth_radio(
     app: AppHandle,
     state: State<'_, QuickActionsState>,
 ) -> Result<QuickActionsPayload, String> {
-    let toggle_res: Result<bool, String> = unsafe {
+    if !toggle_single_radio_kind(RadioKind::Bluetooth)? {
+        return Err("Nessun adattatore Bluetooth rilevato sul PC".to_string());
+    }
+
+    let next = read_quick_actions_payload();
+    *state.current.lock().unwrap() = next.clone();
+    let _ = app.emit("quickactions:update", &next);
+    Ok(next)
+}
+
+#[tauri::command]
+pub fn toggle_wifi_radio(
+    app: AppHandle,
+    state: State<'_, QuickActionsState>,
+) -> Result<QuickActionsPayload, String> {
+    if !toggle_single_radio_kind(RadioKind::WiFi)? {
+        return Err("Nessun adattatore Wi-Fi rilevato sul PC".to_string());
+    }
+
+    let next = read_quick_actions_payload();
+    *state.current.lock().unwrap() = next.clone();
+    let _ = app.emit("quickactions:update", &next);
+    Ok(next)
+}
+
+#[tauri::command]
+pub fn toggle_airplane_mode(
+    app: AppHandle,
+    state: State<'_, QuickActionsState>,
+) -> Result<QuickActionsPayload, String> {
+    let toggled: Result<bool, String> = unsafe {
         let com_ok = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
         let inner = (|| -> Result<bool, String> {
             let op = Radio::GetRadiosAsync()
@@ -127,25 +232,42 @@ pub fn toggle_bluetooth_radio(
                 .get()
                 .map_err(|e| format!("Errore lettura adattatori radio: {e}"))?;
             let count = radios.Size().unwrap_or(0);
-            let mut toggled = false;
+            let mut list: Vec<Radio> = Vec::new();
+            let mut any_on = false;
 
             for i in 0..count {
                 if let Ok(radio) = radios.GetAt(i) {
-                    if radio.Kind() == Ok(RadioKind::Bluetooth) {
-                        let currently_on = radio.State() == Ok(RadioState::On);
-                        let target = if currently_on {
-                            RadioState::Off
-                        } else {
-                            RadioState::On
-                        };
-                        if let Ok(set_op) = radio.SetStateAsync(target) {
-                            let _ = set_op.get();
-                            toggled = true;
+                    if let Ok(kind) = radio.Kind() {
+                        if kind == RadioKind::WiFi
+                            || kind == RadioKind::Bluetooth
+                            || kind == RadioKind::MobileBroadband
+                        {
+                            if radio.State() == Ok(RadioState::On) {
+                                any_on = true;
+                            }
+                            list.push(radio);
                         }
                     }
                 }
             }
-            Ok(toggled)
+
+            if list.is_empty() {
+                return Ok(false);
+            }
+
+            let target = if any_on {
+                RadioState::Off
+            } else {
+                RadioState::On
+            };
+            let mut changed = false;
+            for radio in list {
+                if let Ok(set_op) = radio.SetStateAsync(target) {
+                    let _ = set_op.get();
+                    changed = true;
+                }
+            }
+            Ok(changed)
         })();
         if com_ok {
             CoUninitialize();
@@ -153,8 +275,8 @@ pub fn toggle_bluetooth_radio(
         inner
     };
 
-    if !toggle_res? {
-        return Err("Nessun adattatore Bluetooth rilevato sul PC".to_string());
+    if !toggled? {
+        return Err("Nessun adattatore wireless controllabile rilevato sul PC".to_string());
     }
 
     let next = read_quick_actions_payload();

@@ -13,8 +13,33 @@ import { getAccentMeta, resolveScrollbarVars } from "../utils/themeSkins";
 
 export type AppTheme = "light" | "dark";
 
+function detectInitialOsTheme(): AppTheme {
+  try {
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-color-scheme: dark)").matches
+    ) {
+      return "dark";
+    }
+  } catch {
+    // Fallback chiaro predefinito di Windows
+  }
+  return "light";
+}
+
+function detectIsSettingsWindow(): boolean {
+  try {
+    if (typeof window !== "undefined" && window.location.search.includes("window=settings")) {
+      return true;
+    }
+    return getCurrentWindow().label === "settings";
+  } catch {
+    return false;
+  }
+}
+
 export function useWindowsTheme() {
-  const [osTheme, setOsTheme] = useState<AppTheme>("dark");
+  const [osTheme, setOsTheme] = useState<AppTheme>(detectInitialOsTheme);
   const [appearance, setAppearance] = useState<AppearancePreferences>(() =>
     loadSavedJson(APPEARANCE_PREFS_KEY, DEFAULT_APPEARANCE_PREFS)
   );
@@ -61,7 +86,11 @@ export function useWindowsTheme() {
 
     let unlisten: (() => void) | undefined;
     listen<{ key?: string }>("settings:prefs-updated", (event) => {
-      if (!event.payload?.key || event.payload.key === APPEARANCE_PREFS_KEY || event.payload.key === "wdi_backup_restored") {
+      if (
+        !event.payload?.key ||
+        event.payload.key === APPEARANCE_PREFS_KEY ||
+        event.payload.key === "wdi_backup_restored"
+      ) {
         reload();
       }
     }).then((fn) => {
@@ -79,23 +108,32 @@ export function useWindowsTheme() {
     appearance.themeMode === "system" ? osTheme : appearance.themeMode;
 
   useEffect(() => {
+    const isSettingsWin = detectIsSettingsWindow();
+    const documentTheme: AppTheme = isSettingsWin ? osTheme : effectiveTheme;
     const html = document.documentElement;
-    html.classList.toggle("dark", effectiveTheme === "dark");
+
+    html.classList.toggle("dark", documentTheme === "dark");
+    html.classList.toggle("light", documentTheme === "light");
     html.classList.toggle("compact-typo", Boolean(appearance.compactTypography));
     html.classList.toggle("no-animations", !appearance.animationsEnabled);
     html.classList.toggle("wdi-glass-enabled", appearance.glassEffects ?? true);
     html.classList.toggle("wdi-no-glass-effects", !(appearance.glassEffects ?? true));
-    html.style.colorScheme = effectiveTheme;
+    html.classList.remove("wdi-native-vibrancy");
+    html.style.colorScheme = documentTheme;
 
-    const accent = getAccentMeta(appearance.accentColor);
+    // La finestra Impostazioni mantiene colori di sistema neutrali, indipendenti dalla barra
+    const appliedAccentId = isSettingsWin ? "sky" : appearance.accentColor;
+    const appliedSurface = isSettingsWin ? "adaptive" : appearance.surfaceTheme;
+
+    const accent = getAccentMeta(appliedAccentId);
     html.style.setProperty("--wdi-accent", accent.hex);
     html.style.setProperty("--wdi-accent-soft", accent.softHex);
     html.style.setProperty("--wdi-accent-strong", accent.strongHex);
 
     const scrollVars = resolveScrollbarVars(
-      appearance.surfaceTheme,
-      effectiveTheme,
-      appearance.accentColor,
+      appliedSurface,
+      documentTheme,
+      appliedAccentId,
       "window"
     );
     html.style.setProperty("--wdi-scroll-track", scrollVars.track);
@@ -107,36 +145,33 @@ export function useWindowsTheme() {
     try {
       const appWindow = getCurrentWindow();
       appWindow
-        .setTheme(appearance.themeMode === "system" ? null : appearance.themeMode)
+        .setTheme(
+          isSettingsWin
+            ? null
+            : appearance.themeMode === "system"
+            ? null
+            : appearance.themeMode
+        )
         .catch(() => {});
 
-      const isSettingsWin =
-        appWindow.label === "settings" ||
-        window.location.search.includes("window=settings");
       if (isSettingsWin) {
         invoke<boolean>("set_settings_window_vibrancy", {
-          isDark: effectiveTheme === "dark",
-          mode: appearance.settingsVibrancy ?? "mica",
-        })
-          .then((applied) => {
-            html.classList.toggle("wdi-native-vibrancy", Boolean(applied));
-          })
-          .catch(() => {
-            html.classList.remove("wdi-native-vibrancy");
-          });
+          isDark: osTheme === "dark",
+          mode: "solid",
+        }).catch(() => {});
       }
     } catch {
       // Ignora se non supportato
     }
   }, [
     effectiveTheme,
+    osTheme,
     appearance.themeMode,
     appearance.surfaceTheme,
     appearance.accentColor,
     appearance.compactTypography,
     appearance.animationsEnabled,
     appearance.glassEffects,
-    appearance.settingsVibrancy,
   ]);
 
   const updateAppearance = useCallback((patch: Partial<AppearancePreferences>) => {

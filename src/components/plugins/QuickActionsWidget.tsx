@@ -3,6 +3,8 @@ import { QuickActionTileId, QuickActionsPayload } from "../../types/plugins";
 
 const DEFAULT_ENABLED_TILES: QuickActionTileId[] = [
   "bluetooth",
+  "wifi",
+  "airplane",
   "display_off",
   "lock",
   "recycle",
@@ -16,6 +18,8 @@ interface QuickActionsExpandedCardProps {
   actionError: string | null;
   busyAction: string | null;
   onToggleBluetooth: () => void;
+  onToggleWifi?: () => void;
+  onToggleAirplaneMode?: () => void;
   onEmptyRecycleBin: () => void;
   onRunSystemAction: (action: string) => void;
 }
@@ -26,6 +30,8 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
   actionError,
   busyAction,
   onToggleBluetooth,
+  onToggleWifi,
+  onToggleAirplaneMode,
   onEmptyRecycleBin,
   onRunSystemAction,
 }) => {
@@ -100,6 +106,95 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
                   : quickActions.bluetoothEnabled
                   ? "Attivo"
                   : "Spento"}
+              </div>
+            </div>
+          </button>
+        )}
+
+        {isVisible("wifi") && (
+          <button
+            type="button"
+            disabled={!quickActions.wifiAvailable || busyAction === "wifi" || !onToggleWifi}
+            onClick={() => onToggleWifi?.()}
+            className={`flex flex-col items-start justify-between rounded-xl border p-2 text-left transition cursor-pointer disabled:opacity-40 ${
+              quickActions.wifiEnabled
+                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-900 dark:text-emerald-100"
+                : "border-black/8 bg-white/65 hover:bg-black/5 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/10"
+            }`}
+          >
+            <div className="flex w-full items-center justify-between">
+              <svg
+                className={`h-4 w-4 ${
+                  quickActions.wifiEnabled ? "text-emerald-500" : "opacity-70"
+                }`}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                viewBox="0 0 24 24"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0" />
+                <circle cx="12" cy="20" r="1" fill="currentColor" />
+              </svg>
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  quickActions.wifiEnabled ? "bg-emerald-500" : "bg-zinc-400/50"
+                }`}
+              />
+            </div>
+            <div className="mt-1.5">
+              <div className="text-[10px] font-bold leading-tight">Wi-Fi</div>
+              <div className="text-[8.5px] opacity-65">
+                {!quickActions.wifiAvailable
+                  ? "Non presente"
+                  : quickActions.wifiEnabled
+                  ? "Attivo"
+                  : "Spento"}
+              </div>
+            </div>
+          </button>
+        )}
+
+        {isVisible("airplane") && (
+          <button
+            type="button"
+            disabled={
+              (!quickActions.wifiAvailable && !quickActions.bluetoothAvailable) ||
+              busyAction === "airplane" ||
+              !onToggleAirplaneMode
+            }
+            onClick={() => onToggleAirplaneMode?.()}
+            className={`flex flex-col items-start justify-between rounded-xl border p-2 text-left transition cursor-pointer disabled:opacity-40 ${
+              quickActions.airplaneModeActive
+                ? "border-amber-500/45 bg-amber-500/18 text-amber-900 dark:text-amber-100"
+                : "border-black/8 bg-white/65 hover:bg-black/5 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/10"
+            }`}
+          >
+            <div className="flex w-full items-center justify-between">
+              <svg
+                className={`h-4 w-4 ${
+                  quickActions.airplaneModeActive ? "text-amber-600 dark:text-amber-400" : "opacity-70"
+                }`}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"
+                />
+              </svg>
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  quickActions.airplaneModeActive ? "bg-amber-500" : "bg-zinc-400/50"
+                }`}
+              />
+            </div>
+            <div className="mt-1.5">
+              <div className="text-[10px] font-bold leading-tight">Aereo</div>
+              <div className="text-[8.5px] opacity-65">
+                {quickActions.airplaneModeActive ? "Radio off" : "Wireless on"}
               </div>
             </div>
           </button>

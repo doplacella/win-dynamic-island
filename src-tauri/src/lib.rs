@@ -44,8 +44,8 @@ use plugins::google::{
     create_google_calendar_event, delete_google_calendar_event, get_google_contacts_state,
     get_google_state, google_logout, init_google, open_browser_url, refresh_google,
     refresh_google_contacts, reset_google_local_credentials, save_google_credentials,
-    set_google_live_in_ultra, set_google_shared_drive_filter, start_google_oauth,
-    update_google_calendar_event,
+    set_google_calendar_filter, set_google_live_in_ultra, set_google_shared_drive_filter,
+    start_google_oauth, update_google_calendar_event,
 };
 use plugins::network::{
     get_network_state, init_network, reset_network_session, set_network_detailed_active,
@@ -57,7 +57,7 @@ use plugins::notes::{
 };
 use plugins::quickactions::{
     empty_system_recycle_bin, get_quickactions_state, init_quickactions, refresh_quickactions,
-    toggle_bluetooth_radio, trigger_quick_system_action,
+    toggle_airplane_mode, toggle_bluetooth_radio, toggle_wifi_radio, trigger_quick_system_action,
 };
 use plugins::recent_files::{
     get_recent_files_state, init_recent_files, open_recent_file, open_recent_file_location,
@@ -104,7 +104,7 @@ use tauri::{
 };
 use tray::setup_system_tray;
 use acrylic::{get_notch_acrylic_status, shutdown_notch_backdrop, sync_backdrop_window_transform, update_notch_backdrop_geometry};
-use vibrancy::{apply_settings_vibrancy_on_window, set_settings_window_vibrancy};
+use vibrancy::{apply_settings_vibrancy_on_window, is_system_dark_mode, set_settings_window_vibrancy};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
     CallWindowProcW, DefWindowProcW, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos,
@@ -597,7 +597,10 @@ fn set_target_monitor(
 pub fn show_settings_window(section: Option<String>, app: &AppHandle) -> Result<(), String> {
     let target_section = section.unwrap_or_else(|| "bar".to_string());
 
+    let sys_dark = is_system_dark_mode();
+
     if let Some(win) = app.get_webview_window("settings") {
+        let _ = apply_settings_vibrancy_on_window(&win, sys_dark, "solid");
         if let Err(err) = win.unminimize() {
             eprintln!("[Settings] unminimize fallito: {err}");
         }
@@ -618,14 +621,16 @@ pub fn show_settings_window(section: Option<String>, app: &AppHandle) -> Result<
         .min_inner_size(660.0, 460.0)
         .resizable(true)
         .decorations(true)
-        .transparent(true)
+        .transparent(false)
         .disable_drag_drop_handler()
         .center()
-        .visible(true)
+        .visible(false)
         .build()
         .map_err(|e| format!("Impossibile aprire la finestra impostazioni: {e}"))?;
 
-    let _ = apply_settings_vibrancy_on_window(&win, true, "mica");
+    let _ = apply_settings_vibrancy_on_window(&win, sys_dark, "solid");
+    win.show()
+        .map_err(|e| format!("Impossibile mostrare la finestra impostazioni: {e}"))?;
 
     if let Err(err) = win.set_focus() {
         eprintln!("[Settings] set_focus fallito: {err}");
@@ -718,6 +723,8 @@ pub fn run() {
             get_quickactions_state,
             refresh_quickactions,
             toggle_bluetooth_radio,
+            toggle_wifi_radio,
+            toggle_airplane_mode,
             empty_system_recycle_bin,
             trigger_quick_system_action,
             get_notes_state,
@@ -767,6 +774,7 @@ pub fn run() {
             google_logout,
             refresh_google,
             set_google_shared_drive_filter,
+            set_google_calendar_filter,
             create_google_calendar_event,
             update_google_calendar_event,
             delete_google_calendar_event,

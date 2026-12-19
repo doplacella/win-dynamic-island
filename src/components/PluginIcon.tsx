@@ -27,6 +27,7 @@ interface PluginIconProps {
   clipboardCount?: number;
   pendingNotesCount?: number;
   whatsappUnreadCount?: number;
+  gmailUnreadCount?: number;
   dropshelfCount?: number;
   isDropTargetOver?: boolean;
   micInUse?: boolean;
@@ -52,6 +53,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
   clipboardCount = 0,
   pendingNotesCount = 0,
   whatsappUnreadCount = 0,
+  gmailUnreadCount = 0,
   dropshelfCount = 0,
   isDropTargetOver = false,
   micInUse = false,
@@ -244,10 +246,13 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
     }
 
     case "calendar": {
+      const hasUnreadMail = gmailUnreadCount > 0;
       const colorClass =
         calendarHasUpcoming || isHighlighted
           ? "text-indigo-500 dark:text-indigo-400"
           : `${MONO_BASE} group-hover:text-indigo-500 dark:group-hover:text-indigo-400`;
+      const mailBadgeLabel =
+        gmailUnreadCount > 99 ? "99+" : gmailUnreadCount > 9 ? "9+" : String(gmailUnreadCount);
 
       return (
         <div className="relative flex items-center justify-center">
@@ -261,8 +266,20 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             <rect x="3" y="4" width="18" height="18" rx="3" fill="currentColor" fillOpacity={calendarHasUpcoming || isHighlighted ? "0.22" : "0.08"} />
             <path strokeLinecap="round" d="M16 2v4M8 2v4M3 10h18" />
           </svg>
-          {calendarHasUpcoming && (
-            <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-indigo-400" />
+          {hasUnreadMail ? (
+            <span
+              title={`${gmailUnreadCount} email non lette in Gmail`}
+              className="absolute -top-1.5 -right-2 flex h-[13px] min-w-[13px] items-center justify-center rounded-full bg-rose-500 px-[2.5px] text-[7px] font-extrabold leading-none text-white ring-1 ring-white/85 dark:ring-zinc-900"
+            >
+              {mailBadgeLabel}
+            </span>
+          ) : (
+            calendarHasUpcoming && (
+              <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-indigo-400" />
+            )
+          )}
+          {hasUnreadMail && calendarHasUpcoming && (
+            <span className="absolute -bottom-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-indigo-400 ring-1 ring-white/70 dark:ring-zinc-900" />
           )}
         </div>
       );

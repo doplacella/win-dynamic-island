@@ -135,6 +135,7 @@ export const DEFAULT_CALENDAR_PREFS: CalendarPreferences = {
   showPastEvents: false,
   maxItems: 4,
   reminderMinutes: 2,
+  enabledCalendarIds: null,
 };
 
 export const DEFAULT_RECENT_FILES_PREFS: RecentFilesPreferences = {
@@ -199,6 +200,8 @@ export const DEFAULT_BATTERY_PREFS: BatteryPreferences = {
 export const DEFAULT_QUICKACTIONS_PREFS: QuickActionsPreferences = {
   enabledActions: [
     "bluetooth",
+    "wifi",
+    "airplane",
     "display_off",
     "lock",
     "recycle",

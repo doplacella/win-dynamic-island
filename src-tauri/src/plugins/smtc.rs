@@ -707,7 +707,7 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
 
             if !paused {
                 tick_counter = tick_counter.wrapping_add(1);
-                if tick_counter.is_multiple_of(45) {
+                if tick_counter % 45 == 0 {
                     let mut map_guard = allowed_clone.lock().unwrap();
                     let list = rebuild_detected_apps(Some(&manager), &mut map_guard);
                     let mut det_guard = detected_clone.lock().unwrap();

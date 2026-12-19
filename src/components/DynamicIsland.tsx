@@ -309,6 +309,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     busyAction: quickBusyAction,
     refreshQuickActions,
     toggleBluetooth,
+    toggleWifi,
+    toggleAirplaneMode,
     emptyRecycleBin,
     runSystemAction,
   } = useQuickActions();
@@ -1534,6 +1536,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const pendingNotesCount = notes.items.filter(
     (i) => i.isTodo && !i.done
   ).length;
+  const gmailUnreadCount =
+    google.authenticated && google.hasGmailAccess
+      ? google.unreadMailCount ?? 0
+      : 0;
 
   const containerTransition = isCollapsingToUltra
     ? getUltraMorphTransition(appearancePrefs.animationsEnabled, "collapse")
@@ -2077,6 +2083,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     clipboardCount={clipboard.items.length}
                     pendingNotesCount={pendingNotesCount}
                     whatsappUnreadCount={whatsapp.unreadCount}
+                    gmailUnreadCount={gmailUnreadCount}
                     dropshelfCount={dropShelf.items.length}
                     isDropTargetOver={isDragOverBar}
                     micInUse={meetings.micInUse}
@@ -2241,6 +2248,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                       clipboardCount={clipboard.items.length}
                       pendingNotesCount={pendingNotesCount}
                       whatsappUnreadCount={whatsapp.unreadCount}
+                    gmailUnreadCount={gmailUnreadCount}
                       dropshelfCount={dropShelf.items.length}
                       isDropTargetOver={isDragOverBar}
                       micInUse={meetings.micInUse}
@@ -2437,6 +2445,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     filePaths={fileTools.filePaths}
                     isDragOver={fileTools.isDragOver}
                     isBusy={fileTools.isBusy}
+                    progress={fileTools.progress}
                     result={fileTools.result}
                     errorMsg={fileTools.errorMsg}
                     pdfPageCount={fileTools.pdfPageCount}
@@ -2446,6 +2455,11 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     onMoveFile={fileTools.moveFile}
                     onClearFiles={fileTools.clearFiles}
                     onOpenFolder={fileTools.openFolder}
+                    onSendToShelf={(paths) => {
+                      addPathsToDropShelf(paths);
+                      setPinnedPlugin("clipboard");
+                      setHoveredPlugin("clipboard");
+                    }}
                     onRunResizeCompress={fileTools.runResizeCompress}
                     onRunConvertFormat={fileTools.runConvertFormat}
                     onRunImagesToPdf={fileTools.runImagesToPdf}
@@ -2616,6 +2630,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     actionError={quickActionError}
                     busyAction={quickBusyAction}
                     onToggleBluetooth={toggleBluetooth}
+                    onToggleWifi={toggleWifi}
+                    onToggleAirplaneMode={toggleAirplaneMode}
                     onEmptyRecycleBin={emptyRecycleBin}
                     onRunSystemAction={runSystemAction}
                   />
