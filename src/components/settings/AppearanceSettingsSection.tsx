@@ -612,11 +612,11 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                                     </linearGradient>
                                   </defs>
                                   <g clipPath="url(#wdi-prev-clip)">
-                                    <rect x="0" y="0" width={svgW} height={pH} fill="url(#wdi-prev-sheen)" />
+                                    <rect x="0" y="0" width={sW} height={pH} fill="url(#wdi-prev-sheen)" />
                                     <rect
                                       x="0"
                                       y="0"
-                                      width={svgW}
+                                      width={sW}
                                       height={pH}
                                       fill="url(#wdi-prev-noise)"
                                       opacity={prevVis.noiseOpacity}
