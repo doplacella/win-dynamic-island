@@ -121,23 +121,27 @@ pub(super) async fn fetch_user_calendars(
     (list, true)
 }
 
-pub(super) async fn fetch_events_for_single_calendar(
+struct CalendarFetchWindow<'a> {
+    time_min_utc: &'a str,
+    time_max_utc: &'a str,
+    now_local: DateTime<Local>,
+    today_naive: NaiveDate,
+    today_iso: &'a str,
+}
+
+async fn fetch_events_for_single_calendar(
     client: &reqwest::Client,
     access_token: &str,
     cal: &CalendarListItem,
-    time_min_utc: &str,
-    time_max_utc: &str,
-    now_local: DateTime<Local>,
-    today_naive: NaiveDate,
-    today_iso: &str,
+    window: &CalendarFetchWindow<'_>,
 ) -> Result<Vec<CalendarEventItem>, String> {
     let url = calendar_events_url(&cal.id);
     let resp = client
         .get(&url)
         .bearer_auth(access_token)
         .query(&[
-            ("timeMin", time_min_utc),
-            ("timeMax", time_max_utc),
+            ("timeMin", window.time_min_utc),
+            ("timeMax", window.time_max_utc),
             ("maxResults", "100"),
             ("singleEvents", "true"),
             ("orderBy", "startTime"),
@@ -188,8 +192,8 @@ pub(super) async fn fetch_events_for_single_calendar(
                                 let end_d = adj_en.date_naive().max(start_d);
                                 let d_iso = start_d.format("%Y-%m-%d").to_string();
                                 let end_d_iso = end_d.format("%Y-%m-%d").to_string();
-                                let diff_min = (st - now_local).num_minutes();
-                                let past = en < now_local;
+                                let diff_min = (st - window.now_local).num_minutes();
+                                let past = en < window.now_local;
                                 let range = if st == en {
                                     st.format("%H:%M").to_string()
                                 } else {
@@ -199,8 +203,8 @@ pub(super) async fn fetch_events_for_single_calendar(
                             }
                             (Ok(st), None) => {
                                 let d_iso = st.date_naive().format("%Y-%m-%d").to_string();
-                                let diff_min = (st - now_local).num_minutes();
-                                let past = st < now_local;
+                                let diff_min = (st - window.now_local).num_minutes();
+                                let past = st < window.now_local;
                                 (
                                     d_iso.clone(),
                                     d_iso,
@@ -211,8 +215,8 @@ pub(super) async fn fetch_events_for_single_calendar(
                                 )
                             }
                             _ => (
-                                today_iso.to_string(),
-                                today_iso.to_string(),
+                                window.today_iso.to_string(),
+                                window.today_iso.to_string(),
                                 "In programma".to_string(),
                                 None,
                                 false,
@@ -243,7 +247,7 @@ pub(super) async fn fetch_events_for_single_calendar(
 
                                 let d_iso = sd.format("%Y-%m-%d").to_string();
                                 let end_d_iso = ed_inclusive.format("%Y-%m-%d").to_string();
-                                let past = ed_inclusive < today_naive;
+                                let past = ed_inclusive < window.today_naive;
                                 (
                                     d_iso,
                                     end_d_iso,
@@ -254,8 +258,8 @@ pub(super) async fn fetch_events_for_single_calendar(
                                 )
                             }
                             None => (
-                                today_iso.to_string(),
-                                today_iso.to_string(),
+                                window.today_iso.to_string(),
+                                window.today_iso.to_string(),
                                 "Tutto il giorno".to_string(),
                                 None,
                                 true,
@@ -264,8 +268,8 @@ pub(super) async fn fetch_events_for_single_calendar(
                         }
                     }
                     _ => (
-                        today_iso.to_string(),
-                        today_iso.to_string(),
+                        window.today_iso.to_string(),
+                        window.today_iso.to_string(),
                         "In programma".to_string(),
                         None,
                         false,
@@ -350,18 +354,16 @@ pub(super) async fn fetch_calendar_events(
     let mut first_err: Option<String> = None;
     let mut any_ok = false;
 
+    let window = CalendarFetchWindow {
+        time_min_utc: &time_min_utc,
+        time_max_utc: &time_max_utc,
+        now_local,
+        today_naive,
+        today_iso: &today_iso,
+    };
+
     for cal in active_calendars.into_iter().take(12) {
-        match fetch_events_for_single_calendar(
-            client,
-            access_token,
-            cal,
-            &time_min_utc,
-            &time_max_utc,
-            now_local,
-            today_naive,
-            &today_iso,
-        )
-        .await
+        match fetch_events_for_single_calendar(client, access_token, cal, &window).await
         {
             Ok(mut evs) => {
                 any_ok = true;
