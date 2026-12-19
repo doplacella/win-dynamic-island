@@ -58,10 +58,7 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
       onClick={(e) => e.stopPropagation()}
       className="flex h-full min-w-0 flex-col justify-between rounded-2xl border wdi-accent-card p-2.5"
     >
-      <div className="flex items-center justify-between">
-        <span className="text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
-          Pomodoro
-        </span>
+      <div className="flex items-center justify-end">
         <span className="text-[9px] font-semibold opacity-70">
           {pomodoro.completedSessions} cicli
         </span>

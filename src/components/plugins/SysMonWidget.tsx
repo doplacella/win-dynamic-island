@@ -89,15 +89,6 @@ export const SysMonExpandedCard: React.FC<{
       onClick={(e) => e.stopPropagation()}
       className="flex flex-col justify-between rounded-2xl wdi-accent-card border p-2.5"
     >
-      <div className="mb-1.5 flex items-center justify-between">
-        <span className="text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
-          Risorse PC
-        </span>
-        <span className="rounded wdi-accent-chip px-1.5 py-0.2 text-[8px] font-bold">
-          LIVE
-        </span>
-      </div>
-
       {/* CPU & RAM con sparkline */}
       <div className="grid grid-cols-2 gap-1.5">
         <div className="rounded-xl border wdi-accent-card px-2.5 py-1.5">
@@ -145,9 +136,8 @@ export const SysMonExpandedCard: React.FC<{
       {/* SUPPORTO MULTI-DISCO (Unità fisse ed esterne collegate) */}
       {showDisk && disks.length > 0 && (
         <div className="mt-1.5 rounded-xl border wdi-accent-card px-2.5 py-1.5">
-          <div className="mb-1 flex items-center justify-between text-[8.5px] font-bold uppercase tracking-wider opacity-65">
-            <span>Unità Archiviazione ({disks.length})</span>
-            <span>Usato / Residuo</span>
+          <div className="mb-1 flex items-center justify-start text-[8.5px] font-bold uppercase tracking-wider opacity-65">
+            <span>Dischi ({disks.length})</span>
           </div>
           <div className="max-h-[82px] space-y-1.5 overflow-y-auto pr-0.5">
             {disks.map((d) => (
@@ -178,10 +168,7 @@ export const SysMonExpandedCard: React.FC<{
       {/* TOP 3 PROCESSI PER CPU O RAM + CHIUSURA RAPIDA */}
       {showProcs && topProcesses.length > 0 && (
         <div className="mt-1.5 rounded-xl border wdi-accent-card px-2.5 py-1.5">
-          <div className="mb-1 flex items-center justify-between">
-            <span className="text-[8.5px] font-bold uppercase tracking-wider opacity-65">
-              Top 3 Processi
-            </span>
+          <div className="mb-1 flex items-center justify-end">
             <div className="flex items-center rounded-md bg-black/5 p-0.5 text-[8px] font-bold dark:bg-white/10">
               <button
                 type="button"

@@ -100,9 +100,6 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
       {/* Intestazione */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className="truncate text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
-            Area di Appoggio
-          </span>
           {count > 0 && (
             <button
               type="button"

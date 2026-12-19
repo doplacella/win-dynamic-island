@@ -104,11 +104,11 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
       {/* Intestazione */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <span className="wdi-accent-text text-[9px] font-bold uppercase tracking-wider">
-            Volume & Audio
-          </span>
-          <span className="wdi-accent-chip rounded px-1.5 py-0.2 text-[8px] font-semibold">
-            Rotellina ±{wheelStep}%
+          <span
+            title="Regola con la rotellina del mouse"
+            className="wdi-accent-chip rounded px-1.5 py-0.2 text-[8px] font-semibold"
+          >
+            ±{wheelStep}%
           </span>
         </div>
 
@@ -197,11 +197,6 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
           </div>
         )}
 
-        <div className="mt-1 flex items-center justify-between text-[7.5px] font-semibold uppercase tracking-wider opacity-70">
-          <span>Bassi</span>
-          <span>Medi</span>
-          <span>Acuti</span>
-        </div>
       </div>
 
       {/* Slider Master e pulsante Muto */}
@@ -271,9 +266,8 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
       {/* MIXER PER SINGOLA APPLICAZIONE */}
       {sessions.length > 0 && (
         <div className="wdi-accent-divider mt-2 border-t pt-2">
-          <div className="mb-1 flex items-center justify-between text-[8.5px] font-bold uppercase tracking-wider opacity-60">
-            <span>Mixer Applicazioni</span>
-            <span>{sessions.length} attive</span>
+          <div className="mb-1 flex items-center justify-end text-[8.5px] font-bold uppercase tracking-wider opacity-60">
+            <span>{sessions.length} app</span>
           </div>
           <div className="max-h-[96px] space-y-1.5 overflow-y-auto pr-0.5">
             {sessions.map((app) => (

@@ -51,10 +51,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
       onClick={(e) => e.stopPropagation()}
       className="flex flex-col justify-between rounded-2xl wdi-accent-card border p-2.5"
     >
-      <div className="mb-1.5 flex items-center justify-between">
-        <span className="text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
-          Azioni Rapide & Connettività
-        </span>
+      <div className="mb-1.5 flex items-center justify-end">
         <button
           type="button"
           onClick={() => onRunSystemAction("settings_network")}

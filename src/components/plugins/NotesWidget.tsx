@@ -94,9 +94,6 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
     >
       <div className="flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className="truncate text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
-            Note & To-Do
-          </span>
           {pendingTodosCount > 0 && (
             <span className="shrink-0 rounded wdi-accent-chip px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums">
               {pendingTodosCount}

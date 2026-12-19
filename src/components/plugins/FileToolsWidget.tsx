@@ -268,21 +268,11 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
             : "bg-zinc-500/[0.06] dark:bg-white/[0.05]"
         }`}
       >
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[9px] font-bold uppercase tracking-wider opacity-75">
-              Strumenti File & Ufficio
-            </span>
-            <span className="rounded bg-black/[0.06] px-1.5 py-0.2 text-[8px] font-semibold opacity-70 dark:bg-white/10">
-              Origine o scelta
-            </span>
+        {isDragOver && (
+          <div className="mb-2 flex items-center justify-center rounded-lg wdi-accent-soft py-1 text-[9.5px] font-bold wdi-accent-text">
+            Rilascia qui i file!
           </div>
-          <span className="text-[9px] opacity-60">
-            {isDragOver
-              ? "Rilascia qui i file!"
-              : "Scegli uno strumento o trascina i file"}
-          </span>
-        </div>
+        )}
 
         <div className="grid grid-cols-3 gap-2">
           {TOOL_CARDS.map((card, idx) => (
@@ -359,11 +349,11 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
             <div className="truncate text-[10.5px] font-bold leading-tight">
               {activeMeta?.title}
             </div>
-            <div className="truncate text-[8.5px] opacity-60">
-              {count === 0
-                ? "Salva in origine (o chiede dove salvare)"
-                : `${count} file in coda`}
-            </div>
+            {count > 0 && (
+              <div className="truncate text-[8.5px] opacity-60">
+                {count} file in coda
+              </div>
+            )}
           </div>
         </div>
 

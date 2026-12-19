@@ -26,11 +26,8 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
 }) => {
   return (
     <div className="wdi-accent-card relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-2.5">
-      <div className="mb-1.5 flex items-center justify-between gap-1">
+      <div className="mb-1 flex items-center justify-between gap-1">
         <div className="flex items-center gap-1 min-w-0">
-          <span className="wdi-accent-text truncate text-[8.5px] font-bold uppercase tracking-wider">
-            Web Radio
-          </span>
           {radioActiveStation && (radioIsPlaying || radioIsBuffering) && (
             <span className="wdi-accent-chip shrink-0 rounded px-1 py-0.2 text-[7px] font-extrabold">
               {radioIsBuffering ? "..." : "ON"}
@@ -77,7 +74,7 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
           </button>
         </div>
       ) : (
-        <div className="max-h-[144px] flex-1 space-y-1 overflow-y-auto pr-0.5">
+        <div className="max-h-[158px] flex-1 space-y-1 overflow-y-auto pr-0.5">
           {radioStations.map((st) => {
             const isSelected = radioActiveStation?.id === st.id;
             const isLive = isSelected && radioIsPlaying;

@@ -221,17 +221,15 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
           <div className="absolute inset-0 bg-gradient-to-b from-white/75 via-white/62 to-white/82 dark:from-zinc-950/76 dark:via-zinc-950/66 dark:to-zinc-950/84" />
         </div>
       )}
+      {hasKaraokeTarget && (
       <div className="relative z-10 mb-1 flex items-center justify-between gap-1">
         <div className="flex items-center gap-1 min-w-0">
-          <span className="wdi-accent-text text-[8.5px] font-bold uppercase tracking-wider">
-            Karaoke
-          </span>
-          {hasKaraokeTarget && activeLyrics.status === "synced" && !activeLyrics.instrumental && (
+          {activeLyrics.status === "synced" && !activeLyrics.instrumental && (
             <span className="rounded bg-emerald-500/20 px-1 py-0.2 text-[7.5px] font-extrabold text-emerald-700 dark:text-emerald-300">
               SYNC
             </span>
           )}
-          {hasKaraokeTarget && activeLyrics.status === "plain" && (
+          {activeLyrics.status === "plain" && (
             <span
               title="Testo non temporizzato: scorrimento stimato sulla durata del brano"
               className="rounded bg-amber-500/20 px-1 py-0.2 text-[7.5px] font-extrabold text-amber-700 dark:text-amber-300"
@@ -241,8 +239,7 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
           )}
         </div>
 
-        {hasKaraokeTarget && (
-          <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
             {showingRadioInLeftCard &&
               onSeekRadioLyricsMs &&
               (activeLyrics.status === "synced" || activeLyrics.status === "plain") &&
@@ -334,9 +331,9 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
                 ✎
               </button>
             )}
-          </div>
-        )}
+        </div>
       </div>
+      )}
 
       {showManualSearch && hasKaraokeTarget ? (
         <form

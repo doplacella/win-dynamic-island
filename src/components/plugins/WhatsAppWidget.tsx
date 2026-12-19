@@ -452,9 +452,20 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
           {/* Intestazione */}
           <div className="flex items-center justify-between gap-1.5">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="truncate text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
-                Contatti
-              </span>
+              <svg
+                role="img"
+                aria-label="Contatti preferiti"
+                className="wdi-accent-icon h-3.5 w-3.5 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+              >
+                <title>Contatti preferiti Google</title>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="3.5" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.5a3.5 3.5 0 0 1 0 7" />
+              </svg>
               {googleAuthenticated && favorites.length > 0 && (
                 <span className="shrink-0 rounded wdi-accent-chip px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums">
                   {favorites.length}
@@ -887,9 +898,22 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
           {/* Intestazione */}
           <div className="flex items-center justify-between gap-1">
             <div className="flex items-center gap-1 min-w-0">
-              <span className="truncate text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
-                WhatsApp
-              </span>
+              <svg
+                role="img"
+                aria-label="Notifiche WhatsApp"
+                className="wdi-accent-icon h-3.5 w-3.5 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+              >
+                <title>Notifiche WhatsApp</title>
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"
+                />
+              </svg>
               {whatsapp.unreadCount > 0 && (
                 <span className="shrink-0 rounded bg-emerald-500 px-1.5 py-0.2 text-[8px] font-bold tabular-nums text-white shadow-2xs">
                   {whatsapp.unreadCount}

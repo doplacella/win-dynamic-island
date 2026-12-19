@@ -232,9 +232,19 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-1">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="truncate text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
-                File Recenti
-              </span>
+              <svg
+                role="img"
+                aria-label="File locali recenti"
+                className="wdi-accent-icon h-3.5 w-3.5 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+              >
+                <title>File recenti sul dispositivo</title>
+                <rect x="3" y="4" width="18" height="12" rx="2" />
+                <path strokeLinecap="round" d="M2 20h20" />
+              </svg>
               <span className="rounded wdi-accent-chip px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums">
                 {visibleLocalFiles.length}
               </span>
@@ -349,9 +359,22 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-1">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="truncate text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
-                Google Drive
-              </span>
+              <svg
+                role="img"
+                aria-label="Google Drive"
+                className="wdi-accent-icon h-3.5 w-3.5 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+              >
+                <title>Google Drive &amp; Drive condivisi</title>
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M7 18a4.5 4.5 0 0 1-.9-8.91A5.5 5.5 0 0 1 17 7.5a4 4 0 0 1 .5 7.97H7z"
+                />
+              </svg>
               {google.authenticated && (
                 <span className="rounded wdi-accent-chip px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums">
                   {visibleDriveFiles.length}

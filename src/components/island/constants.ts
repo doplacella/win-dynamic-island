@@ -52,8 +52,8 @@ export function getPluginTabWidth(
     case "media": {
       const showR = mediaPrefs.showRadio ?? true;
       const showL = mediaPrefs.showLyrics;
-      if (showL && showR) return 756;
-      if (showL || showR) return 524;
+      if (showL && showR) return 840;
+      if (showL || showR) return 556;
       return 340;
     }
     case "whatsapp":

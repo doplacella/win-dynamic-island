@@ -97,9 +97,6 @@ export const NetworkExpandedCard: React.FC<NetworkExpandedCardProps> = ({
       {/* Intestazione */}
       <div className="flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5">
-          <span className="text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
-            Rete Live
-          </span>
           <span
             className={`rounded px-1.5 py-0.2 text-[8.5px] font-bold ${
               connected

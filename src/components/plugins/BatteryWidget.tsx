@@ -46,17 +46,13 @@ export const BatteryExpandedCard: React.FC<BatteryExpandedCardProps> = ({
       onClick={(e) => e.stopPropagation()}
       className="flex flex-col justify-between rounded-2xl wdi-accent-card border p-2.5"
     >
-      {/* Intestazione */}
-      <div className="flex items-center justify-between gap-1.5">
-        <span className="text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
-          Energia & Schermo
-        </span>
-        {battery?.batterySaverActive && (
+      {battery?.batterySaverActive && (
+        <div className="flex items-center justify-end">
           <span className="rounded bg-amber-500/20 px-1.5 py-0.2 text-[8.5px] font-bold text-amber-700 dark:text-amber-300">
             Risparmio attivo
           </span>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Stato Batteria o Alimentazione CA */}
       <div className="mt-1 flex items-center justify-between gap-2">
@@ -168,11 +164,7 @@ export const BatteryExpandedCard: React.FC<BatteryExpandedCardProps> = ({
         )}
       </div>
 
-      {/* Selettore Profilo Energetico Windows */}
       <div className="mt-2">
-        <div className="mb-1 text-[9px] font-semibold uppercase opacity-60">
-          Profilo Energetico
-        </div>
         <div className="grid grid-cols-3 gap-1 rounded-xl bg-black/5 p-0.5 text-[9.5px] font-semibold dark:bg-white/10">
           {(
             [

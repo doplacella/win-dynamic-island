@@ -51,10 +51,10 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
       {/* Intestazione */}
       <div className="flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5">
-          <span className="truncate text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
-            Appunti
-          </span>
-          <span className="rounded wdi-accent-chip px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums">
+          <span
+            title="Elementi salvati negli Appunti"
+            className="rounded wdi-accent-chip px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums"
+          >
             {clipboard.items.length}/{clipboard.maxItems}
           </span>
         </div>

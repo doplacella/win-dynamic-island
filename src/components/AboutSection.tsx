@@ -82,7 +82,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     summary:
       "Controlla la riproduzione multimediale, visualizza i testi sincronizzati e regola l'audio per singola applicazione.",
     steps: [
-      "Media Control (SMTC) mostra tre sezioni simmetriche: controlli player a sinistra con toggle Karaoke e Web Radio raggruppati entrambi a destra (incluso supporto HLS .m3u8 tramite hls.js; selezione uscita audio nel widget Volume), palco Karaoke sincronizzato al centro ed elenco Web Radio italiane (icone maginetweb-arch/TVITALIA) a destra. Selezionando una radio in elenco, la riproduzione si sposta nel Player a sinistra (con pausa, stop, cambio stazione e volume) e il palco Karaoke centrale legge automaticamente titolo/artista trasmessi dallo stream (metadati ICY) mostrando il testo su LRCLIB; clicca su una strofa o usa −/+ per sincronizzare la diretta, oppure usa ✎ per cercare manualmente.",
+      "Media Control (SMTC) mostra tre sezioni simmetriche: controlli player riproporzionati (copertina 64px, pulsanti 40/48/40px) centrati con toggle Karaoke e Web Radio impilati sul lato destro, senza titoli ridondanti (incluso supporto HLS .m3u8 tramite hls.js; selezione uscita audio nel widget Volume), palco Karaoke sincronizzato al centro ed elenco Web Radio italiane (icone maginetweb-arch/TVITALIA) a destra. Selezionando una radio in elenco, la riproduzione si sposta nel Player a sinistra (con pausa, stop, cambio stazione e volume) e il palco Karaoke centrale legge automaticamente titolo/artista trasmessi dallo stream (metadati ICY) mostrando il testo su LRCLIB; clicca su una strofa o usa −/+ per sincronizzare la diretta, oppure usa ✎ per cercare manualmente.",
       "In Impostazioni → Media Control puoi scegliere quali lettori controllare, sincronizzare le icone TVITALIA e decidere quali stazioni radio lasciare nella tendina Media.",
       "Controlli Volume offre lo spettro audio in tempo reale, il cambio rapido del dispositivo di uscita e lo slider indipendente per ogni applicazione con audio attivo.",
     ],
@@ -201,7 +201,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onNavigateSection,
   onOpenExternalUrl,
 }) => {
-  const [appVersion, setAppVersion] = useState<string>("0.70.1");
+  const [appVersion, setAppVersion] = useState<string>("0.72.0");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
   const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");

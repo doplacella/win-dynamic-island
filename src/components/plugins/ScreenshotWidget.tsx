@@ -97,19 +97,13 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
     >
       {/* SEZIONE DI SINISTRA: Titolo/contatore, Stato vuoto / Palco Cover-Flow 3D, Puntini e Barra inferiore */}
       <div className="flex min-w-0 flex-col justify-between rounded-2xl border wdi-accent-card p-2.5">
-        {/* Intestazione sinistra: Titolo + contatore */}
-        <div className="mb-1.5 flex items-center justify-between gap-1.5">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
-              Screenshot
+        {visibleItems.length > 0 && (
+          <div className="mb-1.5 flex items-center justify-end gap-1.5">
+            <span className="shrink-0 rounded wdi-accent-chip px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums">
+              {selectedIndex + 1}/{visibleItems.length}
             </span>
-            {visibleItems.length > 0 && (
-              <span className="shrink-0 rounded wdi-accent-chip px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums">
-                {selectedIndex + 1}/{visibleItems.length}
-              </span>
-            )}
           </div>
-        </div>
+        )}
 
         {/* GALLERIA STILE RACCOLTA CD (COVER FLOW) */}
         {visibleItems.length === 0 ? (
@@ -328,12 +322,6 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
 
       {/* SEZIONE DI DESTRA: Tile pulsanti Cattura, Apri cartella e Aggiorna */}
       <div className="flex min-w-0 flex-col justify-between rounded-2xl border wdi-accent-card p-2.5">
-        <div className="mb-1.5 flex items-center justify-between gap-1.5">
-          <span className="text-[9px] font-bold uppercase tracking-wider wdi-accent-text opacity-85">
-            Azioni Rapide
-          </span>
-        </div>
-
         <div className="grid flex-1 grid-cols-2 gap-2">
           {/* Tile Cattura */}
           <button

@@ -714,19 +714,19 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
           <div>
             <div className="mb-1 flex items-center justify-between gap-1">
               <div className="flex items-center gap-1 min-w-0">
-                <span className="truncate text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
-                  {isTodaySelected
-                    ? "Appuntamenti"
-                    : formatShortItalianDate(selectedIso)}
-                </span>
                 {!isTodaySelected && (
-                  <button
-                    type="button"
-                    onClick={resetToToday}
-                    className="wdi-accent-chip wdi-accent-chip-hover shrink-0 rounded px-1 py-0.2 text-[8px] font-bold cursor-pointer"
-                  >
-                    Oggi
-                  </button>
+                  <>
+                    <span className="truncate text-[9px] font-bold uppercase tracking-wider wdi-accent-text">
+                      {formatShortItalianDate(selectedIso)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={resetToToday}
+                      className="wdi-accent-chip wdi-accent-chip-hover shrink-0 rounded px-1 py-0.2 text-[8px] font-bold cursor-pointer"
+                    >
+                      Oggi
+                    </button>
+                  </>
                 )}
               </div>
 
