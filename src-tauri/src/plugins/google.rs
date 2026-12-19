@@ -519,8 +519,8 @@ enum ContactsFetchError {
 
 enum ContactsSyncOutcome {
     Unchanged,
-    Updated(GoogleContactsPayload),
-    ProjectReset(GoogleWorkspacePayload, GoogleContactsPayload),
+    Updated(Box<GoogleContactsPayload>),
+    ProjectReset(Box<GoogleWorkspacePayload>, Box<GoogleContactsPayload>),
 }
 
 fn resolve_oauth_credentials_with_source(
@@ -726,12 +726,14 @@ fn save_userinfo_to_tokens(
     })
 }
 
+type DriveFilesFetchResult = Result<(Vec<DriveFileItem>, Vec<SharedDriveItem>), String>;
+
 fn apply_workspace_update(
     payload: &Arc<Mutex<GoogleWorkspacePayload>>,
     profile: GoogleUserProfile,
     token_project_number: Option<String>,
     events_res: Option<Result<Vec<CalendarEventItem>, String>>,
-    files_res: Option<Result<(Vec<DriveFileItem>, Vec<SharedDriveItem>), String>>,
+    files_res: Option<DriveFilesFetchResult>,
     gmail_res: Option<Result<u32, GmailFetchError>>,
     has_gmail_scope: bool,
 ) -> Option<GoogleWorkspacePayload> {
@@ -832,7 +834,7 @@ fn process_contacts_fetch_result(
             contacts_dirty,
             Some(msg),
         );
-        return ContactsSyncOutcome::ProjectReset(ws_snap, c_snap);
+        return ContactsSyncOutcome::ProjectReset(Box::new(ws_snap), Box::new(c_snap));
     }
 
     let mut cg = contacts.lock().unwrap();
@@ -860,7 +862,7 @@ fn process_contacts_fetch_result(
     }
 
     if *cg != prev_c {
-        ContactsSyncOutcome::Updated(cg.clone())
+        ContactsSyncOutcome::Updated(Box::new(cg.clone()))
     } else {
         ContactsSyncOutcome::Unchanged
     }
@@ -1133,11 +1135,11 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                                 ) {
                                     ContactsSyncOutcome::Updated(updated_contacts) => {
                                         let _ = app_handle
-                                            .emit("google:contacts-update", &updated_contacts);
+                                            .emit("google:contacts-update", &*updated_contacts);
                                     }
                                     ContactsSyncOutcome::ProjectReset(ws_snap, c_snap) => {
-                                        let _ = app_handle.emit("google:update", &ws_snap);
-                                        let _ = app_handle.emit("google:contacts-update", &c_snap);
+                                        let _ = app_handle.emit("google:update", &*ws_snap);
+                                        let _ = app_handle.emit("google:contacts-update", &*c_snap);
                                     }
                                     ContactsSyncOutcome::Unchanged => {}
                                 }
@@ -1547,7 +1549,7 @@ async fn fetch_drive_files(
     client: &reqwest::Client,
     access_token: &str,
     filter: &StoredDriveFilter,
-) -> Result<(Vec<DriveFileItem>, Vec<SharedDriveItem>), String> {
+) -> DriveFilesFetchResult {
     let shared_drives_list = fetch_shared_drives_list(client, access_token).await;
     let shared_drives_map: HashMap<String, String> = shared_drives_list
         .iter()
@@ -2415,13 +2417,13 @@ pub async fn refresh_google_contacts(
         fetched,
     ) {
         ContactsSyncOutcome::Updated(updated) => {
-            let _ = app.emit("google:contacts-update", &updated);
-            Ok(updated)
+            let _ = app.emit("google:contacts-update", &*updated);
+            Ok(*updated)
         }
         ContactsSyncOutcome::ProjectReset(ws_snap, c_snap) => {
-            let _ = app.emit("google:update", &ws_snap);
-            let _ = app.emit("google:contacts-update", &c_snap);
-            Ok(c_snap)
+            let _ = app.emit("google:update", &*ws_snap);
+            let _ = app.emit("google:contacts-update", &*c_snap);
+            Ok(*c_snap)
         }
         ContactsSyncOutcome::Unchanged => Ok(state.contacts.lock().unwrap().clone()),
     }
@@ -2684,9 +2686,7 @@ async fn fetch_google_contacts(
                             })
                             .or_else(|| dnlf_raw.map(ToString::to_string));
 
-                        let Some(first_last) = dn else {
-                            return None;
-                        };
+                        let first_last = dn?;
                         let last_first = format_contact_last_first(
                             dnlf_raw,
                             given.as_deref(),
@@ -2994,11 +2994,11 @@ pub async fn start_google_oauth(
                         fetched,
                     ) {
                         ContactsSyncOutcome::Updated(updated_contacts) => {
-                            let _ = app.emit("google:contacts-update", &updated_contacts);
+                            let _ = app.emit("google:contacts-update", &*updated_contacts);
                         }
                         ContactsSyncOutcome::ProjectReset(ws_snap, c_snap) => {
-                            let _ = app.emit("google:update", &ws_snap);
-                            let _ = app.emit("google:contacts-update", &c_snap);
+                            let _ = app.emit("google:update", &*ws_snap);
+                            let _ = app.emit("google:contacts-update", &*c_snap);
                         }
                         ContactsSyncOutcome::Unchanged => {}
                     }
