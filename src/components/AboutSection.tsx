@@ -96,7 +96,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     summary:
       "Monitora l'uso hardware di microfono e webcam, silenzia il microfono al volo e avvia le call.",
     steps: [
-      "Quando un'app attiva microfono o fotocamera, si accendono i LED di stato (arancione per microfono, verde per fotocamera) sull'icona nella barra principale e, se sei in modalità Ultra-compatta, nella pillola privacy dedicata.",
+      "Quando un'app attiva microfono o fotocamera, si accendono i LED di stato (arancione per microfono, verde per fotocamera) sull'icona nella barra principale e, se sei in modalità Ultra-compatta, nella pillola privacy mantenuta sempre al centro con le altre pillole attive divise simmetricamente a sinistra e a destra.",
       "Fai clic su qualsiasi pillola attiva in modalità Ultra-compatta per aprire subito il relativo pannello nella barra estesa (Shift+Clic sulla pillola Privacy silenzia il microfono al volo).",
       "Avvia con un clic Zoom, Microsoft Teams o una nuova riunione Google Meet, oppure entra direttamente nella prossima call in agenda.",
     ],
@@ -126,7 +126,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
       "Griglia a icone dei contatti preferiti Google con ricerca e ordinamento drag-and-drop a sinistra, notifiche WhatsApp a destra.",
     steps: [
       "Usa il pulsante globale Google in alto a sinistra nelle Impostazioni per accedere con il permesso Contatti (verifica che la 'Google People API' sia attiva nel progetto Google Cloud).",
-      "Nella sezione sinistra trovi i contatti preferiti di Google in griglia (predefinito: Cognome Nome, commutabile in Nome Cognome nelle Impostazioni): trascinali per cambiare ordine, cercane altri dalla barra superiore e premi ☆ per fissarli nella griglia.",
+      "Nella sezione sinistra trovi i contatti preferiti di Google in griglia (fino a 10.000 contatti con avviso se il limite viene raggiunto; predefinito: Cognome Nome, commutabile in Nome Cognome nelle Impostazioni): trascinali per cambiare ordine, cercane altri dalla barra superiore e premi ☆ per fissarli nella griglia.",
       "Fai clic su un contatto per aprire azioni rapide (WhatsApp, Email o Tel); la sezione destra mostra in tempo reale le notifiche WhatsApp ricevute su Windows.",
     ],
     targetSection: "whatsapp",
@@ -161,13 +161,27 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     targetLabel: "Configura Strumenti File",
   },
   {
+    id: "quick-actions",
+    category: "Sistema",
+    title: "Azioni Rapide & Connettività",
+    summary:
+      "Toggle diretti per Wi-Fi, Bluetooth e Modalità Aereo con memoria persistente dello stato radio, Cestino ed energia.",
+    steps: [
+      "I tile Wi-Fi e Bluetooth controllano direttamente le radio di sistema Windows tramite WinRT, con stato sincronizzato in tempo reale anche nelle Impostazioni.",
+      "La Modalità Aereo disattiva le radio wireless attive ricordando quali erano accese (salvate localmente in quickactions_radio_state.json), così disattivandola ripristina esattamente la configurazione precedente.",
+      "Include inoltre svuotamento rapido del Cestino, spegnimento display, blocco PC, sospensione, riavvio e apertura diretta delle impostazioni Focus (Non disturbare).",
+    ],
+    targetSection: "quickactions",
+    targetLabel: "Configura Azioni Rapide",
+  },
+  {
     id: "themes-backup",
     category: "Sistema",
     title: "Temi Visivi, Trasparenza Barra e Backup",
     summary:
       "Personalizza estetica, colore d'accento, fisica delle animazioni ed esporta le tue impostazioni.",
     steps: [
-      "In Aspetto & Motion puoi attivare la sfocatura Acrylic reale dietro la barra curva (DirectComposition), regolare intensità e morbidezza dell'ombra, gestire gli effetti GPU di Step 3 (sfondi meteo WebGL2/Canvas 2D, spettro audio con peak-hold, copertina sfocata dinamica nel Player/Karaoke e morphing liquido SVG), scegliere tra 6 stili di superficie e trasparenza 0%–100% (con rinforzo automatico di tratto, alone e micro-capsule delle icone ad alta trasparenza). La finestra Impostazioni mantiene invece sempre lo sfondo solido e i colori chiari/scuri del dispositivo.",
+      "In Aspetto & Motion puoi attivare la sfocatura Acrylic reale dietro la barra curva (DirectComposition), regolare intensità e morbidezza dell'ombra, gestire gli effetti GPU di Step 3 (sfondi meteo WebGL2/Canvas 2D, spettro audio con peak-hold, copertina sfocata dinamica nel Player/Karaoke e morphing liquido SVG), scegliere tra 6 stili di superficie e trasparenza 0%–100% (con interruttore dedicato per il rinforzo automatico di tratto, alone e micro-capsule delle icone ad alta trasparenza). La finestra Impostazioni mantiene invece sempre lo sfondo solido e i colori chiari/scuri del dispositivo.",
       "Nel widget Meteo Locale trovi il meteo di oggi affiancato all'arco solare e il pulsante '7 giorni' per aprire le previsioni settimanali con barra termica; nelle impostazioni puoi scegliere tra le Icone Lineari Attuali e il set colorato Meteocons.",
       "In Avvio, Risparmio & Backup puoi attivare l'avvio automatico con Windows, nascondere la barra nelle app a schermo intero ed esportare/importare l'intera configurazione in JSON.",
     ],
@@ -187,7 +201,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onNavigateSection,
   onOpenExternalUrl,
 }) => {
-  const [appVersion, setAppVersion] = useState<string>("0.64.0");
+  const [appVersion, setAppVersion] = useState<string>("0.65.0");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
   const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");

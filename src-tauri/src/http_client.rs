@@ -8,7 +8,7 @@ pub fn shared_http_client() -> &'static reqwest::Client {
         reqwest::Client::builder()
             .timeout(Duration::from_secs(12))
             .pool_idle_timeout(Duration::from_secs(90))
-            .user_agent("WinDynamicIsland/0.64.0 (https://github.com/doplacella/win-dynamic-island)")
+            .user_agent("WinDynamicIsland/0.65.0 (https://github.com/doplacella/win-dynamic-island)")
             .build()
             .unwrap_or_else(|_| reqwest::Client::new())
     })

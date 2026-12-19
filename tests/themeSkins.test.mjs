@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const {
+  opacityToTransparencyPercent,
+  transparencyPercentToOpacity,
+  resolveBarShadowFilter,
+  resolveIconVisibility,
+  resolveSurfaceVisuals,
+} = require("../.tmp-tests/src/utils/themeSkins.js");
+
+test("opacity and transparency conversions clamp and round-trip cleanly", () => {
+  assert.equal(opacityToTransparencyPercent(100), 0);
+  assert.equal(opacityToTransparencyPercent(0), 100);
+  assert.equal(opacityToTransparencyPercent(150), 0);
+  assert.equal(transparencyPercentToOpacity(75), 25);
+  assert.equal(transparencyPercentToOpacity(-10), 100);
+});
+
+test("resolveBarShadowFilter hides shadow at 0% intensity or ultra-transparent bar", () => {
+  assert.equal(resolveBarShadowFilter(0, 12, 1, "main"), undefined);
+  assert.equal(resolveBarShadowFilter(50, 12, 0.04, "main"), undefined);
+  const main = resolveBarShadowFilter(50, 16, 1, "main");
+  const ultra = resolveBarShadowFilter(50, 16, 1, "ultra");
+  assert.match(main, /^drop-shadow\(/);
+  assert.match(ultra, /^drop-shadow\(/);
+  assert.notEqual(main, ultra);
+});
+
+test("resolveIconVisibility scales monotonically as transparency increases", () => {
+  const opaque = resolveIconVisibility(100, true);
+  const mid = resolveIconVisibility(50, true);
+  const clear = resolveIconVisibility(0, true);
+
+  assert.equal(opaque.boost, 0);
+  assert.equal(opaque.dropShadow, undefined);
+  assert.equal(opaque.chipBg, undefined);
+
+  assert.ok(mid.boost > 0 && mid.boost < clear.boost);
+  assert.ok(mid.strokeWidth > opaque.strokeWidth);
+  assert.ok(clear.strokeWidth > mid.strokeWidth);
+  assert.match(clear.dropShadow, /rgba\(0, 0, 0,/);
+  assert.match(clear.chipBg, /rgba\(10, 10, 14,/);
+
+  const clearLightBar = resolveIconVisibility(0, false);
+  assert.match(clearLightBar.dropShadow, /rgba\(255, 255, 255,/);
+  assert.match(clearLightBar.chipBg, /rgba\(255, 255, 255,/);
+});
+
+test("resolveIconVisibility returns neutral values when disabled", () => {
+  const off = resolveIconVisibility(0, true, false);
+  assert.equal(off.boost, 0);
+  assert.equal(off.strokeWidth, 1.75);
+  assert.equal(off.strokeWidthBold, 2.0);
+  assert.equal(off.strokeWidthHeavy, 2.2);
+  assert.equal(off.dropShadow, undefined);
+  assert.equal(off.chipBg, undefined);
+  assert.equal(off.chipBorder, undefined);
+  assert.equal(off.dividerColor, undefined);
+});
+
+test("resolveSurfaceVisuals preserves dark/light tone polarity for skins", () => {
+  assert.equal(resolveSurfaceVisuals("notch-oled", "light", 100).isDarkSurface, true);
+  assert.equal(resolveSurfaceVisuals("silver-aqua", "dark", 100).isDarkSurface, false);
+  assert.equal(resolveSurfaceVisuals("adaptive", "dark", 50).fillOpacity, 0.5);
+  assert.equal(resolveSurfaceVisuals("adaptive", "light", 50).isDarkSurface, false);
+});

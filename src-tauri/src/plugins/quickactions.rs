@@ -535,3 +535,49 @@ pub fn trigger_quick_system_action(action: String) -> Result<(), String> {
         _ => Err("Azione di sistema non riconosciuta".to_string()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_airplane_restore_hint_only_when_active() {
+        let inactive = SavedAirplaneSnapshot {
+            active: false,
+            restore_wifi: true,
+            restore_bluetooth: true,
+            restore_mobile: false,
+        };
+        assert_eq!(format_restore_hint(&inactive), None);
+
+        let active_empty = SavedAirplaneSnapshot {
+            active: true,
+            ..Default::default()
+        };
+        assert_eq!(format_restore_hint(&active_empty), None);
+
+        let active = SavedAirplaneSnapshot {
+            active: true,
+            restore_wifi: true,
+            restore_bluetooth: false,
+            restore_mobile: true,
+        };
+        assert_eq!(
+            format_restore_hint(&active),
+            Some("Ripristina: Wi-Fi, Rete mobile".to_string())
+        );
+    }
+
+    #[test]
+    fn round_trips_airplane_snapshot_json() {
+        let orig = SavedAirplaneSnapshot {
+            active: true,
+            restore_wifi: true,
+            restore_bluetooth: true,
+            restore_mobile: false,
+        };
+        let raw = serde_json::to_string(&orig).unwrap();
+        let parsed: SavedAirplaneSnapshot = serde_json::from_str(&raw).unwrap();
+        assert_eq!(parsed, orig);
+    }
+}

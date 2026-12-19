@@ -292,8 +292,23 @@ export interface ResolvedIconVisibility {
  */
 export function resolveIconVisibility(
   barOpacity: number,
-  isLightForeground: boolean
+  isLightForeground: boolean,
+  enabled = true
 ): ResolvedIconVisibility {
+  if (!enabled) {
+    return {
+      boost: 0,
+      strokeWidth: 1.75,
+      strokeWidthBold: 2.0,
+      strokeWidthHeavy: 2.2,
+      duotoneFillOpacity: undefined,
+      dropShadow: undefined,
+      chipBg: undefined,
+      chipBorder: undefined,
+      dividerColor: undefined,
+    };
+  }
+
   const transparencyPercent = opacityToTransparencyPercent(barOpacity);
   // Attivazione morbida oltre il 20% di trasparenza, picco pieno tra 95% e 100%
   const raw = Math.max(0, Math.min(1, (transparencyPercent - 20) / 75));

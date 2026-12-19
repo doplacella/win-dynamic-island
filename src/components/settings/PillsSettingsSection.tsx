@@ -1,5 +1,6 @@
 import React from "react";
 import { ToggleSwitch } from "./shared";
+import { UltraSidePillId, partitionUltraSidePills } from "../../utils/ultraLayout";
 import type { SettingsSectionsContext } from "./context";
 
 export const PillsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = ({
@@ -149,55 +150,98 @@ export const PillsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
         </div>
 
         <div className="flex items-center justify-center rounded-xl border border-dashed border-zinc-300/80 bg-zinc-100/70 px-3 py-3 dark:border-zinc-700/80 dark:bg-zinc-950/60">
-          <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-full bg-zinc-900 px-3 py-1.5 text-[10px] font-bold text-white shadow-sm dark:bg-zinc-800">
-            {!compactPrefs.enabled || enabledCount === 0 ? (
-              <span className="h-1.5 w-1.5 rounded-full bg-zinc-400" />
-            ) : (
-              <>
-                {compactPrefs.showPrivacyLeds && (
-                  <span className="flex items-center gap-1 rounded-full bg-white/10 px-1.5 py-0.5">
+          {(() => {
+            const activePreviewIds: UltraSidePillId[] = [];
+            if (compactPrefs.showMedia) activePreviewIds.push("media");
+            if (compactPrefs.showPomodoro) activePreviewIds.push("pomodoro");
+            if (compactPrefs.showWeather) activePreviewIds.push("weather");
+            if (isMailEnabled) activePreviewIds.push("mail");
+            if (isCalendarEnabled) activePreviewIds.push("calendar");
+            if (isWhatsAppEnabled) activePreviewIds.push("whatsapp");
+            if (isBatteryEnabled) activePreviewIds.push("battery");
+
+            const renderPreviewBadge = (id: UltraSidePillId) => {
+              switch (id) {
+                case "media":
+                  return (
+                    <span key={id} className="shrink-0 rounded-full bg-emerald-500/25 px-1.5 py-0.5 text-emerald-200">
+                      ♪ Brano
+                    </span>
+                  );
+                case "pomodoro":
+                  return (
+                    <span key={id} className="shrink-0 rounded-full bg-rose-500/25 px-1.5 py-0.5 text-rose-200">
+                      24:10
+                    </span>
+                  );
+                case "weather":
+                  return (
+                    <span key={id} className="shrink-0 rounded-full bg-sky-500/25 px-1.5 py-0.5 text-sky-200">
+                      18°
+                    </span>
+                  );
+                case "mail":
+                  return (
+                    <span key={id} className="shrink-0 rounded-full bg-amber-500/25 px-1.5 py-0.5 text-amber-200">
+                      ✉ 3
+                    </span>
+                  );
+                case "whatsapp":
+                  return (
+                    <span key={id} className="shrink-0 rounded-full bg-emerald-500/25 px-1.5 py-0.5 text-emerald-200">
+                      WA 2
+                    </span>
+                  );
+                case "calendar":
+                  return (
+                    <span key={id} className="shrink-0 rounded-full bg-indigo-500/25 px-1.5 py-0.5 text-indigo-200">
+                      15:00 Call
+                    </span>
+                  );
+                case "battery":
+                  return (
+                    <span key={id} className="shrink-0 rounded-full bg-lime-500/25 px-1.5 py-0.5 text-lime-200">
+                      82%
+                    </span>
+                  );
+              }
+            };
+
+            if (!compactPrefs.enabled || enabledCount === 0) {
+              return (
+                <div className="flex items-center justify-center rounded-full bg-zinc-900 px-3 py-1.5 text-[10px] font-bold text-white shadow-sm dark:bg-zinc-800">
+                  <span className="h-1.5 w-1.5 rounded-full bg-zinc-400" />
+                </div>
+              );
+            }
+
+            if (compactPrefs.showPrivacyLeds) {
+              const { left, right } = partitionUltraSidePills(activePreviewIds, false);
+              return (
+                <div className="grid max-w-full grid-cols-[1fr_auto_1fr] items-center gap-1.5 rounded-full bg-zinc-900 px-3 py-1.5 text-[10px] font-bold text-white shadow-sm dark:bg-zinc-800">
+                  <div className="flex items-center justify-end gap-1.5">
+                    {left.map(renderPreviewBadge)}
+                  </div>
+                  <span
+                    title="LED privacy sempre al centro"
+                    className="flex shrink-0 items-center gap-1 rounded-full bg-white/12 px-1.5 py-0.5"
+                  >
                     <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                   </span>
-                )}
-                {compactPrefs.showMedia && (
-                  <span className="rounded-full bg-emerald-500/25 px-1.5 py-0.5 text-emerald-200">
-                    ♪ Brano
-                  </span>
-                )}
-                {compactPrefs.showPomodoro && (
-                  <span className="rounded-full bg-rose-500/25 px-1.5 py-0.5 text-rose-200">
-                    24:10
-                  </span>
-                )}
-                {compactPrefs.showWeather && (
-                  <span className="rounded-full bg-sky-500/25 px-1.5 py-0.5 text-sky-200">
-                    18°
-                  </span>
-                )}
-                {isMailEnabled && (
-                  <span className="rounded-full bg-amber-500/25 px-1.5 py-0.5 text-amber-200">
-                    ✉ 3
-                  </span>
-                )}
-                {isWhatsAppEnabled && (
-                  <span className="rounded-full bg-emerald-500/25 px-1.5 py-0.5 text-emerald-200">
-                    WA 2
-                  </span>
-                )}
-                {isCalendarEnabled && (
-                  <span className="rounded-full bg-indigo-500/25 px-1.5 py-0.5 text-indigo-200">
-                    15:00 Call
-                  </span>
-                )}
-                {isBatteryEnabled && (
-                  <span className="rounded-full bg-lime-500/25 px-1.5 py-0.5 text-lime-200">
-                    82%
-                  </span>
-                )}
-              </>
-            )}
-          </div>
+                  <div className="flex items-center justify-start gap-1.5">
+                    {right.map(renderPreviewBadge)}
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-full bg-zinc-900 px-3 py-1.5 text-[10px] font-bold text-white shadow-sm dark:bg-zinc-800">
+                {activePreviewIds.map(renderPreviewBadge)}
+              </div>
+            );
+          })()}
         </div>
       </section>
 

@@ -94,6 +94,8 @@ export interface AppearancePreferences {
   dynamicCanvasEffects?: boolean;
   dynamicMediaBackground?: boolean;
   liquidMorph?: boolean;
+  adaptiveIconVisibility?: boolean;
+  /** Campo legacy opzionale mantenuto per retrocompatibilità dei backup JSON. */
   settingsVibrancy?: SettingsVibrancyMode;
 }
 

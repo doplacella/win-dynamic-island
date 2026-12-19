@@ -1,11 +1,13 @@
 {
   "name": "win-dynamic-island",
   "private": true,
-  "version": "0.64.0",
+  "version": "0.65.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/run-tests.mjs",
     "preview": "vite preview",
     "tauri": "tauri"
   },

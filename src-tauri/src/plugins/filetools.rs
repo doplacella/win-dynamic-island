@@ -1527,3 +1527,60 @@ pub async fn extract_pdf_pages(
     .await
     .map_err(|e| e.to_string())?
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_bytes_and_savings_percentage() {
+        assert_eq!(format_bytes(512), "512 B");
+        assert_eq!(format_bytes(2048), "2 KB");
+        assert_eq!(format_bytes(5 * 1024 * 1024), "5.0 MB");
+        assert_eq!(calc_savings_pct(0, 100), 0);
+        assert_eq!(calc_savings_pct(1000, 750), 25);
+        assert_eq!(calc_savings_pct(1000, 1200), -20);
+    }
+
+    #[test]
+    fn sanitizes_windows_filename_chars() {
+        assert_eq!(
+            sanitize_windows_filename_part(r#"a<b>c:d"e/f\g|h?i*j"#),
+            "a_b_c_d_e_f_g_h_i_j"
+        );
+    }
+
+    #[test]
+    fn computes_renamed_stem_with_date_prefix_replace_and_numbering() {
+        let opts = BatchRenameOptions {
+            prefix: "foto_".to_string(),
+            suffix: "_ok".to_string(),
+            add_date_prefix: true,
+            find_text: "old".to_string(),
+            replace_text: "new".to_string(),
+            use_numbering: true,
+            start_number: 5,
+            keep_original_name: true,
+        };
+        assert_eq!(
+            compute_renamed_stem("old_vacanza", 2, 10, "2026-12-19", &opts),
+            "2026-12-19_foto_new_vacanza_07_ok"
+        );
+        assert_eq!(
+            compute_renamed_stem("old_vacanza", 2, 120, "2026-12-19", &opts),
+            "2026-12-19_foto_new_vacanza_007_ok"
+        );
+    }
+
+    #[test]
+    fn parses_page_ranges_and_rejects_invalid_inputs() {
+        let pages = parse_page_range_expr("1-3, 5; 9-7, 20", 10).unwrap();
+        let expected: BTreeSet<u32> = [1, 2, 3, 5, 7, 8, 9].into_iter().collect();
+        assert_eq!(pages, expected);
+
+        assert!(parse_page_range_expr("   ", 10).is_err());
+        assert!(parse_page_range_expr("0-3", 10).is_err());
+        assert!(parse_page_range_expr("12-15", 10).is_err());
+        assert!(parse_page_range_expr("abc", 10).is_err());
+    }
+}

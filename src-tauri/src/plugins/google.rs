@@ -3527,3 +3527,69 @@ async fn handle_oauth_callback(
         client_id: Some(client_id.to_string()),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encodes_calendar_id_segment_safely() {
+        assert_eq!(encode_path_segment("primary"), "primary");
+        assert_eq!(
+            encode_path_segment("team+dev@group.calendar.google.com"),
+            "team%2Bdev%40group.calendar.google.com"
+        );
+        assert_eq!(encode_path_segment("a/b#c"), "a%2Fb%23c");
+    }
+
+    #[test]
+    fn builds_calendar_events_url_with_encoded_id() {
+        assert_eq!(
+            calendar_events_url("user@example.com"),
+            "https://www.googleapis.com/calendar/v3/calendars/user%40example.com/events"
+        );
+    }
+
+    #[test]
+    fn sanitizes_and_canonicalizes_calendar_ids() {
+        assert_eq!(sanitize_calendar_id(None), "primary");
+        assert_eq!(sanitize_calendar_id(Some("   ")), "primary");
+        assert_eq!(sanitize_calendar_id(Some("../evil")), "primary");
+        assert_eq!(sanitize_calendar_id(Some("work@example.com")), "work@example.com");
+
+        let cals = vec![
+            CalendarListItem {
+                id: "me@gmail.com".to_string(),
+                summary: "Personale".to_string(),
+                background_color: None,
+                primary: true,
+                access_role: "owner".to_string(),
+                selected: true,
+            },
+            CalendarListItem {
+                id: "work@group.calendar.google.com".to_string(),
+                summary: "Lavoro".to_string(),
+                background_color: None,
+                primary: false,
+                access_role: "writer".to_string(),
+                selected: true,
+            },
+        ];
+        assert_eq!(canonicalize_calendar_id("me@gmail.com", &cals), "primary");
+        assert_eq!(canonicalize_calendar_id("primary", &cals), "primary");
+        assert_eq!(
+            canonicalize_calendar_id("work@group.calendar.google.com", &cals),
+            "work@group.calendar.google.com"
+        );
+    }
+
+    #[test]
+    fn validates_calendar_event_id() {
+        assert_eq!(validate_calendar_event_id("  abc123_def  ").unwrap(), "abc123_def");
+        assert!(validate_calendar_event_id("").is_err());
+        assert!(validate_calendar_event_id("id/with/slash").is_err());
+        assert!(validate_calendar_event_id("id?query=1").is_err());
+        assert!(validate_calendar_event_id("id#hash").is_err());
+        assert!(validate_calendar_event_id("..parent").is_err());
+    }
+}

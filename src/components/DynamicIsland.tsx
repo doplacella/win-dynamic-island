@@ -86,6 +86,13 @@ import {
 } from "../utils/motionPresets";
 import { getAccentMeta, opacityToTransparencyPercent, resolveBarShadowFilter, resolveIconVisibility, resolveScrollbarVars, resolveSurfaceVisuals } from "../utils/themeSkins";
 import { WDI_NOISE_DATA_URI } from "../utils/noiseTexture";
+import {
+  ULTRA_SIDE_ORDER,
+  UltraSidePillId,
+  UltraSlotId,
+  getDefaultUltraSideOrder,
+  partitionUltraSidePills,
+} from "../utils/ultraLayout";
 import { PluginIcon } from "./PluginIcon";
 import { WeatherConditionGraphic } from "./WeatherConditionGraphic";
 import { useSmtcMedia } from "../hooks/useSmtcMedia";
@@ -134,6 +141,10 @@ const ULTRA_WHEEL_THRESHOLD = 48;
 const ULTRA_WHEEL_COOLDOWN_MS = 620;
 const ULTRA_COLLAPSE_COMMIT_MS = 380;
 const ULTRA_EXIT_LEAD_MS = 140;
+const ULTRA_PILL_GAP_PX = 6;
+const ULTRA_EDGE_PAD_PX = 9; // + 3px di margine esterno della prima/ultima pillola = 12px visivi
+
+type UltraSlotRefFn = (el: HTMLElement | null) => void;
 
 interface UltraMorphGeometry {
   width: number;
@@ -1640,8 +1651,17 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const isHighTransparency =
     opacityToTransparencyPercent(appearancePrefs.barOpacity) >= 50;
   const iconVisibility = useMemo(
-    () => resolveIconVisibility(appearancePrefs.barOpacity, surfaceVisuals.isDarkSurface),
-    [appearancePrefs.barOpacity, surfaceVisuals.isDarkSurface]
+    () =>
+      resolveIconVisibility(
+        appearancePrefs.barOpacity,
+        surfaceVisuals.isDarkSurface,
+        appearancePrefs.adaptiveIconVisibility ?? true
+      ),
+    [
+      appearancePrefs.barOpacity,
+      surfaceVisuals.isDarkSurface,
+      appearancePrefs.adaptiveIconVisibility,
+    ]
   );
   const iconVisibilityStyle = useMemo(
     () =>
@@ -2693,13 +2713,17 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
 
 // Sotto-pillole modulari in modalità Ultra-compatta: ogni hook si attiva SOLO se la relativa pillola è abilitata
 const UltraPrivacyPill: React.FC<{
+  slotRef?: UltraSlotRefFn;
+  slotStyle?: React.CSSProperties;
   onWakeToMeetings: () => void;
-}> = ({ onWakeToMeetings }) => {
+}> = ({ slotRef, slotStyle, onWakeToMeetings }) => {
   const { meetings, toggleMicMute } = useMeetings();
   if (!meetings.micInUse && !meetings.cameraInUse) return null;
 
   return (
     <button
+      ref={slotRef}
+      style={slotStyle}
       type="button"
       onClick={(e) => {
         e.stopPropagation();
@@ -2718,7 +2742,7 @@ const UltraPrivacyPill: React.FC<{
           ? `Microfono ${meetings.micMuted ? "muto" : "attivo"} (${meetings.micApps.join(", ")})`
           : ""
       } · Clicca per aprire Riunioni & Privacy (Shift+Clic per mute)`}
-      className="flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-black/[0.08] px-1.5 transition hover:bg-black/15 dark:bg-white/[0.1] dark:hover:bg-white/20 cursor-pointer"
+      className="mx-[3px] flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-black/[0.08] px-1.5 transition hover:bg-black/15 dark:bg-white/[0.1] dark:hover:bg-white/20 cursor-pointer"
     >
       {meetings.micInUse && (
         <span
@@ -2738,8 +2762,10 @@ const UltraMediaPill: React.FC<{
   mediaPrefs: MediaPreferences;
   radioName: string | null;
   radioPlaying: boolean;
+  slotRef?: UltraSlotRefFn;
+  slotStyle?: React.CSSProperties;
   onWakeToMedia: () => void;
-}> = ({ mediaPrefs, radioName, radioPlaying, onWakeToMedia }) => {
+}> = ({ mediaPrefs, radioName, radioPlaying, slotRef, slotStyle, onWakeToMedia }) => {
   const { media, lyrics, livePositionMs } = useSmtcMedia({
     positionTickMs: !radioPlaying && mediaPrefs.showCompactLyricLine ? 200 : 0,
     skipApps: true,
@@ -2748,13 +2774,15 @@ const UltraMediaPill: React.FC<{
   if (radioPlaying && radioName) {
     return (
       <button
+        ref={slotRef}
+        style={slotStyle}
         type="button"
         onClick={(e) => {
           e.stopPropagation();
           onWakeToMedia();
         }}
         title={`${radioName} · In diretta · Clicca per aprire Media Control`}
-        className="flex h-[18px] max-w-[140px] shrink-0 items-center gap-1 rounded-full bg-rose-500/15 px-1.5 text-[9.5px] text-rose-700 transition hover:bg-rose-500/25 dark:text-rose-300 cursor-pointer"
+        className="mx-[3px] flex h-[18px] max-w-[140px] shrink-0 items-center gap-1 rounded-full bg-rose-500/15 px-1.5 text-[9.5px] text-rose-700 transition hover:bg-rose-500/25 dark:text-rose-300 cursor-pointer"
       >
         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
         <span className="min-w-0 truncate font-semibold leading-none">
@@ -2813,6 +2841,8 @@ const UltraMediaPill: React.FC<{
 
   return (
     <button
+      ref={slotRef}
+      style={slotStyle}
       type="button"
       onClick={(e) => {
         e.stopPropagation();
@@ -2821,7 +2851,7 @@ const UltraMediaPill: React.FC<{
       title={`${media.title}${media.artist ? ` · ${media.artist}` : ""}${
         activeCompactLyric ? `\n♪ ${activeCompactLyric}` : ""
       } · Clicca per aprire Media Control`}
-      className={`flex h-[18px] ${
+      className={`mx-[3px] flex h-[18px] ${
         activeCompactLyric ? "max-w-[168px]" : "max-w-[130px]"
       } shrink-0 items-center gap-1 rounded-full bg-black/[0.06] px-1.5 text-[9.5px] transition hover:bg-black/12 dark:bg-white/[0.09] dark:hover:bg-white/15 cursor-pointer`}
     >
@@ -2861,8 +2891,10 @@ const UltraMediaPill: React.FC<{
 
 const UltraPomodoroPill: React.FC<{
   pomodoro: PomodoroState;
+  slotRef?: UltraSlotRefFn;
+  slotStyle?: React.CSSProperties;
   onWakeToPomodoro: () => void;
-}> = ({ pomodoro, onWakeToPomodoro }) => {
+}> = ({ pomodoro, slotRef, slotStyle, onWakeToPomodoro }) => {
   if (!pomodoro.isRunning) return null;
 
   const ratio =
@@ -2875,13 +2907,15 @@ const UltraPomodoroPill: React.FC<{
 
   return (
     <button
+      ref={slotRef}
+      style={slotStyle}
       type="button"
       onClick={(e) => {
         e.stopPropagation();
         onWakeToPomodoro();
       }}
       title="Timer Pomodoro attivo · Clicca per aprire"
-      className="flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-rose-500/15 px-1.5 text-[9.5px] font-bold tabular-nums text-rose-600 transition hover:bg-rose-500/25 dark:text-rose-300 cursor-pointer"
+      className="mx-[3px] flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-rose-500/15 px-1.5 text-[9.5px] font-bold tabular-nums text-rose-600 transition hover:bg-rose-500/25 dark:text-rose-300 cursor-pointer"
     >
       <svg className="h-3 w-3 -rotate-90 shrink-0" viewBox="0 0 12 12">
         <circle
@@ -2916,8 +2950,10 @@ const UltraPomodoroPill: React.FC<{
 const UltraWeatherPill: React.FC<{
   weatherPrefs: WeatherPreferences;
   weatherIconStyle: AppearancePreferences["weatherIconStyle"];
+  slotRef?: UltraSlotRefFn;
+  slotStyle?: React.CSSProperties;
   onWakeToWeather: () => void;
-}> = ({ weatherPrefs, weatherIconStyle, onWakeToWeather }) => {
+}> = ({ weatherPrefs, weatherIconStyle, slotRef, slotStyle, onWakeToWeather }) => {
   const { weather } = useWeather(weatherPrefs.city);
   if (!weather) return null;
 
@@ -2927,13 +2963,15 @@ const UltraWeatherPill: React.FC<{
 
   return (
     <button
+      ref={slotRef}
+      style={slotStyle}
       type="button"
       onClick={(e) => {
         e.stopPropagation();
         onWakeToWeather();
       }}
       title={`${weather.city}: ${weather.conditionLabel} · Clicca per aprire Meteo`}
-      className="flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-black/[0.06] px-1.5 text-[9.5px] font-bold tabular-nums transition hover:bg-black/12 dark:bg-white/[0.09] dark:hover:bg-white/15 cursor-pointer"
+      className="mx-[3px] flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-black/[0.06] px-1.5 text-[9.5px] font-bold tabular-nums transition hover:bg-black/12 dark:bg-white/[0.09] dark:hover:bg-white/15 cursor-pointer"
     >
       <WeatherConditionGraphic
         condition={weather.condition}
@@ -2949,8 +2987,20 @@ const UltraWeatherPill: React.FC<{
 const UltraGooglePills: React.FC<{
   showUnreadMail: boolean;
   showCalendarEvent: boolean;
+  mailSlotRef?: UltraSlotRefFn;
+  mailSlotStyle?: React.CSSProperties;
+  calendarSlotRef?: UltraSlotRefFn;
+  calendarSlotStyle?: React.CSSProperties;
   onWakeToCalendar: () => void;
-}> = ({ showUnreadMail, showCalendarEvent, onWakeToCalendar }) => {
+}> = ({
+  showUnreadMail,
+  showCalendarEvent,
+  mailSlotRef,
+  mailSlotStyle,
+  calendarSlotRef,
+  calendarSlotStyle,
+  onWakeToCalendar,
+}) => {
   const { google, openUrl } = useGoogleWorkspace();
   if (!google.authenticated) return null;
 
@@ -2971,13 +3021,15 @@ const UltraGooglePills: React.FC<{
     <>
       {renderMail && (
         <button
+          ref={mailSlotRef}
+          style={mailSlotStyle}
           type="button"
           onClick={(e) => {
             e.stopPropagation();
             openUrl("https://mail.google.com");
           }}
           title={`${unreadCount} email non lette in Gmail · Clicca per aprire la casella`}
-          className="flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-amber-500/20 px-1.5 text-[9.5px] font-bold tabular-nums text-amber-800 transition hover:bg-amber-500/30 dark:text-amber-200 cursor-pointer"
+          className="mx-[3px] flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-amber-500/20 px-1.5 text-[9.5px] font-bold tabular-nums text-amber-800 transition hover:bg-amber-500/30 dark:text-amber-200 cursor-pointer"
         >
           <svg
             className="h-2.5 w-2.5 shrink-0"
@@ -2994,13 +3046,15 @@ const UltraGooglePills: React.FC<{
       )}
       {nextEvent && (
         <button
+          ref={calendarSlotRef}
+          style={calendarSlotStyle}
           type="button"
           onClick={(e) => {
             e.stopPropagation();
             onWakeToCalendar();
           }}
           title={`${nextEvent.title} (${nextEvent.timeRange}) · Clicca per aprire Calendar`}
-          className="flex h-[18px] max-w-[140px] shrink-0 items-center gap-1 rounded-full bg-indigo-500/20 px-1.5 text-[9px] font-bold text-indigo-800 transition hover:bg-indigo-500/30 dark:text-indigo-200 cursor-pointer"
+          className="mx-[3px] flex h-[18px] max-w-[140px] shrink-0 items-center gap-1 rounded-full bg-indigo-500/20 px-1.5 text-[9px] font-bold text-indigo-800 transition hover:bg-indigo-500/30 dark:text-indigo-200 cursor-pointer"
         >
           <svg
             className="h-2.5 w-2.5 shrink-0"
@@ -3022,20 +3076,24 @@ const UltraGooglePills: React.FC<{
 };
 
 const UltraWhatsAppPill: React.FC<{
+  slotRef?: UltraSlotRefFn;
+  slotStyle?: React.CSSProperties;
   onWakeToWhatsApp: () => void;
-}> = ({ onWakeToWhatsApp }) => {
+}> = ({ slotRef, slotStyle, onWakeToWhatsApp }) => {
   const { whatsapp } = useWhatsApp();
   if (whatsapp.unreadCount <= 0) return null;
 
   return (
     <button
+      ref={slotRef}
+      style={slotStyle}
       type="button"
       onClick={(e) => {
         e.stopPropagation();
         onWakeToWhatsApp();
       }}
       title={`${whatsapp.unreadCount} messaggi WhatsApp non letti · Clicca per aprire`}
-      className="flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-emerald-500/20 px-1.5 text-[9.5px] font-bold tabular-nums text-emerald-800 transition hover:bg-emerald-500/30 dark:text-emerald-200 cursor-pointer"
+      className="mx-[3px] flex h-[18px] shrink-0 items-center gap-1 rounded-full bg-emerald-500/20 px-1.5 text-[9.5px] font-bold tabular-nums text-emerald-800 transition hover:bg-emerald-500/30 dark:text-emerald-200 cursor-pointer"
     >
       <svg
         className="h-2.5 w-2.5 shrink-0"
@@ -3056,8 +3114,10 @@ const UltraWhatsAppPill: React.FC<{
 };
 
 const UltraBatteryPill: React.FC<{
+  slotRef?: UltraSlotRefFn;
+  slotStyle?: React.CSSProperties;
   onWakeToBattery: () => void;
-}> = ({ onWakeToBattery }) => {
+}> = ({ slotRef, slotStyle, onWakeToBattery }) => {
   const { battery } = useBattery();
   if (!battery || !battery.hasBattery) return null;
 
@@ -3070,13 +3130,15 @@ const UltraBatteryPill: React.FC<{
 
   return (
     <button
+      ref={slotRef}
+      style={slotStyle}
       type="button"
       onClick={(e) => {
         e.stopPropagation();
         onWakeToBattery();
       }}
       title={`Batteria ${battery.percent}%${battery.isCharging ? " (In carica)" : ""} · Clicca per aprire Batteria`}
-      className={`flex h-[18px] shrink-0 items-center gap-1 rounded-full px-1.5 text-[9.5px] font-bold tabular-nums transition hover:opacity-85 cursor-pointer ${toneClass}`}
+      className={`mx-[3px] flex h-[18px] shrink-0 items-center gap-1 rounded-full px-1.5 text-[9.5px] font-bold tabular-nums transition hover:opacity-85 cursor-pointer ${toneClass}`}
     >
       <svg
         className="h-2.5 w-3 shrink-0"
@@ -3137,7 +3199,25 @@ const UltraCompactPill: React.FC<{
   const contentRef = useRef<HTMLDivElement>(null);
   const ultraSpotRef = useRef<SVGCircleElement>(null);
   const startW = morphFromBar ? Math.max(74, Math.min(720, morphFromBar.width)) : 74;
-  const [measuredWidth, setMeasuredWidth] = useState<number>(startW);
+  const [ultraLayout, setUltraLayout] = useState<{
+    hasCenter: boolean;
+    left: UltraSidePillId[];
+    right: UltraSidePillId[];
+    extraLeft: number;
+    extraRight: number;
+    measuredWidth: number;
+  }>({
+    hasCenter: false,
+    left: [],
+    right: [],
+    extraLeft: 0,
+    extraRight: 0,
+    measuredWidth: startW,
+  });
+  const slotElsRef = useRef<Partial<Record<UltraSlotId, HTMLElement | null>>>({});
+  const slotCallbacksRef = useRef<Partial<Record<UltraSlotId, UltraSlotRefFn>>>({});
+  const slotResizeObserverRef = useRef<ResizeObserver | null>(null);
+  const measureRafRef = useRef<number | null>(null);
   const [liveW, setLiveW] = useState<number>(startW);
   const [liveH, setLiveH] = useState<number>(ULTRA_COMPACT_HEIGHT);
   const [isExiting, setIsExiting] = useState<boolean>(false);
@@ -3260,7 +3340,7 @@ const UltraCompactPill: React.FC<{
     };
   }, []);
 
-  const naturalPillW = Math.max(74, Math.min(720, measuredWidth));
+  const naturalPillW = Math.max(74, Math.min(720, ultraLayout.measuredWidth));
   const targetPillW = isExiting
     ? Math.max(
         naturalPillW,
@@ -3286,23 +3366,145 @@ const UltraCompactPill: React.FC<{
   const fillD = `M 0 -1 L ${svgW} -1 L ${svgW} 0 A ${ear} ${ear} 0 0 0 ${rightIn} ${ear} L ${rightIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pillH} L ${lBot} ${pillH} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0 Z`;
   const strokeD = `M ${svgW} 0 A ${ear} ${ear} 0 0 0 ${rightIn} ${ear} L ${rightIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pillH - 0.5} L ${lBot} ${pillH - 0.5} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0`;
 
-  useEffect(() => {
-    const measureContent = () => {
-      if (isExitingRef.current || wheelStretchActiveRef.current) return;
-      if (contentRef.current) {
-        const w = Math.ceil(contentRef.current.scrollWidth);
-        if (w > 0) {
-          setMeasuredWidth((prev) => (Math.abs(prev - w) >= 1 ? w : prev));
-          reportPillWidthRef.current(Math.max(74, Math.min(720, w)));
-        }
-      }
-    };
+  const measureLayout = useCallback(() => {
+    if (isExitingRef.current || wheelStretchActiveRef.current) return;
+    const els = slotElsRef.current;
+    const expandEl = els.expand;
+    const expandW =
+      expandEl && expandEl.offsetWidth > 0
+        ? expandEl.offsetWidth + ULTRA_PILL_GAP_PX
+        : 0;
+    const privacyEl = els.privacy;
+    const hasCenter = Boolean(privacyEl && privacyEl.offsetWidth > 0);
+    const centerW = hasCenter ? privacyEl!.offsetWidth + ULTRA_PILL_GAP_PX : 0;
 
-    measureContent();
-    const ro = new ResizeObserver(measureContent);
-    if (contentRef.current) ro.observe(contentRef.current);
-    return () => ro.disconnect();
+    const activeSideIds = ULTRA_SIDE_ORDER.filter((id) => {
+      const el = els[id];
+      return Boolean(el && el.offsetWidth > 0);
+    });
+
+    const { left, right } = hasCenter
+      ? partitionUltraSidePills(activeSideIds, expandW > 0)
+      : { left: activeSideIds, right: [] as UltraSidePillId[] };
+
+    const leftTotalW = left.reduce((sum, id) => {
+      const el = els[id];
+      return sum + (el && el.offsetWidth > 0 ? el.offsetWidth + ULTRA_PILL_GAP_PX : 0);
+    }, 0);
+
+    const rightPillsW = right.reduce((sum, id) => {
+      const el = els[id];
+      return sum + (el && el.offsetWidth > 0 ? el.offsetWidth + ULTRA_PILL_GAP_PX : 0);
+    }, 0);
+    const rightTotalW = rightPillsW + expandW;
+
+    let extraLeft = 0;
+    let extraRight = 0;
+    let totalW = ULTRA_EDGE_PAD_PX * 2 + leftTotalW + rightTotalW;
+
+    if (hasCenter) {
+      const sideMax = Math.max(leftTotalW, rightTotalW);
+      extraLeft = sideMax - leftTotalW;
+      extraRight = sideMax - rightTotalW;
+      totalW = ULTRA_EDGE_PAD_PX * 2 + sideMax * 2 + centerW;
+    }
+
+    const roundedTotal = Math.ceil(totalW);
+    if (roundedTotal > 0) {
+      setUltraLayout((prev) => {
+        const sameLeft =
+          prev.left.length === left.length &&
+          prev.left.every((v, i) => v === left[i]);
+        const sameRight =
+          prev.right.length === right.length &&
+          prev.right.every((v, i) => v === right[i]);
+        if (
+          prev.hasCenter === hasCenter &&
+          sameLeft &&
+          sameRight &&
+          Math.abs(prev.extraLeft - extraLeft) < 1 &&
+          Math.abs(prev.extraRight - extraRight) < 1 &&
+          Math.abs(prev.measuredWidth - roundedTotal) < 1
+        ) {
+          return prev;
+        }
+        return {
+          hasCenter,
+          left,
+          right,
+          extraLeft,
+          extraRight,
+          measuredWidth: roundedTotal,
+        };
+      });
+      reportPillWidthRef.current(Math.max(74, Math.min(720, roundedTotal)));
+    }
   }, []);
+
+  const scheduleMeasure = useCallback(() => {
+    if (measureRafRef.current !== null) return;
+    measureRafRef.current = window.requestAnimationFrame(() => {
+      measureRafRef.current = null;
+      measureLayout();
+    });
+  }, [measureLayout]);
+
+  const getSlotRef = useCallback(
+    (id: UltraSlotId): UltraSlotRefFn => {
+      let cb = slotCallbacksRef.current[id];
+      if (!cb) {
+        cb = (el: HTMLElement | null) => {
+          const prev = slotElsRef.current[id] ?? null;
+          if (prev === el) return;
+          if (prev) {
+            slotResizeObserverRef.current?.unobserve(prev);
+          }
+          slotElsRef.current[id] = el;
+          if (el) {
+            slotResizeObserverRef.current?.observe(el);
+          }
+          scheduleMeasure();
+        };
+        slotCallbacksRef.current[id] = cb;
+      }
+      return cb;
+    },
+    [scheduleMeasure]
+  );
+
+  const getSideSlotStyle = (id: UltraSidePillId): React.CSSProperties => {
+    if (!ultraLayout.hasCenter) {
+      return { order: 10 + ULTRA_SIDE_ORDER.indexOf(id) };
+    }
+    const leftIdx = ultraLayout.left.indexOf(id);
+    if (leftIdx !== -1) {
+      return { order: 10 + leftIdx };
+    }
+    const rightIdx = ultraLayout.right.indexOf(id);
+    if (rightIdx !== -1) {
+      return { order: 60 + rightIdx };
+    }
+    return { order: getDefaultUltraSideOrder(id) };
+  };
+
+  useEffect(() => {
+    const ro = new ResizeObserver(() => {
+      scheduleMeasure();
+    });
+    slotResizeObserverRef.current = ro;
+    for (const el of Object.values(slotElsRef.current)) {
+      if (el) ro.observe(el);
+    }
+    measureLayout();
+    return () => {
+      if (measureRafRef.current !== null) {
+        window.cancelAnimationFrame(measureRafRef.current);
+        measureRafRef.current = null;
+      }
+      ro.disconnect();
+      slotResizeObserverRef.current = null;
+    };
+  }, [measureLayout, scheduleMeasure]);
 
   useEffect(() => {
     let rafId = 0;
@@ -3420,12 +3622,23 @@ const UltraCompactPill: React.FC<{
   const isHighTransparency =
     opacityToTransparencyPercent(appearancePrefs.barOpacity) >= 50;
   const ultraIconVis = useMemo(
-    () => resolveIconVisibility(appearancePrefs.barOpacity, surfaceVisuals.isDarkSurface),
-    [appearancePrefs.barOpacity, surfaceVisuals.isDarkSurface]
+    () =>
+      resolveIconVisibility(
+        appearancePrefs.barOpacity,
+        surfaceVisuals.isDarkSurface,
+        appearancePrefs.adaptiveIconVisibility ?? true
+      ),
+    [
+      appearancePrefs.barOpacity,
+      surfaceVisuals.isDarkSurface,
+      appearancePrefs.adaptiveIconVisibility,
+    ]
   );
   const ultraIconVisStyle = useMemo(
     () =>
       ({
+        paddingLeft: `${ULTRA_EDGE_PAD_PX + ultraLayout.extraLeft}px`,
+        paddingRight: `${ULTRA_EDGE_PAD_PX + ultraLayout.extraRight}px`,
         "--wdi-bar-icon-stroke": String(ultraIconVis.strokeWidth),
         "--wdi-bar-icon-stroke-bold": String(ultraIconVis.strokeWidthBold),
         "--wdi-bar-icon-stroke-heavy": String(ultraIconVis.strokeWidthHeavy),
@@ -3434,7 +3647,7 @@ const UltraCompactPill: React.FC<{
         "--wdi-bar-chip-bg": ultraIconVis.chipBg ?? "transparent",
         "--wdi-bar-chip-border": ultraIconVis.chipBorder ?? "transparent",
       }) as React.CSSProperties,
-    [ultraIconVis]
+    [ultraIconVis, ultraLayout.extraLeft, ultraLayout.extraRight]
   );
 
   return (
@@ -3655,12 +3868,14 @@ const UltraCompactPill: React.FC<{
                 : { duration: 0.22, delay: morphFromBar ? 0.04 : 0, ease: [0.22, 1, 0.36, 1] }
             }
             style={ultraIconVisStyle}
-            className={`wdi-bar-icons flex h-full shrink-0 items-center justify-center gap-1.5 px-3 whitespace-nowrap ${
+            className={`wdi-bar-icons flex h-full shrink-0 items-center justify-center gap-0 whitespace-nowrap ${
               ultraIconVis.duotoneFillOpacity !== undefined ? "wdi-duotone-boosted" : ""
             }`}
           >
             {compactPrefs.enabled && compactPrefs.showPrivacyLeds && (
               <UltraPrivacyPill
+                slotRef={getSlotRef("privacy")}
+                slotStyle={{ order: 50 }}
                 onWakeToMeetings={() => beginSmoothExpandToNormal("meetings")}
               />
             )}
@@ -3669,12 +3884,16 @@ const UltraCompactPill: React.FC<{
                 mediaPrefs={mediaPrefs}
                 radioName={radioName}
                 radioPlaying={radioPlaying}
+                slotRef={getSlotRef("media")}
+                slotStyle={getSideSlotStyle("media")}
                 onWakeToMedia={() => beginSmoothExpandToNormal("media")}
               />
             )}
             {compactPrefs.enabled && compactPrefs.showPomodoro && (
               <UltraPomodoroPill
                 pomodoro={pomodoro}
+                slotRef={getSlotRef("pomodoro")}
+                slotStyle={getSideSlotStyle("pomodoro")}
                 onWakeToPomodoro={() => beginSmoothExpandToNormal("notes")}
               />
             )}
@@ -3682,6 +3901,8 @@ const UltraCompactPill: React.FC<{
               <UltraWeatherPill
                 weatherPrefs={weatherPrefs}
                 weatherIconStyle={appearancePrefs.weatherIconStyle}
+                slotRef={getSlotRef("weather")}
+                slotStyle={getSideSlotStyle("weather")}
                 onWakeToWeather={() => beginSmoothExpandToNormal("weather")}
               />
             )}
@@ -3691,21 +3912,33 @@ const UltraCompactPill: React.FC<{
                 <UltraGooglePills
                   showUnreadMail={compactPrefs.showUnreadMail ?? true}
                   showCalendarEvent={Boolean(compactPrefs.showCalendarEvent)}
+                  mailSlotRef={getSlotRef("mail")}
+                  mailSlotStyle={getSideSlotStyle("mail")}
+                  calendarSlotRef={getSlotRef("calendar")}
+                  calendarSlotStyle={getSideSlotStyle("calendar")}
                   onWakeToCalendar={() => beginSmoothExpandToNormal("calendar")}
                 />
               )}
             {compactPrefs.enabled && Boolean(compactPrefs.showWhatsApp) && (
               <UltraWhatsAppPill
+                slotRef={getSlotRef("whatsapp")}
+                slotStyle={getSideSlotStyle("whatsapp")}
                 onWakeToWhatsApp={() => beginSmoothExpandToNormal("whatsapp")}
               />
             )}
             {compactPrefs.enabled && Boolean(compactPrefs.showBattery) && (
               <UltraBatteryPill
+                slotRef={getSlotRef("battery")}
+                slotStyle={getSideSlotStyle("battery")}
                 onWakeToBattery={() => beginSmoothExpandToNormal("sysmon", "battery")}
               />
             )}
 
-            <div className="wdi-icon-chip flex h-[18px] items-center gap-1.5 rounded-full px-1.5">
+            <div
+              ref={getSlotRef("expand")}
+              style={{ order: 99 }}
+              className="wdi-icon-chip mx-[3px] flex h-[18px] shrink-0 items-center gap-1.5 rounded-full px-1.5"
+            >
               <span className="wdi-icon-glyph flex items-center gap-1.5">
                 <span className="h-1.5 w-1.5 rounded-full bg-zinc-500 transition-colors group-hover:bg-sky-500 dark:bg-zinc-300 dark:group-hover:bg-sky-400" />
                 <svg

@@ -110,6 +110,7 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePreferences = {
   dynamicCanvasEffects: true,
   dynamicMediaBackground: true,
   liquidMorph: true,
+  adaptiveIconVisibility: true,
   settingsVibrancy: "mica",
 };
 

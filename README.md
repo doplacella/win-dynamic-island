@@ -5,7 +5,7 @@ Barra superiore stile **Dynamic Island / Notch** integrata nella cornice alta de
 ## Caratteristiche principali
 
 - **Linguetta fluida a larghezza adattiva e overflow `⋯`:** da chiusa occupa solo lo spazio reale delle icone e si espande orizzontalmente/verticalmente solo all'apertura del pannello; supporta cassetto overflow `⋯` e visibilità contestuale per *Riunioni & Privacy*.
-- **Ultra-compatta con rotella mouse, tasto destro rapido e sezione Pillole dedicata:** scorri la rotellina verso l'alto sulla riga icone per ridurre e verso il basso sulla pillola per riaprire; il tasto destro esegue azioni rapide contestuali sulle icone (senza aprire le Impostazioni); in *Impostazioni → Pillole Ultra-compatta* configuri LED Privacy, Media/Karaoke, Pomodoro, Meteo, **Mail non lette Gmail** (richiede *Gmail API* nel progetto Google Cloud), più i toggle opzionali per **WhatsApp**, **Prossimo evento Calendar** e **Batteria**.
+- **Ultra-compatta con rotella mouse, tasto destro rapido e sezione Pillole dedicata:** scorri la rotellina verso l'alto sulla riga icone per ridurre e verso il basso sulla pillola per riaprire; il tasto destro esegue azioni rapide contestuali sulle icone (senza aprire le Impostazioni); in *Impostazioni → Pillole Ultra-compatta* configuri i **LED Privacy centrati** (con le altre pillole attive bilanciate simmetricamente a sinistra e a destra), Media/Karaoke, Pomodoro, Meteo, **Mail non lette Gmail** (richiede *Gmail API* nel progetto Google Cloud), più i toggle opzionali per **WhatsApp**, **Prossimo evento Calendar** e **Batteria**.
 - **Riordinamento rapido nella barra:** trascina le icone orizzontalmente lungo la barra per personalizzarne l'ordine e salva automaticamente la disposizione.
 - **Acrylic reale dietro la notch curva, GPU Step 3 & Vibrancy nativa:** sfocatura desktop in tempo reale tramite **DirectComposition / Windows Composition API + `HostBackdropBrush` + maschera alpha Direct2D antialiasata** (con fallback automatico SVG/CSS), sfondi **Meteo WebGL2 + particelle Canvas 2D**, **spettro audio `SpectrumCanvas` (Canvas 2D)** con *peak-hold* e riflesso (0% CPU in silenzio), **copertina sfocata dinamica** a tutta card nel Player e Karaoke, **morphing liquido SVG** con onde caustiche, 6 finiture di superficie senza linee al bordo superiore, controllo **Ombra Barra** (`0%–100%`, morbidezza `2–36 px` e 4 preset), icone duotone `1.75px`, controlli *Glass*, finestra **Impostazioni solida allineata al tema del dispositivo** (evita artefatti di sfondo all'apertura) e morph fluido con rotella mouse.
 - **Finestra Impostazioni, accesso Google unificato e About (`⚙`):** pannello nativo con un unico pulsante globale per l'accesso Google sotto il nome dell'app (con foto profilo quando connesso, diagnostica sempre visibile di progetto e sorgente Client ID e reset automatico del token al cambio progetto), gestione monitor, scorciatoie globali personalizzabili, backup JSON, configurazione dei 14 moduli e sezione **About & Guida**.
@@ -36,9 +36,19 @@ Barra superiore stile **Dynamic Island / Notch** integrata nella cornice alta de
 ### Comandi locali
 ```bash
 npm install
+npm run typecheck     # Controllo tipi TypeScript (tsc --noEmit)
+npm test              # Test unitari frontend (node:test, zero dipendenze)
 npm run tauri dev     # Sviluppo
 npm run tauri build   # Build eseguibile e installer Windows
 ```
+
+### Controlli backend Rust & CI
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml --lib
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
+```
+
+Il workflow `.github/workflows/build-windows.yml` esegue `typecheck`, test unitari frontend e Rust, analisi `clippy` (in modalità informativa) e build release Windows su push e pull request verso `main`.
 
 ## Autore & Repository
 

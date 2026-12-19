@@ -497,6 +497,32 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                 )}
               </div>
 
+              <div className="flex items-center justify-between gap-3 border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
+                <div>
+                  <div className="text-xs font-semibold">
+                    Rinforzo automatico visibilità icone
+                  </div>
+                  <div className="text-[11px] opacity-60">
+                    Oltre il 20% di trasparenza aumenta progressivamente spessore dei tratti SVG, alone di contrasto e micro-capsule sulle icone della barra e della pillola Ultra-compatta.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateAppearance({
+                      adaptiveIconVisibility: !(
+                        appearance.adaptiveIconVisibility ?? true
+                      ),
+                    })
+                  }
+                  className="shrink-0 cursor-pointer"
+                >
+                  <ToggleSwitch
+                    checked={appearance.adaptiveIconVisibility ?? true}
+                  />
+                </button>
+              </div>
+
               <div className="flex items-center justify-between border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
                 <div>
                   <div className="text-xs font-semibold">
@@ -821,7 +847,8 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                     const prevAcc = getAccentMeta(appearance.accentColor);
                     const prevIconVis = resolveIconVisibility(
                       appearance.barOpacity,
-                      prevVis.isDarkSurface
+                      prevVis.isDarkSurface,
+                      appearance.adaptiveIconVisibility ?? true
                     );
                     const prevIconVisStyle = {
                       "--wdi-bar-icon-stroke": String(prevIconVis.strokeWidth),
