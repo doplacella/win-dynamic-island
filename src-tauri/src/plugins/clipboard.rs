@@ -259,7 +259,7 @@ fn decode_dib_to_rgba(dib: &[u8]) -> Option<RgbaImage> {
 
     let mut rgba_opt = image::load_from_memory_with_format(&bmp_bytes, ImageFormat::Bmp)
         .ok()
-        .map(DynamicImage::to_rgba8);
+        .map(|img| img.to_rgba8());
 
     // Fallback manuale per DIB 32-bit BGRA non standard
     if rgba_opt.is_none() && bit_count == 32 && (compression == 0 || compression == 3) {
