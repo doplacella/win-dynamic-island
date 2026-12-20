@@ -65,6 +65,7 @@ git commit -m "chore(ci): commit lockfiles for reproducible builds"
 - **`src/components/island/`:** sotto-componenti estratti da `DynamicIsland.tsx` (`constants.ts`, `NotchBackdropSvg.tsx`, `IslandOverflowDrawer.tsx`, `IslandExpandedPanel.tsx`, `UltraCompactPills.tsx`, `UltraCompactPill.tsx`).
 - **`src-tauri/src/plugins/google/`:** modulo Google Workspace suddiviso per dominio (`mod.rs`, `models.rs`, `auth.rs`, `calendar.rs`, `contacts.rs`, `drive.rs`, `gmail.rs`).
 - **`src-tauri/src/plugins/filetools/`:** modulo *Strumenti File* suddiviso per dominio (`mod.rs`, `models.rs`, `helpers.rs`, `images.rs`, `rename.rs`, `pdf.rs`).
+- **`src/components/settings/appearance/`:** sotto-componenti estratti da `AppearanceSettingsSection.tsx` (`constants.ts`, `AppearanceLivePreview`, `AppearanceThemeTab`, `AppearanceSurfaceTab`, `AppearanceEffectsTab`, `AppearanceMotionTab`).
 - **`src/components/settings/utilities/`:** sezioni estratte da `UtilitiesSystemSettings.tsx` (`Screenshot`, `ClipboardDropShelf`, `Focus`, `Weather`, `Contacts`, `Spotlight`, `QuickActions`).
 - **`src/utils/preferencesCore.ts` + `src/utils/preferences.ts`:** costanti predefinite, chiavi di storage, migrazione ID legacy e merge sicuro JSON separati da `localStorage` ed eventi Tauri.
 - **`src/utils/webRadioCore.ts` + `src/utils/webRadio.ts`:** logica pura Web Radio (preset, merge preferenze, normalizzazione e matching icone TVITALIA) separata da `localStorage` ed emissione eventi Tauri.
