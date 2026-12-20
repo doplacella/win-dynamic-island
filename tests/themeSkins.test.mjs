@@ -115,3 +115,37 @@ test("solid accent buttons expose adaptive foreground and strong contrast on res
     );
   }
 });
+
+test("BAR_SURFACE_THEMES exposes 6 classic themes plus featured liquid-glass", () => {
+  const { BAR_SURFACE_THEMES } = require("../.tmp-tests/src/utils/themeSkins.js");
+  const classics = BAR_SURFACE_THEMES.filter((t) => !t.featured);
+  const featured = BAR_SURFACE_THEMES.filter((t) => t.featured);
+  assert.equal(classics.length, 6);
+  assert.equal(featured.length, 1);
+  assert.equal(featured[0].id, "liquid-glass");
+  assert.equal(featured[0].forceTone, null);
+});
+
+test("resolveSurfaceVisuals configures adaptive liquid-glass optical properties only for liquid-glass", () => {
+  const darkLiquid = resolveSurfaceVisuals("liquid-glass", "dark", 75);
+  const lightLiquid = resolveSurfaceVisuals("liquid-glass", "light", 75);
+  const adaptiveClassic = resolveSurfaceVisuals("adaptive", "dark", 75);
+
+  assert.equal(darkLiquid.isLiquidGlass, true);
+  assert.equal(darkLiquid.isDarkSurface, true);
+  assert.equal(darkLiquid.fillOpacity, 0.75);
+  assert.ok(
+    darkLiquid.liquidRimColors &&
+      darkLiquid.liquidMeniscusColor &&
+      darkLiquid.liquidInnerGlowColor &&
+      darkLiquid.liquidOuterRimColor
+  );
+
+  assert.equal(lightLiquid.isLiquidGlass, true);
+  assert.equal(lightLiquid.isDarkSurface, false);
+  assert.equal(lightLiquid.fillOpacity, 0.75);
+  assert.notEqual(darkLiquid.liquidRimColors.start, lightLiquid.liquidRimColors.start);
+
+  assert.ok(!adaptiveClassic.isLiquidGlass);
+  assert.equal(adaptiveClassic.liquidRimColors, undefined);
+});

@@ -5,6 +5,7 @@ export interface BarSurfaceThemeMeta {
   label: string;
   description: string;
   forceTone: "light" | "dark" | null;
+  featured?: boolean;
   swatchBackground: string;
   swatchBorder: string;
   swatchText: string;
@@ -78,6 +79,17 @@ export const BAR_SURFACE_THEMES: BarSurfaceThemeMeta[] = [
     forceTone: "light",
     swatchBackground: "linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%)",
     swatchBorder: "rgba(148,163,184,0.55)",
+    swatchText: "#0f172a",
+  },
+  {
+    id: "liquid-glass",
+    label: "Vetro Liquido",
+    description: "Bordo prismatico Fresnel, riflesso menisco e capsule di vetro spesso",
+    forceTone: null,
+    featured: true,
+    swatchBackground:
+      "linear-gradient(135deg, rgba(255,255,255,0.78) 0%, rgba(56,189,248,0.34) 48%, rgba(129,140,248,0.40) 100%)",
+    swatchBorder: "rgba(186,230,253,0.92)",
     swatchText: "#0f172a",
   },
 ];
@@ -239,6 +251,13 @@ export function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+export interface LiquidGlassRimColors {
+  start: string;
+  mid: string;
+  end: string;
+  highlight: string;
+}
+
 export interface ResolvedSurfaceVisuals {
   isDarkSurface: boolean;
   fillColor: string;
@@ -252,6 +271,11 @@ export interface ResolvedSurfaceVisuals {
   noiseOpacity: number;
   scrollTrackColor: string;
   scrollTrackBorderColor: string;
+  isLiquidGlass?: boolean;
+  liquidRimColors?: LiquidGlassRimColors;
+  liquidMeniscusColor?: string;
+  liquidInnerGlowColor?: string;
+  liquidOuterRimColor?: string;
 }
 
 export interface ScrollbarCssVars {
@@ -576,6 +600,62 @@ export function resolveSurfaceVisuals(
         scrollTrackColor: "rgba(100, 116, 139, 0.16)",
         scrollTrackBorderColor: "rgba(100, 116, 139, 0.20)",
       };
+
+    case "liquid-glass": {
+      const dark = effectiveTheme === "dark";
+      const liquidStrokeOpacity = Number((0.58 + fillOpacity * 0.42).toFixed(2));
+      return {
+        isDarkSurface: dark,
+        fillColor: dark ? "#0f172a" : "#f4f8fc",
+        fillOpacity,
+        strokeColor: dark
+          ? "rgba(224, 242, 254, 0.58)"
+          : "rgba(255, 255, 255, 0.92)",
+        strokeOpacity: liquidStrokeOpacity,
+        innerRimTopColor: dark
+          ? "rgba(224, 242, 254, 0.48)"
+          : "rgba(255, 255, 255, 0.98)",
+        innerRimBottomColor: dark
+          ? "rgba(129, 140, 248, 0.28)"
+          : "rgba(56, 189, 248, 0.36)",
+        spotlightColor: dark
+          ? "rgba(186, 230, 253, 0.28)"
+          : "rgba(255, 255, 255, 0.9)",
+        topSheenColor: dark
+          ? "rgba(224, 242, 254, 0.2)"
+          : "rgba(255, 255, 255, 0.72)",
+        noiseOpacity: Number((fillOpacity * 0.032).toFixed(3)),
+        scrollTrackColor: dark
+          ? "rgba(224, 242, 254, 0.14)"
+          : "rgba(15, 23, 42, 0.09)",
+        scrollTrackBorderColor: dark
+          ? "rgba(186, 230, 253, 0.22)"
+          : "rgba(14, 165, 233, 0.16)",
+        isLiquidGlass: true,
+        liquidRimColors: dark
+          ? {
+              start: "rgba(186, 230, 253, 0.8)",
+              mid: "rgba(255, 255, 255, 0.92)",
+              end: "rgba(165, 180, 252, 0.72)",
+              highlight: "rgba(255, 255, 255, 0.98)",
+            }
+          : {
+              start: "rgba(255, 255, 255, 0.98)",
+              mid: "rgba(56, 189, 248, 0.64)",
+              end: "rgba(129, 140, 248, 0.58)",
+              highlight: "rgba(255, 255, 255, 1)",
+            },
+        liquidMeniscusColor: dark
+          ? "rgba(224, 242, 254, 0.18)"
+          : "rgba(255, 255, 255, 0.68)",
+        liquidInnerGlowColor: dark
+          ? "rgba(56, 189, 248, 0.18)"
+          : "rgba(14, 165, 233, 0.12)",
+        liquidOuterRimColor: dark
+          ? "rgba(129, 140, 248, 0.36)"
+          : "rgba(14, 165, 233, 0.24)",
+      };
+    }
 
     case "adaptive":
     default: {

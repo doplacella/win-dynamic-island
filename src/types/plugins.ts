@@ -28,7 +28,8 @@ export type BarSurfaceTheme =
   | "frosted-glass"
   | "space-titanium"
   | "midnight"
-  | "silver-aqua";
+  | "silver-aqua"
+  | "liquid-glass";
 
 export type AccentColorId =
   | "sky"

@@ -182,7 +182,7 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
               </div>
 
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                {BAR_SURFACE_THEMES.map((skin) => {
+                {BAR_SURFACE_THEMES.filter((s) => !s.featured).map((skin) => {
                   const selected =
                     (appearance.surfaceTheme ?? "adaptive") === skin.id;
                   return (
@@ -232,6 +232,65 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                   );
                 })}
               </div>
+
+              {BAR_SURFACE_THEMES.filter((s) => s.featured).map((skin) => {
+                const selected =
+                  (appearance.surfaceTheme ?? "adaptive") === skin.id;
+                return (
+                  <button
+                    key={skin.id}
+                    type="button"
+                    onClick={() => updateAppearance({ surfaceTheme: skin.id })}
+                    style={
+                      selected
+                        ? {
+                            borderColor: "var(--wdi-accent)",
+                            backgroundColor: "var(--wdi-accent-soft)",
+                          }
+                        : undefined
+                    }
+                    className={`flex w-full items-center gap-3 rounded-xl border p-2.5 text-left transition cursor-pointer ${
+                      selected
+                        ? "ring-1 ring-current/30"
+                        : "border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/60"
+                    }`}
+                  >
+                    <div
+                      style={{
+                        backgroundImage:
+                          "radial-gradient(circle at 20% 35%, rgba(56,189,248,0.34), transparent 52%), radial-gradient(circle at 80% 70%, rgba(129,140,248,0.30), transparent 52%), repeating-linear-gradient(45deg, rgba(120,120,128,0.11) 0px, rgba(120,120,128,0.11) 6px, transparent 6px, transparent 12px)",
+                      }}
+                      className="flex h-11 w-28 shrink-0 items-start justify-center rounded-lg border border-zinc-300/60 bg-zinc-200/60 pt-0 dark:border-zinc-700/70 dark:bg-zinc-900"
+                    >
+                      <div
+                        style={{
+                          background: skin.swatchBackground,
+                          borderColor: skin.swatchBorder,
+                          color: skin.swatchText,
+                          boxShadow:
+                            "inset 0 1px 0 rgba(255,255,255,0.9), 0 3px 10px rgba(14,165,233,0.22)",
+                        }}
+                        className="flex h-4.5 w-20 items-center justify-center gap-1 rounded-b-lg border-x border-b backdrop-blur-sm"
+                      >
+                        <span className="h-1 w-1 rounded-full bg-current opacity-85" />
+                        <span className="h-1 w-1 rounded-full bg-current opacity-65" />
+                        <span className="h-1 w-1 rounded-full bg-current opacity-85" />
+                      </div>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold">{skin.label}</span>
+                        <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[9.5px] font-bold text-sky-700 dark:text-sky-300">
+                          Adattivo · Ottico
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-[10.5px] opacity-65">
+                        {skin.description}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
             </section>
 
             {/* Card Colore d'Accento, Trasparenza & Tipografia */}
@@ -886,7 +945,7 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                           opacityToTransparencyPercent(appearance.barOpacity) >= 50
                             ? "wdi-surface-high-transparency"
                             : ""
-                        }`}
+                        } ${prevVis.isLiquidGlass ? "wdi-surface-liquid" : ""}`}
                       >
                         {(() => {
                           const pW = 236;
@@ -920,43 +979,87 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                                 fillOpacity={prevVis.fillOpacity}
                                 className="transition-colors duration-200"
                               />
-                              {(appearance.glassEffects ?? true) && prevVis.fillOpacity > 0.05 && (
-                                <>
-                                  <defs>
-                                    <clipPath id="wdi-prev-clip">
-                                      <path d={fillD} />
-                                    </clipPath>
-                                    <pattern
-                                      id="wdi-prev-noise"
-                                      width="48"
-                                      height="48"
-                                      patternUnits="userSpaceOnUse"
-                                    >
-                                      <image href={WDI_NOISE_DATA_URI} width="48" height="48" />
-                                    </pattern>
-                                    <linearGradient id="wdi-prev-sheen" x1="0%" y1="0%" x2="0%" y2="100%">
-                                      <stop offset="0%" stopColor={prevVis.topSheenColor} stopOpacity="1" />
-                                      <stop offset="65%" stopColor={prevVis.topSheenColor} stopOpacity="0" />
-                                    </linearGradient>
-                                  </defs>
-                                  <g clipPath="url(#wdi-prev-clip)">
-                                    <rect x="0" y="0" width={sW} height={pH} fill="url(#wdi-prev-sheen)" />
-                                    <rect
-                                      x="0"
-                                      y="0"
-                                      width={sW}
-                                      height={pH}
-                                      fill="url(#wdi-prev-noise)"
-                                      opacity={prevVis.noiseOpacity}
-                                    />
-                                  </g>
-                                </>
+                              {(appearance.glassEffects ?? true) &&
+                                (prevVis.fillOpacity > 0.05 || prevVis.isLiquidGlass) && (
+                                  <>
+                                    <defs>
+                                      <clipPath id="wdi-prev-clip">
+                                        <path d={fillD} />
+                                      </clipPath>
+                                      <pattern
+                                        id="wdi-prev-noise"
+                                        width="48"
+                                        height="48"
+                                        patternUnits="userSpaceOnUse"
+                                      >
+                                        <image href={WDI_NOISE_DATA_URI} width="48" height="48" />
+                                      </pattern>
+                                      <linearGradient id="wdi-prev-sheen" x1="0%" y1="0%" x2="0%" y2="100%">
+                                        <stop offset="0%" stopColor={prevVis.topSheenColor} stopOpacity="1" />
+                                        <stop offset="65%" stopColor={prevVis.topSheenColor} stopOpacity="0" />
+                                      </linearGradient>
+                                      {prevVis.isLiquidGlass && prevVis.liquidRimColors && (
+                                        <>
+                                          <linearGradient id="wdi-prev-liquid-stroke" x1="0%" y1="0%" x2="100%" y2="100%">
+                                            <stop offset="0%" stopColor={prevVis.liquidRimColors.start} />
+                                            <stop offset="40%" stopColor={prevVis.liquidRimColors.mid} />
+                                            <stop offset="72%" stopColor={prevVis.liquidRimColors.highlight} />
+                                            <stop offset="100%" stopColor={prevVis.liquidRimColors.end} />
+                                          </linearGradient>
+                                          <linearGradient id="wdi-prev-liquid-meniscus" x1="0%" y1="0%" x2="0%" y2="100%">
+                                            <stop offset="0%" stopColor={prevVis.liquidMeniscusColor ?? prevVis.topSheenColor} stopOpacity="0" />
+                                            <stop offset="38%" stopColor={prevVis.liquidMeniscusColor ?? prevVis.topSheenColor} stopOpacity="1" />
+                                            <stop offset="100%" stopColor={prevVis.liquidMeniscusColor ?? prevVis.topSheenColor} stopOpacity="0" />
+                                          </linearGradient>
+                                          <radialGradient id="wdi-prev-liquid-bounce" cx="50%" cy="100%" r="75%">
+                                            <stop offset="0%" stopColor={prevVis.liquidInnerGlowColor ?? prevVis.spotlightColor} stopOpacity="1" />
+                                            <stop offset="100%" stopColor={prevVis.liquidInnerGlowColor ?? prevVis.spotlightColor} stopOpacity="0" />
+                                          </radialGradient>
+                                        </>
+                                      )}
+                                    </defs>
+                                    <g clipPath="url(#wdi-prev-clip)">
+                                      <rect x="0" y="0" width={sW} height={pH} fill="url(#wdi-prev-sheen)" />
+                                      {prevVis.isLiquidGlass && (
+                                        <>
+                                          <ellipse
+                                            cx={sW / 2}
+                                            cy={Math.max(7, pH * 0.24)}
+                                            rx={pW * 0.43}
+                                            ry={Math.max(6, pH * 0.3)}
+                                            fill="url(#wdi-prev-liquid-meniscus)"
+                                          />
+                                          <rect x="0" y="0" width={sW} height={pH} fill="url(#wdi-prev-liquid-bounce)" />
+                                        </>
+                                      )}
+                                      {prevVis.fillOpacity > 0.05 && (
+                                        <rect
+                                          x="0"
+                                          y="0"
+                                          width={sW}
+                                          height={pH}
+                                          fill="url(#wdi-prev-noise)"
+                                          opacity={prevVis.noiseOpacity}
+                                        />
+                                      )}
+                                    </g>
+                                  </>
+                                )}
+                              {prevVis.isLiquidGlass && prevVis.liquidOuterRimColor && (
+                                <path
+                                  d={strokeD}
+                                  fill="none"
+                                  strokeWidth="2.4"
+                                  stroke={prevVis.liquidOuterRimColor}
+                                  strokeOpacity={prevVis.strokeOpacity * 0.34}
+                                  className="transition-colors duration-200"
+                                />
                               )}
                               <path
                                 d={strokeD}
                                 fill="none"
-                                strokeWidth="1.25"
-                                stroke={prevVis.strokeColor}
+                                strokeWidth={prevVis.isLiquidGlass ? "1.5" : "1.25"}
+                                stroke={prevVis.isLiquidGlass ? "url(#wdi-prev-liquid-stroke)" : prevVis.strokeColor}
                                 strokeOpacity={prevVis.strokeOpacity}
                                 className="transition-colors duration-200"
                               />

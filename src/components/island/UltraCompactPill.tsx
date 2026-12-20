@@ -91,6 +91,8 @@ export const UltraCompactPill: React.FC<{
   const pillRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const ultraSpotRef = useRef<SVGCircleElement>(null);
+  const ultraRimGradRef = useRef<SVGRadialGradientElement>(null);
+  const ultraRimPathRef = useRef<SVGPathElement>(null);
   const startW = morphFromBar ? Math.max(74, Math.min(720, morphFromBar.width)) : 74;
   const [ultraLayout, setUltraLayout] = useState<{
     hasCenter: boolean;
@@ -570,12 +572,20 @@ export const UltraCompactPill: React.FC<{
           const circle = ultraSpotRef.current;
           if (!el || !circle) return;
           const rect = el.getBoundingClientRect();
-          circle.setAttribute("cx", (e.clientX - rect.left + ear).toFixed(1));
-          circle.setAttribute("cy", (e.clientY - rect.top).toFixed(1));
+          const cx = (e.clientX - rect.left + ear).toFixed(1);
+          const cy = (e.clientY - rect.top).toFixed(1);
+          circle.setAttribute("cx", cx);
+          circle.setAttribute("cy", cy);
           circle.setAttribute("opacity", "1");
+          if (ultraRimGradRef.current && ultraRimPathRef.current) {
+            ultraRimGradRef.current.setAttribute("cx", cx);
+            ultraRimGradRef.current.setAttribute("cy", cy);
+            ultraRimPathRef.current.setAttribute("opacity", "1");
+          }
         }}
         onPointerLeave={() => {
           ultraSpotRef.current?.setAttribute("opacity", "0");
+          ultraRimPathRef.current?.setAttribute("opacity", "0");
         }}
         onWheel={(e) => {
           if (!(barBehaviorPrefs.wheelToggleUltraCompact ?? true)) return;
@@ -626,7 +636,9 @@ export const UltraCompactPill: React.FC<{
           surfaceVisuals.isDarkSurface
             ? "dark wdi-surface-dark text-zinc-50"
             : "wdi-surface-light text-zinc-900"
-        } ${isHighTransparency ? "wdi-surface-high-transparency" : ""}`}
+        } ${isHighTransparency ? "wdi-surface-high-transparency" : ""} ${
+          surfaceVisuals.isLiquidGlass ? "wdi-surface-liquid" : ""
+        }`}
       >
         <svg
           width={svgW}
@@ -667,6 +679,43 @@ export const UltraCompactPill: React.FC<{
             >
               <image href={WDI_NOISE_DATA_URI} width="48" height="48" />
             </pattern>
+            {surfaceVisuals.isLiquidGlass && surfaceVisuals.liquidRimColors && (
+              <>
+                <linearGradient
+                  id="wdi-ultra-liquid-stroke"
+                  x1="0%"
+                  y1="0%"
+                  x2="100%"
+                  y2="100%"
+                >
+                  <stop offset="0%" stopColor={surfaceVisuals.liquidRimColors.start} />
+                  <stop offset="40%" stopColor={surfaceVisuals.liquidRimColors.mid} />
+                  <stop offset="72%" stopColor={surfaceVisuals.liquidRimColors.highlight} />
+                  <stop offset="100%" stopColor={surfaceVisuals.liquidRimColors.end} />
+                </linearGradient>
+                <radialGradient
+                  ref={ultraRimGradRef}
+                  id="wdi-ultra-liquid-edge-spot"
+                  gradientUnits="userSpaceOnUse"
+                  cx={svgW / 2}
+                  cy={pillH / 2}
+                  r="76"
+                >
+                  <stop offset="0%" stopColor={surfaceVisuals.liquidRimColors.highlight} stopOpacity="1" />
+                  <stop offset="52%" stopColor={surfaceVisuals.liquidRimColors.mid} stopOpacity="0.45" />
+                  <stop offset="100%" stopColor={surfaceVisuals.liquidRimColors.end} stopOpacity="0" />
+                </radialGradient>
+                <linearGradient id="wdi-ultra-liquid-meniscus" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor={surfaceVisuals.liquidMeniscusColor ?? surfaceVisuals.topSheenColor} stopOpacity="0" />
+                  <stop offset="38%" stopColor={surfaceVisuals.liquidMeniscusColor ?? surfaceVisuals.topSheenColor} stopOpacity="1" />
+                  <stop offset="100%" stopColor={surfaceVisuals.liquidMeniscusColor ?? surfaceVisuals.topSheenColor} stopOpacity="0" />
+                </linearGradient>
+                <radialGradient id="wdi-ultra-liquid-bounce" cx="50%" cy="100%" r="75%">
+                  <stop offset="0%" stopColor={surfaceVisuals.liquidInnerGlowColor ?? surfaceVisuals.spotlightColor} stopOpacity="1" />
+                  <stop offset="100%" stopColor={surfaceVisuals.liquidInnerGlowColor ?? surfaceVisuals.spotlightColor} stopOpacity="0" />
+                </radialGradient>
+              </>
+            )}
           </defs>
           {(appearancePrefs.liquidMorph ?? true) &&
             appearancePrefs.animationsEnabled &&
@@ -708,36 +757,82 @@ export const UltraCompactPill: React.FC<{
             fillOpacity={surfaceVisuals.fillOpacity}
             className="transition-colors duration-200"
           />
-          {(appearancePrefs.glassEffects ?? true) && surfaceVisuals.fillOpacity > 0.04 && (
-            <g clipPath="url(#wdi-ultra-clip)">
-              <rect x="0" y="0" width={svgW} height={pillH} fill="url(#wdi-ultra-sheen)" />
-              <rect
-                x="0"
-                y="0"
-                width={svgW}
-                height={pillH}
-                fill="url(#wdi-ultra-noise)"
-                opacity={surfaceVisuals.noiseOpacity}
-              />
-              <circle
-                ref={ultraSpotRef}
-                cx={svgW / 2}
-                cy={pillH / 2}
-                r="72"
-                fill="url(#wdi-ultra-cursor-glow)"
-                opacity="0"
-                style={{ transition: "opacity 200ms ease" }}
-              />
-            </g>
+          {(appearancePrefs.glassEffects ?? true) &&
+            (surfaceVisuals.fillOpacity > 0.04 || surfaceVisuals.isLiquidGlass) && (
+              <g clipPath="url(#wdi-ultra-clip)">
+                <rect x="0" y="0" width={svgW} height={pillH} fill="url(#wdi-ultra-sheen)" />
+                {surfaceVisuals.isLiquidGlass && (
+                  <>
+                    <ellipse
+                      cx={svgW / 2}
+                      cy={Math.max(6, pillH * 0.28)}
+                      rx={Math.max(24, pillW * 0.42)}
+                      ry={Math.max(5, pillH * 0.34)}
+                      fill="url(#wdi-ultra-liquid-meniscus)"
+                    />
+                    <rect
+                      x="0"
+                      y="0"
+                      width={svgW}
+                      height={pillH}
+                      fill="url(#wdi-ultra-liquid-bounce)"
+                    />
+                  </>
+                )}
+                {surfaceVisuals.fillOpacity > 0.04 && (
+                  <rect
+                    x="0"
+                    y="0"
+                    width={svgW}
+                    height={pillH}
+                    fill="url(#wdi-ultra-noise)"
+                    opacity={surfaceVisuals.noiseOpacity}
+                  />
+                )}
+                <circle
+                  ref={ultraSpotRef}
+                  cx={svgW / 2}
+                  cy={pillH / 2}
+                  r={surfaceVisuals.isLiquidGlass ? "84" : "72"}
+                  fill="url(#wdi-ultra-cursor-glow)"
+                  opacity="0"
+                  style={{ transition: "opacity 200ms ease" }}
+                />
+              </g>
+            )}
+          {surfaceVisuals.isLiquidGlass && surfaceVisuals.liquidOuterRimColor && (
+            <path
+              d={strokeD}
+              fill="none"
+              strokeWidth="2.4"
+              stroke={surfaceVisuals.liquidOuterRimColor}
+              strokeOpacity={surfaceVisuals.strokeOpacity * 0.34}
+              className="transition-colors duration-200"
+            />
           )}
           <path
             d={strokeD}
             fill="none"
-            strokeWidth="1.25"
-            stroke={surfaceVisuals.strokeColor}
+            strokeWidth={surfaceVisuals.isLiquidGlass ? "1.45" : "1.25"}
+            stroke={
+              surfaceVisuals.isLiquidGlass
+                ? "url(#wdi-ultra-liquid-stroke)"
+                : surfaceVisuals.strokeColor
+            }
             strokeOpacity={surfaceVisuals.strokeOpacity}
             className="transition-colors duration-200"
           />
+          {surfaceVisuals.isLiquidGlass && (appearancePrefs.glassEffects ?? true) && (
+            <path
+              ref={ultraRimPathRef}
+              d={strokeD}
+              fill="none"
+              strokeWidth="2"
+              stroke="url(#wdi-ultra-liquid-edge-spot)"
+              opacity="0"
+              style={{ transition: "opacity 200ms ease" }}
+            />
+          )}
         </svg>
 
         <div className="flex h-full w-full items-center justify-center overflow-hidden">

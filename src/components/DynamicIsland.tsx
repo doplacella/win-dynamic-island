@@ -443,6 +443,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const liveActivityTimerRef = useRef<number | null>(null);
   const isPointerInsideRef = useRef<boolean>(false);
   const notchSpotlightRef = useRef<SVGCircleElement>(null);
+  const notchRimGradRef = useRef<SVGRadialGradientElement>(null);
+  const notchRimPathRef = useRef<SVGPathElement>(null);
   const notchSpotlightRafRef = useRef<number | null>(null);
   const iconButtonRefs = useRef<Partial<Record<PluginId, HTMLButtonElement | null>>>({});
   const pluginsRef = useRef<PluginConfig[]>(plugins);
@@ -547,6 +549,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       notchSpotlightRafRef.current = null;
     }
     notchSpotlightRef.current?.setAttribute("opacity", "0");
+    notchRimPathRef.current?.setAttribute("opacity", "0");
 
     const finalTargetW = Math.max(74, Math.min(720, collapseTargetWidthRef.current));
     if (!animationsEnabledRef.current) {
@@ -1684,6 +1687,11 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
             circle.setAttribute("cx", cx.toFixed(1));
             circle.setAttribute("cy", cy.toFixed(1));
             circle.setAttribute("opacity", "1");
+            if (notchRimGradRef.current && notchRimPathRef.current) {
+              notchRimGradRef.current.setAttribute("cx", cx.toFixed(1));
+              notchRimGradRef.current.setAttribute("cy", cy.toFixed(1));
+              notchRimPathRef.current.setAttribute("opacity", "1");
+            }
           });
         }}
         onMouseLeave={() => {
@@ -1693,6 +1701,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
             notchSpotlightRafRef.current = null;
           }
           notchSpotlightRef.current?.setAttribute("opacity", "0");
+          notchRimPathRef.current?.setAttribute("opacity", "0");
           scheduleCloseExpanded();
         }}
         onWheel={(e) => {
@@ -1712,7 +1721,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           surfaceVisuals.isDarkSurface
             ? "dark wdi-surface-dark text-zinc-50"
             : "wdi-surface-light text-zinc-900"
-        } ${isHighTransparency ? "wdi-surface-high-transparency" : ""}`}
+        } ${isHighTransparency ? "wdi-surface-high-transparency" : ""} ${
+          surfaceVisuals.isLiquidGlass ? "wdi-surface-liquid" : ""
+        }`}
       >
         <NotchBackdropSvg
           svgW={svgW}
@@ -1731,6 +1742,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           activePlugin={activePlugin}
           isOverflowDrawerVisible={isOverflowDrawerVisible}
           notchSpotlightRef={notchSpotlightRef}
+          notchRimGradRef={notchRimGradRef}
+          notchRimPathRef={notchRimPathRef}
         />
 
 
