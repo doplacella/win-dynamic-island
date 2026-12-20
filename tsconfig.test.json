@@ -12,6 +12,7 @@
   },
   "include": [
     "src/utils/ultraLayout.ts",
+    "src/utils/notchGeometry.ts",
     "src/utils/themeSkins.ts",
     "src/utils/motionPresets.ts",
     "src/utils/webRadioCore.ts",

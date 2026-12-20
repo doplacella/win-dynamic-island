@@ -85,6 +85,11 @@ import {
   getUltraMorphTransition,
 } from "../utils/motionPresets";
 import {
+  buildNotchSCurveGeometry,
+  interpolateNotchFootInset,
+  interpolateNotchWingWidth,
+} from "../utils/notchGeometry";
+import {
   getAccentMeta,
   isNativeAcrylicOpacityActive,
   opacityToTransparencyPercent,
@@ -119,10 +124,8 @@ import {
   BOTTOM_RADIUS,
   COLLAPSED_HEIGHT,
   EAR_RADIUS,
-  ULTRA_BOTTOM_RADIUS,
   ULTRA_COLLAPSE_COMMIT_MS,
   ULTRA_COMPACT_HEIGHT,
-  ULTRA_EAR_RADIUS,
   ULTRA_WHEEL_COOLDOWN_MS,
   ULTRA_WHEEL_THRESHOLD,
   UltraMorphGeometry,
@@ -1383,12 +1386,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
             Math.abs(prev - roundedInnerW) > 0.5 ? roundedInnerW : prev
           );
 
-          const curCompactT = Math.min(
-            1,
-            Math.max(0, (COLLAPSED_HEIGHT - roundedH) / (COLLAPSED_HEIGHT - ULTRA_COMPACT_HEIGHT))
-          );
-          const curEarR = EAR_RADIUS + (ULTRA_EAR_RADIUS - EAR_RADIUS) * curCompactT;
-          const curBotR = BOTTOM_RADIUS + (ULTRA_BOTTOM_RADIUS - BOTTOM_RADIUS) * curCompactT;
+          const curEarR = interpolateNotchWingWidth(roundedH);
+          const curBotR = roundedH > COLLAPSED_HEIGHT ? BOTTOM_RADIUS : 0;
           const nextX = Math.round((rect.left - curEarR) * 2) / 2;
           const nextW = Math.round((roundedInnerW + curEarR * 2) * 2) / 2;
           const prevB = lastSentBoundsRef.current;
@@ -1530,70 +1529,21 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       : COLLAPSED_HEIGHT;
   const safeW = Math.max(74, liveWidth);
   const safeH = Math.max(minNotchH, liveHeight);
-  const compactT = Math.min(
-    1,
-    Math.max(0, (COLLAPSED_HEIGHT - safeH) / (COLLAPSED_HEIGHT - ULTRA_COMPACT_HEIGHT))
-  );
-  const activeEarR = EAR_RADIUS + (ULTRA_EAR_RADIUS - EAR_RADIUS) * compactT;
-  const activeBotR = BOTTOM_RADIUS + (ULTRA_BOTTOM_RADIUS - BOTTOM_RADIUS) * compactT;
-  const svgW = safeW + activeEarR * 2;
+  const activeEarR = interpolateNotchWingWidth(safeH);
+  const activeFootInset = interpolateNotchFootInset(safeH);
   const svgH = safeH;
-  const rightInnerX = safeW + activeEarR;
-  const verticalEndY = Math.max(activeEarR, svgH - activeBotR);
-  const rightBottomFlatX = Math.max(
-    activeEarR + activeBotR,
-    rightInnerX - activeBotR
+  const notchGeom = buildNotchSCurveGeometry(
+    safeW,
+    svgH,
+    activeEarR,
+    BOTTOM_RADIUS,
+    activeFootInset
   );
-  const leftBottomFlatX = Math.min(
-    rightBottomFlatX,
-    activeEarR + activeBotR
-  );
-
-  const notchFillPath = [
-    `M 0 -1`,
-    `L ${svgW} -1`,
-    `L ${svgW} 0`,
-    `A ${activeEarR} ${activeEarR} 0 0 0 ${rightInnerX} ${activeEarR}`,
-    `L ${rightInnerX} ${verticalEndY}`,
-    `A ${activeBotR} ${activeBotR} 0 0 1 ${rightBottomFlatX} ${svgH}`,
-    `L ${leftBottomFlatX} ${svgH}`,
-    `A ${activeBotR} ${activeBotR} 0 0 1 ${activeEarR} ${verticalEndY}`,
-    `L ${activeEarR} ${activeEarR}`,
-    `A ${activeEarR} ${activeEarR} 0 0 0 0 0`,
-    `Z`,
-  ].join(" ");
-
-  const notchStrokePath = [
-    `M ${svgW} 0`,
-    `A ${activeEarR} ${activeEarR} 0 0 0 ${rightInnerX} ${activeEarR}`,
-    `L ${rightInnerX} ${verticalEndY}`,
-    `A ${activeBotR} ${activeBotR} 0 0 1 ${rightBottomFlatX} ${svgH - 0.5}`,
-    `L ${leftBottomFlatX} ${svgH - 0.5}`,
-    `A ${activeBotR} ${activeBotR} 0 0 1 ${activeEarR} ${verticalEndY}`,
-    `L ${activeEarR} ${activeEarR}`,
-    `A ${activeEarR} ${activeEarR} 0 0 0 0 0`,
-  ].join(" ");
-
-  const innerEar = activeEarR + 1;
-  const innerRightX = rightInnerX - 1;
-  const innerBotR = Math.max(4, activeBotR - 1);
-  const innerRightFlatX = Math.max(
-    innerEar + innerBotR,
-    innerRightX - innerBotR
-  );
-  const innerLeftFlatX = Math.min(innerRightFlatX, innerEar + innerBotR);
-
-  const innerVertEndCleanY = Math.max(activeEarR, svgH - 1.5 - innerBotR);
-  const innerNotchRimPath = [
-    `M ${svgW} -1`,
-    `A ${innerEar} ${innerEar} 0 0 0 ${innerRightX} ${activeEarR}`,
-    `L ${innerRightX} ${innerVertEndCleanY}`,
-    `A ${innerBotR} ${innerBotR} 0 0 1 ${innerRightFlatX} ${svgH - 1.5}`,
-    `L ${innerLeftFlatX} ${svgH - 1.5}`,
-    `A ${innerBotR} ${innerBotR} 0 0 1 ${innerEar} ${innerVertEndCleanY}`,
-    `L ${innerEar} ${activeEarR}`,
-    `A ${innerEar} ${innerEar} 0 0 0 0 -1`,
-  ].join(" ");
+  const svgW = notchGeom.svgW;
+  const activeBotR = notchGeom.activeBottomRadius;
+  const notchFillPath = notchGeom.fillPath;
+  const notchStrokePath = notchGeom.strokePath;
+  const innerNotchRimPath = notchGeom.innerRimPath;
 
   const surfaceVisuals = resolveSurfaceVisuals(
     appearancePrefs.surfaceTheme,

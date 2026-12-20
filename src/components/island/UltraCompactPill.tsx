@@ -11,6 +11,11 @@ import type {
   WeatherPreferences,
 } from "../../types/plugins";
 import {
+  buildNotchSCurveGeometry,
+  interpolateNotchFootInset,
+  interpolateNotchWingWidth,
+} from "../../utils/notchGeometry";
+import {
   isNativeAcrylicOpacityActive,
   opacityToTransparencyPercent,
   resolveBarShadowFilter,
@@ -28,11 +33,7 @@ import {
 import type { TelemetryTab } from "../plugins/SystemTelemetryWidget";
 import {
   BOTTOM_RADIUS,
-  COLLAPSED_HEIGHT,
-  EAR_RADIUS,
-  ULTRA_BOTTOM_RADIUS,
   ULTRA_COMPACT_HEIGHT,
-  ULTRA_EAR_RADIUS,
   ULTRA_EDGE_PAD_PX,
   ULTRA_EXIT_LEAD_MS,
   ULTRA_PILL_GAP_PX,
@@ -117,7 +118,11 @@ export const UltraCompactPill: React.FC<{
   const [liveW, setLiveW] = useState<number>(startW);
   const [liveH, setLiveH] = useState<number>(ULTRA_COMPACT_HEIGHT);
   const [isExiting, setIsExiting] = useState<boolean>(false);
+  const [isEnteringFromBar, setIsEnteringFromBar] = useState<boolean>(
+    Boolean(morphFromBar)
+  );
   const isExitingRef = useRef<boolean>(false);
+  const enterMorphTimerRef = useRef<number | null>(null);
   const exitTimerRef = useRef<number | null>(null);
   const wheelAccumRef = useRef<number>(0);
   const wheelResetTimerRef = useRef<number | null>(null);
@@ -222,7 +227,32 @@ export const UltraCompactPill: React.FC<{
   }, [externalExpandSeq, beginSmoothExpandToNormal]);
 
   useEffect(() => {
+    if (!morphFromBar) {
+      setIsEnteringFromBar(false);
+      return;
+    }
+    if (!appearancePrefs.animationsEnabled) {
+      setIsEnteringFromBar(false);
+      return;
+    }
+    setIsEnteringFromBar(true);
+    enterMorphTimerRef.current = window.setTimeout(() => {
+      enterMorphTimerRef.current = null;
+      setIsEnteringFromBar(false);
+    }, 300);
     return () => {
+      if (enterMorphTimerRef.current !== null) {
+        window.clearTimeout(enterMorphTimerRef.current);
+        enterMorphTimerRef.current = null;
+      }
+    };
+  }, [morphFromBar, appearancePrefs.animationsEnabled]);
+
+  useEffect(() => {
+    return () => {
+      if (enterMorphTimerRef.current !== null) {
+        window.clearTimeout(enterMorphTimerRef.current);
+      }
       if (exitTimerRef.current !== null) {
         window.clearTimeout(exitTimerRef.current);
       }
@@ -246,20 +276,19 @@ export const UltraCompactPill: React.FC<{
 
   const pillW = Math.max(74, liveW);
   const pillH = Math.max(ULTRA_COMPACT_HEIGHT, liveH);
-  const expandT = Math.min(
-    1,
-    Math.max(0, (pillH - ULTRA_COMPACT_HEIGHT) / (COLLAPSED_HEIGHT - ULTRA_COMPACT_HEIGHT))
+  const ear = interpolateNotchWingWidth(pillH);
+  const footInset = interpolateNotchFootInset(pillH);
+  const ultraGeom = buildNotchSCurveGeometry(
+    pillW,
+    pillH,
+    ear,
+    BOTTOM_RADIUS,
+    footInset
   );
-  const ear = ULTRA_EAR_RADIUS + (EAR_RADIUS - ULTRA_EAR_RADIUS) * expandT;
-  const bot = ULTRA_BOTTOM_RADIUS + (BOTTOM_RADIUS - ULTRA_BOTTOM_RADIUS) * expandT;
-  const svgW = pillW + ear * 2;
-  const rightIn = pillW + ear;
-  const vEnd = Math.max(ear, pillH - bot);
-  const rBot = rightIn - bot;
-  const lBot = ear + bot;
-
-  const fillD = `M 0 -1 L ${svgW} -1 L ${svgW} 0 A ${ear} ${ear} 0 0 0 ${rightIn} ${ear} L ${rightIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pillH} L ${lBot} ${pillH} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0 Z`;
-  const strokeD = `M ${svgW} 0 A ${ear} ${ear} 0 0 0 ${rightIn} ${ear} L ${rightIn} ${vEnd} A ${bot} ${bot} 0 0 1 ${rBot} ${pillH - 0.5} L ${lBot} ${pillH - 0.5} A ${bot} ${bot} 0 0 1 ${ear} ${vEnd} L ${ear} ${ear} A ${ear} ${ear} 0 0 0 0 0`;
+  const bot = Math.max(8, ultraGeom.activeBottomRadius);
+  const svgW = ultraGeom.svgW;
+  const fillD = ultraGeom.fillPath;
+  const strokeD = ultraGeom.strokePath;
 
   const measureLayout = useCallback(() => {
     if (isExitingRef.current || wheelStretchActiveRef.current) return;
@@ -416,12 +445,8 @@ export const UltraCompactPill: React.FC<{
           setLiveW((prev) => (Math.abs(prev - roundedW) > 0.4 ? roundedW : prev));
           setLiveH((prev) => (Math.abs(prev - roundedH) > 0.25 ? roundedH : prev));
 
-          const curT = Math.min(
-            1,
-            Math.max(0, (roundedH - ULTRA_COMPACT_HEIGHT) / (COLLAPSED_HEIGHT - ULTRA_COMPACT_HEIGHT))
-          );
-          const curEar = ULTRA_EAR_RADIUS + (EAR_RADIUS - ULTRA_EAR_RADIUS) * curT;
-          const curBot = ULTRA_BOTTOM_RADIUS + (BOTTOM_RADIUS - ULTRA_BOTTOM_RADIUS) * curT;
+          const curEar = interpolateNotchWingWidth(roundedH);
+          const curBot = 0;
           const nextX = Math.round((rect.left - curEar) * 2) / 2;
           const nextW = Math.round((roundedW + curEar * 2) * 2) / 2;
           const prev = lastBoundsRef.current;
@@ -655,6 +680,11 @@ export const UltraCompactPill: React.FC<{
               <stop offset="0%" stopColor={surfaceVisuals.topSheenColor} stopOpacity="1" />
               <stop offset="100%" stopColor={surfaceVisuals.topSheenColor} stopOpacity="0" />
             </linearGradient>
+            <linearGradient id="wdi-ultra-stroke-fade" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor={surfaceVisuals.strokeColor} stopOpacity="0.1" />
+              <stop offset="48%" stopColor={surfaceVisuals.strokeColor} stopOpacity="0.58" />
+              <stop offset="100%" stopColor={surfaceVisuals.strokeColor} stopOpacity="1" />
+            </linearGradient>
             <radialGradient id="wdi-ultra-cursor-glow" cx="50%" cy="50%" r="50%">
               <stop offset="0%" stopColor={surfaceVisuals.spotlightColor} stopOpacity="1" />
               <stop offset="100%" stopColor={surfaceVisuals.spotlightColor} stopOpacity="0" />
@@ -685,13 +715,20 @@ export const UltraCompactPill: React.FC<{
                   id="wdi-ultra-liquid-stroke"
                   x1="0%"
                   y1="0%"
-                  x2="100%"
+                  x2="0%"
                   y2="100%"
                 >
-                  <stop offset="0%" stopColor={surfaceVisuals.liquidRimColors.start} />
-                  <stop offset="40%" stopColor={surfaceVisuals.liquidRimColors.mid} />
-                  <stop offset="72%" stopColor={surfaceVisuals.liquidRimColors.highlight} />
-                  <stop offset="100%" stopColor={surfaceVisuals.liquidRimColors.end} />
+                  <stop
+                    offset="0%"
+                    stopColor={surfaceVisuals.liquidRimColors.start}
+                    stopOpacity={surfaceVisuals.isDarkSurface ? "0.08" : "0.14"}
+                  />
+                  <stop
+                    offset="48%"
+                    stopColor={surfaceVisuals.liquidRimColors.mid}
+                    stopOpacity={surfaceVisuals.isDarkSurface ? "0.55" : "0.58"}
+                  />
+                  <stop offset="100%" stopColor={surfaceVisuals.liquidRimColors.end} stopOpacity="1" />
                 </linearGradient>
                 <radialGradient
                   ref={ultraRimGradRef}
@@ -706,20 +743,20 @@ export const UltraCompactPill: React.FC<{
                   <stop offset="100%" stopColor={surfaceVisuals.liquidRimColors.end} stopOpacity="0" />
                 </radialGradient>
                 <linearGradient id="wdi-ultra-liquid-meniscus" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor={surfaceVisuals.liquidMeniscusColor ?? surfaceVisuals.topSheenColor} stopOpacity="0" />
-                  <stop offset="38%" stopColor={surfaceVisuals.liquidMeniscusColor ?? surfaceVisuals.topSheenColor} stopOpacity="1" />
-                  <stop offset="100%" stopColor={surfaceVisuals.liquidMeniscusColor ?? surfaceVisuals.topSheenColor} stopOpacity="0" />
+                  <stop offset="0%" stopColor={surfaceVisuals.liquidMeniscusColor ?? surfaceVisuals.topSheenColor} stopOpacity="0.65" />
+                  <stop offset="22%" stopColor={surfaceVisuals.liquidMeniscusColor ?? surfaceVisuals.topSheenColor} stopOpacity="0.28" />
+                  <stop offset="56%" stopColor={surfaceVisuals.liquidMeniscusColor ?? surfaceVisuals.topSheenColor} stopOpacity="0" />
                 </linearGradient>
-                <radialGradient id="wdi-ultra-liquid-bounce" cx="50%" cy="100%" r="75%">
-                  <stop offset="0%" stopColor={surfaceVisuals.liquidInnerGlowColor ?? surfaceVisuals.spotlightColor} stopOpacity="1" />
-                  <stop offset="100%" stopColor={surfaceVisuals.liquidInnerGlowColor ?? surfaceVisuals.spotlightColor} stopOpacity="0" />
-                </radialGradient>
+                <linearGradient id="wdi-ultra-liquid-bounce" x1="0%" y1="100%" x2="0%" y2="0%">
+                  <stop offset="0%" stopColor={surfaceVisuals.liquidInnerGlowColor ?? surfaceVisuals.spotlightColor} stopOpacity="0.9" />
+                  <stop offset="52%" stopColor={surfaceVisuals.liquidInnerGlowColor ?? surfaceVisuals.spotlightColor} stopOpacity="0" />
+                </linearGradient>
               </>
             )}
           </defs>
           {(appearancePrefs.liquidMorph ?? true) &&
             appearancePrefs.animationsEnabled &&
-            (isExiting || Boolean(morphFromBar)) &&
+            (isExiting || isEnteringFromBar) &&
             surfaceVisuals.fillOpacity > 0.08 && (
               <g clipPath="url(#wdi-ultra-top-guard)">
                 <g filter="url(#wdi-ultra-liquid-goo)">
@@ -757,69 +794,70 @@ export const UltraCompactPill: React.FC<{
             fillOpacity={surfaceVisuals.fillOpacity}
             className="transition-colors duration-200"
           />
-          {(appearancePrefs.glassEffects ?? true) &&
-            (surfaceVisuals.fillOpacity > 0.04 || surfaceVisuals.isLiquidGlass) && (
-              <g clipPath="url(#wdi-ultra-clip)">
-                <rect x="0" y="0" width={svgW} height={pillH} fill="url(#wdi-ultra-sheen)" />
-                {surfaceVisuals.isLiquidGlass && (
-                  <>
-                    <ellipse
-                      cx={svgW / 2}
-                      cy={Math.max(6, pillH * 0.28)}
-                      rx={Math.max(24, pillW * 0.42)}
-                      ry={Math.max(5, pillH * 0.34)}
-                      fill="url(#wdi-ultra-liquid-meniscus)"
-                    />
-                    <rect
-                      x="0"
-                      y="0"
-                      width={svgW}
-                      height={pillH}
-                      fill="url(#wdi-ultra-liquid-bounce)"
-                    />
-                  </>
-                )}
-                {surfaceVisuals.fillOpacity > 0.04 && (
+          {(appearancePrefs.glassEffects ?? true) && surfaceVisuals.fillOpacity > 0.04 && (
+            <g clipPath="url(#wdi-ultra-clip)">
+              <rect x="0" y="0" width={svgW} height={pillH} fill="url(#wdi-ultra-sheen)" />
+              {surfaceVisuals.isLiquidGlass && (
+                <>
                   <rect
                     x="0"
                     y="0"
                     width={svgW}
                     height={pillH}
-                    fill="url(#wdi-ultra-noise)"
-                    opacity={surfaceVisuals.noiseOpacity}
+                    fill="url(#wdi-ultra-liquid-meniscus)"
+                    opacity={surfaceVisuals.fillOpacity}
                   />
-                )}
-                <circle
-                  ref={ultraSpotRef}
-                  cx={svgW / 2}
-                  cy={pillH / 2}
-                  r={surfaceVisuals.isLiquidGlass ? "84" : "72"}
-                  fill="url(#wdi-ultra-cursor-glow)"
-                  opacity="0"
-                  style={{ transition: "opacity 200ms ease" }}
-                />
-              </g>
-            )}
+                  <rect
+                    x="0"
+                    y="0"
+                    width={svgW}
+                    height={pillH}
+                    fill="url(#wdi-ultra-liquid-bounce)"
+                    opacity={surfaceVisuals.fillOpacity}
+                  />
+                </>
+              )}
+              <rect
+                x="0"
+                y="0"
+                width={svgW}
+                height={pillH}
+                fill="url(#wdi-ultra-noise)"
+                opacity={surfaceVisuals.noiseOpacity}
+              />
+              <circle
+                ref={ultraSpotRef}
+                cx={svgW / 2}
+                cy={pillH / 2}
+                r={surfaceVisuals.isLiquidGlass ? "84" : "72"}
+                fill="url(#wdi-ultra-cursor-glow)"
+                opacity="0"
+                style={{ transition: "opacity 200ms ease" }}
+              />
+            </g>
+          )}
           {surfaceVisuals.isLiquidGlass && surfaceVisuals.liquidOuterRimColor && (
             <path
               d={strokeD}
               fill="none"
-              strokeWidth="2.4"
-              stroke={surfaceVisuals.liquidOuterRimColor}
-              strokeOpacity={surfaceVisuals.strokeOpacity * 0.34}
+              strokeWidth="2"
+              stroke="url(#wdi-ultra-liquid-stroke)"
+              strokeOpacity={surfaceVisuals.strokeOpacity * 0.24}
+              strokeLinecap="round"
               className="transition-colors duration-200"
             />
           )}
           <path
             d={strokeD}
             fill="none"
-            strokeWidth={surfaceVisuals.isLiquidGlass ? "1.45" : "1.25"}
+            strokeWidth={surfaceVisuals.isLiquidGlass ? "1.1" : "1.05"}
             stroke={
               surfaceVisuals.isLiquidGlass
                 ? "url(#wdi-ultra-liquid-stroke)"
-                : surfaceVisuals.strokeColor
+                : "url(#wdi-ultra-stroke-fade)"
             }
             strokeOpacity={surfaceVisuals.strokeOpacity}
+            strokeLinecap="round"
             className="transition-colors duration-200"
           />
           {surfaceVisuals.isLiquidGlass && (appearancePrefs.glassEffects ?? true) && (
@@ -827,8 +865,9 @@ export const UltraCompactPill: React.FC<{
               ref={ultraRimPathRef}
               d={strokeD}
               fill="none"
-              strokeWidth="2"
+              strokeWidth="1.85"
               stroke="url(#wdi-ultra-liquid-edge-spot)"
+              strokeLinecap="round"
               opacity="0"
               style={{ transition: "opacity 200ms ease" }}
             />

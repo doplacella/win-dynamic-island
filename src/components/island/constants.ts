@@ -1,12 +1,19 @@
 import type React from "react";
 import type { MediaPreferences, PluginId } from "../../types/plugins";
+import {
+  NOTCH_BOTTOM_RADIUS,
+  NOTCH_COLLAPSED_HEIGHT,
+  NOTCH_ULTRA_HEIGHT,
+  NOTCH_ULTRA_WING_WIDTH,
+  NOTCH_WING_WIDTH,
+} from "../../utils/notchGeometry";
 
-export const COLLAPSED_HEIGHT = 36;
-export const ULTRA_COMPACT_HEIGHT = 26;
-export const EAR_RADIUS = 16;
-export const ULTRA_EAR_RADIUS = 12;
-export const BOTTOM_RADIUS = 20;
-export const ULTRA_BOTTOM_RADIUS = 13;
+export const COLLAPSED_HEIGHT = NOTCH_COLLAPSED_HEIGHT;
+export const ULTRA_COMPACT_HEIGHT = NOTCH_ULTRA_HEIGHT;
+export const EAR_RADIUS = NOTCH_WING_WIDTH;
+export const ULTRA_EAR_RADIUS = NOTCH_ULTRA_WING_WIDTH;
+export const BOTTOM_RADIUS = NOTCH_BOTTOM_RADIUS;
+export const ULTRA_BOTTOM_RADIUS = 0;
 
 export const ULTRA_WHEEL_THRESHOLD = 48;
 export const ULTRA_WHEEL_COOLDOWN_MS = 620;

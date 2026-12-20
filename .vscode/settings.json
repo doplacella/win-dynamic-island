@@ -22,8 +22,5 @@
   },
   "[typescriptreact]": {
     "editor.defaultFormatter": "esbenp.prettier-vscode"
-  },
-  "json.schemaDownload.trustedDomains": {
-  "https://schema.tauri.app": true
-}
+  }
 }

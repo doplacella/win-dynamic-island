@@ -621,7 +621,7 @@ export const SettingsWindow: React.FC = () => {
 
   const handleExportBackup = async () => {
     try {
-      let appVersion = "0.76.2";
+      let appVersion = "0.77.1";
       try {
         const runtimeVer = await getVersion();
         if (runtimeVer && runtimeVer.trim()) {

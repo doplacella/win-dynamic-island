@@ -85,6 +85,11 @@ export const NotchBackdropSvg: React.FC<NotchBackdropSvgProps> = ({
           <stop offset="0%" stopColor={surfaceVisuals.topSheenColor} stopOpacity="1" />
           <stop offset="55%" stopColor={surfaceVisuals.topSheenColor} stopOpacity="0" />
         </linearGradient>
+        <linearGradient id="wdi-notch-stroke-fade" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor={surfaceVisuals.strokeColor} stopOpacity="0.1" />
+          <stop offset="48%" stopColor={surfaceVisuals.strokeColor} stopOpacity="0.58" />
+          <stop offset="100%" stopColor={surfaceVisuals.strokeColor} stopOpacity="1" />
+        </linearGradient>
         <linearGradient id="wdi-liquid-caustic-grad" x1="0%" y1="0%" x2="100%" y2="0%">
           <stop offset="0%" stopColor={surfaceVisuals.spotlightColor} stopOpacity="0" />
           <stop offset="50%" stopColor={surfaceVisuals.spotlightColor} stopOpacity="0.85" />
@@ -120,13 +125,20 @@ export const NotchBackdropSvg: React.FC<NotchBackdropSvgProps> = ({
               id="wdi-liquid-prismatic-stroke"
               x1="0%"
               y1="0%"
-              x2="100%"
+              x2="0%"
               y2="100%"
             >
-              <stop offset="0%" stopColor={rimColors.start} />
-              <stop offset="38%" stopColor={rimColors.mid} />
-              <stop offset="68%" stopColor={rimColors.highlight} />
-              <stop offset="100%" stopColor={rimColors.end} />
+              <stop
+                offset="0%"
+                stopColor={rimColors.start}
+                stopOpacity={surfaceVisuals.isDarkSurface ? "0.08" : "0.14"}
+              />
+              <stop
+                offset="48%"
+                stopColor={rimColors.mid}
+                stopOpacity={surfaceVisuals.isDarkSurface ? "0.55" : "0.58"}
+              />
+              <stop offset="100%" stopColor={rimColors.end} stopOpacity="1" />
             </linearGradient>
             <radialGradient
               ref={notchRimGradRef}
@@ -141,14 +153,14 @@ export const NotchBackdropSvg: React.FC<NotchBackdropSvgProps> = ({
               <stop offset="100%" stopColor={rimColors.end} stopOpacity="0" />
             </radialGradient>
             <linearGradient id="wdi-liquid-meniscus" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor={surfaceVisuals.liquidMeniscusColor ?? surfaceVisuals.topSheenColor} stopOpacity="0" />
-              <stop offset="36%" stopColor={surfaceVisuals.liquidMeniscusColor ?? surfaceVisuals.topSheenColor} stopOpacity="1" />
+              <stop offset="0%" stopColor={surfaceVisuals.liquidMeniscusColor ?? surfaceVisuals.topSheenColor} stopOpacity="0.65" />
+              <stop offset="35%" stopColor={surfaceVisuals.liquidMeniscusColor ?? surfaceVisuals.topSheenColor} stopOpacity="0.3" />
               <stop offset="100%" stopColor={surfaceVisuals.liquidMeniscusColor ?? surfaceVisuals.topSheenColor} stopOpacity="0" />
             </linearGradient>
-            <radialGradient id="wdi-liquid-bottom-bounce" cx="50%" cy="100%" r="72%">
-              <stop offset="0%" stopColor={surfaceVisuals.liquidInnerGlowColor ?? surfaceVisuals.spotlightColor} stopOpacity="1" />
-              <stop offset="100%" stopColor={surfaceVisuals.liquidInnerGlowColor ?? surfaceVisuals.spotlightColor} stopOpacity="0" />
-            </radialGradient>
+            <linearGradient id="wdi-liquid-bottom-bounce" x1="0%" y1="100%" x2="0%" y2="0%">
+              <stop offset="0%" stopColor={surfaceVisuals.liquidInnerGlowColor ?? surfaceVisuals.spotlightColor} stopOpacity="0.85" />
+              <stop offset="46%" stopColor={surfaceVisuals.liquidInnerGlowColor ?? surfaceVisuals.spotlightColor} stopOpacity="0" />
+            </linearGradient>
             {useCausticDisp && (
               <filter id="wdi-liquid-caustic-disp" x="-12%" y="-12%" width="124%" height="124%">
                 <feTurbulence
@@ -181,7 +193,7 @@ export const NotchBackdropSvg: React.FC<NotchBackdropSvgProps> = ({
                 y={-28}
                 width={Math.max(24, safeW - 4)}
                 height={Math.max(32, svgH + 24)}
-                rx={activeBotR}
+                rx={Math.max(8, activeBotR)}
                 fill={surfaceVisuals.fillColor}
                 fillOpacity={surfaceVisuals.fillOpacity}
               />
@@ -210,17 +222,18 @@ export const NotchBackdropSvg: React.FC<NotchBackdropSvgProps> = ({
         fillOpacity={surfaceVisuals.fillOpacity}
         className="transition-colors duration-200"
       />
-      {glassOn && (surfaceVisuals.fillOpacity > 0.04 || isLiquid) && (
+      {glassOn && surfaceVisuals.fillOpacity > 0.04 && (
         <g clipPath="url(#wdi-notch-clip)">
           <rect x="0" y="0" width={svgW} height={svgH} fill="url(#wdi-notch-sheen)" />
           {isLiquid && (
             <>
-              <ellipse
-                cx={svgW / 2}
-                cy={Math.max(8, Math.min(18, svgH * 0.22))}
-                rx={Math.max(40, safeW * 0.44)}
-                ry={Math.max(8, Math.min(20, svgH * 0.32))}
+              <rect
+                x="0"
+                y="0"
+                width={svgW}
+                height={Math.max(12, Math.min(34, svgH * 0.46))}
                 fill="url(#wdi-liquid-meniscus)"
+                opacity={surfaceVisuals.fillOpacity}
               />
               <rect
                 x="0"
@@ -228,19 +241,18 @@ export const NotchBackdropSvg: React.FC<NotchBackdropSvgProps> = ({
                 width={svgW}
                 height={svgH}
                 fill="url(#wdi-liquid-bottom-bounce)"
+                opacity={surfaceVisuals.fillOpacity}
               />
             </>
           )}
-          {surfaceVisuals.fillOpacity > 0.04 && (
-            <rect
-              x="0"
-              y="0"
-              width={svgW}
-              height={svgH}
-              fill="url(#wdi-notch-noise)"
-              opacity={surfaceVisuals.noiseOpacity}
-            />
-          )}
+          <rect
+            x="0"
+            y="0"
+            width={svgW}
+            height={svgH}
+            fill="url(#wdi-notch-noise)"
+            opacity={surfaceVisuals.noiseOpacity}
+          />
           {(appearancePrefs.liquidMorph ?? true) &&
             appearancePrefs.animationsEnabled &&
             (activePlugin || isOverflowDrawerVisible || isEnteringFromUltra) && (
@@ -280,18 +292,20 @@ export const NotchBackdropSvg: React.FC<NotchBackdropSvgProps> = ({
         <path
           d={notchStrokePath}
           fill="none"
-          strokeWidth="2.5"
-          stroke={surfaceVisuals.liquidOuterRimColor}
-          strokeOpacity={surfaceVisuals.strokeOpacity * 0.34}
+          strokeWidth="2"
+          stroke="url(#wdi-liquid-prismatic-stroke)"
+          strokeOpacity={surfaceVisuals.strokeOpacity * 0.24}
+          strokeLinecap="round"
           className="transition-colors duration-200"
         />
       )}
       <path
         d={notchStrokePath}
         fill="none"
-        strokeWidth={isLiquid ? "1.5" : "1.25"}
-        stroke={isLiquid ? "url(#wdi-liquid-prismatic-stroke)" : surfaceVisuals.strokeColor}
+        strokeWidth={isLiquid ? "1.1" : "1.05"}
+        stroke={isLiquid ? "url(#wdi-liquid-prismatic-stroke)" : "url(#wdi-notch-stroke-fade)"}
         strokeOpacity={surfaceVisuals.strokeOpacity}
+        strokeLinecap="round"
         className="transition-colors duration-200"
       />
       {isLiquid && glassOn && (
@@ -299,8 +313,9 @@ export const NotchBackdropSvg: React.FC<NotchBackdropSvgProps> = ({
           ref={notchRimPathRef}
           d={notchStrokePath}
           fill="none"
-          strokeWidth="2.2"
+          strokeWidth="1.9"
           stroke="url(#wdi-liquid-edge-spot)"
+          strokeLinecap="round"
           opacity="0"
           style={{ transition: "opacity 220ms ease" }}
         />

@@ -1,9 +1,8 @@
 use serde::{Deserialize, Serialize};
-use std::f32::consts::{FRAC_PI_2, PI};
 use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Emitter};
 
-const ARC_STEPS: usize = 20;
+const CURVE_STEPS: usize = 16;
 
 #[derive(Debug, Clone, Copy, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -132,29 +131,44 @@ fn compute_tight_backdrop_rect(
 }
 
 #[cfg(any(windows, test))]
-fn push_arc_gdi_points(
+#[derive(Debug, Clone, Copy)]
+struct FPoint {
+    x: f32,
+    y: f32,
+}
+
+#[cfg(any(windows, test))]
+fn push_cubic_bezier_gdi_points(
     pts: &mut Vec<GdiPoint>,
-    cx: f32,
-    cy: f32,
-    r: f32,
-    start_angle: f32,
-    end_angle: f32,
+    p0: FPoint,
+    p1: FPoint,
+    p2: FPoint,
+    p3: FPoint,
 ) {
-    for i in 0..=ARC_STEPS {
-        let t = i as f32 / ARC_STEPS as f32;
-        let a = start_angle + (end_angle - start_angle) * t;
-        let px = (cx + r * a.cos()).round() as i32;
-        let py = (cy + r * a.sin()).round() as i32;
-        let next = GdiPoint { x: px, y: py };
+    for i in 0..=CURVE_STEPS {
+        let t = i as f32 / CURVE_STEPS as f32;
+        let u = 1.0 - t;
+        let x = u * u * u * p0.x
+            + 3.0 * u * u * t * p1.x
+            + 3.0 * u * t * t * p2.x
+            + t * t * t * p3.x;
+        let y = u * u * u * p0.y
+            + 3.0 * u * u * t * p1.y
+            + 3.0 * u * t * t * p2.y
+            + t * t * t * p3.y;
+        let next = GdiPoint {
+            x: x.round() as i32,
+            y: y.round() as i32,
+        };
         if pts.last().copied() != Some(next) {
             pts.push(next);
         }
     }
 }
 
-/// Costruisce il poligono della silhouette curva della notch in coordinate locali
-/// rispetto alla finestra backdrop stretta `(0, 0, width_px, height_px)`, leggermente
-/// incassato (`0.75px` logici) così che il bordo SVG antialiasato copra lo scalino 1px dell'HRGN.
+/// Costruisce il poligono della silhouette **S-Curve continua («liquid wing»)** in coordinate
+/// locali `(0, 0, width_px, height_px)` — identica alle equazioni di `src/utils/notchGeometry.ts`,
+/// incassata di `0.75px` logici così che il bordo SVG antialiasato copra lo scalino 1px dell'HRGN.
 #[cfg(any(windows, test))]
 fn build_notch_polygon_local_gdi_points(
     width_px: i32,
@@ -169,36 +183,137 @@ fn build_notch_polygon_local_gdi_points(
     let s = scale.max(0.5) as f32;
     let total_w = width_px as f32;
     let total_h = height_px as f32;
+    let h_logical = total_h / s;
 
     let inset = (0.75 * s).max(0.5);
-    let ear_r = ((ear_radius_logical as f32) * s).clamp(2.0, (total_w * 0.25).max(2.0));
-    let bot_y = (total_h - inset).max(2.0);
-    let left_inner = ear_r + inset;
-    let right_inner = total_w - ear_r - inset;
-    if right_inner <= left_inner + 4.0 {
+    let wing_w = ((ear_radius_logical as f32) * s).clamp(2.0, (total_w * 0.35).max(2.0));
+    let inner_w = total_w - wing_w * 2.0;
+    if inner_w < 8.0 {
         return None;
     }
 
-    let max_bot_r = ((right_inner - left_inner) * 0.48).min(bot_y * 0.9);
-    let bot_r = ((bottom_radius_logical as f32) * s - inset).clamp(2.0, max_bot_r.max(2.0));
-    let vertical_end_y = (bot_y - bot_r).max(ear_r);
-    let right_flat_x = (right_inner - bot_r).max(left_inner);
-    let left_flat_x = (left_inner + bot_r).min(right_flat_x);
+    let t = ((h_logical - 36.0) / 18.0).clamp(0.0, 1.0);
+    let blend = t * t * (3.0 - 2.0 * t);
+    let foot_t = ((h_logical - 26.0) / 10.0).clamp(0.0, 1.0);
+    let foot_inset_logical = 2.0 + foot_t;
+    let wing_h_logical = h_logical * (1.0 - blend) + (h_logical * 0.45).min(28.0) * blend;
+    let p2_x_factor = 0.44 * (1.0 - blend).powf(2.2);
+    let fi_logical = foot_inset_logical * (1.0 - blend).powf(1.6);
 
-    let mut pts = Vec::with_capacity((ARC_STEPS + 1) * 4 + 2);
-    // Spigolo esterno superiore sinistro
+    let bot_r_target_logical = if bottom_radius_logical > 0.0 {
+        bottom_radius_logical as f32
+    } else {
+        20.0
+    };
+    let inner_w_logical = inner_w / s;
+    let max_br_logical = (inner_w_logical * 0.35).min((h_logical - wing_h_logical).max(0.0));
+    let active_br_logical = if h_logical > 36.0 {
+        (bot_r_target_logical * blend.powf(0.7)).min(max_br_logical)
+    } else {
+        0.0
+    };
+
+    let wing_h = wing_h_logical * s;
+    let fi = fi_logical * s;
+    let bot_y = (total_h - inset).max(2.0);
+    let rx = total_w - wing_w - inset;
+    let lx = wing_w + inset;
+    let r1x = total_w - wing_w * (0.54 + 0.06 * blend);
+    let r2x = rx + wing_w * p2_x_factor;
+    let l1x = total_w - r1x;
+    let l2x = total_w - r2x;
+
+    let mut pts = Vec::with_capacity((CURVE_STEPS + 1) * 4 + 4);
     pts.push(GdiPoint {
         x: inset.round() as i32,
         y: 0,
     });
-    // Raccordo concavo superiore destro
-    push_arc_gdi_points(&mut pts, right_inner + ear_r, ear_r, ear_r, -FRAC_PI_2, -PI);
-    // Lato destro + angolo inferiore destro convesso
-    push_arc_gdi_points(&mut pts, right_flat_x, vertical_end_y, bot_r, 0.0, FRAC_PI_2);
-    // Base inferiore + angolo inferiore sinistro convesso
-    push_arc_gdi_points(&mut pts, left_flat_x, vertical_end_y, bot_r, FRAC_PI_2, PI);
-    // Lato sinistro + raccordo concavo superiore sinistro
-    push_arc_gdi_points(&mut pts, left_inner - ear_r, ear_r, ear_r, 0.0, -FRAC_PI_2);
+
+    if active_br_logical <= 0.2 {
+        let r2y = (wing_h * (1.0 - 0.58 * blend)).min(bot_y);
+        let r3x = rx - fi;
+        let l3x = total_w - r3x;
+        // Ala S-Curve destra (alto → base)
+        push_cubic_bezier_gdi_points(
+            &mut pts,
+            FPoint {
+                x: (total_w - inset).max(inset),
+                y: 0.0,
+            },
+            FPoint { x: r1x, y: 0.0 },
+            FPoint { x: r2x, y: r2y },
+            FPoint { x: r3x, y: bot_y },
+        );
+        // Ala S-Curve sinistra (base → alto)
+        push_cubic_bezier_gdi_points(
+            &mut pts,
+            FPoint { x: l3x, y: bot_y },
+            FPoint { x: l2x, y: r2y },
+            FPoint { x: l1x, y: 0.0 },
+            FPoint { x: inset, y: 0.0 },
+        );
+    } else {
+        let bi = (active_br_logical * s - inset).max(1.5);
+        let kb = bi * 0.68;
+        let yv = wing_h.max(bot_y - bi);
+        let wall_blend = (1.0 - ((yv - wing_h).max(0.0) / (6.0 * s))).max(0.0);
+        let r3x = rx - fi * wall_blend;
+        let l3x = total_w - r3x;
+        let r2y = (wing_h * (1.0 - 0.58 * blend)).min(yv);
+        // Ala superiore destra
+        push_cubic_bezier_gdi_points(
+            &mut pts,
+            FPoint {
+                x: (total_w - inset).max(inset),
+                y: 0.0,
+            },
+            FPoint { x: r1x, y: 0.0 },
+            FPoint { x: r2x, y: r2y },
+            FPoint { x: r3x, y: wing_h },
+        );
+        // Angolo inferiore destro squircle G2
+        push_cubic_bezier_gdi_points(
+            &mut pts,
+            FPoint { x: r3x, y: yv },
+            FPoint {
+                x: r3x,
+                y: yv + kb,
+            },
+            FPoint {
+                x: r3x - bi + kb,
+                y: bot_y,
+            },
+            FPoint {
+                x: r3x - bi,
+                y: bot_y,
+            },
+        );
+        // Angolo inferiore sinistro squircle G2
+        push_cubic_bezier_gdi_points(
+            &mut pts,
+            FPoint {
+                x: lx + bi,
+                y: bot_y,
+            },
+            FPoint {
+                x: lx + bi - kb,
+                y: bot_y,
+            },
+            FPoint {
+                x: l3x,
+                y: yv + kb,
+            },
+            FPoint { x: l3x, y: yv },
+        );
+        // Ala superiore sinistra
+        push_cubic_bezier_gdi_points(
+            &mut pts,
+            FPoint { x: l3x, y: wing_h },
+            FPoint { x: l2x, y: r2y },
+            FPoint { x: l1x, y: 0.0 },
+            FPoint { x: inset, y: 0.0 },
+        );
+    }
 
     if pts.len() >= 2 && pts.first() == pts.last() {
         pts.pop();
@@ -970,16 +1085,26 @@ mod tests {
     }
 
     #[test]
-    fn builds_closed_curved_notch_polygon_local_and_rejects_tiny_rects() {
-        assert!(build_notch_polygon_local_gdi_points(4, 4, 16.0, 20.0, 1.0).is_none());
-        let pts = build_notch_polygon_local_gdi_points(600, 54, 16.0, 20.0, 1.5).unwrap();
-        assert!(pts.len() >= 40);
-        let min_x = pts.iter().map(|p| p.x).min().unwrap();
-        let max_x = pts.iter().map(|p| p.x).max().unwrap();
-        let min_y = pts.iter().map(|p| p.y).min().unwrap();
-        let max_y = pts.iter().map(|p| p.y).max().unwrap();
-        assert_eq!(min_y, 0);
-        assert!(min_x >= 1 && max_x <= 599);
-        assert!((52..=53).contains(&max_y));
+    fn builds_closed_scurve_notch_polygon_for_ultra_collapsed_and_expanded() {
+        assert!(build_notch_polygon_local_gdi_points(4, 4, 20.0, 0.0, 1.0).is_none());
+
+        // Barra extra-compatta (26px, ala 20px) e normale chiusa (36px, ala 26px)
+        let ultra_pts = build_notch_polygon_local_gdi_points(280, 26, 20.0, 0.0, 1.0).unwrap();
+        assert!(ultra_pts.len() >= 20);
+        assert_eq!(ultra_pts.iter().map(|p| p.y).min().unwrap(), 0);
+        assert!((24..=26).contains(&ultra_pts.iter().map(|p| p.y).max().unwrap()));
+
+        let collapsed_pts = build_notch_polygon_local_gdi_points(600, 54, 26.0, 20.0, 1.5).unwrap();
+        assert!(collapsed_pts.len() >= 20);
+        assert_eq!(collapsed_pts.iter().map(|p| p.y).min().unwrap(), 0);
+        assert!(collapsed_pts.iter().map(|p| p.x).min().unwrap() >= 1);
+        assert!(collapsed_pts.iter().map(|p| p.x).max().unwrap() <= 599);
+        assert!((52..=53).contains(&collapsed_pts.iter().map(|p| p.y).max().unwrap()));
+
+        // Pannello espanso (136px logici a 1.0x)
+        let expanded_pts = build_notch_polygon_local_gdi_points(512, 136, 26.0, 20.0, 1.0).unwrap();
+        assert!(expanded_pts.len() >= 40);
+        assert_eq!(expanded_pts.iter().map(|p| p.y).min().unwrap(), 0);
+        assert!((134..=136).contains(&expanded_pts.iter().map(|p| p.y).max().unwrap()));
     }
 }
