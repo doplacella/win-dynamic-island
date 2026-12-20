@@ -30,7 +30,7 @@ fn format_drive_api_error(context: &str, status: reqwest::StatusCode, body: &str
             || reason_up == "INSUFFICIENTPERMISSIONS"
             || low.contains("insufficient authentication scopes"))
     {
-        return "Permesso Google Drive mancante: premi Ricollega dal pulsante Google spuntando l'accesso a Drive."
+        return "Permesso Google Drive insufficiente (serve accesso in lettura drive.readonly): premi Ricollega spuntando la casella di lettura Google Drive. Se il messaggio persiste, verifica che https://www.googleapis.com/auth/drive.readonly sia aggiunto negli scope OAuth del progetto Google Cloud."
             .to_string();
     }
     if status.as_u16() == 403
@@ -210,12 +210,23 @@ pub(super) async fn fetch_drive_files(
     client: &reqwest::Client,
     access_token: &str,
     filter: &StoredDriveFilter,
+    has_shared_drives_scope: bool,
 ) -> DriveFetchOutcome {
-    let (shared_drives_list, shared_drives_ok, shared_drives_error) =
+    let (shared_drives_list, shared_drives_ok, shared_drives_error) = if has_shared_drives_scope {
         match fetch_shared_drives_list(client, access_token).await {
             Ok(list) => (list, true, None),
             Err(err) => (Vec::new(), false, Some(err)),
-        };
+        }
+    } else {
+        (
+            Vec::new(),
+            true,
+            Some(
+                "Permesso Drive condivisi mancante (il token attuale ha solo metadati): premi Ricollega per concedere l'accesso in lettura (drive.readonly)."
+                    .to_string(),
+            ),
+        )
+    };
 
     let shared_drives_map: HashMap<String, String> = shared_drives_list
         .iter()
@@ -229,6 +240,7 @@ pub(super) async fn fetch_drive_files(
         "files(id,name,mimeType,modifiedTime,webViewLink,driveId,lastModifyingUser(displayName))";
 
     let files_query_res: Result<Vec<RawDriveFile>, String> = if !include_shared
+        || !has_shared_drives_scope
         || matches!(selected_ids, Some(ids) if ids.is_empty())
     {
         // Solo "Il mio Drive"
@@ -414,5 +426,22 @@ mod tests {
         assert_eq!(drives.len(), 1);
         assert_eq!(drives[0].id, "0A123");
         assert_eq!(drives[0].name, "Team Progetti");
+    }
+
+    #[test]
+    fn formats_403_scope_error_mentioning_drive_readonly() {
+        let body = r#"{
+            "error": {
+                "message": "Request had insufficient authentication scopes.",
+                "details": [{ "reason": "ACCESS_TOKEN_SCOPE_INSUFFICIENT" }]
+            }
+        }"#;
+        let msg = format_drive_api_error(
+            "Impossibile leggere i Drive condivisi",
+            reqwest::StatusCode::FORBIDDEN,
+            body,
+        );
+        assert!(msg.contains("drive.readonly"));
+        assert!(msg.contains("Ricollega"));
     }
 }

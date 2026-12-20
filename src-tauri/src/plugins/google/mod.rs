@@ -15,6 +15,7 @@ use auth::{
     clear_session_files_and_state, ensure_valid_token, extract_project_number_from_client_id,
     fetch_google_userinfo, resolve_oauth_credentials, save_userinfo_to_tokens,
     token_grants_contacts_scope, token_grants_drive_scope, token_grants_gmail_scope,
+    token_grants_shared_drives_scope,
 };
 use calendar::fetch_calendar_events;
 use contacts::{fetch_google_contacts, set_contacts_error_state};
@@ -117,16 +118,12 @@ fn apply_workspace_update(
         if outcome.shared_drives_ok {
             guard.shared_drives_count = outcome.shared_drives.len();
             guard.shared_drives = outcome.shared_drives;
-            guard.shared_drives_error = None;
-        } else if let Some(err) = outcome.shared_drives_error {
-            guard.shared_drives_error = Some(err);
         }
+        guard.shared_drives_error = outcome.shared_drives_error;
         if outcome.files_ok {
             guard.recent_files = outcome.files;
-            guard.drive_error = None;
-        } else if let Some(err) = outcome.files_error {
-            guard.drive_error = Some(err);
         }
+        guard.drive_error = outcome.files_error;
     }
 
     if !has_gmail_scope {
@@ -301,10 +298,26 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
         .as_ref()
         .map(|t| token_grants_gmail_scope(t.granted_scopes.as_deref()))
         .unwrap_or(false);
+    let initial_drive_error = initial_tokens.as_ref().and_then(|t| {
+        if token_grants_drive_scope(t.granted_scopes.as_deref()) {
+            None
+        } else {
+            Some("Permesso Google Drive non concesso: premi Ricollega spuntando la casella Drive.".to_string())
+        }
+    });
+    let initial_shared_drives_error = initial_tokens.as_ref().and_then(|t| {
+        if token_grants_shared_drives_scope(t.granted_scopes.as_deref()) {
+            None
+        } else {
+            Some("Permesso Drive condivisi mancante (il token attuale ha solo metadati): premi Ricollega per concedere l'accesso in lettura (drive.readonly).".to_string())
+        }
+    });
     let mut initial_payload = GoogleWorkspacePayload {
         authenticated: initial_tokens.is_some(),
         can_write_calendar: true,
         has_gmail_access: initial_has_gmail,
+        drive_error: initial_drive_error,
+        shared_drives_error: initial_shared_drives_error,
         enabled_calendar_ids: initial_cal_filter.enabled_calendar_ids.clone(),
         token_project_number: initial_token_proj,
         email: initial_tokens.as_ref().and_then(|t| t.email.clone()),
@@ -414,6 +427,8 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                             token_grants_gmail_scope(tok.granted_scopes.as_deref());
                         let has_drive_scope =
                             token_grants_drive_scope(tok.granted_scopes.as_deref());
+                        let has_shared_drives_scope =
+                            token_grants_shared_drives_scope(tok.granted_scopes.as_deref());
                         let cal_filter_snapshot = read_calendar_filter_snapshot(&cal_filter_clone);
                         let missing_drive_outcome = || DriveFetchOutcome {
                             files: Vec::new(),
@@ -450,6 +465,7 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                                             &client,
                                             &access_token,
                                             &filter_snapshot,
+                                            has_shared_drives_scope,
                                         )
                                         .await,
                                     )
@@ -474,7 +490,7 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                                         &access_token,
                                         &cal_filter_snapshot,
                                     ),
-                                    fetch_drive_files(&client, &access_token, &filter_snapshot)
+                                    fetch_drive_files(&client, &access_token, &filter_snapshot, has_shared_drives_scope)
                                 )
                             } else {
                                 (

@@ -854,8 +854,18 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                     </div>
 
                     {(google.sharedDrivesError || google.driveError) && (
-                      <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-800 dark:text-amber-200">
-                        {google.sharedDrivesError || google.driveError}
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-800 dark:text-amber-200">
+                        <span className="min-w-0 flex-1">
+                          {google.sharedDrivesError || google.driveError}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={google.authInProgress}
+                          onClick={connectGoogle}
+                          className="shrink-0 rounded-lg bg-amber-500/20 px-2.5 py-1 text-[10.5px] font-bold text-amber-900 transition hover:bg-amber-500/30 disabled:opacity-50 dark:text-amber-100 cursor-pointer"
+                        >
+                          Ricollega
+                        </button>
                       </div>
                     )}
 

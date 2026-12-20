@@ -4,7 +4,7 @@ use super::models::{
     GoogleUserProfile, GoogleWorkspacePayload, ParsedGoogleApiError, ResolvedOAuthCredentials,
     StoredClientCredentials, StoredTokens, TokenEndpointResponse, UserInfoResponse,
 };
-use super::{open_external_url, process_contacts_fetch_result, read_tokens_snapshot, GoogleState};
+use super::{open_external_url, process_contacts_fetch_result, read_tokens_snapshot, request_drive_force_refresh, GoogleState};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use chrono::Utc;
 use rand::{distributions::Alphanumeric, Rng};
@@ -51,6 +51,18 @@ pub(super) fn token_grants_drive_scope(granted_scopes: Option<&str>) -> bool {
     scopes
         .split_whitespace()
         .any(|s| s.to_ascii_lowercase().contains("auth/drive"))
+}
+
+pub(super) fn token_grants_shared_drives_scope(granted_scopes: Option<&str>) -> bool {
+    let Some(scopes) = granted_scopes.map(str::trim).filter(|s| !s.is_empty()) else {
+        // Token salvato da versioni precedenti senza campo `scope`: verifica via API
+        return true;
+    };
+    scopes.split_whitespace().any(|s| {
+        let low = s.to_ascii_lowercase();
+        low == "https://www.googleapis.com/auth/drive"
+            || low == "https://www.googleapis.com/auth/drive.readonly"
+    })
 }
 
 pub(super) async fn fetch_google_userinfo(
@@ -603,7 +615,7 @@ pub(super) async fn start_google_oauth(
     let scopes = [
         "https://www.googleapis.com/auth/calendar.events",
         "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
-        "https://www.googleapis.com/auth/drive.metadata.readonly",
+        "https://www.googleapis.com/auth/drive.readonly",
         "https://www.googleapis.com/auth/contacts.readonly",
         "https://www.googleapis.com/auth/gmail.readonly",
         "https://www.googleapis.com/auth/userinfo.email",
@@ -662,6 +674,10 @@ pub(super) async fn start_google_oauth(
                     token_grants_contacts_scope(stored.granted_scopes.as_deref());
                 let has_gmail_scope =
                     token_grants_gmail_scope(stored.granted_scopes.as_deref());
+                let has_drive_scope =
+                    token_grants_drive_scope(stored.granted_scopes.as_deref());
+                let has_shared_drives_scope =
+                    token_grants_shared_drives_scope(stored.granted_scopes.as_deref());
                 let access_token_now = stored.access_token.clone();
 
                 let creds_info_now = build_credentials_info(&creds_path);
@@ -681,6 +697,16 @@ pub(super) async fn start_google_oauth(
                         None
                     } else {
                         Some("Permesso Gmail non concesso: premi Ricollega per abilitare il contatore mail non lette.".to_string())
+                    };
+                    guard.drive_error = if has_drive_scope {
+                        None
+                    } else {
+                        Some("Permesso Google Drive non concesso: premi Ricollega e spunta la casella Google Drive.".to_string())
+                    };
+                    guard.shared_drives_error = if has_shared_drives_scope {
+                        None
+                    } else {
+                        Some("Permesso Drive condivisi mancante (serve accesso in lettura drive.readonly): premi Ricollega e spunta la casella di lettura Google Drive.".to_string())
                     };
                     guard.auth_in_progress = false;
                     guard.token_project_number = token_proj_now;
@@ -745,6 +771,7 @@ pub(super) async fn start_google_oauth(
                         ContactsSyncOutcome::Unchanged => {}
                     }
                 }
+                request_drive_force_refresh();
                 refresh_notify.notify_one();
             }
             Err(err) => {
@@ -884,7 +911,24 @@ mod tests {
         assert!(token_grants_drive_scope(Some(
             "openid https://www.googleapis.com/auth/drive.metadata.readonly"
         )));
+        assert!(token_grants_drive_scope(Some(
+            "openid https://www.googleapis.com/auth/drive.readonly"
+        )));
         assert!(!token_grants_drive_scope(Some("openid email profile")));
+
+        assert!(token_grants_shared_drives_scope(None));
+        assert!(!token_grants_shared_drives_scope(Some(
+            "openid https://www.googleapis.com/auth/drive.metadata.readonly"
+        )));
+        assert!(!token_grants_shared_drives_scope(Some(
+            "openid https://www.googleapis.com/auth/drive.file"
+        )));
+        assert!(token_grants_shared_drives_scope(Some(
+            "openid https://www.googleapis.com/auth/drive.readonly"
+        )));
+        assert!(token_grants_shared_drives_scope(Some(
+            "openid https://www.googleapis.com/auth/drive"
+        )));
     }
 
     #[test]
