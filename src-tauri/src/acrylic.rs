@@ -69,6 +69,69 @@ struct GdiPoint {
 }
 
 #[cfg(any(windows, test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct BackdropPixelRect {
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+}
+
+#[cfg(any(windows, test))]
+#[derive(Debug, Clone, Copy)]
+struct CanvasBoundsPx {
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+}
+
+/// Calcola il rettangolo fisico stretto della sola notch (non l'intero canvas 960×560),
+/// ritagliato entro i confini della finestra principale, così che la sfocatura DWM non possa
+/// mai estendersi al centro dello schermo neanche sulle build di Windows 11 che ignorano HRGN.
+#[cfg(any(windows, test))]
+fn compute_tight_backdrop_rect(
+    geom: &NotchBackdropGeometry,
+    canvas: CanvasBoundsPx,
+    scale_factor: f64,
+) -> Option<BackdropPixelRect> {
+    if !geom.visible || !geom.x.is_finite() || !geom.y.is_finite() || !geom.width.is_finite() || !geom.height.is_finite() {
+        return None;
+    }
+    let s = scale_factor.max(0.5);
+    let max_w = canvas.width.max(0);
+    let max_h = canvas.height.max(0);
+    if max_w < 8 || max_h < 6 {
+        return None;
+    }
+
+    let raw_left = (geom.x * s).round() as i32;
+    let raw_top = (geom.y * s).round() as i32;
+    let raw_w = (geom.width * s).round() as i32;
+    let raw_h = (geom.height * s).round() as i32;
+    if raw_w < 8 || raw_h < 6 {
+        return None;
+    }
+
+    let left = raw_left.clamp(0, max_w);
+    let top = raw_top.clamp(0, max_h);
+    let right = raw_left.saturating_add(raw_w).clamp(left, max_w);
+    let bottom = raw_top.saturating_add(raw_h).clamp(top, max_h);
+    let width = right - left;
+    let height = bottom - top;
+    if width < 8 || height < 6 {
+        return None;
+    }
+
+    Some(BackdropPixelRect {
+        x: canvas.x + left,
+        y: canvas.y + top,
+        width,
+        height,
+    })
+}
+
+#[cfg(any(windows, test))]
 fn push_arc_gdi_points(
     pts: &mut Vec<GdiPoint>,
     cx: f32,
@@ -89,68 +152,53 @@ fn push_arc_gdi_points(
     }
 }
 
-/// Costruisce il poligono della silhouette curva della notch (raccordi concavi superiori
-/// e angoli inferiori arrotondati) in pixel fisici, leggermente incassato (0.75px logici)
-/// così che il bordo SVG antialiasato della finestra principale copra lo scalino 1px dell'HRGN.
+/// Costruisce il poligono della silhouette curva della notch in coordinate locali
+/// rispetto alla finestra backdrop stretta `(0, 0, width_px, height_px)`, leggermente
+/// incassato (`0.75px` logici) così che il bordo SVG antialiasato copra lo scalino 1px dell'HRGN.
 #[cfg(any(windows, test))]
-fn build_notch_polygon_gdi_points(
-    geom: &NotchBackdropGeometry,
+fn build_notch_polygon_local_gdi_points(
+    width_px: i32,
+    height_px: i32,
+    ear_radius_logical: f64,
+    bottom_radius_logical: f64,
     scale: f64,
 ) -> Option<Vec<GdiPoint>> {
-    let s = scale.max(0.5) as f32;
-    let left_outer = (geom.x as f32) * s;
-    let top_y = (geom.y as f32) * s;
-    let total_w = (geom.width as f32) * s;
-    let total_h = (geom.height as f32) * s;
-    if total_w < 8.0 || total_h < 6.0 {
+    if width_px < 8 || height_px < 6 {
         return None;
     }
+    let s = scale.max(0.5) as f32;
+    let total_w = width_px as f32;
+    let total_h = height_px as f32;
 
     let inset = (0.75 * s).max(0.5);
-    let ear_r = ((geom.ear_radius as f32) * s).clamp(2.0, (total_w * 0.25).max(2.0));
-    let bot_y = (top_y + total_h - inset).max(top_y + 2.0);
-    let right_outer = left_outer + total_w;
-    let left_inner = left_outer + ear_r + inset;
-    let right_inner = right_outer - ear_r - inset;
+    let ear_r = ((ear_radius_logical as f32) * s).clamp(2.0, (total_w * 0.25).max(2.0));
+    let bot_y = (total_h - inset).max(2.0);
+    let left_inner = ear_r + inset;
+    let right_inner = total_w - ear_r - inset;
     if right_inner <= left_inner + 4.0 {
         return None;
     }
 
-    let eff_h = bot_y - top_y;
-    let max_bot_r = ((right_inner - left_inner) * 0.48).min(eff_h * 0.9);
-    let bot_r = ((geom.bottom_radius as f32) * s - inset).clamp(2.0, max_bot_r.max(2.0));
-    let vertical_end_y = (bot_y - bot_r).max(top_y + ear_r);
+    let max_bot_r = ((right_inner - left_inner) * 0.48).min(bot_y * 0.9);
+    let bot_r = ((bottom_radius_logical as f32) * s - inset).clamp(2.0, max_bot_r.max(2.0));
+    let vertical_end_y = (bot_y - bot_r).max(ear_r);
     let right_flat_x = (right_inner - bot_r).max(left_inner);
     let left_flat_x = (left_inner + bot_r).min(right_flat_x);
 
     let mut pts = Vec::with_capacity((ARC_STEPS + 1) * 4 + 2);
     // Spigolo esterno superiore sinistro
     pts.push(GdiPoint {
-        x: (left_outer + inset).round() as i32,
-        y: top_y.round() as i32,
+        x: inset.round() as i32,
+        y: 0,
     });
     // Raccordo concavo superiore destro
-    push_arc_gdi_points(
-        &mut pts,
-        right_inner + ear_r,
-        top_y + ear_r,
-        ear_r,
-        -FRAC_PI_2,
-        -PI,
-    );
+    push_arc_gdi_points(&mut pts, right_inner + ear_r, ear_r, ear_r, -FRAC_PI_2, -PI);
     // Lato destro + angolo inferiore destro convesso
     push_arc_gdi_points(&mut pts, right_flat_x, vertical_end_y, bot_r, 0.0, FRAC_PI_2);
     // Base inferiore + angolo inferiore sinistro convesso
     push_arc_gdi_points(&mut pts, left_flat_x, vertical_end_y, bot_r, FRAC_PI_2, PI);
     // Lato sinistro + raccordo concavo superiore sinistro
-    push_arc_gdi_points(
-        &mut pts,
-        left_inner - ear_r,
-        top_y + ear_r,
-        ear_r,
-        0.0,
-        -FRAC_PI_2,
-    );
+    push_arc_gdi_points(&mut pts, left_inner - ear_r, ear_r, ear_r, 0.0, -FRAC_PI_2);
 
     if pts.len() >= 2 && pts.first() == pts.last() {
         pts.pop();
@@ -163,8 +211,11 @@ fn build_notch_polygon_gdi_points(
 
 #[cfg(windows)]
 mod win {
-    use super::{build_notch_polygon_gdi_points, update_status, GdiPoint, NotchAcrylicStatus, NotchBackdropGeometry};
-    use std::ffi::c_void;
+    use super::{
+        build_notch_polygon_local_gdi_points, compute_tight_backdrop_rect, update_status,
+        BackdropPixelRect, CanvasBoundsPx, GdiPoint, NotchAcrylicStatus, NotchBackdropGeometry,
+    };
+    use std::ffi::{c_char, c_void};
     use std::sync::{mpsc, Mutex, OnceLock};
     use tauri::AppHandle;
     use windows::core::w;
@@ -195,7 +246,7 @@ mod win {
     const WCA_ACCENT_POLICY: u32 = 19;
     const ACCENT_ENABLE_BLURBEHIND: u32 = 3;
     const ACCENT_ENABLE_ACRYLICBLURBEHIND: u32 = 4;
-    // Alpha minimo (0x02 in 0xAABBGGRR): attiva Acrylic reale su Win10/11 senza alterare la tinta del frontend
+    // Alpha minimo (0x02 in 0xAABBGGRR) usato solo nel fallback Acrylic
     const ACRYLIC_GRADIENT_COLOR: u32 = 0x0200_0000;
 
     #[repr(C)]
@@ -227,7 +278,7 @@ mod win {
     #[link(name = "kernel32")]
     extern "system" {
         fn GetModuleHandleW(lp_module_name: *const u16) -> *mut c_void;
-        fn GetProcAddress(h_module: *mut c_void, lp_proc_name: *const u8) -> *mut c_void;
+        fn GetProcAddress(h_module: *mut c_void, lp_proc_name: *const c_char) -> *mut c_void;
     }
 
     #[link(name = "gdi32")]
@@ -298,7 +349,10 @@ mod win {
         }
     }
 
-    unsafe fn enable_dwm_acrylic(hwnd: HWND) -> Result<(&'static str, &'static str), String> {
+    /// Attiva prima `ACCENT_ENABLE_BLURBEHIND` (stato 3), che sulle build Win10/11
+    /// rispetta meglio `SetWindowRgn` e si ridimensiona senza scatti; ripiega su
+    /// `ACCENT_ENABLE_ACRYLICBLURBEHIND` (stato 4) solo se lo stato 3 viene rifiutato.
+    unsafe fn enable_dwm_blur(hwnd: HWND) -> Result<(&'static str, &'static str), String> {
         let glass_margins = DwmMargins {
             cx_left_width: -1,
             cx_right_width: -1,
@@ -326,34 +380,16 @@ mod win {
         let user32_name: Vec<u16> = "user32.dll\0".encode_utf16().collect();
         let user32 = GetModuleHandleW(user32_name.as_ptr());
         if user32.is_null() {
-            return Err("user32.dll non disponibile per DWM Acrylic".to_string());
+            return Err("user32.dll non disponibile per Blur DWM".to_string());
         }
 
-        let proc = GetProcAddress(user32, b"SetWindowCompositionAttribute\0".as_ptr());
+        let proc = GetProcAddress(user32, c"SetWindowCompositionAttribute".as_ptr());
         if proc.is_null() {
             return Err("SetWindowCompositionAttribute non disponibile su questa build di Windows".to_string());
         }
 
         let set_wca: SetWindowCompositionAttributeFn =
             std::mem::transmute::<*mut c_void, SetWindowCompositionAttributeFn>(proc);
-
-        let mut acrylic_policy = AccentPolicy {
-            accent_state: ACCENT_ENABLE_ACRYLICBLURBEHIND,
-            accent_flags: 0,
-            gradient_color: ACRYLIC_GRADIENT_COLOR,
-            animation_id: 0,
-        };
-        let mut data = WindowCompositionAttribData {
-            attrib: WCA_ACCENT_POLICY,
-            pv_data: (&mut acrylic_policy as *mut AccentPolicy).cast(),
-            cb_data: std::mem::size_of::<AccentPolicy>(),
-        };
-        if set_wca(hwnd.0, &mut data) != 0 {
-            return Ok((
-                "dwm-acrylic",
-                "Sfocatura Acrylic reale (DWM + maschera curva Win32) attiva",
-            ));
-        }
 
         let mut blur_policy = AccentPolicy {
             accent_state: ACCENT_ENABLE_BLURBEHIND,
@@ -369,46 +405,65 @@ mod win {
         if set_wca(hwnd.0, &mut blur_data) != 0 {
             return Ok((
                 "dwm-blur",
-                "Sfocatura Blur nativa DWM (fallback Acrylic) attiva",
+                "Sfocatura Blur nativa DWM (finestra adattata alla barra + HRGN curvo) attiva",
             ));
         }
 
-        Err("DWM ha rifiutato Acrylic e BlurBehind su questa configurazione".to_string())
-    }
-
-    type RegionCacheKey = (i32, i32, i32, i32, i32, i32);
-
-    fn region_cache_key(geom: &NotchBackdropGeometry, scale_factor: f64) -> RegionCacheKey {
-        let s = scale_factor.max(0.5);
-        (
-            (geom.x * s).round() as i32,
-            (geom.y * s).round() as i32,
-            (geom.width * s).round() as i32,
-            (geom.height * s).round() as i32,
-            (geom.ear_radius * s).round() as i32,
-            (geom.bottom_radius * s).round() as i32,
-        )
-    }
-
-    unsafe fn apply_region_mask(
-        hwnd: HWND,
-        geom: Option<NotchBackdropGeometry>,
-        scale_factor: f64,
-        last_key: &mut Option<RegionCacheKey>,
-    ) -> bool {
-        let Some(g) = geom else {
-            return false;
+        let mut acrylic_policy = AccentPolicy {
+            accent_state: ACCENT_ENABLE_ACRYLICBLURBEHIND,
+            accent_flags: 0,
+            gradient_color: ACRYLIC_GRADIENT_COLOR,
+            animation_id: 0,
         };
-        if !g.visible {
-            return false;
+        let mut data = WindowCompositionAttribData {
+            attrib: WCA_ACCENT_POLICY,
+            pv_data: (&mut acrylic_policy as *mut AccentPolicy).cast(),
+            cb_data: std::mem::size_of::<AccentPolicy>(),
+        };
+        if set_wca(hwnd.0, &mut data) != 0 {
+            return Ok((
+                "dwm-acrylic",
+                "Sfocatura Acrylic DWM (fallback su finestra adattata alla barra) attiva",
+            ));
         }
 
-        let key = region_cache_key(&g, scale_factor);
-        if *last_key == Some(key) {
+        Err("DWM ha rifiutato BlurBehind e Acrylic su questa configurazione".to_string())
+    }
+
+    type RegionCacheKey = (i32, i32, i32, i32);
+
+    struct BackdropSyncState {
+        last_rect: Option<BackdropPixelRect>,
+        last_rgn_key: Option<RegionCacheKey>,
+        last_main_hwnd: isize,
+        shown: bool,
+    }
+
+    unsafe fn apply_local_region(
+        hwnd: HWND,
+        rect: BackdropPixelRect,
+        geom: &NotchBackdropGeometry,
+        scale_factor: f64,
+        last_rgn_key: &mut Option<RegionCacheKey>,
+    ) -> bool {
+        let s = scale_factor.max(0.5);
+        let key: RegionCacheKey = (
+            rect.width,
+            rect.height,
+            (geom.ear_radius * s).round() as i32,
+            (geom.bottom_radius * s).round() as i32,
+        );
+        if *last_rgn_key == Some(key) {
             return true;
         }
 
-        let Some(pts) = build_notch_polygon_gdi_points(&g, scale_factor) else {
+        let Some(pts) = build_notch_polygon_local_gdi_points(
+            rect.width,
+            rect.height,
+            geom.ear_radius,
+            geom.bottom_radius,
+            scale_factor,
+        ) else {
             return false;
         };
 
@@ -424,32 +479,99 @@ mod win {
             return false;
         }
 
-        *last_key = Some(key);
+        *last_rgn_key = Some(key);
         true
     }
 
-    fn position_behind_main(backdrop_hwnd: HWND, tf: &WindowTransformCmd, visible: bool) {
-        unsafe {
-            if !visible {
-                let _ = ShowWindow(backdrop_hwnd, SW_HIDE);
-                return;
+    unsafe fn set_backdrop_bounds(hwnd: HWND, main_hwnd_raw: isize, rect: BackdropPixelRect) {
+        let insert_after = if main_hwnd_raw != 0 {
+            HWND(main_hwnd_raw as *mut c_void)
+        } else {
+            HWND(-1isize as *mut c_void) // HWND_TOPMOST
+        };
+        let _ = SetWindowPos(
+            hwnd,
+            insert_after,
+            rect.x,
+            rect.y,
+            rect.width,
+            rect.height,
+            SWP_NOACTIVATE,
+        );
+    }
+
+    unsafe fn sync_backdrop_window_state(
+        hwnd: HWND,
+        tf: &WindowTransformCmd,
+        geom: Option<NotchBackdropGeometry>,
+        fullscreen_hidden: bool,
+        st: &mut BackdropSyncState,
+    ) -> bool {
+        let next_rect = if fullscreen_hidden {
+            None
+        } else {
+            geom.and_then(|g| {
+                compute_tight_backdrop_rect(
+                    &g,
+                    CanvasBoundsPx {
+                        x: tf.x_px,
+                        y: tf.y_px,
+                        width: tf.width_px,
+                        height: tf.height_px,
+                    },
+                    tf.scale_factor,
+                )
+            })
+        };
+
+        let (Some(rect), Some(g)) = (next_rect, geom) else {
+            if st.shown {
+                let _ = ShowWindow(hwnd, SW_HIDE);
+                st.shown = false;
+                st.last_rect = None;
             }
-            let insert_after = if tf.main_hwnd_raw != 0 {
-                HWND(tf.main_hwnd_raw as *mut c_void)
-            } else {
-                HWND(-1isize as *mut c_void) // HWND_TOPMOST
-            };
-            let _ = SetWindowPos(
-                backdrop_hwnd,
-                insert_after,
-                tf.x_px,
-                tf.y_px,
-                tf.width_px.max(64),
-                tf.height_px.max(64),
-                SWP_NOACTIVATE,
-            );
-            let _ = ShowWindow(backdrop_hwnd, SW_SHOWNOACTIVATE);
+            return false;
+        };
+
+        let need_move = st.last_rect != Some(rect) || st.last_main_hwnd != tf.main_hwnd_raw;
+        let is_growing = st
+            .last_rect
+            .map(|prev| rect.width > prev.width || rect.height > prev.height)
+            .unwrap_or(true);
+
+        if is_growing {
+            if need_move {
+                set_backdrop_bounds(hwnd, tf.main_hwnd_raw, rect);
+                st.last_rect = Some(rect);
+                st.last_main_hwnd = tf.main_hwnd_raw;
+            }
+            if !apply_local_region(hwnd, rect, &g, tf.scale_factor, &mut st.last_rgn_key) {
+                if st.shown {
+                    let _ = ShowWindow(hwnd, SW_HIDE);
+                    st.shown = false;
+                }
+                return false;
+            }
+        } else {
+            if !apply_local_region(hwnd, rect, &g, tf.scale_factor, &mut st.last_rgn_key) {
+                if st.shown {
+                    let _ = ShowWindow(hwnd, SW_HIDE);
+                    st.shown = false;
+                }
+                return false;
+            }
+            if need_move {
+                set_backdrop_bounds(hwnd, tf.main_hwnd_raw, rect);
+                st.last_rect = Some(rect);
+                st.last_main_hwnd = tf.main_hwnd_raw;
+            }
         }
+
+        if !st.shown {
+            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            st.shown = true;
+        }
+        true
     }
 
     pub fn sync_transform(
@@ -502,15 +624,16 @@ mod win {
             };
             let _ = RegisterClassW(&wc);
 
+            // Creazione nascosta 1×1: verrà dimensionata esattamente alla notch solo quando visible=true
             let Ok(hwnd) = CreateWindowExW(
                 WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
                 class_name,
                 w!("WDI_AcrylicBackdrop"),
                 WS_POPUP | WS_DISABLED,
-                initial_cmd.x_px,
-                initial_cmd.y_px,
-                initial_cmd.width_px.max(64),
-                initial_cmd.height_px.max(64),
+                0,
+                0,
+                1,
+                1,
                 HWND(std::ptr::null_mut()),
                 HMENU(std::ptr::null_mut()),
                 HINSTANCE(std::ptr::null_mut()),
@@ -528,7 +651,7 @@ mod win {
                 return;
             };
 
-            let (backend_id, active_reason) = match enable_dwm_acrylic(hwnd) {
+            let (backend_id, active_reason) = match enable_dwm_blur(hwnd) {
                 Ok(pair) => pair,
                 Err(err) => {
                     let _ = DestroyWindow(hwnd);
@@ -556,19 +679,17 @@ mod win {
             let mut cur_tf = initial_cmd;
             let mut cur_geom: Option<NotchBackdropGeometry> =
                 pending_geom_cell().lock().ok().and_then(|mut g| g.take());
-            let mut last_rgn_key: Option<RegionCacheKey> = None;
             let mut fullscreen_hidden = false;
-            let mut last_drawn_visible = false;
+            let mut sync_st = BackdropSyncState {
+                last_rect: None,
+                last_rgn_key: None,
+                last_main_hwnd: 0,
+                shown: false,
+            };
 
-            let mut is_active = false;
-            if let Some(g) = cur_geom {
-                if g.visible {
-                    is_active =
-                        apply_region_mask(hwnd, Some(g), cur_tf.scale_factor, &mut last_rgn_key);
-                    last_drawn_visible = is_active;
-                    position_behind_main(hwnd, &cur_tf, is_active);
-                }
-            }
+            let is_active =
+                sync_backdrop_window_state(hwnd, &cur_tf, cur_geom, fullscreen_hidden, &mut sync_st);
+            let mut last_reported_active = is_active;
 
             update_status(
                 app_clone.as_ref(),
@@ -576,7 +697,11 @@ mod win {
                     supported: true,
                     active: is_active,
                     backend: backend_id.to_string(),
-                    reason: active_reason.to_string(),
+                    reason: if is_active {
+                        active_reason.to_string()
+                    } else {
+                        "Pronto (barra opaca o completamente trasparente)".to_string()
+                    },
                 },
             );
 
@@ -590,45 +715,46 @@ mod win {
                     break;
                 }
                 if msg.hwnd == hwnd && msg.message == WM_APP_PROCESS_QUEUE {
-                    let mut need_redraw = false;
-                    let mut need_reposition = false;
+                    let mut dirty = false;
                     while let Ok(item) = rx.try_recv() {
                         match item {
                             BackdropMsg::Transform(t) => {
                                 if (cur_tf.scale_factor - t.scale_factor).abs() > 0.001 {
-                                    last_rgn_key = None;
+                                    sync_st.last_rgn_key = None;
                                 }
                                 cur_tf = t;
-                                need_redraw = true;
-                                need_reposition = true;
+                                dirty = true;
                             }
                             BackdropMsg::Geometry(g) => {
                                 cur_geom = Some(g);
-                                need_redraw = true;
+                                dirty = true;
                             }
                             BackdropMsg::FullscreenHidden(hidden) => {
                                 if fullscreen_hidden != hidden {
                                     fullscreen_hidden = hidden;
-                                    need_reposition = true;
+                                    dirty = true;
                                 }
                             }
                         }
                     }
 
-                    if need_redraw {
-                        let wants_shape = cur_geom.map(|g| g.visible).unwrap_or(false);
-                        let applied =
-                            apply_region_mask(hwnd, cur_geom, cur_tf.scale_factor, &mut last_rgn_key);
-                        if applied != last_drawn_visible || !wants_shape {
-                            last_drawn_visible = applied;
-                            need_reposition = true;
+                    if dirty {
+                        let active_now = sync_backdrop_window_state(
+                            hwnd,
+                            &cur_tf,
+                            cur_geom,
+                            fullscreen_hidden,
+                            &mut sync_st,
+                        );
+                        if active_now != last_reported_active {
+                            last_reported_active = active_now;
                             update_status(
                                 app_clone.as_ref(),
                                 NotchAcrylicStatus {
                                     supported: true,
-                                    active: applied && !fullscreen_hidden,
+                                    active: active_now,
                                     backend: backend_id.to_string(),
-                                    reason: if applied {
+                                    reason: if active_now {
                                         active_reason.to_string()
                                     } else {
                                         "Pronto (barra opaca o completamente trasparente)".to_string()
@@ -636,11 +762,6 @@ mod win {
                                 },
                             );
                         }
-                    }
-
-                    if need_reposition {
-                        let show_now = last_drawn_visible && !fullscreen_hidden;
-                        position_behind_main(hwnd, &cur_tf, show_now);
                     }
                     continue;
                 }
@@ -731,7 +852,7 @@ mod win {
                 supported: false,
                 active: false,
                 backend: "fallback".to_string(),
-                reason: "Acrylic DWM disponibile solo su Windows".to_string(),
+                reason: "Blur/Acrylic DWM disponibile solo su Windows".to_string(),
             },
         );
     }
@@ -771,20 +892,46 @@ mod tests {
     use super::*;
 
     #[test]
-    fn builds_closed_curved_notch_polygon_and_rejects_tiny_rects() {
-        let tiny = NotchBackdropGeometry {
-            x: 0.0,
+    fn computes_tight_screen_rect_and_clamps_to_main_canvas() {
+        let canvas = CanvasBoundsPx {
+            x: 480,
+            y: 0,
+            width: 960,
+            height: 560,
+        };
+        let hidden = NotchBackdropGeometry {
+            x: 250.0,
             y: 0.0,
-            width: 4.0,
-            height: 4.0,
+            width: 460.0,
+            height: 36.0,
             ear_radius: 16.0,
             bottom_radius: 20.0,
-            visible: true,
+            visible: false,
         };
-        assert!(build_notch_polygon_gdi_points(&tiny, 1.0).is_none());
+        assert_eq!(compute_tight_backdrop_rect(&hidden, canvas, 1.0), None);
 
-        let geom = NotchBackdropGeometry {
-            x: 100.0,
+        let collapsed = NotchBackdropGeometry {
+            visible: true,
+            ..hidden
+        };
+        assert_eq!(
+            compute_tight_backdrop_rect(&collapsed, canvas, 1.0),
+            Some(BackdropPixelRect {
+                x: 730,
+                y: 0,
+                width: 460,
+                height: 36,
+            })
+        );
+
+        let clamped_canvas = CanvasBoundsPx {
+            x: 240,
+            y: 0,
+            width: 1440,
+            height: 840,
+        };
+        let dpi_geom = NotchBackdropGeometry {
+            x: -2.0,
             y: 0.0,
             width: 400.0,
             height: 36.0,
@@ -792,14 +939,47 @@ mod tests {
             bottom_radius: 20.0,
             visible: true,
         };
-        let pts = build_notch_polygon_gdi_points(&geom, 1.5).unwrap();
+        assert_eq!(
+            compute_tight_backdrop_rect(&dpi_geom, clamped_canvas, 1.5),
+            Some(BackdropPixelRect {
+                x: 240,
+                y: 0,
+                width: 597,
+                height: 54,
+            })
+        );
+
+        let overflow = NotchBackdropGeometry {
+            x: 800.0,
+            y: 0.0,
+            width: 400.0,
+            height: 700.0,
+            ear_radius: 16.0,
+            bottom_radius: 20.0,
+            visible: true,
+        };
+        assert_eq!(
+            compute_tight_backdrop_rect(&overflow, canvas, 1.0),
+            Some(BackdropPixelRect {
+                x: 1280,
+                y: 0,
+                width: 160,
+                height: 560,
+            })
+        );
+    }
+
+    #[test]
+    fn builds_closed_curved_notch_polygon_local_and_rejects_tiny_rects() {
+        assert!(build_notch_polygon_local_gdi_points(4, 4, 16.0, 20.0, 1.0).is_none());
+        let pts = build_notch_polygon_local_gdi_points(600, 54, 16.0, 20.0, 1.5).unwrap();
         assert!(pts.len() >= 40);
         let min_x = pts.iter().map(|p| p.x).min().unwrap();
         let max_x = pts.iter().map(|p| p.x).max().unwrap();
         let min_y = pts.iter().map(|p| p.y).min().unwrap();
         let max_y = pts.iter().map(|p| p.y).max().unwrap();
         assert_eq!(min_y, 0);
-        assert!(min_x >= 150 && max_x <= 750);
-        assert!(max_y >= 52 && max_y <= 54);
+        assert!(min_x >= 1 && max_x <= 599);
+        assert!((52..=53).contains(&max_y));
     }
 }
