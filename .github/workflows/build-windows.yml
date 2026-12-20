@@ -13,7 +13,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v6.1.0
 
       - name: Locate Tauri project root
         id: locate
@@ -44,7 +44,7 @@ jobs:
           }
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v6.5.0
         with:
           node-version: 22
 
@@ -72,7 +72,7 @@ jobs:
           components: clippy, rustfmt
 
       - name: Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@v2.9.3
 
       - name: Verify Rust lockfile
         if: ${{ steps.lockfiles.outputs.has_cargo_lock == 'true' }}
@@ -128,14 +128,14 @@ jobs:
 
       - name: Upload generated lockfiles
         if: ${{ steps.lockfiles.outputs.has_npm_lock != 'true' || steps.lockfiles.outputs.has_cargo_lock != 'true' }}
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: win-dynamic-island-lockfiles
           path: ${{ runner.temp }}/wdi-lockfiles
           if-no-files-found: warn
 
       - name: Upload Windows executable and installers
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: win-dynamic-island-windows-x64
           path: |
