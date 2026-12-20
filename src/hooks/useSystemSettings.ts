@@ -20,6 +20,7 @@ export interface SystemSettingsPayload {
   hotkeyBindings: HotkeyBindings;
   activeMonitorId: string;
   monitors: MonitorItem[];
+  barZoom?: number;
 }
 
 export const DEFAULT_HOTKEY_BINDINGS: HotkeyBindings = {
@@ -40,6 +41,7 @@ export function useSystemSettings() {
     hotkeyBindings: DEFAULT_HOTKEY_BINDINGS,
     activeMonitorId: "",
     monitors: [],
+    barZoom: 1.0,
   });
 
   const refreshSettings = useCallback(() => {

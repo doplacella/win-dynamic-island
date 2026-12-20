@@ -10,7 +10,6 @@ export const TelemetrySettingsSection: React.FC<{ ctx: SettingsSectionsContext }
     activeSection,
     selectedPluginObj,
     togglePlugin,
-    sysmon,
     sysMonPrefs,
     updateSysMonPrefs,
     network,

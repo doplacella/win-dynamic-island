@@ -79,9 +79,7 @@ import {
 } from "../utils/preferences";
 import { useWindowsTheme } from "../hooks/useWindowsTheme";
 import { useSmtcMedia } from "../hooks/useSmtcMedia";
-import { useSysMon } from "../hooks/useSysMon";
 import { useVolume } from "../hooks/useVolume";
-import { usePomodoro } from "../hooks/usePomodoro";
 import { useWeather } from "../hooks/useWeather";
 import { useWhatsApp } from "../hooks/useWhatsApp";
 import { useGoogleWorkspace } from "../hooks/useGoogleWorkspace";
@@ -94,7 +92,6 @@ import { useMeetings } from "../hooks/useMeetings";
 import { useScreenshots } from "../hooks/useScreenshots";
 import { useClipboard } from "../hooks/useClipboard";
 import { useNetwork } from "../hooks/useNetwork";
-import { useBattery } from "../hooks/useBattery";
 import { useNotes } from "../hooks/useNotes";
 import { AboutSection } from "./AboutSection";
 import {
@@ -233,18 +230,10 @@ export const SettingsWindow: React.FC = () => {
   const [showGoogleModal, setShowGoogleModal] = useState(false);
   const [profileImgFailed, setProfileImgFailed] = useState(false);
 
-  const { media, detectedApps, refreshDetectedApps, toggleAppAllowed } =
+  const { detectedApps, refreshDetectedApps, toggleAppAllowed } =
     useSmtcMedia({ positionTickMs: 0, skipLyrics: true });
-  const { sysmon } = useSysMon();
   const { network, setPingTarget, resetSession: resetNetworkSession } =
     useNetwork(networkPrefs.pingHost);
-  const {
-    battery,
-    profileError,
-    brightnessError,
-    selectPowerProfile,
-    setBrightnessPercent,
-  } = useBattery();
   const {
     notes,
     addItem: addNoteItem,
@@ -254,7 +243,6 @@ export const SettingsWindow: React.FC = () => {
     clearCompleted: clearCompletedNotes,
   } = useNotes();
   const { volume, setVolumePercent, toggleMute } = useVolume();
-  const { pomodoro } = usePomodoro(pomodoroPrefs);
   const { weather, setCity, refresh: refreshWeather } = useWeather(
     weatherPrefs.city
   );
@@ -296,28 +284,18 @@ export const SettingsWindow: React.FC = () => {
     recentFiles,
     isRefreshing: isRefreshingRecentFiles,
     refreshRecentFiles,
-    openFile: openRecentLocalFile,
-    openFileLocation: openRecentLocalFileLocation,
     openRecentFolder,
   } = useRecentFiles();
   const {
     screenshots,
-    copiedId,
     folderError,
     refreshScreenshots,
     setCustomFolder,
     captureNow,
-    openFile: openScreenshotFile,
     openFolder: openScreenshotsFolder,
-    copyToClipboard: copyScreenshotToClipboard,
   } = useScreenshots();
   const {
     clipboard,
-    feedbackId: clipboardFeedbackId,
-    triggerItem: triggerClipboardItem,
-    togglePin: togglePinClipboardItem,
-    deleteItem: deleteClipboardItem,
-    clearHistory: clearClipboardHistory,
     setTracking: setClipboardTracking,
     setSaveImages: setClipboardSaveImages,
     setMaxItems: setClipboardMaxItems,
@@ -643,7 +621,7 @@ export const SettingsWindow: React.FC = () => {
 
   const handleExportBackup = async () => {
     try {
-      let appVersion = "0.75.0";
+      let appVersion = "0.76.0";
       try {
         const runtimeVer = await getVersion();
         if (runtimeVer && runtimeVer.trim()) {
@@ -982,7 +960,6 @@ export const SettingsWindow: React.FC = () => {
     setPreviewExpanded,
     liveActivityPrefs,
     updateLiveActivityPrefs,
-    media,
     mediaPrefs,
     updateMediaPrefs,
     detectedApps,
@@ -1006,8 +983,6 @@ export const SettingsWindow: React.FC = () => {
     updateRecentFilesPrefs,
     isRefreshingRecentFiles,
     refreshRecentFiles,
-    openRecentLocalFile,
-    openRecentLocalFileLocation,
     openRecentFolder,
     filesSubmenu,
     setFilesSubmenu,
@@ -1017,24 +992,15 @@ export const SettingsWindow: React.FC = () => {
     screenshots,
     screenshotPrefs,
     updateScreenshotPrefs,
-    copiedId,
     folderError,
     folderDraft,
     setFolderDraft,
-    refreshScreenshots,
     setCustomFolder,
     captureNow,
-    openScreenshotFile,
     openScreenshotsFolder,
-    copyScreenshotToClipboard,
     clipboard,
     clipboardPrefs,
     updateClipboardPrefs,
-    clipboardFeedbackId,
-    triggerClipboardItem,
-    togglePinClipboardItem,
-    deleteClipboardItem,
-    clearClipboardHistory,
     setClipboardTracking,
     setClipboardSaveImages,
     setClipboardMaxItems,
@@ -1054,7 +1020,6 @@ export const SettingsWindow: React.FC = () => {
     toggleNotePin,
     deleteNoteItem,
     clearCompletedNotes,
-    pomodoro,
     pomodoroPrefs,
     updatePomodoroPrefs,
     weather,
@@ -1103,7 +1068,6 @@ export const SettingsWindow: React.FC = () => {
     toggleAirplaneMode,
     emptyRecycleBin,
     runSystemAction,
-    sysmon,
     sysMonPrefs,
     updateSysMonPrefs,
     network,
@@ -1112,20 +1076,15 @@ export const SettingsWindow: React.FC = () => {
     pingHostDraft,
     setPingHostDraft,
     resetNetworkSession,
-    battery,
     batteryPrefs,
     updateBatteryPrefs,
-    profileError,
-    brightnessError,
-    selectPowerProfile,
-    setBrightnessPercent,
     handleSelectSection,
   };
 
   return (
     <div className="wdi-settings-root flex h-screen w-screen overflow-hidden text-zinc-900 dark:text-zinc-100">
       {/* MENU LATERALE SINISTRO RIORGANIZZATO PER CATEGORIE LOGICHE (ICONE STATICHE E MONOCROMATICHE) */}
-      <aside className="wdi-settings-sidebar flex w-64 shrink-0 flex-col justify-between border-r p-3">
+      <aside className="wdi-settings-sidebar flex w-56 shrink-0 flex-col justify-between border-r p-3 md:w-64">
         <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
           {/* Intestazione App */}
           <div className="mb-2.5 flex items-center gap-2.5 px-2 pt-1">
@@ -1401,7 +1360,7 @@ export const SettingsWindow: React.FC = () => {
 
       {/* AREA CONTENUTO PRINCIPALE A DESTRA */}
 
-      <main className="wdi-settings-main flex-1 overflow-y-auto p-6">
+      <main className="wdi-settings-main flex-1 overflow-y-auto p-4 md:p-6">
         <BarSettingsSection ctx={sectionsCtx} />
         <PillsSettingsSection ctx={sectionsCtx} />
         <AppearanceSettingsSection ctx={sectionsCtx} />

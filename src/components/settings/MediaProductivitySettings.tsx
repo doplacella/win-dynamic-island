@@ -10,7 +10,6 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
     selectedPluginObj,
     togglePlugin,
     handleSelectSection,
-    media,
     mediaPrefs,
     updateMediaPrefs,
     detectedApps,

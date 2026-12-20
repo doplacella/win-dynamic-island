@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -9,7 +9,7 @@ import {
   loadSavedJson,
   savePrefJson,
 } from "../utils/preferences";
-import { resolveAccentCssVars, resolveScrollbarVars } from "../utils/themeSkins";
+import { clampBarZoom, resolveAccentCssVars, resolveScrollbarVars } from "../utils/themeSkins";
 
 export type AppTheme = "light" | "dark";
 
@@ -43,6 +43,7 @@ export function useWindowsTheme() {
   const [appearance, setAppearance] = useState<AppearancePreferences>(() =>
     loadSavedJson(APPEARANCE_PREFS_KEY, DEFAULT_APPEARANCE_PREFS)
   );
+  const lastAppliedZoomRef = useRef<number | null>(null);
 
   useEffect(() => {
     const appWindow = getCurrentWindow();
@@ -159,6 +160,12 @@ export function useWindowsTheme() {
           isDark: osTheme === "dark",
           mode: "solid",
         }).catch(() => {});
+      } else {
+        const nextZoom = clampBarZoom(appearance.barZoom);
+        if (lastAppliedZoomRef.current !== nextZoom) {
+          lastAppliedZoomRef.current = nextZoom;
+          invoke("set_bar_zoom", { zoom: nextZoom }).catch(() => {});
+        }
       }
     } catch {
       // Ignora se non supportato
@@ -172,6 +179,7 @@ export function useWindowsTheme() {
     appearance.compactTypography,
     appearance.animationsEnabled,
     appearance.glassEffects,
+    appearance.barZoom,
   ]);
 
   const updateAppearance = useCallback((patch: Partial<AppearancePreferences>) => {

@@ -343,6 +343,45 @@ export function transparencyPercentToOpacity(transparencyPercent: number): numbe
   return Math.min(100, Math.max(0, Math.round(100 - safe)));
 }
 
+/**
+ * Sorgente unica per la soglia di attivazione della sfocatura Acrylic nativa
+ * (DirectComposition): attiva per `barOpacity` in `[5, 98]` (trasparenza 2%–95%).
+ */
+export function isNativeAcrylicOpacityActive(barOpacity: number): boolean {
+  const safe = Number.isFinite(barOpacity) ? Math.round(barOpacity) : 100;
+  return safe >= 5 && safe <= 98;
+}
+
+export const BAR_ZOOM_MIN = 0.75;
+export const BAR_ZOOM_MAX = 1.5;
+export const BAR_ZOOM_DEFAULT = 1.0;
+
+export interface ZoomPreset {
+  value: number;
+  label: string;
+}
+
+export const BAR_ZOOM_PRESETS: ZoomPreset[] = [
+  { value: 0.8, label: "80%" },
+  { value: 0.9, label: "90%" },
+  { value: 1.0, label: "100%" },
+  { value: 1.15, label: "115%" },
+  { value: 1.25, label: "125%" },
+  { value: 1.5, label: "150%" },
+];
+
+export function clampBarZoom(raw: number | undefined): number {
+  if (raw === undefined || !Number.isFinite(raw)) {
+    return BAR_ZOOM_DEFAULT;
+  }
+  const clamped = Math.min(BAR_ZOOM_MAX, Math.max(BAR_ZOOM_MIN, raw));
+  return Math.round(clamped * 100) / 100;
+}
+
+export function resolveBarZoomPercent(barZoom: number | undefined): number {
+  return Math.round(clampBarZoom(barZoom) * 100);
+}
+
 export interface ShadowPreset {
   id: string;
   name: string;

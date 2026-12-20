@@ -4,6 +4,24 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Dynamic Island</title>
+    <script>
+      (function () {
+        try {
+          var isSettings = window.location.search.indexOf("window=settings") !== -1;
+          var root = document.documentElement;
+          if (isSettings) {
+            root.classList.add("window-settings");
+            var prefersDark =
+              window.matchMedia &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches;
+            root.classList.toggle("dark", Boolean(prefersDark));
+            root.style.colorScheme = prefersDark ? "dark" : "light";
+          } else {
+            root.classList.add("window-main");
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

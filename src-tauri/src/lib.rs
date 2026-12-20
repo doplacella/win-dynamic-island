@@ -118,6 +118,19 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 const CANVAS_WIDTH_LOGICAL: f64 = 960.0;
 const CANVAS_HEIGHT_LOGICAL: f64 = 560.0;
+const BAR_ZOOM_MIN: f64 = 0.75;
+const BAR_ZOOM_MAX: f64 = 1.5;
+
+fn default_bar_zoom() -> f64 {
+    1.0
+}
+
+fn clamp_bar_zoom(raw: f64) -> f64 {
+    if !raw.is_finite() {
+        return 1.0;
+    }
+    (raw.clamp(BAR_ZOOM_MIN, BAR_ZOOM_MAX) * 100.0).round() / 100.0
+}
 
 static LOCK_ACTIVE: AtomicBool = AtomicBool::new(false);
 static LOCKED_X: AtomicI32 = AtomicI32::new(0);
@@ -250,6 +263,8 @@ struct PersistedSettings {
     global_hotkeys_enabled: bool,
     #[serde(default)]
     hotkey_bindings: HotkeyBindings,
+    #[serde(default = "default_bar_zoom")]
+    bar_zoom: f64,
 }
 
 impl Default for PersistedSettings {
@@ -260,6 +275,7 @@ impl Default for PersistedSettings {
             hide_in_fullscreen: true,
             global_hotkeys_enabled: true,
             hotkey_bindings: HotkeyBindings::default(),
+            bar_zoom: 1.0,
         }
     }
 }
@@ -285,6 +301,7 @@ pub struct SystemSettingsPayload {
     pub hotkey_bindings: HotkeyBindings,
     pub active_monitor_id: String,
     pub monitors: Vec<MonitorItem>,
+    pub bar_zoom: f64,
 }
 
 struct AppState {
@@ -362,6 +379,7 @@ fn build_system_payload(
         hotkey_bindings: get_hotkey_bindings(),
         active_monitor_id: active_id,
         monitors: items,
+        bar_zoom: clamp_bar_zoom(persisted.bar_zoom),
     }
 }
 
@@ -381,14 +399,22 @@ fn apply_monitor_layout(
         .unwrap_or(0);
 
     let (active_id, target_mon, _) = &monitors_list[selected_idx];
-    let scale_factor = target_mon.scale_factor();
+    let bar_zoom = clamp_bar_zoom(state.settings.lock().unwrap().bar_zoom);
+    let monitor_scale = target_mon.scale_factor();
+    let effective_scale = monitor_scale * bar_zoom;
     let mon_pos = target_mon.position();
     let mon_size = target_mon.size();
 
-    let canvas_width_px = (CANVAS_WIDTH_LOGICAL * scale_factor).round() as i32;
-    let canvas_height_px = (CANVAS_HEIGHT_LOGICAL * scale_factor).round() as i32;
+    let canvas_width_px = ((CANVAS_WIDTH_LOGICAL * bar_zoom) * monitor_scale)
+        .round()
+        .min(mon_size.width as f64)
+        .max(320.0) as i32;
+    let canvas_height_px = ((CANVAS_HEIGHT_LOGICAL * bar_zoom) * monitor_scale)
+        .round()
+        .min(mon_size.height as f64)
+        .max(120.0) as i32;
 
-    let win_x_px = mon_pos.x + ((mon_size.width as i32) - canvas_width_px) / 2;
+    let win_x_px = mon_pos.x + ((mon_size.width as i32) - canvas_width_px).max(0) / 2;
     let win_y_px = mon_pos.y;
 
     LOCKED_X.store(win_x_px, Ordering::SeqCst);
@@ -428,7 +454,7 @@ fn apply_monitor_layout(
             hwnd_raw,
             origin_x_px: win_x_px,
             origin_y_px: win_y_px,
-            scale_factor,
+            scale_factor: effective_scale,
         };
     }
 
@@ -439,7 +465,7 @@ fn apply_monitor_layout(
         win_y_px,
         canvas_width_px,
         canvas_height_px,
-        scale_factor,
+        effective_scale,
     );
 
     let persisted = state.settings.lock().unwrap().clone();
@@ -596,6 +622,33 @@ fn set_target_monitor(
     Ok(payload)
 }
 
+#[tauri::command]
+fn set_bar_zoom(
+    zoom: f64,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<SystemSettingsPayload, String> {
+    let safe_zoom = clamp_bar_zoom(zoom);
+    let main_win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "Finestra principale non trovata".to_string())?;
+    let preferred_id = {
+        let mut settings = state.settings.lock().unwrap();
+        if (settings.bar_zoom - safe_zoom).abs() >= 0.001 {
+            settings.bar_zoom = safe_zoom;
+            persist_settings_to_disk(&state, &settings);
+        }
+        settings.preferred_monitor_id.clone()
+    };
+
+    main_win
+        .set_zoom(safe_zoom)
+        .map_err(|e| format!("Impossibile applicare lo zoom della barra: {e}"))?;
+    let payload = apply_monitor_layout(&main_win, &state, preferred_id.as_deref())?;
+    let _ = app.emit("system:settings", &payload);
+    Ok(payload)
+}
+
 pub fn show_settings_window(section: Option<String>, app: &AppHandle) -> Result<(), String> {
     let target_section = section.unwrap_or_else(|| "bar".to_string());
 
@@ -697,6 +750,7 @@ pub fn run() {
             set_global_hotkeys_mode,
             update_hotkey_bindings,
             set_target_monitor,
+            set_bar_zoom,
             get_media_state,
             get_media_lyrics,
             retry_media_lyrics,
@@ -835,6 +889,7 @@ pub fn run() {
                 .unwrap_or_default();
 
             let preferred_id = saved_settings.preferred_monitor_id.clone();
+            let initial_bar_zoom = clamp_bar_zoom(saved_settings.bar_zoom);
 
             WIDGETS_PAUSED.store(saved_settings.start_in_ultra_compact, Ordering::SeqCst);
             set_hide_in_fullscreen(saved_settings.hide_in_fullscreen);
@@ -900,6 +955,7 @@ pub fn run() {
                 .expect("Finestra 'main' non trovata");
 
             let state = app.state::<AppState>();
+            let _ = window.set_zoom(initial_bar_zoom);
             let _ = apply_monitor_layout(&window, &state, preferred_id.as_deref());
 
             spawn_cursor_hit_tester(
@@ -972,4 +1028,19 @@ pub fn run() {
             clear_dropshelf_on_exit(app_handle);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clamp_bar_zoom;
+
+    #[test]
+    fn clamps_and_rounds_bar_zoom_safely() {
+        assert_eq!(clamp_bar_zoom(f64::NAN), 1.0);
+        assert_eq!(clamp_bar_zoom(f64::INFINITY), 1.0);
+        assert_eq!(clamp_bar_zoom(0.2), 0.75);
+        assert_eq!(clamp_bar_zoom(2.4), 1.5);
+        assert_eq!(clamp_bar_zoom(1.154), 1.15);
+        assert_eq!(clamp_bar_zoom(1.25), 1.25);
+    }
 }

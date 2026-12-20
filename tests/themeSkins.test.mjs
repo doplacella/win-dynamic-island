@@ -149,3 +149,47 @@ test("resolveSurfaceVisuals configures adaptive liquid-glass optical properties 
   assert.ok(!adaptiveClassic.isLiquidGlass);
   assert.equal(adaptiveClassic.liquidRimColors, undefined);
 });
+
+test("isNativeAcrylicOpacityActive matches exact [5, 98] barOpacity window", () => {
+  const { isNativeAcrylicOpacityActive } = require("../.tmp-tests/src/utils/themeSkins.js");
+  assert.equal(isNativeAcrylicOpacityActive(100), false); // 0% trasparenza
+  assert.equal(isNativeAcrylicOpacityActive(99), false);  // 1% trasparenza
+  assert.equal(isNativeAcrylicOpacityActive(98), true);   // 2% trasparenza
+  assert.equal(isNativeAcrylicOpacityActive(55), true);   // 45% trasparenza
+  assert.equal(isNativeAcrylicOpacityActive(5), true);    // 95% trasparenza
+  assert.equal(isNativeAcrylicOpacityActive(4), false);   // 96% trasparenza
+  assert.equal(isNativeAcrylicOpacityActive(0), false);   // 100% trasparenza
+});
+
+test("clampBarZoom and resolveBarZoomPercent sanitize non-finite values and bounds", () => {
+  const {
+    BAR_ZOOM_MIN,
+    BAR_ZOOM_MAX,
+    BAR_ZOOM_DEFAULT,
+    clampBarZoom,
+    resolveBarZoomPercent,
+  } = require("../.tmp-tests/src/utils/themeSkins.js");
+  assert.equal(clampBarZoom(undefined), BAR_ZOOM_DEFAULT);
+  assert.equal(clampBarZoom(Number.NaN), BAR_ZOOM_DEFAULT);
+  assert.equal(clampBarZoom(Number.POSITIVE_INFINITY), BAR_ZOOM_DEFAULT);
+  assert.equal(clampBarZoom(0.4), BAR_ZOOM_MIN);
+  assert.equal(clampBarZoom(2.1), BAR_ZOOM_MAX);
+  assert.equal(clampBarZoom(1.154), 1.15);
+  assert.equal(resolveBarZoomPercent(1.25), 125);
+  assert.equal(resolveBarZoomPercent(undefined), 100);
+});
+
+test("BAR_ZOOM_PRESETS stay sorted inside [BAR_ZOOM_MIN, BAR_ZOOM_MAX] and include 100%", () => {
+  const {
+    BAR_ZOOM_MIN,
+    BAR_ZOOM_MAX,
+    BAR_ZOOM_PRESETS,
+  } = require("../.tmp-tests/src/utils/themeSkins.js");
+  assert.equal(BAR_ZOOM_PRESETS.length, 6);
+  assert.ok(BAR_ZOOM_PRESETS.some((p) => p.value === 1.0 && p.label === "100%"));
+  for (let i = 0; i < BAR_ZOOM_PRESETS.length; i++) {
+    const val = BAR_ZOOM_PRESETS[i].value;
+    assert.ok(val >= BAR_ZOOM_MIN && val <= BAR_ZOOM_MAX);
+    if (i > 0) assert.ok(val > BAR_ZOOM_PRESETS[i - 1].value);
+  }
+});

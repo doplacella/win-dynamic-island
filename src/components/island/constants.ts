@@ -30,39 +30,57 @@ export function normalizeWheelDeltaY(e: React.WheelEvent): number {
 
 export function getPluginTabWidth(
   pluginId: PluginId,
-  mediaPrefs: Pick<MediaPreferences, "showLyrics" | "showRadio">
+  mediaPrefs: Pick<MediaPreferences, "showLyrics" | "showRadio">,
+  maxInnerWidth?: number
 ): number {
+  let baseWidth: number;
   switch (pluginId) {
     case "drive":
-      return 496;
+      baseWidth = 496;
+      break;
     case "clipboard":
-      return 520;
+      baseWidth = 520;
+      break;
     case "notes":
-      return 520;
+      baseWidth = 520;
+      break;
     case "filetools":
-      return 504;
+      baseWidth = 504;
+      break;
     case "meetings":
-      return 436;
+      baseWidth = 436;
+      break;
     case "calendar":
-      return 496;
+      baseWidth = 496;
+      break;
     case "weather":
-      return 480;
+      baseWidth = 480;
+      break;
     case "screenshot":
-      return 496;
+      baseWidth = 496;
+      break;
     case "media": {
       const showR = mediaPrefs.showRadio ?? true;
       const showL = mediaPrefs.showLyrics;
-      if (showL && showR) return 840;
-      if (showL || showR) return 556;
-      return 340;
+      baseWidth = showL && showR ? 840 : showL || showR ? 556 : 340;
+      break;
     }
     case "whatsapp":
-      return 520;
+      baseWidth = 520;
+      break;
     case "spotlight":
-      return 476;
+      baseWidth = 476;
+      break;
     case "sysmon":
-      return 432;
+      baseWidth = 432;
+      break;
     default:
-      return 360;
+      baseWidth = 360;
+      break;
   }
+
+  if (maxInnerWidth !== undefined && Number.isFinite(maxInnerWidth) && maxInnerWidth > 0) {
+    return Math.min(baseWidth, Math.max(260, Math.floor(maxInnerWidth)));
+  }
+  return baseWidth;
 }

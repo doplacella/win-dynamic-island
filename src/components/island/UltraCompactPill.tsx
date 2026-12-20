@@ -11,6 +11,7 @@ import type {
   WeatherPreferences,
 } from "../../types/plugins";
 import {
+  isNativeAcrylicOpacityActive,
   opacityToTransparencyPercent,
   resolveBarShadowFilter,
   resolveIconVisibility,
@@ -148,8 +149,7 @@ export const UltraCompactPill: React.FC<{
   }>({ x: -1, width: -1, height: -1, ear: -1, bot: -1, visible: false });
   const ultraAcrylicVisible = Boolean(
     (appearancePrefs.nativeAcrylic ?? true) &&
-      appearancePrefs.barOpacity >= 5 &&
-      appearancePrefs.barOpacity <= 98
+      isNativeAcrylicOpacityActive(appearancePrefs.barOpacity)
   );
 
   const resetWheelStretch = useCallback((animated: boolean) => {
@@ -501,7 +501,7 @@ export const UltraCompactPill: React.FC<{
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", handleResize);
     };
-  }, [targetPillW, targetPillH, ultraAcrylicVisible]);
+  }, [targetPillW, targetPillH, ultraAcrylicVisible, appearancePrefs.barZoom]);
 
   const surfaceVisuals = resolveSurfaceVisuals(
     appearancePrefs.surfaceTheme,

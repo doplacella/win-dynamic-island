@@ -86,6 +86,7 @@ import {
 } from "../utils/motionPresets";
 import {
   getAccentMeta,
+  isNativeAcrylicOpacityActive,
   opacityToTransparencyPercent,
   resolveBarShadowFilter,
   resolveIconVisibility,
@@ -442,6 +443,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const closeTimerRef = useRef<number | null>(null);
   const liveActivityTimerRef = useRef<number | null>(null);
   const isPointerInsideRef = useRef<boolean>(false);
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== "undefined" ? window.innerWidth : 960
+  );
   const notchSpotlightRef = useRef<SVGCircleElement>(null);
   const notchRimGradRef = useRef<SVGRadialGradientElement>(null);
   const notchRimPathRef = useRef<SVGPathElement>(null);
@@ -1201,7 +1205,11 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
 
 
   const getTabWidth = (pluginId: PluginId): number =>
-    getPluginTabWidth(pluginId, mediaPrefs);
+    getPluginTabWidth(
+      pluginId,
+      mediaPrefs,
+      Math.max(260, viewportWidth - EAR_RADIUS * 2 - 8)
+    );
 
   // Larghezza adattiva: da chiusa occupa solo la riga icone reale, espandendosi orizzontalmente solo quando serve
   const collapsedWidth = Math.max(96, iconsRowWidth);
@@ -1349,8 +1357,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   }>({ x: -1, width: -1, height: -1, ear: -1, bot: -1, visible: false });
   const nativeAcrylicVisible = Boolean(
     (appearancePrefs.nativeAcrylic ?? true) &&
-      appearancePrefs.barOpacity >= 5 &&
-      appearancePrefs.barOpacity <= 98
+      isNativeAcrylicOpacityActive(appearancePrefs.barOpacity)
   );
 
   useEffect(() => {
@@ -1360,6 +1367,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
 
     const syncGeometry = () => {
       if (cancelled) return;
+      const vwNow = window.innerWidth;
+      if (vwNow > 0) {
+        setViewportWidth((prev) => (Math.abs(prev - vwNow) > 0.5 ? vwNow : prev));
+      }
       if (notchRef.current) {
         const rect = notchRef.current.getBoundingClientRect();
         if (rect.height > 0 && rect.width > 0) {
@@ -1463,7 +1474,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", handleResize);
     };
-  }, [targetWidth, targetHeight, nativeAcrylicVisible]);
+  }, [targetWidth, targetHeight, nativeAcrylicVisible, viewportWidth, appearancePrefs.barZoom]);
 
   const todayIsoStr = (() => {
     const d = new Date();

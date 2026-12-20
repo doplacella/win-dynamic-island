@@ -13,9 +13,7 @@ export const AutomationSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
     setRecordingHotkey,
     handleCaptureHotkey,
     liveActivityPrefs,
-    updateLiveActivityPrefs,
-    clipboard,
-    notes
+    updateLiveActivityPrefs
   } = ctx;
 
   return (

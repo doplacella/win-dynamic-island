@@ -12,9 +12,15 @@ import {
   BAR_SHADOW_PRESETS,
   BAR_SURFACE_THEMES,
   BAR_TRANSPARENCY_PRESETS,
+  BAR_ZOOM_MAX,
+  BAR_ZOOM_MIN,
+  BAR_ZOOM_PRESETS,
+  clampBarZoom,
   getAccentMeta,
+  isNativeAcrylicOpacityActive,
   opacityToTransparencyPercent,
   resolveBarShadowFilter,
+  resolveBarZoomPercent,
   resolveIconVisibility,
   resolveSurfaceVisuals,
   transparencyPercentToOpacity,
@@ -79,6 +85,9 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
 
   const nativeAcrylicOn = appearance.nativeAcrylic ?? true;
   const curTransPct = opacityToTransparencyPercent(appearance.barOpacity);
+  const curBarZoom = clampBarZoom(appearance.barZoom);
+  const curBarZoomPct = resolveBarZoomPercent(appearance.barZoom);
+  const acrylicOpacityActive = isNativeAcrylicOpacityActive(appearance.barOpacity);
   const shadowIntensity =
     appearance.barShadowIntensity !== undefined &&
     Number.isFinite(appearance.barShadowIntensity)
@@ -148,7 +157,7 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
       <div
         role="tablist"
         aria-label="Categorie Aspetto e Motion"
-        className="grid grid-cols-2 gap-1 rounded-2xl border border-zinc-200 bg-zinc-100/90 p-1 sm:grid-cols-4 dark:border-zinc-800 dark:bg-zinc-900"
+        className="grid grid-cols-2 gap-1 rounded-2xl border border-zinc-200 bg-zinc-100/90 p-1 md:grid-cols-4 dark:border-zinc-800 dark:bg-zinc-900"
       >
         {APPEARANCE_SUBTABS.map((tab) => {
           const isActive = activeSubtab === tab.id;
@@ -176,7 +185,7 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
       <section className="rounded-2xl border border-zinc-200 bg-white p-3 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
         <div className="mb-2 flex items-center justify-between gap-2">
           <span className="text-[11px] font-semibold opacity-70">
-            Anteprima live · {skinMeta.label} · {curTransPct}%
+            Anteprima live · {skinMeta.label} · {curTransPct}%{curBarZoomPct !== 100 ? ` · Zoom ${curBarZoomPct}%` : ""}
           </span>
           <button
             type="button"
@@ -371,7 +380,7 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
               </span>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
               {(
                 [
                   {
@@ -403,7 +412,7 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                     key={item.id}
                     type="button"
                     onClick={() => updateAppearance({ themeMode: item.id })}
-                    className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition cursor-pointer ${
+                    className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition last:col-span-2 md:last:col-span-1 cursor-pointer ${
                       selected
                         ? "border-sky-500 bg-sky-500/[0.06] ring-1 ring-sky-500"
                         : "border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/60"
@@ -444,7 +453,7 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
               {BAR_SURFACE_THEMES.filter((s) => !s.featured).map((skin) => {
                 const selected =
                   (appearance.surfaceTheme ?? "adaptive") === skin.id;
@@ -523,7 +532,7 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                       backgroundImage:
                         "radial-gradient(circle at 20% 35%, rgba(56,189,248,0.34), transparent 52%), radial-gradient(circle at 80% 70%, rgba(129,140,248,0.30), transparent 52%), repeating-linear-gradient(45deg, rgba(120,120,128,0.11) 0px, rgba(120,120,128,0.11) 6px, transparent 6px, transparent 12px)",
                     }}
-                    className="flex h-11 w-28 shrink-0 items-start justify-center rounded-lg border border-zinc-300/60 bg-zinc-200/60 pt-0 dark:border-zinc-700/70 dark:bg-zinc-900"
+                    className="flex h-11 w-20 shrink-0 items-start justify-center rounded-lg border border-zinc-300/60 bg-zinc-200/60 pt-0 md:w-28 dark:border-zinc-700/70 dark:bg-zinc-900"
                   >
                     <div
                       style={{
@@ -573,7 +582,7 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                 </span>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+              <div className="grid grid-cols-3 gap-2 md:grid-cols-6">
                 {ACCENT_COLOR_PRESETS.map((acc) => {
                   const active = (appearance.accentColor ?? "sky") === acc.id;
                   return (
@@ -691,7 +700,7 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+              <div className="grid grid-cols-3 gap-1.5 md:grid-cols-5">
                 {BAR_TRANSPARENCY_PRESETS.map((preset) => {
                   const active = curTransPct === preset.transparency;
                   return (
@@ -705,15 +714,10 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                           ),
                         })
                       }
-                      style={
-                        active
-                          ? { backgroundColor: "var(--wdi-accent)" }
-                          : undefined
-                      }
                       aria-label={preset.label}
-                      className={`flex flex-col items-center justify-center rounded-xl px-1.5 py-1.5 text-center leading-tight transition cursor-pointer ${
+                      className={`flex flex-col items-center justify-center rounded-xl px-1.5 py-1.5 text-center leading-tight transition last:col-span-2 md:last:col-span-1 cursor-pointer ${
                         active
-                          ? "text-white shadow-sm"
+                          ? "wdi-accent-solid shadow-sm"
                           : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
                       }`}
                     >
@@ -801,7 +805,7 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-1.5 md:grid-cols-4">
               {BAR_SHADOW_PRESETS.map((preset) => {
                 const active =
                   shadowIntensity === preset.intensity &&
@@ -816,14 +820,9 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                         barShadowBlur: preset.blur,
                       })
                     }
-                    style={
-                      active
-                        ? { backgroundColor: "var(--wdi-accent)" }
-                        : undefined
-                    }
                     className={`flex flex-col items-center justify-center rounded-xl px-1.5 py-1.5 text-center leading-tight transition cursor-pointer ${
                       active
-                        ? "text-white shadow-sm"
+                        ? "wdi-accent-solid shadow-sm"
                         : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
                     }`}
                   >
@@ -870,6 +869,87 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
             {shadowIntensity > 0 && curTransPct >= 96 && (
               <div className="rounded-xl border border-sky-500/25 bg-sky-500/[0.08] px-2.5 py-1.5 text-[10.5px] opacity-85">
                 Con trasparenza superiore al 95% l'ombra viene attenuata automaticamente per evitare aloni dietro il vetro trasparente.
+              </div>
+            )}
+          </section>
+
+          <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                  Zoom Barra
+                </h2>
+                <p className="text-[11px] opacity-60">
+                  Ridimensiona la sola barra tramite zoom vettoriale nativo WebView2 (finestra Impostazioni sempre al 100%). Finestra e sfocatura Acrylic si adattano automaticamente.
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {curBarZoomPct !== 100 && (
+                  <button
+                    type="button"
+                    onClick={() => updateAppearance({ barZoom: 1.0 })}
+                    className="rounded-lg border border-zinc-200 px-2 py-0.5 text-[10.5px] font-semibold opacity-80 transition hover:bg-zinc-100 hover:opacity-100 dark:border-zinc-700 dark:hover:bg-zinc-800 cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                )}
+                <span
+                  style={{
+                    backgroundColor: "var(--wdi-accent-soft)",
+                    color: "var(--wdi-accent)",
+                  }}
+                  className="rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums"
+                >
+                  {curBarZoomPct}%
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <span className="shrink-0 text-[10.5px] font-semibold opacity-65">
+                {Math.round(BAR_ZOOM_MIN * 100)}%
+              </span>
+              <GlassSlider
+                min={Math.round(BAR_ZOOM_MIN * 100)}
+                max={Math.round(BAR_ZOOM_MAX * 100)}
+                step={5}
+                value={curBarZoomPct}
+                onChange={(val) =>
+                  updateAppearance({ barZoom: clampBarZoom(val / 100) })
+                }
+                size="md"
+                formatValue={(v) => `${v}%`}
+                ariaLabel="Zoom nativo della barra"
+                className="flex-1"
+              />
+              <span className="shrink-0 text-[10.5px] font-semibold opacity-65">
+                {Math.round(BAR_ZOOM_MAX * 100)}%
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5 md:grid-cols-6">
+              {BAR_ZOOM_PRESETS.map((preset) => {
+                const active = Math.abs(curBarZoom - preset.value) < 0.005;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => updateAppearance({ barZoom: preset.value })}
+                    className={`rounded-xl px-1.5 py-1.5 text-center text-[10.5px] font-semibold tabular-nums transition cursor-pointer ${
+                      active
+                        ? "wdi-accent-solid shadow-sm"
+                        : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {curBarZoomPct > 110 && (
+              <div className="rounded-xl border border-sky-500/25 bg-sky-500/[0.08] px-2.5 py-1.5 text-[10.5px] opacity-85">
+                Su schermi piccoli o con scaling Windows elevato (150%–175%) i pannelli larghi a 3 colonne come Media vengono limitati automaticamente alla larghezza del monitor per evitare tagli ai lati.
               </div>
             )}
           </section>
@@ -961,12 +1041,12 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                 </div>
               )}
 
-              {nativeAcrylicOn && (curTransPct === 0 || curTransPct >= 96) && (
+              {nativeAcrylicOn && !acrylicOpacityActive && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-500/25 bg-sky-500/[0.08] px-2.5 py-1.5 text-[10.5px]">
                   <span className="min-w-0 flex-1 opacity-85">
-                    {curTransPct === 0
-                      ? "Con trasparenza 0% (Opaca) il riempimento copre la sfocatura reale: imposta 25%–75% per vederla."
-                      : "Con trasparenza 100% la sfocatura viene nascosta per lasciare il vetro completamente trasparente."}
+                    {curTransPct < 2
+                      ? "Con trasparenza 0%–1% (quasi opaca) il riempimento copre la sfocatura reale: imposta 2%–95% (consigliato 25%–75%) per vederla."
+                      : "Con trasparenza superiore al 95% la sfocatura viene nascosta per lasciare il vetro completamente trasparente."}
                   </span>
                   <button
                     type="button"
@@ -976,10 +1056,7 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                         barOpacity: transparencyPercentToOpacity(45),
                       })
                     }
-                    style={{
-                      backgroundColor: "var(--wdi-accent)",
-                    }}
-                    className="shrink-0 rounded-lg px-2.5 py-1 text-[10.5px] font-bold text-white transition hover:opacity-90 cursor-pointer"
+                    className="wdi-accent-solid shrink-0 rounded-lg px-2.5 py-1 text-[10.5px] font-bold transition cursor-pointer"
                   >
                     Vetro 45%
                   </button>
@@ -1140,7 +1217,7 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                         <span
                           className={`rounded-md px-1.5 py-0.5 text-[9.5px] font-bold ${
                             isSelected
-                              ? "bg-sky-500 text-white"
+                              ? "wdi-accent-solid"
                               : "bg-black/5 opacity-70 dark:bg-white/10"
                           }`}
                         >

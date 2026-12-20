@@ -103,6 +103,7 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePreferences = {
   animationsEnabled: true,
   motionPreset: "elastic",
   barOpacity: 100,
+  barZoom: 1.0,
   barShadowIntensity: 35,
   barShadowBlur: 12,
   glassEffects: true,

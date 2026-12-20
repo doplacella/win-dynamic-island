@@ -88,6 +88,7 @@ export interface AppearancePreferences {
   animationsEnabled: boolean;
   motionPreset: MotionPreset;
   barOpacity: number;
+  barZoom?: number;
   barShadowIntensity?: number;
   barShadowBlur?: number;
   glassEffects?: boolean;

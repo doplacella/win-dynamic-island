@@ -2,7 +2,6 @@ import React from "react";
 import type {
   AppearancePreferences,
   BarBehaviorPreferences,
-  BatteryPayload,
   BatteryPreferences,
   CalendarPreferences,
   ClipboardPreferences,
@@ -18,7 +17,6 @@ import type {
   GoogleWorkspacePayload,
   HotkeyBindings,
   LiveActivityPreferences,
-  MediaPayload,
   MediaPreferences,
   MeetingsStatePayload,
   NetworkPayload,
@@ -28,15 +26,12 @@ import type {
   PluginConfig,
   PluginId,
   PomodoroPreferences,
-  PomodoroState,
-  PowerProfileId,
   QuickActionsPayload,
   QuickActionsPreferences,
   RecentFilesPreferences,
   RecentFilesStatePayload,
   ScreenshotPreferences,
   ScreenshotStatePayload,
-  SysMonPayload,
   SysMonPreferences,
   VolumePreferences,
   VolumePayload,
@@ -93,7 +88,6 @@ export interface SettingsSectionsContext {
   setPreviewExpanded: React.Dispatch<React.SetStateAction<boolean>>;
   liveActivityPrefs: LiveActivityPreferences;
   updateLiveActivityPrefs: (patch: Partial<LiveActivityPreferences>) => void;
-  media: MediaPayload | null;
   mediaPrefs: MediaPreferences;
   updateMediaPrefs: (patch: Partial<MediaPreferences>) => void;
   detectedApps: DetectedMediaApp[];
@@ -120,8 +114,6 @@ export interface SettingsSectionsContext {
   updateRecentFilesPrefs: (patch: Partial<RecentFilesPreferences>) => void;
   isRefreshingRecentFiles: boolean;
   refreshRecentFiles: () => void;
-  openRecentLocalFile: (filePath: string) => void;
-  openRecentLocalFileLocation: (filePath: string) => void;
   openRecentFolder: () => void;
   filesSubmenu: "local" | "drive";
   setFilesSubmenu: React.Dispatch<React.SetStateAction<"local" | "drive">>;
@@ -131,24 +123,15 @@ export interface SettingsSectionsContext {
   screenshots: ScreenshotStatePayload;
   screenshotPrefs: ScreenshotPreferences;
   updateScreenshotPrefs: (patch: Partial<ScreenshotPreferences>) => void;
-  copiedId: string | null;
   folderError: string | null;
   folderDraft: string;
   setFolderDraft: React.Dispatch<React.SetStateAction<string>>;
-  refreshScreenshots: () => void;
   setCustomFolder: (folder: string | null) => Promise<void>;
   captureNow: () => void;
-  openScreenshotFile: (filePath: string) => void;
   openScreenshotsFolder: () => void;
-  copyScreenshotToClipboard: (id: string, filePath: string) => Promise<void>;
   clipboard: ClipboardStatePayload;
   clipboardPrefs: ClipboardPreferences;
   updateClipboardPrefs: (patch: Partial<ClipboardPreferences>) => void;
-  clipboardFeedbackId: string | null;
-  triggerClipboardItem: (id: string, autoPaste: boolean) => void;
-  togglePinClipboardItem: (id: string) => void;
-  deleteClipboardItem: (id: string) => void;
-  clearClipboardHistory: (includePinned: boolean) => void;
   setClipboardTracking: (enabled: boolean) => void;
   setClipboardSaveImages: (enabled: boolean) => void;
   setClipboardMaxItems: (maxItems: number) => void;
@@ -168,7 +151,6 @@ export interface SettingsSectionsContext {
   toggleNotePin: (id: string) => void;
   deleteNoteItem: (id: string) => void;
   clearCompletedNotes: () => void;
-  pomodoro: PomodoroState;
   pomodoroPrefs: PomodoroPreferences;
   updatePomodoroPrefs: (patch: Partial<PomodoroPreferences>) => void;
   weather: WeatherPayload | null;
@@ -217,7 +199,6 @@ export interface SettingsSectionsContext {
   toggleAirplaneMode: () => Promise<void>;
   emptyRecycleBin: () => Promise<void>;
   runSystemAction: (action: string) => Promise<void>;
-  sysmon: SysMonPayload | null;
   sysMonPrefs: SysMonPreferences;
   updateSysMonPrefs: (patch: Partial<SysMonPreferences>) => void;
   network: NetworkPayload | null;
@@ -226,12 +207,7 @@ export interface SettingsSectionsContext {
   pingHostDraft: string;
   setPingHostDraft: React.Dispatch<React.SetStateAction<string>>;
   resetNetworkSession: () => void;
-  battery: BatteryPayload | null;
   batteryPrefs: BatteryPreferences;
   updateBatteryPrefs: (patch: Partial<BatteryPreferences>) => void;
-  profileError: string | null;
-  brightnessError: string | null;
-  selectPowerProfile: (profile: PowerProfileId) => Promise<void>;
-  setBrightnessPercent: (percent: number) => Promise<void>;
   handleSelectSection: (sec: SettingsSection) => void;
 }
