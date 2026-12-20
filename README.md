@@ -53,7 +53,7 @@ Il workflow `.github/workflows/build-windows.yml` esegue `typecheck`, test unita
 ### Lockfile e build riproducibili (`npm ci` + `cargo --locked`)
 Quando `package-lock.json` e `src-tauri/Cargo.lock` sono committati nel repository, il workflow abilita automaticamente `npm ci`, `cargo fetch --locked`, `cargo test --locked` e `cargo clippy --locked`. Se mancano, emette un avviso, esegue il fallback e carica l'artifact **`win-dynamic-island-lockfiles`** con i file generati su `windows-latest`.
 
-Per generarli subito in locale su Windows (PowerShell):
+Per generarli subito in locale su Windows (PowerShell; lo script gestisce in automatico anche `allow-remote = "none"` di npm 12+ usando `--allow-remote=all` solo per quel comando e verifica che tutti gli URL risolti puntino a `https://registry.npmjs.org/`):
 ```powershell
 pwsh -ExecutionPolicy Bypass -File scripts/generate-lockfiles.ps1
 git add package-lock.json src-tauri/Cargo.lock
