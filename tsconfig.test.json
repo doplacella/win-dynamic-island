@@ -16,6 +16,7 @@
     "src/utils/themeSkins.ts",
     "src/utils/motionPresets.ts",
     "src/utils/webRadioCore.ts",
+    "src/utils/preferencesCore.ts",
     "src/components/plugins/media/mediaUtils.ts"
   ]
 }

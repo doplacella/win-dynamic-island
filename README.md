@@ -48,7 +48,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
 ```
 
-Il workflow `.github/workflows/build-windows.yml` esegue `typecheck`, test unitari frontend (`tests/`, 36 test) e Rust (`#[cfg(test)]`, 28 test), controllo di formattazione `cargo fmt --check` (advisory), analisi `clippy --all-targets -- -D warnings` (bloccante) e build release Windows su push e pull request verso `main`.
+Il workflow `.github/workflows/build-windows.yml` esegue `typecheck`, test unitari frontend (`tests/`, 41 test) e Rust (`#[cfg(test)]`, 28 test), controllo di formattazione `cargo fmt --check` (advisory), analisi `clippy --all-targets -- -D warnings` (bloccante) e build release Windows su push e pull request verso `main`.
 
 ### Lockfile e build riproducibili (`npm ci` + `cargo --locked`)
 Quando `package-lock.json` e `src-tauri/Cargo.lock` sono committati nel repository, il workflow abilita automaticamente `npm ci`, `cargo fetch --locked`, `cargo test --locked` e `cargo clippy --locked`. Se mancano, emette un avviso, esegue il fallback e carica l'artifact **`win-dynamic-island-lockfiles`** con i file generati su `windows-latest`.
@@ -66,6 +66,7 @@ git commit -m "chore(ci): commit lockfiles for reproducible builds"
 - **`src-tauri/src/plugins/google/`:** modulo Google Workspace suddiviso per dominio (`mod.rs`, `models.rs`, `auth.rs`, `calendar.rs`, `contacts.rs`, `drive.rs`, `gmail.rs`).
 - **`src-tauri/src/plugins/filetools/`:** modulo *Strumenti File* suddiviso per dominio (`mod.rs`, `models.rs`, `helpers.rs`, `images.rs`, `rename.rs`, `pdf.rs`).
 - **`src/components/settings/utilities/`:** sezioni estratte da `UtilitiesSystemSettings.tsx` (`Screenshot`, `ClipboardDropShelf`, `Focus`, `Weather`, `Contacts`, `Spotlight`, `QuickActions`).
+- **`src/utils/preferencesCore.ts` + `src/utils/preferences.ts`:** costanti predefinite, chiavi di storage, migrazione ID legacy e merge sicuro JSON separati da `localStorage` ed eventi Tauri.
 - **`src/utils/webRadioCore.ts` + `src/utils/webRadio.ts`:** logica pura Web Radio (preset, merge preferenze, normalizzazione e matching icone TVITALIA) separata da `localStorage` ed emissione eventi Tauri.
 
 ## Autore & Repository
