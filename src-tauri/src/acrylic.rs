@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize};
+use std::f32::consts::{FRAC_PI_2, PI};
 use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Emitter};
+
+const ARC_STEPS: usize = 20;
 
 #[derive(Debug, Clone, Copy, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -57,63 +60,198 @@ pub fn get_notch_acrylic_status() -> NotchAcrylicStatus {
         .unwrap_or_default()
 }
 
+#[cfg(any(windows, test))]
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct GdiPoint {
+    x: i32,
+    y: i32,
+}
+
+#[cfg(any(windows, test))]
+fn push_arc_gdi_points(
+    pts: &mut Vec<GdiPoint>,
+    cx: f32,
+    cy: f32,
+    r: f32,
+    start_angle: f32,
+    end_angle: f32,
+) {
+    for i in 0..=ARC_STEPS {
+        let t = i as f32 / ARC_STEPS as f32;
+        let a = start_angle + (end_angle - start_angle) * t;
+        let px = (cx + r * a.cos()).round() as i32;
+        let py = (cy + r * a.sin()).round() as i32;
+        let next = GdiPoint { x: px, y: py };
+        if pts.last().copied() != Some(next) {
+            pts.push(next);
+        }
+    }
+}
+
+/// Costruisce il poligono della silhouette curva della notch (raccordi concavi superiori
+/// e angoli inferiori arrotondati) in pixel fisici, leggermente incassato (0.75px logici)
+/// così che il bordo SVG antialiasato della finestra principale copra lo scalino 1px dell'HRGN.
+#[cfg(any(windows, test))]
+fn build_notch_polygon_gdi_points(
+    geom: &NotchBackdropGeometry,
+    scale: f64,
+) -> Option<Vec<GdiPoint>> {
+    let s = scale.max(0.5) as f32;
+    let left_outer = (geom.x as f32) * s;
+    let top_y = (geom.y as f32) * s;
+    let total_w = (geom.width as f32) * s;
+    let total_h = (geom.height as f32) * s;
+    if total_w < 8.0 || total_h < 6.0 {
+        return None;
+    }
+
+    let inset = (0.75 * s).max(0.5);
+    let ear_r = ((geom.ear_radius as f32) * s).clamp(2.0, (total_w * 0.25).max(2.0));
+    let bot_y = (top_y + total_h - inset).max(top_y + 2.0);
+    let right_outer = left_outer + total_w;
+    let left_inner = left_outer + ear_r + inset;
+    let right_inner = right_outer - ear_r - inset;
+    if right_inner <= left_inner + 4.0 {
+        return None;
+    }
+
+    let eff_h = bot_y - top_y;
+    let max_bot_r = ((right_inner - left_inner) * 0.48).min(eff_h * 0.9);
+    let bot_r = ((geom.bottom_radius as f32) * s - inset).clamp(2.0, max_bot_r.max(2.0));
+    let vertical_end_y = (bot_y - bot_r).max(top_y + ear_r);
+    let right_flat_x = (right_inner - bot_r).max(left_inner);
+    let left_flat_x = (left_inner + bot_r).min(right_flat_x);
+
+    let mut pts = Vec::with_capacity((ARC_STEPS + 1) * 4 + 2);
+    // Spigolo esterno superiore sinistro
+    pts.push(GdiPoint {
+        x: (left_outer + inset).round() as i32,
+        y: top_y.round() as i32,
+    });
+    // Raccordo concavo superiore destro
+    push_arc_gdi_points(
+        &mut pts,
+        right_inner + ear_r,
+        top_y + ear_r,
+        ear_r,
+        -FRAC_PI_2,
+        -PI,
+    );
+    // Lato destro + angolo inferiore destro convesso
+    push_arc_gdi_points(&mut pts, right_flat_x, vertical_end_y, bot_r, 0.0, FRAC_PI_2);
+    // Base inferiore + angolo inferiore sinistro convesso
+    push_arc_gdi_points(&mut pts, left_flat_x, vertical_end_y, bot_r, FRAC_PI_2, PI);
+    // Lato sinistro + raccordo concavo superiore sinistro
+    push_arc_gdi_points(
+        &mut pts,
+        left_inner - ear_r,
+        top_y + ear_r,
+        ear_r,
+        0.0,
+        -FRAC_PI_2,
+    );
+
+    if pts.len() >= 2 && pts.first() == pts.last() {
+        pts.pop();
+    }
+    if pts.len() < 3 {
+        return None;
+    }
+    Some(pts)
+}
+
 #[cfg(windows)]
 mod win {
-    use super::{update_status, NotchAcrylicStatus, NotchBackdropGeometry};
-    use std::f32::consts::FRAC_PI_2;
+    use super::{build_notch_polygon_gdi_points, update_status, GdiPoint, NotchAcrylicStatus, NotchBackdropGeometry};
     use std::ffi::c_void;
     use std::sync::{mpsc, Mutex, OnceLock};
     use tauri::AppHandle;
-    use windows::core::{w, IUnknown, Interface};
-    use windows::Foundation::Numerics::{Matrix3x2, Vector2};
-    use windows::Foundation::Size;
-    use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
-    use windows::System::DispatcherQueueController;
-    use windows::UI::Composition::Desktop::DesktopWindowTarget;
-    use windows::UI::Composition::{
-        CompositionBackdropBrush, CompositionDrawingSurface, CompositionGraphicsDevice,
-        CompositionMaskBrush, CompositionSurfaceBrush, Compositor, ContainerVisual,
-        ICompositionSurface, SpriteVisual,
-    };
-    use windows::Win32::Foundation::{HINSTANCE, HMODULE, HWND, LPARAM, LRESULT, POINT, WPARAM};
-    use windows::Win32::Graphics::Direct2D::Common::{
-        D2D1_COLOR_F, D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_END_CLOSED, D2D_POINT_2F,
-    };
-    use windows::Win32::Graphics::Direct2D::{
-        D2D1CreateFactory, ID2D1Device, ID2D1DeviceContext, ID2D1Factory1,
-        D2D1_FACTORY_TYPE_SINGLE_THREADED,
-    };
-    use windows::Win32::Graphics::Direct3D::{
-        D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP, D3D_FEATURE_LEVEL_10_0,
-        D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_11_1,
-    };
-    use windows::Win32::Graphics::Direct3D11::{
-        D3D11CreateDevice, ID3D11Device, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION,
-    };
-    use windows::Win32::Graphics::Dxgi::IDXGIDevice;
-    use windows::Win32::System::WinRT::Composition::{
-        ICompositionDrawingSurfaceInterop, ICompositorDesktopInterop, ICompositorInterop,
-    };
-    use windows::Win32::System::WinRT::{
-        CreateDispatcherQueueController, DispatcherQueueOptions, RoInitialize, RoUninitialize,
-        DQTAT_COM_STA, DQTYPE_THREAD_CURRENT, RO_INIT_SINGLETHREADED,
-    };
+    use windows::core::w;
+    use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::Graphics::Gdi::HBRUSH;
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
         PostMessageW, RegisterClassW, SetWindowPos, ShowWindow, TranslateMessage, HMENU, MSG,
         SWP_NOACTIVATE, SW_HIDE, SW_SHOWNOACTIVATE, WM_APP, WNDCLASSW, WS_DISABLED,
-        WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-        WS_EX_TRANSPARENT, WS_POPUP,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
     };
 
-    const WM_ERASEBKGND_MSG: u32 = 0x0014;
     const WM_MOUSEACTIVATE_MSG: u32 = 0x0021;
     const WM_NCHITTEST_MSG: u32 = 0x0084;
     const HTTRANSPARENT_VAL: isize = -1;
     const MA_NOACTIVATE_VAL: isize = 3;
     const WM_APP_PROCESS_QUEUE: u32 = WM_APP + 41;
     const WM_APP_SHUTDOWN: u32 = WM_APP + 42;
-    const ARC_STEPS: usize = 14;
+
+    const GDI_BLACK_BRUSH: i32 = 4;
+    const GDI_WINDING: i32 = 2;
+
+    const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+    const DWMWA_BORDER_COLOR: u32 = 34;
+    const DWMWCP_DONOTROUND: i32 = 1;
+    const DWMWA_COLOR_NONE: u32 = 0xFFFF_FFFE;
+
+    const WCA_ACCENT_POLICY: u32 = 19;
+    const ACCENT_ENABLE_BLURBEHIND: u32 = 3;
+    const ACCENT_ENABLE_ACRYLICBLURBEHIND: u32 = 4;
+    // Alpha minimo (0x02 in 0xAABBGGRR): attiva Acrylic reale su Win10/11 senza alterare la tinta del frontend
+    const ACRYLIC_GRADIENT_COLOR: u32 = 0x0200_0000;
+
+    #[repr(C)]
+    struct DwmMargins {
+        cx_left_width: i32,
+        cx_right_width: i32,
+        cy_top_height: i32,
+        cy_bottom_height: i32,
+    }
+
+    #[repr(C)]
+    struct AccentPolicy {
+        accent_state: u32,
+        accent_flags: u32,
+        gradient_color: u32,
+        animation_id: u32,
+    }
+
+    #[repr(C)]
+    struct WindowCompositionAttribData {
+        attrib: u32,
+        pv_data: *mut c_void,
+        cb_data: usize,
+    }
+
+    type SetWindowCompositionAttributeFn =
+        unsafe extern "system" fn(hwnd: *mut c_void, data: *mut WindowCompositionAttribData) -> i32;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetModuleHandleW(lp_module_name: *const u16) -> *mut c_void;
+        fn GetProcAddress(h_module: *mut c_void, lp_proc_name: *const u8) -> *mut c_void;
+    }
+
+    #[link(name = "gdi32")]
+    extern "system" {
+        fn CreatePolygonRgn(pptl: *const GdiPoint, c_point: i32, i_mode: i32) -> *mut c_void;
+        fn DeleteObject(ho: *mut c_void) -> i32;
+        fn GetStockObject(i: i32) -> *mut c_void;
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn SetWindowRgn(hwnd: *mut c_void, hrgn: *mut c_void, b_redraw: i32) -> i32;
+    }
+
+    #[link(name = "dwmapi")]
+    extern "system" {
+        fn DwmExtendFrameIntoClientArea(hwnd: *mut c_void, p_mar_inset: *const DwmMargins) -> i32;
+        fn DwmSetWindowAttribute(
+            hwnd: *mut c_void,
+            dw_attribute: u32,
+            pv_attribute: *const c_void,
+            cb_attribute: u32,
+        ) -> i32;
+    }
 
     #[derive(Debug, Clone, Copy)]
     struct WindowTransformCmd {
@@ -156,389 +294,138 @@ mod win {
         match msg {
             WM_NCHITTEST_MSG => LRESULT(HTTRANSPARENT_VAL),
             WM_MOUSEACTIVATE_MSG => LRESULT(MA_NOACTIVATE_VAL),
-            WM_ERASEBKGND_MSG => LRESULT(1),
             _ => DefWindowProcW(hwnd, msg, wparam, lparam),
         }
     }
 
-    struct CompositionPipeline {
-        _dq_controller: DispatcherQueueController,
-        _compositor: Compositor,
-        _target: DesktopWindowTarget,
-        _d3d_device: ID3D11Device,
-        d2d_factory: ID2D1Factory1,
-        _d2d_device: ID2D1Device,
-        gfx_device: CompositionGraphicsDevice,
-        root: ContainerVisual,
-        blur_visual: SpriteVisual,
-        mask_surface: CompositionDrawingSurface,
-        mask_surface_brush: CompositionSurfaceBrush,
-        _backdrop_brush: CompositionBackdropBrush,
-        _mask_brush: CompositionMaskBrush,
-        surface_w: i32,
-        surface_h: i32,
-    }
+    unsafe fn enable_dwm_acrylic(hwnd: HWND) -> Result<(&'static str, &'static str), String> {
+        let glass_margins = DwmMargins {
+            cx_left_width: -1,
+            cx_right_width: -1,
+            cy_top_height: -1,
+            cy_bottom_height: -1,
+        };
+        let _ = DwmExtendFrameIntoClientArea(hwnd.0, &glass_margins);
 
-    unsafe fn create_d3d_device() -> windows::core::Result<ID3D11Device> {
-        let levels = [
-            D3D_FEATURE_LEVEL_11_1,
-            D3D_FEATURE_LEVEL_11_0,
-            D3D_FEATURE_LEVEL_10_1,
-            D3D_FEATURE_LEVEL_10_0,
-        ];
+        let no_round: i32 = DWMWCP_DONOTROUND;
+        let _ = DwmSetWindowAttribute(
+            hwnd.0,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            (&no_round as *const i32).cast(),
+            std::mem::size_of::<i32>() as u32,
+        );
 
-        for driver in [D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP] {
-            let mut dev: Option<ID3D11Device> = None;
-            let res = D3D11CreateDevice(
-                None,
-                driver,
-                HMODULE::default(),
-                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-                Some(&levels),
-                D3D11_SDK_VERSION,
-                Some(&mut dev),
-                None,
-                None,
-            );
-            if res.is_ok() {
-                if let Some(d) = dev {
-                    return Ok(d);
-                }
-            }
+        let no_border: u32 = DWMWA_COLOR_NONE;
+        let _ = DwmSetWindowAttribute(
+            hwnd.0,
+            DWMWA_BORDER_COLOR,
+            (&no_border as *const u32).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
+
+        let user32_name: Vec<u16> = "user32.dll\0".encode_utf16().collect();
+        let user32 = GetModuleHandleW(user32_name.as_ptr());
+        if user32.is_null() {
+            return Err("user32.dll non disponibile per DWM Acrylic".to_string());
         }
-        Err(windows::core::Error::from_win32())
+
+        let proc = GetProcAddress(user32, b"SetWindowCompositionAttribute\0".as_ptr());
+        if proc.is_null() {
+            return Err("SetWindowCompositionAttribute non disponibile su questa build di Windows".to_string());
+        }
+
+        let set_wca: SetWindowCompositionAttributeFn =
+            std::mem::transmute::<*mut c_void, SetWindowCompositionAttributeFn>(proc);
+
+        let mut acrylic_policy = AccentPolicy {
+            accent_state: ACCENT_ENABLE_ACRYLICBLURBEHIND,
+            accent_flags: 0,
+            gradient_color: ACRYLIC_GRADIENT_COLOR,
+            animation_id: 0,
+        };
+        let mut data = WindowCompositionAttribData {
+            attrib: WCA_ACCENT_POLICY,
+            pv_data: (&mut acrylic_policy as *mut AccentPolicy).cast(),
+            cb_data: std::mem::size_of::<AccentPolicy>(),
+        };
+        if set_wca(hwnd.0, &mut data) != 0 {
+            return Ok((
+                "dwm-acrylic",
+                "Sfocatura Acrylic reale (DWM + maschera curva Win32) attiva",
+            ));
+        }
+
+        let mut blur_policy = AccentPolicy {
+            accent_state: ACCENT_ENABLE_BLURBEHIND,
+            accent_flags: 0,
+            gradient_color: 0,
+            animation_id: 0,
+        };
+        let mut blur_data = WindowCompositionAttribData {
+            attrib: WCA_ACCENT_POLICY,
+            pv_data: (&mut blur_policy as *mut AccentPolicy).cast(),
+            cb_data: std::mem::size_of::<AccentPolicy>(),
+        };
+        if set_wca(hwnd.0, &mut blur_data) != 0 {
+            return Ok((
+                "dwm-blur",
+                "Sfocatura Blur nativa DWM (fallback Acrylic) attiva",
+            ));
+        }
+
+        Err("DWM ha rifiutato Acrylic e BlurBehind su questa configurazione".to_string())
     }
 
-    unsafe fn init_composition_pipeline(
+    type RegionCacheKey = (i32, i32, i32, i32, i32, i32);
+
+    fn region_cache_key(geom: &NotchBackdropGeometry, scale_factor: f64) -> RegionCacheKey {
+        let s = scale_factor.max(0.5);
+        (
+            (geom.x * s).round() as i32,
+            (geom.y * s).round() as i32,
+            (geom.width * s).round() as i32,
+            (geom.height * s).round() as i32,
+            (geom.ear_radius * s).round() as i32,
+            (geom.bottom_radius * s).round() as i32,
+        )
+    }
+
+    unsafe fn apply_region_mask(
         hwnd: HWND,
-        width_px: i32,
-        height_px: i32,
-    ) -> Result<CompositionPipeline, String> {
-        let safe_w = width_px.max(64);
-        let safe_h = height_px.max(64);
-
-        let dq_opts = DispatcherQueueOptions {
-            dwSize: std::mem::size_of::<DispatcherQueueOptions>() as u32,
-            threadType: DQTYPE_THREAD_CURRENT,
-            apartmentType: DQTAT_COM_STA,
-        };
-        let dq_controller = CreateDispatcherQueueController(dq_opts)
-            .map_err(|e| format!("DispatcherQueue non disponibile: {e}"))?;
-
-        let compositor =
-            Compositor::new().map_err(|e| format!("Windows.UI.Composition non disponibile: {e}"))?;
-
-        let desktop_interop: ICompositorDesktopInterop = compositor
-            .cast()
-            .map_err(|e| format!("ICompositorDesktopInterop non supportato: {e}"))?;
-        let target = desktop_interop
-            .CreateDesktopWindowTarget(hwnd, false)
-            .map_err(|e| format!("CreateDesktopWindowTarget fallito: {e}"))?;
-
-        let d3d_device =
-            create_d3d_device().map_err(|e| format!("D3D11CreateDevice fallito: {e}"))?;
-        let dxgi_device: IDXGIDevice = d3d_device
-            .cast()
-            .map_err(|e| format!("Cast IDXGIDevice fallito: {e}"))?;
-
-        let d2d_factory: ID2D1Factory1 =
-            D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)
-                .map_err(|e| format!("D2D1CreateFactory fallito: {e}"))?;
-        let d2d_device = d2d_factory
-            .CreateDevice(&dxgi_device)
-            .map_err(|e| format!("D2D1 CreateDevice fallito: {e}"))?;
-        let d2d_unknown: IUnknown = d2d_device
-            .cast()
-            .map_err(|e| format!("Cast IUnknown D2D fallito: {e}"))?;
-
-        let comp_interop: ICompositorInterop = compositor
-            .cast()
-            .map_err(|e| format!("ICompositorInterop non supportato: {e}"))?;
-        let gfx_device = comp_interop
-            .CreateGraphicsDevice(&d2d_unknown)
-            .map_err(|e| format!("CreateGraphicsDevice fallito: {e}"))?;
-
-        let mask_surface = gfx_device
-            .CreateDrawingSurface(
-                Size {
-                    Width: safe_w as f32,
-                    Height: safe_h as f32,
-                },
-                DirectXPixelFormat::B8G8R8A8UIntNormalized,
-                DirectXAlphaMode::Premultiplied,
-            )
-            .map_err(|e| format!("CreateDrawingSurface fallito: {e}"))?;
-
-        let icomp_surface: ICompositionSurface = mask_surface
-            .cast()
-            .map_err(|e| format!("Cast ICompositionSurface fallito: {e}"))?;
-        let mask_surface_brush = compositor
-            .CreateSurfaceBrush()
-            .map_err(|e| format!("CreateSurfaceBrush fallito: {e}"))?;
-        mask_surface_brush
-            .SetSurface(&icomp_surface)
-            .map_err(|e| format!("SetSurface fallito: {e}"))?;
-
-        let backdrop_brush = compositor
-            .CreateHostBackdropBrush()
-            .map_err(|e| format!("CreateHostBackdropBrush non supportato: {e}"))?;
-
-        let mask_brush = compositor
-            .CreateMaskBrush()
-            .map_err(|e| format!("CreateMaskBrush fallito: {e}"))?;
-        mask_brush
-            .SetSource(&backdrop_brush)
-            .map_err(|e| format!("MaskBrush SetSource fallito: {e}"))?;
-        mask_brush
-            .SetMask(&mask_surface_brush)
-            .map_err(|e| format!("MaskBrush SetMask fallito: {e}"))?;
-
-        let root = compositor
-            .CreateContainerVisual()
-            .map_err(|e| format!("CreateContainerVisual fallito: {e}"))?;
-        root.SetSize(Vector2 {
-            X: safe_w as f32,
-            Y: safe_h as f32,
-        })
-        .map_err(|e| format!("root.SetSize fallito: {e}"))?;
-
-        let blur_visual = compositor
-            .CreateSpriteVisual()
-            .map_err(|e| format!("CreateSpriteVisual fallito: {e}"))?;
-        blur_visual
-            .SetSize(Vector2 {
-                X: safe_w as f32,
-                Y: safe_h as f32,
-            })
-            .map_err(|e| format!("blur_visual.SetSize fallito: {e}"))?;
-        blur_visual
-            .SetBrush(&mask_brush)
-            .map_err(|e| format!("blur_visual.SetBrush fallito: {e}"))?;
-
-        root.Children()
-            .map_err(|e| format!("root.Children fallito: {e}"))?
-            .InsertAtTop(&blur_visual)
-            .map_err(|e| format!("InsertAtTop fallito: {e}"))?;
-        target
-            .SetRoot(&root)
-            .map_err(|e| format!("target.SetRoot fallito: {e}"))?;
-
-        Ok(CompositionPipeline {
-            _dq_controller: dq_controller,
-            _compositor: compositor,
-            _target: target,
-            _d3d_device: d3d_device,
-            d2d_factory,
-            _d2d_device: d2d_device,
-            gfx_device,
-            root,
-            blur_visual,
-            mask_surface,
-            mask_surface_brush,
-            _backdrop_brush: backdrop_brush,
-            _mask_brush: mask_brush,
-            surface_w: safe_w,
-            surface_h: safe_h,
-        })
-    }
-
-    fn ensure_surface_size(pipe: &mut CompositionPipeline, width_px: i32, height_px: i32) {
-        let safe_w = width_px.max(64);
-        let safe_h = height_px.max(64);
-        if pipe.surface_w == safe_w && pipe.surface_h == safe_h {
-            return;
-        }
-        let Ok(new_surface) = pipe.gfx_device.CreateDrawingSurface(
-            Size {
-                Width: safe_w as f32,
-                Height: safe_h as f32,
-            },
-            DirectXPixelFormat::B8G8R8A8UIntNormalized,
-            DirectXAlphaMode::Premultiplied,
-        ) else {
-            return;
-        };
-        let Ok(icomp) = new_surface.cast::<ICompositionSurface>() else {
-            return;
-        };
-        if pipe.mask_surface_brush.SetSurface(&icomp).is_ok() {
-            let sz = Vector2 {
-                X: safe_w as f32,
-                Y: safe_h as f32,
-            };
-            let _ = pipe.root.SetSize(sz);
-            let _ = pipe.blur_visual.SetSize(sz);
-            pipe.mask_surface = new_surface;
-            pipe.surface_w = safe_w;
-            pipe.surface_h = safe_h;
-        }
-    }
-
-    fn push_arc_points(
-        pts: &mut Vec<D2D_POINT_2F>,
-        cx: f32,
-        cy: f32,
-        r: f32,
-        start_angle: f32,
-        end_angle: f32,
-        skip_first: bool,
-    ) {
-        let start_i = if skip_first { 1 } else { 0 };
-        for i in start_i..=ARC_STEPS {
-            let t = i as f32 / ARC_STEPS as f32;
-            let a = start_angle + (end_angle - start_angle) * t;
-            pts.push(D2D_POINT_2F {
-                x: cx + r * a.cos(),
-                y: cy + r * a.sin(),
-            });
-        }
-    }
-
-    fn build_notch_polygon_points(
-        geom: &NotchBackdropGeometry,
-        scale: f64,
-    ) -> Option<Vec<D2D_POINT_2F>> {
-        let s = scale.max(0.5) as f32;
-        let left_outer = (geom.x as f32) * s;
-        let top_y = (geom.y as f32) * s;
-        let total_w = (geom.width as f32) * s;
-        let total_h = (geom.height as f32) * s;
-        if total_w < 8.0 || total_h < 6.0 {
-            return None;
-        }
-
-        // Leggero inset (0.4px logici) per evitare che la sfocatura sbordi fuori dal bordo SVG 1.25px
-        let inset = 0.4 * s;
-        let ear_r = ((geom.ear_radius as f32) * s).clamp(2.0, (total_w * 0.25).max(2.0));
-        let bot_y = (top_y + total_h - inset).max(top_y + 2.0);
-        let right_outer = left_outer + total_w;
-        let left_inner = left_outer + ear_r + inset;
-        let right_inner = right_outer - ear_r - inset;
-        if right_inner <= left_inner + 4.0 {
-            return None;
-        }
-
-        let eff_h = bot_y - top_y;
-        let max_bot_r = ((right_inner - left_inner) * 0.48).min(eff_h * 0.9);
-        let bot_r = ((geom.bottom_radius as f32) * s - inset).clamp(2.0, max_bot_r.max(2.0));
-        let vertical_end_y = (bot_y - bot_r).max(top_y + ear_r);
-        let right_flat_x = (right_inner - bot_r).max(left_inner);
-        let left_flat_x = (left_inner + bot_r).min(right_flat_x);
-
-        let mut pts = Vec::with_capacity(ARC_STEPS * 4 + 8);
-        // Spigolo esterno superiore sinistro -> destro
-        pts.push(D2D_POINT_2F {
-            x: left_outer + inset,
-            y: top_y,
-        });
-        // Orecchio concavo superiore destro: centro (right_outer - inset, top_y + ear_r)
-        push_arc_points(
-            &mut pts,
-            right_inner + ear_r,
-            top_y + ear_r,
-            ear_r,
-            -FRAC_PI_2,
-            -std::f32::consts::PI,
-            false,
-        );
-        // Lato destro + angolo inferiore destro convesso
-        push_arc_points(
-            &mut pts,
-            right_flat_x,
-            vertical_end_y,
-            bot_r,
-            0.0,
-            FRAC_PI_2,
-            false,
-        );
-        // Base inferiore + angolo inferiore sinistro convesso
-        push_arc_points(
-            &mut pts,
-            left_flat_x,
-            vertical_end_y,
-            bot_r,
-            FRAC_PI_2,
-            std::f32::consts::PI,
-            false,
-        );
-        // Lato sinistro + orecchio concavo superiore sinistro: centro (left_inner - ear_r, top_y + ear_r)
-        push_arc_points(
-            &mut pts,
-            left_inner - ear_r,
-            top_y + ear_r,
-            ear_r,
-            0.0,
-            -FRAC_PI_2,
-            false,
-        );
-
-        Some(pts)
-    }
-
-    fn redraw_mask(
-        pipe: &CompositionPipeline,
         geom: Option<NotchBackdropGeometry>,
         scale_factor: f64,
+        last_key: &mut Option<RegionCacheKey>,
     ) -> bool {
-        unsafe {
-            let Ok(interop) = pipe.mask_surface.cast::<ICompositionDrawingSurfaceInterop>() else {
-                return false;
-            };
-            let mut offset = POINT::default();
-            let Ok(d2d_dc) = interop.BeginDraw::<ID2D1DeviceContext>(None, &mut offset) else {
-                return false;
-            };
-
-            d2d_dc.SetDpi(96.0, 96.0);
-            let tx = Matrix3x2 {
-                M11: 1.0,
-                M12: 0.0,
-                M21: 0.0,
-                M22: 1.0,
-                M31: offset.x as f32,
-                M32: offset.y as f32,
-            };
-            d2d_dc.SetTransform(&tx);
-            d2d_dc.Clear(Some(&D2D1_COLOR_F {
-                r: 0.0,
-                g: 0.0,
-                b: 0.0,
-                a: 0.0,
-            }));
-
-            let mut has_shape = false;
-            if let Some(g) = geom {
-                if g.visible {
-                    if let Some(pts) = build_notch_polygon_points(&g, scale_factor) {
-                        if let Ok(path) = pipe.d2d_factory.CreatePathGeometry() {
-                            if let Ok(sink) = path.Open() {
-                                sink.BeginFigure(pts[0], D2D1_FIGURE_BEGIN_FILLED);
-                                sink.AddLines(&pts[1..]);
-                                sink.EndFigure(D2D1_FIGURE_END_CLOSED);
-                                if sink.Close().is_ok() {
-                                    if let Ok(white) = d2d_dc.CreateSolidColorBrush(
-                                        &D2D1_COLOR_F {
-                                            r: 1.0,
-                                            g: 1.0,
-                                            b: 1.0,
-                                            a: 1.0,
-                                        },
-                                        None,
-                                    ) {
-                                        d2d_dc.FillGeometry(&path, &white, None);
-                                        has_shape = true;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            drop(d2d_dc);
-            let _ = interop.EndDraw();
-            has_shape
+        let Some(g) = geom else {
+            return false;
+        };
+        if !g.visible {
+            return false;
         }
+
+        let key = region_cache_key(&g, scale_factor);
+        if *last_key == Some(key) {
+            return true;
+        }
+
+        let Some(pts) = build_notch_polygon_gdi_points(&g, scale_factor) else {
+            return false;
+        };
+
+        let hrgn = CreatePolygonRgn(pts.as_ptr(), pts.len() as i32, GDI_WINDING);
+        if hrgn.is_null() {
+            return false;
+        }
+
+        let res = SetWindowRgn(hwnd.0, hrgn, 1);
+        if res == 0 {
+            // Solo in caso di errore il chiamante conserva la proprietà dell'HRGN
+            let _ = DeleteObject(hrgn);
+            return false;
+        }
+
+        *last_key = Some(key);
+        true
     }
 
     fn position_behind_main(backdrop_hwnd: HWND, tf: &WindowTransformCmd, visible: bool) {
@@ -583,7 +470,6 @@ mod win {
             scale_factor,
         };
 
-        // Se il thread di composizione è già avviato, invia semplicemente il nuovo transform
         {
             let guard = handle_cell().lock().unwrap();
             if let Some(h) = guard.as_ref() {
@@ -605,23 +491,19 @@ mod win {
         let initial_cmd = cmd;
 
         std::thread::spawn(move || unsafe {
-            let _ = RoInitialize(RO_INIT_SINGLETHREADED);
-
             let class_name = w!("WinDynamicIslandAcrylicBackdrop");
+            let black_brush = HBRUSH(GetStockObject(GDI_BLACK_BRUSH));
             let wc = WNDCLASSW {
                 lpfnWndProc: Some(backdrop_wndproc),
                 hInstance: HINSTANCE(std::ptr::null_mut()),
+                hbrBackground: black_brush,
                 lpszClassName: class_name,
                 ..Default::default()
             };
             let _ = RegisterClassW(&wc);
 
             let Ok(hwnd) = CreateWindowExW(
-                WS_EX_NOREDIRECTIONBITMAP
-                    | WS_EX_TRANSPARENT
-                    | WS_EX_TOOLWINDOW
-                    | WS_EX_NOACTIVATE
-                    | WS_EX_TOPMOST,
+                WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
                 class_name,
                 w!("WDI_AcrylicBackdrop"),
                 WS_POPUP | WS_DISABLED,
@@ -640,19 +522,14 @@ mod win {
                         supported: false,
                         active: false,
                         backend: "fallback".to_string(),
-                        reason: "Impossibile creare la finestra di composizione Win32".to_string(),
+                        reason: "Impossibile creare la finestra backdrop Win32".to_string(),
                     },
                 );
-                RoUninitialize();
                 return;
             };
 
-            let mut pipe = match init_composition_pipeline(
-                hwnd,
-                initial_cmd.width_px,
-                initial_cmd.height_px,
-            ) {
-                Ok(p) => p,
+            let (backend_id, active_reason) = match enable_dwm_acrylic(hwnd) {
+                Ok(pair) => pair,
                 Err(err) => {
                     let _ = DestroyWindow(hwnd);
                     update_status(
@@ -664,7 +541,6 @@ mod win {
                             reason: err,
                         },
                     );
-                    RoUninitialize();
                     return;
                 }
             };
@@ -680,13 +556,15 @@ mod win {
             let mut cur_tf = initial_cmd;
             let mut cur_geom: Option<NotchBackdropGeometry> =
                 pending_geom_cell().lock().ok().and_then(|mut g| g.take());
+            let mut last_rgn_key: Option<RegionCacheKey> = None;
             let mut fullscreen_hidden = false;
             let mut last_drawn_visible = false;
 
             let mut is_active = false;
             if let Some(g) = cur_geom {
                 if g.visible {
-                    is_active = redraw_mask(&pipe, Some(g), cur_tf.scale_factor);
+                    is_active =
+                        apply_region_mask(hwnd, Some(g), cur_tf.scale_factor, &mut last_rgn_key);
                     last_drawn_visible = is_active;
                     position_behind_main(hwnd, &cur_tf, is_active);
                 }
@@ -697,8 +575,8 @@ mod win {
                 NotchAcrylicStatus {
                     supported: true,
                     active: is_active,
-                    backend: "directcomposition".to_string(),
-                    reason: "HostBackdropBrush + Direct2D alpha mask attivi".to_string(),
+                    backend: backend_id.to_string(),
+                    reason: active_reason.to_string(),
                 },
             );
 
@@ -717,8 +595,10 @@ mod win {
                     while let Ok(item) = rx.try_recv() {
                         match item {
                             BackdropMsg::Transform(t) => {
+                                if (cur_tf.scale_factor - t.scale_factor).abs() > 0.001 {
+                                    last_rgn_key = None;
+                                }
                                 cur_tf = t;
-                                ensure_surface_size(&mut pipe, cur_tf.width_px, cur_tf.height_px);
                                 need_redraw = true;
                                 need_reposition = true;
                             }
@@ -737,18 +617,19 @@ mod win {
 
                     if need_redraw {
                         let wants_shape = cur_geom.map(|g| g.visible).unwrap_or(false);
-                        let drawn = redraw_mask(&pipe, cur_geom, cur_tf.scale_factor);
-                        if drawn != last_drawn_visible || !wants_shape {
-                            last_drawn_visible = drawn;
+                        let applied =
+                            apply_region_mask(hwnd, cur_geom, cur_tf.scale_factor, &mut last_rgn_key);
+                        if applied != last_drawn_visible || !wants_shape {
+                            last_drawn_visible = applied;
                             need_reposition = true;
                             update_status(
                                 app_clone.as_ref(),
                                 NotchAcrylicStatus {
                                     supported: true,
-                                    active: drawn && !fullscreen_hidden,
-                                    backend: "directcomposition".to_string(),
-                                    reason: if drawn {
-                                        "HostBackdropBrush + Direct2D alpha mask attivi".to_string()
+                                    active: applied && !fullscreen_hidden,
+                                    backend: backend_id.to_string(),
+                                    reason: if applied {
+                                        active_reason.to_string()
                                     } else {
                                         "Pronto (barra opaca o completamente trasparente)".to_string()
                                     },
@@ -771,9 +652,7 @@ mod win {
                 let mut guard = handle_cell().lock().unwrap();
                 *guard = None;
             }
-            drop(pipe);
             let _ = DestroyWindow(hwnd);
-            RoUninitialize();
         });
     }
 
@@ -852,7 +731,7 @@ mod win {
                 supported: false,
                 active: false,
                 backend: "fallback".to_string(),
-                reason: "DirectComposition disponibile solo su Windows".to_string(),
+                reason: "Acrylic DWM disponibile solo su Windows".to_string(),
             },
         );
     }
@@ -885,4 +764,42 @@ pub fn shutdown_notch_backdrop() {
 #[tauri::command]
 pub fn update_notch_backdrop_geometry(geom: NotchBackdropGeometry) {
     win::update_geometry(geom);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builds_closed_curved_notch_polygon_and_rejects_tiny_rects() {
+        let tiny = NotchBackdropGeometry {
+            x: 0.0,
+            y: 0.0,
+            width: 4.0,
+            height: 4.0,
+            ear_radius: 16.0,
+            bottom_radius: 20.0,
+            visible: true,
+        };
+        assert!(build_notch_polygon_gdi_points(&tiny, 1.0).is_none());
+
+        let geom = NotchBackdropGeometry {
+            x: 100.0,
+            y: 0.0,
+            width: 400.0,
+            height: 36.0,
+            ear_radius: 16.0,
+            bottom_radius: 20.0,
+            visible: true,
+        };
+        let pts = build_notch_polygon_gdi_points(&geom, 1.5).unwrap();
+        assert!(pts.len() >= 40);
+        let min_x = pts.iter().map(|p| p.x).min().unwrap();
+        let max_x = pts.iter().map(|p| p.x).max().unwrap();
+        let min_y = pts.iter().map(|p| p.y).min().unwrap();
+        let max_y = pts.iter().map(|p| p.y).max().unwrap();
+        assert_eq!(min_y, 0);
+        assert!(min_x >= 150 && max_x <= 750);
+        assert!(max_y >= 52 && max_y <= 54);
+    }
 }

@@ -345,7 +345,7 @@ export function transparencyPercentToOpacity(transparencyPercent: number): numbe
 
 /**
  * Sorgente unica per la soglia di attivazione della sfocatura Acrylic nativa
- * (DirectComposition): attiva per `barOpacity` in `[5, 98]` (trasparenza 2%–95%).
+ * (DWM Win32): attiva per `barOpacity` in `[5, 98]` (trasparenza 2%–95%).
  */
 export function isNativeAcrylicOpacityActive(barOpacity: number): boolean {
   const safe = Number.isFinite(barOpacity) ? Math.round(barOpacity) : 100;

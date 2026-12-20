@@ -996,7 +996,7 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-semibold">
-                      Sfocatura Acrylic reale dietro la barra (DirectComposition)
+                      Sfocatura Acrylic reale dietro la barra (DWM Win32)
                     </span>
                     {acrylicStatus && (
                       <span
@@ -1012,14 +1012,14 @@ export const AppearanceSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                           ? "Disattivato"
                           : acrylicStatus.supported
                           ? acrylicStatus.active
-                            ? "DirectComposition · Attivo"
-                            : "DirectComposition · Pronto"
+                            ? `${acrylicStatus.backend === "dwm-blur" ? "Blur DWM" : "Acrylic DWM"} · Attivo`
+                            : `${acrylicStatus.backend === "dwm-blur" ? "Blur DWM" : "Acrylic DWM"} · Pronto`
                           : "Fallback SVG"}
                       </span>
                     )}
                   </div>
                   <div className="mt-0.5 text-[11px] opacity-60">
-                    Sfoca realmente il desktop e le finestre dietro la silhouette curva della notch tramite Windows Composition API e maschera Direct2D antialiasata.
+                    Sfoca realmente il desktop e le finestre dietro la silhouette curva della notch tramite Acrylic/Blur DWM e maschera di regione Win32.
                   </div>
                 </div>
                 <button
