@@ -7,6 +7,18 @@ use tokio::sync::Notify;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct HourlyForecastItem {
+    pub time_iso: String,
+    pub hour_label: String,
+    pub temp_c: f64,
+    pub precipitation_prob: u8,
+    pub condition: String,
+    pub condition_label: String,
+    pub is_day: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct DailyForecastItem {
     pub date_iso: String,
     pub day_label: String,
@@ -35,6 +47,7 @@ pub struct WeatherPayload {
     pub sunrise_minutes: u32,
     pub sunset_minutes: u32,
     pub city_time_minutes: u32,
+    pub hourly: Vec<HourlyForecastItem>,
     pub daily: Vec<DailyForecastItem>,
 }
 
@@ -66,7 +79,17 @@ struct OpenMeteoGeoResult {
 #[derive(Deserialize)]
 struct OpenMeteoForecastResponse {
     current: OpenMeteoCurrent,
+    hourly: Option<OpenMeteoHourly>,
     daily: OpenMeteoDaily,
+}
+
+#[derive(Deserialize)]
+struct OpenMeteoHourly {
+    time: Option<Vec<String>>,
+    temperature_2m: Option<Vec<Option<f64>>>,
+    precipitation_probability: Option<Vec<Option<f64>>>,
+    weather_code: Option<Vec<Option<u8>>>,
+    is_day: Option<Vec<Option<u8>>>,
 }
 
 #[derive(Deserialize)]
@@ -123,6 +146,84 @@ fn parse_iso_hhmm(iso_dt: &str, fallback_hhmm: &str, fallback_mins: u32) -> (Str
         }
     }
     (fallback_hhmm.to_string(), fallback_mins)
+}
+
+fn build_hourly_forecast_items(
+    hourly: Option<&OpenMeteoHourly>,
+    current_time_iso: &str,
+    fallback_temp_c: f64,
+    fallback_code: u8,
+    fallback_is_day: bool,
+    limit: usize,
+) -> Vec<HourlyForecastItem> {
+    let Some(h) = hourly else {
+        return Vec::new();
+    };
+    let Some(times) = h.time.as_ref() else {
+        return Vec::new();
+    };
+    if times.is_empty() || limit == 0 {
+        return Vec::new();
+    }
+
+    let cur_hour_prefix = current_time_iso.get(..13);
+    let start_idx = cur_hour_prefix
+        .and_then(|prefix| times.iter().position(|t| t.get(..13) == Some(prefix)))
+        .or_else(|| times.iter().position(|t| t.as_str() >= current_time_iso))
+        .unwrap_or(0);
+
+    let end_idx = start_idx.saturating_add(limit).min(times.len());
+    let mut items: Vec<HourlyForecastItem> = Vec::with_capacity(end_idx.saturating_sub(start_idx));
+
+    for (idx, time_iso) in times[start_idx..end_idx].iter().enumerate() {
+        let abs_idx = start_idx + idx;
+        let (hour_label, _) = parse_iso_hhmm(time_iso, "00:00", 0);
+        let temp_c = h
+            .temperature_2m
+            .as_ref()
+            .and_then(|v| v.get(abs_idx))
+            .copied()
+            .flatten()
+            .filter(|v| v.is_finite())
+            .unwrap_or(fallback_temp_c);
+        let precipitation_prob = h
+            .precipitation_probability
+            .as_ref()
+            .and_then(|v| v.get(abs_idx))
+            .copied()
+            .flatten()
+            .filter(|v| v.is_finite())
+            .map(|v| v.round().clamp(0.0, 100.0) as u8)
+            .unwrap_or(0);
+        let code = h
+            .weather_code
+            .as_ref()
+            .and_then(|v| v.get(abs_idx))
+            .copied()
+            .flatten()
+            .unwrap_or(fallback_code);
+        let is_day = h
+            .is_day
+            .as_ref()
+            .and_then(|v| v.get(abs_idx))
+            .copied()
+            .flatten()
+            .map(|flag| flag == 1)
+            .unwrap_or(fallback_is_day);
+        let (cond, cond_label) = map_wmo_code(code);
+
+        items.push(HourlyForecastItem {
+            time_iso: time_iso.clone(),
+            hour_label,
+            temp_c,
+            precipitation_prob,
+            condition: cond.to_string(),
+            condition_label: cond_label.to_string(),
+            is_day,
+        });
+    }
+
+    items
 }
 
 pub fn init_weather(app: AppHandle) -> WeatherState {
@@ -230,6 +331,10 @@ async fn fetch_weather(
                 "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day".to_string(),
             ),
             (
+                "hourly",
+                "temperature_2m,precipitation_probability,weather_code,is_day".to_string(),
+            ),
+            (
                 "daily",
                 "temperature_2m_max,temperature_2m_min,weather_code,sunrise,sunset".to_string(),
             ),
@@ -303,6 +408,15 @@ async fn fetch_weather(
         });
     }
 
+    let hourly_items = build_hourly_forecast_items(
+        forecast.hourly.as_ref(),
+        &forecast.current.time,
+        forecast.current.temperature_2m,
+        forecast.current.weather_code,
+        forecast.current.is_day == 1,
+        12,
+    );
+
     Ok(WeatherPayload {
         city: city_name,
         temp_c: forecast.current.temperature_2m,
@@ -330,6 +444,7 @@ async fn fetch_weather(
         sunrise_minutes,
         sunset_minutes,
         city_time_minutes,
+        hourly: hourly_items,
         daily: daily_items,
     })
 }
@@ -363,4 +478,105 @@ pub fn set_weather_city(city: Option<String>, state: State<'_, WeatherState>) {
 #[tauri::command]
 pub fn refresh_weather(state: State<'_, WeatherState>) {
     state.refresh_notify.notify_one();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_wmo_codes_to_expected_conditions() {
+        assert_eq!(map_wmo_code(0), ("clear", "Sereno"));
+        assert_eq!(map_wmo_code(2), ("partly-cloudy", "Poco nuvoloso"));
+        assert_eq!(map_wmo_code(3), ("cloudy", "Nuvoloso"));
+        assert_eq!(map_wmo_code(45), ("fog", "Nebbia"));
+        assert_eq!(map_wmo_code(61), ("rain", "Pioggia"));
+        assert_eq!(map_wmo_code(73), ("snow", "Neve"));
+        assert_eq!(map_wmo_code(95), ("storm", "Temporale"));
+    }
+
+    #[test]
+    fn parses_iso_hhmm_with_clamping_and_fallback() {
+        assert_eq!(
+            parse_iso_hhmm("2026-12-20T07:45", "06:30", 390),
+            ("07:45".to_string(), 7 * 60 + 45)
+        );
+        assert_eq!(
+            parse_iso_hhmm("2026-12-20T29:99", "06:30", 390),
+            ("23:59".to_string(), 23 * 60 + 59)
+        );
+        assert_eq!(
+            parse_iso_hhmm("invalid", "06:30", 390),
+            ("06:30".to_string(), 390)
+        );
+    }
+
+    #[test]
+    fn builds_next_12_hourly_items_from_current_hour_and_handles_nulls() {
+        let mut times = Vec::new();
+        let mut temps = Vec::new();
+        let mut probs = Vec::new();
+        let mut codes = Vec::new();
+        let mut days = Vec::new();
+
+        for h in 0..24 {
+            times.push(format!("2026-12-20T{h:02}:00"));
+            temps.push(if h == 21 { None } else { Some(10.0 + h as f64) });
+            probs.push(if h == 22 {
+                Some(135.4)
+            } else if h == 21 {
+                None
+            } else {
+                Some((h * 3) as f64)
+            });
+            codes.push(if h == 21 { None } else { Some(61) });
+            days.push(if h == 21 { None } else { Some(0) });
+        }
+
+        let hourly = OpenMeteoHourly {
+            time: Some(times),
+            temperature_2m: Some(temps),
+            precipitation_probability: Some(probs),
+            weather_code: Some(codes),
+            is_day: Some(days),
+        };
+
+        let items =
+            build_hourly_forecast_items(Some(&hourly), "2026-12-20T20:15", 19.5, 0, true, 12);
+        assert_eq!(items.len(), 4);
+        assert_eq!(items[0].hour_label, "20:00");
+        assert_eq!(items[0].precipitation_prob, 60);
+        assert_eq!(items[1].hour_label, "21:00");
+        assert_eq!(items[1].temp_c, 19.5);
+        assert_eq!(items[1].precipitation_prob, 0);
+        assert_eq!(items[1].condition, "clear");
+        assert!(items[1].is_day);
+        assert_eq!(items[2].precipitation_prob, 100);
+        assert_eq!(items[2].condition, "rain");
+        assert!(!items[2].is_day);
+    }
+
+    #[test]
+    fn deserializes_open_meteo_response_without_hourly_gracefully() {
+        let raw = r#"{
+            "current": {
+                "time": "2026-12-20T21:45",
+                "temperature_2m": 8.2,
+                "apparent_temperature": 6.4,
+                "relative_humidity_2m": 74,
+                "weather_code": 2,
+                "wind_speed_10m": 11.5,
+                "is_day": 0
+            },
+            "daily": {
+                "time": ["2026-12-20"],
+                "temperature_2m_max": [11.0],
+                "temperature_2m_min": [4.0]
+            }
+        }"#;
+        let parsed: OpenMeteoForecastResponse = serde_json::from_str(raw).unwrap();
+        assert!(parsed.hourly.is_none());
+        assert_eq!(parsed.current.temperature_2m, 8.2);
+        assert!(build_hourly_forecast_items(parsed.hourly.as_ref(), "2026-12-20T21:45", 8.2, 2, false, 12).is_empty());
+    }
 }

@@ -10,6 +10,7 @@ import {
   ClipboardPreferences,
   CompactIndicatorsPreferences,
   ContactsPreferences,
+  DashboardPreferences,
   DrivePreferences,
   DropShelfPreferences,
   FileToolsPreferences,
@@ -42,8 +43,10 @@ import {
   DEFAULT_CALENDAR_PREFS,
   DEFAULT_CLIPBOARD_PREFS,
   CONTACTS_PREFS_KEY,
+  DASHBOARD_PREFS_KEY,
   DEFAULT_COMPACT_INDICATORS_PREFS,
   DEFAULT_CONTACTS_PREFS,
+  DEFAULT_DASHBOARD_PREFS,
   DEFAULT_DRIVE_PREFS,
   DEFAULT_DROPSHELF_PREFS,
   DEFAULT_FILETOOLS_PREFS,
@@ -262,6 +265,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   );
   const [contactsPrefs, setContactsPrefs] = useState<ContactsPreferences>(() =>
     loadSavedJson(CONTACTS_PREFS_KEY, DEFAULT_CONTACTS_PREFS)
+  );
+  const [dashboardPrefs, setDashboardPrefs] = useState<DashboardPreferences>(
+    () => loadSavedJson(DASHBOARD_PREFS_KEY, DEFAULT_DASHBOARD_PREFS)
   );
   const [quickActionsPrefs, setQuickActionsPrefs] =
     useState<QuickActionsPreferences>(() =>
@@ -728,6 +734,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       setBarBehaviorPrefs(
         loadSavedJson(BAR_BEHAVIOR_PREFS_KEY, DEFAULT_BAR_BEHAVIOR_PREFS)
       );
+      setDashboardPrefs(
+        loadSavedJson(DASHBOARD_PREFS_KEY, DEFAULT_DASHBOARD_PREFS)
+      );
       setQuickActionsPrefs(
         loadSavedJson(QUICKACTIONS_PREFS_KEY, DEFAULT_QUICKACTIONS_PREFS)
       );
@@ -1091,6 +1100,12 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         break;
       case "whatsapp":
         refreshWhatsApp();
+        break;
+      case "dashboard":
+        refresh();
+        if (google.authenticated) refreshGoogle();
+        refreshWhatsApp();
+        refreshQuickActions();
         break;
       case "quickactions":
         refreshQuickActions();
@@ -2077,6 +2092,50 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
               activePlugin={activePlugin}
               contentMotion={contentMotion}
               setExpandedInnerEl={setExpandedInnerEl}
+              dashboardProps={{
+                prefs: dashboardPrefs,
+                onUpdatePrefs: (patch) => {
+                  setDashboardPrefs((prev) => {
+                    const next = { ...prev, ...patch };
+                    savePrefJson(DASHBOARD_PREFS_KEY, next);
+                    return next;
+                  });
+                },
+                google,
+                notes,
+                weather,
+                weatherPrefs,
+                weatherIconStyle: appearancePrefs.weatherIconStyle,
+                whatsapp,
+                meetings,
+                quickActions,
+                pomodoro,
+                onOpenPlugin: (pluginId) => {
+                  clearLiveActivityTimer();
+                  setLiveActivityPlugin(null);
+                  setPinnedPlugin(pluginId);
+                  setHoveredPlugin(pluginId);
+                },
+                onOpenUrl: openUrl,
+                onOpenSettings: openSettings,
+                onToggleNoteDone: toggleNoteDone,
+                onMarkMessageRead: markWhatsAppRead,
+                onOpenWhatsApp: (msgId) => {
+                  clearCloseTimer();
+                  setHoveredPlugin(null);
+                  setPinnedPlugin(null);
+                  setLiveActivityPlugin(null);
+                  openWhatsApp(msgId ?? null);
+                },
+                onToggleMicMute: toggleMicMute,
+                onToggleWifi: toggleWifi,
+                onToggleBluetooth: toggleBluetooth,
+                onRunSystemAction: runSystemAction,
+                onPomodoroToggleRunning,
+                onPomodoroReset,
+                onPomodoroSwitchPhase,
+                onRefreshWeather: refresh,
+              }}
               mediaProps={{
                 media,
                 lyrics,

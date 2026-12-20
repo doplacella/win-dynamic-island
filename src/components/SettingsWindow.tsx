@@ -9,6 +9,7 @@ import {
   ClipboardPreferences,
   CompactIndicatorsPreferences,
   ContactsPreferences,
+  DashboardPreferences,
   DrivePreferences,
   DropShelfPreferences,
   FileToolsPreferences,
@@ -35,12 +36,14 @@ import {
   CLIPBOARD_PREFS_KEY,
   COMPACT_INDICATORS_PREFS_KEY,
   CONTACTS_PREFS_KEY,
+  DASHBOARD_PREFS_KEY,
   DEFAULT_BAR_BEHAVIOR_PREFS,
   DEFAULT_BATTERY_PREFS,
   DEFAULT_CALENDAR_PREFS,
   DEFAULT_CLIPBOARD_PREFS,
   DEFAULT_COMPACT_INDICATORS_PREFS,
   DEFAULT_CONTACTS_PREFS,
+  DEFAULT_DASHBOARD_PREFS,
   DEFAULT_DRIVE_PREFS,
   DEFAULT_DROPSHELF_PREFS,
   DEFAULT_FILETOOLS_PREFS,
@@ -213,6 +216,9 @@ export const SettingsWindow: React.FC = () => {
   const [barBehaviorPrefs, setBarBehaviorPrefs] = useState<BarBehaviorPreferences>(() =>
     loadSavedJson(BAR_BEHAVIOR_PREFS_KEY, DEFAULT_BAR_BEHAVIOR_PREFS)
   );
+  const [dashboardPrefs, setDashboardPrefs] = useState<DashboardPreferences>(() =>
+    loadSavedJson(DASHBOARD_PREFS_KEY, DEFAULT_DASHBOARD_PREFS)
+  );
   const [quickActionsPrefs, setQuickActionsPrefs] = useState<QuickActionsPreferences>(() =>
     loadSavedJson(QUICKACTIONS_PREFS_KEY, DEFAULT_QUICKACTIONS_PREFS)
   );
@@ -373,6 +379,7 @@ export const SettingsWindow: React.FC = () => {
       );
       setContactsPrefs(loadSavedJson(CONTACTS_PREFS_KEY, DEFAULT_CONTACTS_PREFS));
       setBarBehaviorPrefs(loadSavedJson(BAR_BEHAVIOR_PREFS_KEY, DEFAULT_BAR_BEHAVIOR_PREFS));
+      setDashboardPrefs(loadSavedJson(DASHBOARD_PREFS_KEY, DEFAULT_DASHBOARD_PREFS));
       setQuickActionsPrefs(loadSavedJson(QUICKACTIONS_PREFS_KEY, DEFAULT_QUICKACTIONS_PREFS));
       setBatteryPrefs(loadSavedJson(BATTERY_PREFS_KEY, DEFAULT_BATTERY_PREFS));
     }).then((fn) => {
@@ -725,6 +732,7 @@ export const SettingsWindow: React.FC = () => {
       setWhatsappPrefs(loadSavedJson(WHATSAPP_PREFS_KEY, DEFAULT_WHATSAPP_PREFS));
       setContactsPrefs(loadSavedJson(CONTACTS_PREFS_KEY, DEFAULT_CONTACTS_PREFS));
       setBarBehaviorPrefs(loadSavedJson(BAR_BEHAVIOR_PREFS_KEY, DEFAULT_BAR_BEHAVIOR_PREFS));
+      setDashboardPrefs(loadSavedJson(DASHBOARD_PREFS_KEY, DEFAULT_DASHBOARD_PREFS));
       setQuickActionsPrefs(loadSavedJson(QUICKACTIONS_PREFS_KEY, DEFAULT_QUICKACTIONS_PREFS));
       setBatteryPrefs(loadSavedJson(BATTERY_PREFS_KEY, DEFAULT_BATTERY_PREFS));
 
@@ -826,6 +834,14 @@ export const SettingsWindow: React.FC = () => {
     setBarBehaviorPrefs((prev) => {
       const next = { ...prev, ...patch };
       savePrefJson(BAR_BEHAVIOR_PREFS_KEY, next);
+      return next;
+    });
+  };
+
+  const updateDashboardPrefs = (patch: Partial<DashboardPreferences>) => {
+    setDashboardPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePrefJson(DASHBOARD_PREFS_KEY, next);
       return next;
     });
   };
@@ -1078,6 +1094,8 @@ export const SettingsWindow: React.FC = () => {
     resetNetworkSession,
     batteryPrefs,
     updateBatteryPrefs,
+    dashboardPrefs,
+    updateDashboardPrefs,
     handleSelectSection,
   };
 

@@ -721,14 +721,18 @@ export const UltraCompactPill: React.FC<{
                   <stop
                     offset="0%"
                     stopColor={surfaceVisuals.liquidRimColors.start}
-                    stopOpacity={surfaceVisuals.isDarkSurface ? "0.08" : "0.14"}
+                    stopOpacity={surfaceVisuals.isDarkSurface ? "0.06" : "0.14"}
                   />
                   <stop
                     offset="48%"
                     stopColor={surfaceVisuals.liquidRimColors.mid}
-                    stopOpacity={surfaceVisuals.isDarkSurface ? "0.55" : "0.58"}
+                    stopOpacity={surfaceVisuals.isDarkSurface ? "0.42" : "0.56"}
                   />
-                  <stop offset="100%" stopColor={surfaceVisuals.liquidRimColors.end} stopOpacity="1" />
+                  <stop
+                    offset="100%"
+                    stopColor={surfaceVisuals.liquidRimColors.end}
+                    stopOpacity={surfaceVisuals.isDarkSurface ? "0.86" : "0.96"}
+                  />
                 </linearGradient>
                 <radialGradient
                   ref={ultraRimGradRef}
@@ -840,9 +844,9 @@ export const UltraCompactPill: React.FC<{
             <path
               d={strokeD}
               fill="none"
-              strokeWidth="2"
+              strokeWidth="1.9"
               stroke="url(#wdi-ultra-liquid-stroke)"
-              strokeOpacity={surfaceVisuals.strokeOpacity * 0.24}
+              strokeOpacity={surfaceVisuals.strokeOpacity * (surfaceVisuals.isDarkSurface ? 0.16 : 0.22)}
               strokeLinecap="round"
               className="transition-colors duration-200"
             />
@@ -850,13 +854,13 @@ export const UltraCompactPill: React.FC<{
           <path
             d={strokeD}
             fill="none"
-            strokeWidth={surfaceVisuals.isLiquidGlass ? "1.1" : "1.05"}
+            strokeWidth={surfaceVisuals.isLiquidGlass ? "1" : "0.95"}
             stroke={
               surfaceVisuals.isLiquidGlass
                 ? "url(#wdi-ultra-liquid-stroke)"
                 : "url(#wdi-ultra-stroke-fade)"
             }
-            strokeOpacity={surfaceVisuals.strokeOpacity}
+            strokeOpacity={surfaceVisuals.isDarkSurface ? surfaceVisuals.strokeOpacity * 0.78 : surfaceVisuals.strokeOpacity}
             strokeLinecap="round"
             className="transition-colors duration-200"
           />

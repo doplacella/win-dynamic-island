@@ -210,14 +210,14 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
             <img
               src={media.thumbnail}
               alt={media.album || media.title}
-              className={`h-16 w-16 rounded-2xl object-cover shadow-md ring-1 ring-black/10 transition-transform duration-300 dark:ring-white/15 ${
-                media.isPlaying ? "scale-[1.03]" : "opacity-90"
+              className={`h-16 w-16 rounded-2xl object-cover shadow-md ring-1 ring-black/10 transition-all duration-300 dark:ring-white/15 ${
+                media.isPlaying ? "scale-100" : "scale-[0.94] opacity-85"
               }`}
             />
             {media.isPlaying && (
               <span
                 style={{ backgroundColor: "var(--wdi-accent)" }}
-                className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-white dark:ring-zinc-950"
+                className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-white dark:ring-zinc-950"
               />
             )}
           </div>
@@ -275,24 +275,35 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
           </div>
         </div>
       ) : (
-        <div className="relative z-10 my-2.5">
+        <div className="relative z-10 my-2">
           <div
             onClick={handleTimelineClick}
             title={durationMs > 0 ? "Clicca per spostarti nel brano" : undefined}
-            className={`group relative h-2 w-full overflow-hidden rounded-full bg-black/12 dark:bg-white/15 ${
+            className={`group relative flex h-4 w-full items-center ${
               durationMs > 0 ? "cursor-pointer" : ""
             }`}
           >
-            <div
-              className="h-full rounded-full transition-[width] duration-150"
-              style={{
-                width: `${progressPct}%`,
-                backgroundColor: "var(--wdi-accent)",
-              }}
-            />
+            <div className="relative h-[3px] w-full rounded-full bg-black/12 transition-[height] duration-150 group-hover:h-[6px] dark:bg-white/15">
+              <div
+                className="h-full rounded-full transition-[width] duration-150"
+                style={{
+                  width: `${progressPct}%`,
+                  backgroundColor: "var(--wdi-accent)",
+                }}
+              />
+              {durationMs > 0 && (
+                <span
+                  style={{
+                    left: `${progressPct}%`,
+                    backgroundColor: "var(--wdi-accent)",
+                  }}
+                  className="pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full opacity-0 shadow-sm ring-2 ring-white transition-all duration-150 group-hover:scale-100 group-hover:opacity-100 dark:ring-zinc-950"
+                />
+              )}
+            </div>
           </div>
 
-          <div className="mt-1.5 flex items-center justify-between text-[9.5px] font-medium tabular-nums text-zinc-600 dark:text-zinc-300">
+          <div className="mt-0.5 flex items-center justify-between text-[9.5px] font-medium tabular-nums text-zinc-600 dark:text-zinc-300">
             <span>{media ? formatTime(elapsedSec) : "0:00"}</span>
             <span>
               {media && durationMs > 0

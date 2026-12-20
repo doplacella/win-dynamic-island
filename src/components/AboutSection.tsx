@@ -183,7 +183,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
       "Personalizza estetica, colore d'accento, fisica delle animazioni ed esporta le tue impostazioni.",
     steps: [
       "In Aspetto & Motion (organizzata in 4 sotto-linguette: Tema & Stile, Trasparenza & Ombra, Effetti GPU e Animazione, con anteprima live sempre visibile) puoi attivare la sfocatura Acrylic reale dietro la barra curva (DWM Acrylic/Blur con maschera Win32), regolare intensità e morbidezza dell'ombra e lo Zoom nativo della barra (75%–150%, applicato solo alla barra con adattamento automatico a monitor e Acrylic), gestire gli effetti GPU di Step 3 (sfondi meteo WebGL2/Canvas 2D, spettro audio con peak-hold, copertina sfocata dinamica nel Player/Karaoke e morphing liquido SVG), scegliere un colore d'accento uniforme applicato a tutti i pannelli, widget, icone in hover e spettro audio (lasciando distinti gli indicatori semantici di stato, i LED privacy, il badge mail e i colori dei calendari Google), silhouette S-Curve continua con bordo sfumato verso l'alto su barra normale ed extra-compatta, 7 stili di superficie (incluso il tema opzionale Vetro Liquido con bordi prismatici Fresnel, riflesso menisco e capsule di vetro spesso sulle card) e trasparenza 0%–100% (con interruttore dedicato per il rinforzo automatico di tratto, alone e micro-capsule delle icone ad alta trasparenza). La finestra Impostazioni mantiene invece sempre lo sfondo solido e i colori chiari/scuri del dispositivo.",
-      "Nel widget Meteo Locale trovi il meteo di oggi affiancato all'arco solare e il pulsante '7 giorni' per aprire le previsioni settimanali con barra termica; nelle impostazioni puoi scegliere tra le Icone Lineari Attuali e il set colorato Meteocons.",
+      "Nel widget Meteo Locale trovi lo sfondo atmosferico full-bleed con alba/tramonto nell'intestazione, mini arco solare, striscia oraria delle prossime 12 ore (con probabilità pioggia) e il pulsante '7 giorni' per le previsioni settimanali con barra termica; nelle impostazioni puoi scegliere tra le Icone Lineari Attuali e il set colorato Meteocons.",
       "In Avvio, Risparmio & Backup puoi attivare l'avvio automatico con Windows, nascondere la barra nelle app a schermo intero ed esportare/importare l'intera configurazione in JSON.",
     ],
     targetSection: "appearance",
@@ -320,7 +320,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
                 </span>
               </div>
               <p className="mt-0.5 text-[11px] opacity-70">
-                Barra di produttività fluttuante per Windows 10/11 con 18 moduli integrati e controllo hardware nativo.
+                Barra di produttività fluttuante per Windows 10/11 con 15 moduli integrati (inclusa Dashboard bento) e controllo hardware nativo.
               </p>
             </div>
           </div>

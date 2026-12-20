@@ -1,4 +1,5 @@
 export type PluginId =
+  | "dashboard"
   | "spotlight"
   | "media"
   | "sysmon"
@@ -13,6 +14,16 @@ export type PluginId =
   | "quickactions"
   | "notes"
   | "whatsapp";
+
+export type DashboardProfile = "work" | "personal";
+
+export interface DashboardPreferences {
+  activeProfile: DashboardProfile;
+  workStartHour: number;
+  workEndHour: number;
+  personalStartHour: number;
+  personalEndHour: number;
+}
 
 export interface BarBehaviorPreferences {
   maxVisibleBarIcons: 0 | 6 | 7 | 8 | 10;
@@ -313,6 +324,16 @@ export interface WeatherPreferences {
   showWind: boolean;
 }
 
+export interface HourlyForecastItem {
+  timeIso: string;
+  hourLabel: string;
+  tempC: number;
+  precipitationProb: number;
+  condition: WeatherCondition;
+  conditionLabel: string;
+  isDay: boolean;
+}
+
 export interface DailyForecastItem {
   dateIso: string;
   dayLabel: string;
@@ -339,6 +360,7 @@ export interface WeatherPayload {
   sunriseMinutes: number;
   sunsetMinutes: number;
   cityTimeMinutes: number;
+  hourly?: HourlyForecastItem[];
   daily?: DailyForecastItem[];
 }
 

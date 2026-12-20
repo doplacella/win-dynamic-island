@@ -103,7 +103,7 @@ export const BatteryExpandedCard: React.FC<BatteryExpandedCardProps> = ({
           }
         }}
         title="Scorri la rotellina per regolare la luminosità dello schermo"
-        className="mt-2 rounded-xl border wdi-accent-border bg-white/60 p-2 dark:bg-zinc-900/60"
+        className="mt-2.5 border-t wdi-accent-divider pt-2"
       >
         <div className="flex items-center justify-between text-[9.5px]">
           <div className="flex items-center gap-1 font-semibold">

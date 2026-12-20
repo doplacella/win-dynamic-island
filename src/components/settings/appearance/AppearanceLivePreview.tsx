@@ -148,14 +148,18 @@ export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
                 <stop
                   offset="0%"
                   stopColor={prevVis.liquidRimColors.start}
-                  stopOpacity={prevVis.isDarkSurface ? "0.08" : "0.14"}
+                  stopOpacity={prevVis.isDarkSurface ? "0.06" : "0.14"}
                 />
                 <stop
                   offset="48%"
                   stopColor={prevVis.liquidRimColors.mid}
-                  stopOpacity={prevVis.isDarkSurface ? "0.55" : "0.58"}
+                  stopOpacity={prevVis.isDarkSurface ? "0.42" : "0.56"}
                 />
-                <stop offset="100%" stopColor={prevVis.liquidRimColors.end} stopOpacity="1" />
+                <stop
+                  offset="100%"
+                  stopColor={prevVis.liquidRimColors.end}
+                  stopOpacity={prevVis.isDarkSurface ? "0.86" : "0.96"}
+                />
               </linearGradient>
             )}
             {(appearance.glassEffects ?? true) && prevVis.fillOpacity > 0.04 && (
@@ -228,9 +232,9 @@ export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
             <path
               d={strokeD}
               fill="none"
-              strokeWidth="2"
+              strokeWidth="1.9"
               stroke="url(#wdi-prev-liquid-stroke)"
-              strokeOpacity={prevVis.strokeOpacity * 0.24}
+              strokeOpacity={prevVis.strokeOpacity * (prevVis.isDarkSurface ? 0.16 : 0.22)}
               strokeLinecap="round"
               className="transition-colors duration-200"
             />
@@ -238,9 +242,9 @@ export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
           <path
             d={strokeD}
             fill="none"
-            strokeWidth={prevVis.isLiquidGlass ? "1.1" : "1.05"}
+            strokeWidth={prevVis.isLiquidGlass ? "1" : "0.95"}
             stroke={prevVis.isLiquidGlass ? "url(#wdi-prev-liquid-stroke)" : "url(#wdi-prev-stroke-fade)"}
-            strokeOpacity={prevVis.strokeOpacity}
+            strokeOpacity={prevVis.isDarkSurface ? prevVis.strokeOpacity * 0.78 : prevVis.strokeOpacity}
             strokeLinecap="round"
             className="transition-colors duration-200"
           />

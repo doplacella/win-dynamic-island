@@ -8,6 +8,7 @@ import type {
   ClipboardStatePayload,
   CompactIndicatorsPreferences,
   ContactsPreferences,
+  DashboardPreferences,
   DetectedMediaApp,
   DrivePreferences,
   DropShelfPreferences,
@@ -209,5 +210,7 @@ export interface SettingsSectionsContext {
   resetNetworkSession: () => void;
   batteryPrefs: BatteryPreferences;
   updateBatteryPrefs: (patch: Partial<BatteryPreferences>) => void;
+  dashboardPrefs: DashboardPreferences;
+  updateDashboardPrefs: (patch: Partial<DashboardPreferences>) => void;
   handleSelectSection: (sec: SettingsSection) => void;
 }

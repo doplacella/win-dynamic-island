@@ -1,5 +1,6 @@
 import React from "react";
 import type { SettingsSectionsContext } from "./context";
+import { DashboardSettingsSection } from "./utilities/DashboardSettingsSection";
 import { ScreenshotSettingsSection } from "./utilities/ScreenshotSettingsSection";
 import { ClipboardDropShelfSettingsSection } from "./utilities/ClipboardDropShelfSettingsSection";
 import { FocusSettingsSection } from "./utilities/FocusSettingsSection";
@@ -13,6 +14,7 @@ export const UtilitiesSystemSettings: React.FC<{ ctx: SettingsSectionsContext }>
 }) => {
   return (
     <>
+      <DashboardSettingsSection ctx={ctx} />
       <ScreenshotSettingsSection ctx={ctx} />
       <ClipboardDropShelfSettingsSection ctx={ctx} />
       <FocusSettingsSection ctx={ctx} />

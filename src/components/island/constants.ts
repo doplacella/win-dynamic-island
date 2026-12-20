@@ -42,6 +42,9 @@ export function getPluginTabWidth(
 ): number {
   let baseWidth: number;
   switch (pluginId) {
+    case "dashboard":
+      baseWidth = 680;
+      break;
     case "drive":
       baseWidth = 496;
       break;
@@ -58,10 +61,10 @@ export function getPluginTabWidth(
       baseWidth = 436;
       break;
     case "calendar":
-      baseWidth = 496;
+      baseWidth = 560;
       break;
     case "weather":
-      baseWidth = 480;
+      baseWidth = 560;
       break;
     case "screenshot":
       baseWidth = 496;
@@ -79,7 +82,7 @@ export function getPluginTabWidth(
       baseWidth = 476;
       break;
     case "sysmon":
-      baseWidth = 432;
+      baseWidth = 520;
       break;
     default:
       baseWidth = 360;

@@ -5,6 +5,7 @@ interface WeatherShaderCanvasProps {
   condition: WeatherCondition;
   isDay: boolean;
   animationsEnabled?: boolean;
+  roundedClassName?: string;
 }
 
 const VERT_SRC = `#version 300 es
@@ -225,6 +226,7 @@ export const WeatherShaderCanvas: React.FC<WeatherShaderCanvasProps> = ({
   condition,
   isDay,
   animationsEnabled = true,
+  roundedClassName = "rounded-xl",
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const glCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -720,7 +722,7 @@ export const WeatherShaderCanvas: React.FC<WeatherShaderCanvasProps> = ({
     <div
       ref={containerRef}
       aria-hidden="true"
-      className={`pointer-events-none absolute inset-0 overflow-hidden rounded-xl ${
+      className={`pointer-events-none absolute inset-0 overflow-hidden ${roundedClassName} ${
         webglFailed ? fallbackGradientClass : ""
       }`}
     >

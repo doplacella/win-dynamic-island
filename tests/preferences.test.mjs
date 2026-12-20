@@ -15,7 +15,7 @@ const {
 } = prefsCore;
 
 test("DEFAULT_PLUGINS and storage keys are unique and well-formed", () => {
-  assert.equal(DEFAULT_PLUGINS.length, 14);
+  assert.equal(DEFAULT_PLUGINS.length, 15);
   const ids = DEFAULT_PLUGINS.map((p) => p.id);
   assert.equal(new Set(ids).size, ids.length);
   for (const plugin of DEFAULT_PLUGINS) {

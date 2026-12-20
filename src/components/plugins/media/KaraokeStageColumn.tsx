@@ -19,10 +19,10 @@ const ActiveKaraokeLineContent: React.FC<{
 }> = ({ line, effectivePosMs, highlightMode, fontSize }) => {
   const sizeClass =
     fontSize === "lg"
-      ? "text-[13.5px]"
+      ? "text-[15.5px] tracking-[-0.01em]"
       : fontSize === "sm"
-      ? "text-[11px]"
-      : "text-[12px]";
+      ? "text-[12.5px] tracking-[-0.005em]"
+      : "text-[14px] tracking-[-0.01em]";
 
   if (line.words && line.words.length > 0 && highlightMode === "fill") {
     return (
@@ -223,7 +223,12 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
       )}
       {hasKaraokeTarget && (
       <div className="relative z-10 mb-1 flex items-center justify-between gap-1">
-        <div className="flex items-center gap-1 min-w-0">
+        <div className="flex min-w-0 items-center gap-1.5">
+          {activeLyrics.lines.length > 0 && (
+            <span className="text-[8px] font-bold uppercase tracking-[0.14em] opacity-45">
+              LYRICS
+            </span>
+          )}
           {activeLyrics.status === "synced" && !activeLyrics.instrumental && (
             <span className="rounded bg-emerald-500/20 px-1 py-0.2 text-[7.5px] font-extrabold text-emerald-700 dark:text-emerald-300">
               SYNC
@@ -377,9 +382,9 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
         <div
           style={{
             WebkitMaskImage:
-              "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.82) 18%, black 34%, black 66%, rgba(0,0,0,0.82) 82%, transparent 100%)",
+              "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.72) 18%, black 36%, black 64%, rgba(0,0,0,0.72) 82%, transparent 100%)",
             maskImage:
-              "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.82) 18%, black 34%, black 66%, rgba(0,0,0,0.82) 82%, transparent 100%)",
+              "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.72) 18%, black 36%, black 64%, rgba(0,0,0,0.72) 82%, transparent 100%)",
           }}
           className="relative z-10 flex h-[132px] w-full flex-col items-center justify-center overflow-hidden px-1 text-center select-none"
         >
@@ -468,9 +473,9 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
                   : isCurrent
                   ? 1
                   : distance === 1
-                  ? 0.56
-                  : 0.26;
-                const targetScale = isCurrent ? 1 : distance === 1 ? 0.94 : 0.88;
+                  ? 0.46
+                  : 0.20;
+                const targetScale = isCurrent ? 1 : distance === 1 ? 0.90 : 0.84;
 
                 return (
                   <motion.div

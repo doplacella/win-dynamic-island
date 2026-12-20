@@ -203,7 +203,7 @@ fn build_notch_polygon_local_gdi_points(
     let bot_r_target_logical = if bottom_radius_logical > 0.0 {
         bottom_radius_logical as f32
     } else {
-        20.0
+        28.0
     };
     let inner_w_logical = inner_w / s;
     let max_br_logical = (inner_w_logical * 0.35).min((h_logical - wing_h_logical).max(0.0));
@@ -1094,7 +1094,7 @@ mod tests {
         assert_eq!(ultra_pts.iter().map(|p| p.y).min().unwrap(), 0);
         assert!((24..=26).contains(&ultra_pts.iter().map(|p| p.y).max().unwrap()));
 
-        let collapsed_pts = build_notch_polygon_local_gdi_points(600, 54, 26.0, 20.0, 1.5).unwrap();
+        let collapsed_pts = build_notch_polygon_local_gdi_points(600, 54, 26.0, 28.0, 1.5).unwrap();
         assert!(collapsed_pts.len() >= 20);
         assert_eq!(collapsed_pts.iter().map(|p| p.y).min().unwrap(), 0);
         assert!(collapsed_pts.iter().map(|p| p.x).min().unwrap() >= 1);
@@ -1102,7 +1102,7 @@ mod tests {
         assert!((52..=53).contains(&collapsed_pts.iter().map(|p| p.y).max().unwrap()));
 
         // Pannello espanso (136px logici a 1.0x)
-        let expanded_pts = build_notch_polygon_local_gdi_points(512, 136, 26.0, 20.0, 1.0).unwrap();
+        let expanded_pts = build_notch_polygon_local_gdi_points(512, 136, 26.0, 28.0, 1.0).unwrap();
         assert!(expanded_pts.len() >= 40);
         assert_eq!(expanded_pts.iter().map(|p| p.y).min().unwrap(), 0);
         assert!((134..=136).contains(&expanded_pts.iter().map(|p| p.y).max().unwrap()));

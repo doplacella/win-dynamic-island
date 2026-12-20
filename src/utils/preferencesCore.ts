@@ -6,6 +6,7 @@ import {
   ClipboardPreferences,
   CompactIndicatorsPreferences,
   ContactsPreferences,
+  DashboardPreferences,
   DrivePreferences,
   DropShelfPreferences,
   FileToolsPreferences,
@@ -25,6 +26,7 @@ import {
 } from "../types/plugins";
 
 export const DEFAULT_PLUGINS: PluginConfig[] = [
+  { id: "dashboard", label: "Dashboard", enabled: true },
   { id: "spotlight", label: "Ricerca Spotlight", enabled: true },
   { id: "media", label: "Media Control (SMTC)", enabled: true },
   { id: "volume", label: "Controlli Volume", enabled: true },
@@ -63,7 +65,16 @@ export const VOLUME_PREFS_KEY = "wdi_volume_prefs";
 export const POMODORO_PREFS_KEY = "wdi_pomodoro_prefs";
 export const WHATSAPP_PREFS_KEY = "wdi_whatsapp_prefs";
 export const CONTACTS_PREFS_KEY = "wdi_contacts_prefs_v1";
+export const DASHBOARD_PREFS_KEY = "wdi_dashboard_prefs";
 export const QUICKACTIONS_PREFS_KEY = "wdi_quickactions_prefs";
+
+export const DEFAULT_DASHBOARD_PREFS: DashboardPreferences = {
+  activeProfile: "work",
+  workStartHour: 9,
+  workEndHour: 18,
+  personalStartHour: 8,
+  personalEndHour: 23,
+};
 
 export const DEFAULT_BAR_BEHAVIOR_PREFS: BarBehaviorPreferences = {
   maxVisibleBarIcons: 0,

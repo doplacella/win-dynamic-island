@@ -2,6 +2,7 @@ import React from "react";
 import { motion } from "motion/react";
 import type { PluginId } from "../../types/plugins";
 import type { getContentMotionProps } from "../../utils/motionPresets";
+import { DashboardExpandedCard } from "../plugins/DashboardWidget";
 import { MediaExpandedCard } from "../plugins/MediaWidget";
 import { SystemTelemetryExpandedCard } from "../plugins/SystemTelemetryWidget";
 import { VolumeExpandedCard } from "../plugins/VolumeWidget";
@@ -21,6 +22,7 @@ export interface IslandExpandedPanelProps {
   activePlugin: PluginId;
   contentMotion: ReturnType<typeof getContentMotionProps>;
   setExpandedInnerEl: (el: HTMLDivElement | null) => void;
+  dashboardProps: React.ComponentProps<typeof DashboardExpandedCard>;
   mediaProps: React.ComponentProps<typeof MediaExpandedCard>;
   spotlightProps: React.ComponentProps<typeof SpotlightExpandedCard>;
   volumeProps: React.ComponentProps<typeof VolumeExpandedCard>;
@@ -41,6 +43,7 @@ export const IslandExpandedPanel: React.FC<IslandExpandedPanelProps> = ({
   activePlugin,
   contentMotion,
   setExpandedInnerEl,
+  dashboardProps,
   mediaProps,
   spotlightProps,
   volumeProps,
@@ -67,6 +70,7 @@ export const IslandExpandedPanel: React.FC<IslandExpandedPanelProps> = ({
     >
       <div className="mb-2 h-px w-full bg-black/10 dark:bg-white/10" />
 
+      {activePlugin === "dashboard" && <DashboardExpandedCard {...dashboardProps} />}
       {activePlugin === "media" && <MediaExpandedCard {...mediaProps} />}
       {activePlugin === "spotlight" && <SpotlightExpandedCard {...spotlightProps} />}
       {activePlugin === "volume" && <VolumeExpandedCard {...volumeProps} />}

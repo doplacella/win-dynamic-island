@@ -31,6 +31,12 @@ function formatShortDate(dateIso: string): string {
   return dateIso;
 }
 
+function formatHourShort(hourLabel: string, idx: number): string {
+  if (idx === 0) return "Ora";
+  const hh = hourLabel.split(":")[0];
+  return hh || hourLabel;
+}
+
 const WeatherIcon: React.FC<{
   condition: WeatherCondition;
   isDay: boolean;
@@ -151,17 +157,19 @@ export const WeatherCompact: React.FC<{
   );
 };
 
-// Sfondo dinamico della sezione sinistra in base alle condizioni meteo attuali
+// Sfondo dinamico full-bleed in base alle condizioni meteo attuali
 const WeatherConditionBackdrop: React.FC<{
   condition: WeatherCondition;
   isDay: boolean;
   dynamicCanvasEffects?: boolean;
   animationsEnabled?: boolean;
+  roundedClassName?: string;
 }> = ({
   condition,
   isDay,
   dynamicCanvasEffects = true,
   animationsEnabled = true,
+  roundedClassName = "rounded-[20px]",
 }) => {
   if (dynamicCanvasEffects) {
     return (
@@ -169,17 +177,20 @@ const WeatherConditionBackdrop: React.FC<{
         condition={condition}
         isDay={isDay}
         animationsEnabled={animationsEnabled}
+        roundedClassName={roundedClassName}
       />
     );
   }
 
   if (condition === "clear" && isDay) {
     return (
-      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl bg-gradient-to-br from-sky-400/28 via-amber-300/22 to-orange-400/28 dark:from-sky-500/25 dark:via-amber-500/20 dark:to-orange-500/22">
+      <div
+        className={`pointer-events-none absolute inset-0 overflow-hidden ${roundedClassName} bg-gradient-to-br from-sky-400/28 via-amber-300/22 to-orange-400/28 dark:from-sky-500/25 dark:via-amber-500/20 dark:to-orange-500/22`}
+      >
         <motion.div
           animate={{ scale: [1, 1.16, 1], opacity: [0.55, 0.85, 0.55] }}
           transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute -top-6 -right-6 h-24 w-24 rounded-full bg-amber-400/35 blur-xl"
+          className="absolute -top-6 -right-6 h-28 w-28 rounded-full bg-amber-400/35 blur-2xl"
         />
       </div>
     );
@@ -187,12 +198,15 @@ const WeatherConditionBackdrop: React.FC<{
 
   if (condition === "clear" && !isDay) {
     return (
-      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl bg-gradient-to-br from-indigo-950/75 via-slate-900/70 to-blue-950/75">
+      <div
+        className={`pointer-events-none absolute inset-0 overflow-hidden ${roundedClassName} bg-gradient-to-br from-indigo-950/82 via-slate-900/78 to-blue-950/82`}
+      >
         {[
-          { top: "18%", left: "22%", delay: 0 },
-          { top: "30%", left: "68%", delay: 0.9 },
-          { top: "62%", left: "78%", delay: 1.7 },
-          { top: "72%", left: "34%", delay: 0.5 },
+          { top: "18%", left: "16%", delay: 0 },
+          { top: "28%", left: "66%", delay: 0.9 },
+          { top: "22%", left: "82%", delay: 1.4 },
+          { top: "58%", left: "74%", delay: 1.7 },
+          { top: "70%", left: "28%", delay: 0.5 },
         ].map((st, idx) => (
           <motion.span
             key={idx}
@@ -214,20 +228,20 @@ const WeatherConditionBackdrop: React.FC<{
   if (condition === "rain" || condition === "storm") {
     return (
       <div
-        className={`pointer-events-none absolute inset-0 overflow-hidden rounded-xl ${
+        className={`pointer-events-none absolute inset-0 overflow-hidden ${roundedClassName} ${
           condition === "storm"
-            ? "bg-gradient-to-br from-slate-800/55 via-purple-950/45 to-slate-900/60"
+            ? "bg-gradient-to-br from-slate-800/60 via-purple-950/50 to-slate-900/65"
             : "bg-gradient-to-br from-slate-500/28 via-sky-700/25 to-blue-900/30"
         }`}
       >
-        {[14, 32, 52, 70, 86].map((leftPct, idx) => (
+        {[10, 26, 44, 62, 78, 90].map((leftPct, idx) => (
           <motion.span
             key={idx}
-            animate={{ y: [-18, 128], opacity: [0, 0.75, 0] }}
+            animate={{ y: [-18, 190], opacity: [0, 0.72, 0] }}
             transition={{
               duration: 1.05 + (idx % 3) * 0.2,
               repeat: Infinity,
-              delay: idx * 0.22,
+              delay: idx * 0.2,
               ease: "linear",
             }}
             style={{ left: `${leftPct}%`, top: 0 }}
@@ -236,9 +250,9 @@ const WeatherConditionBackdrop: React.FC<{
         ))}
         {condition === "storm" && (
           <motion.div
-            animate={{ opacity: [0, 0, 0.35, 0, 0.2, 0] }}
+            animate={{ opacity: [0, 0, 0.3, 0, 0.16, 0] }}
             transition={{ duration: 4.2, repeat: Infinity, ease: "easeInOut" }}
-            className="absolute inset-0 bg-amber-200/30"
+            className="absolute inset-0 bg-amber-200/25"
           />
         )}
       </div>
@@ -247,19 +261,21 @@ const WeatherConditionBackdrop: React.FC<{
 
   if (condition === "snow") {
     return (
-      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl bg-gradient-to-br from-sky-300/30 via-cyan-200/22 to-indigo-300/28 dark:from-sky-900/45 dark:via-cyan-900/35 dark:to-indigo-950/45">
-        {[16, 38, 60, 80].map((leftPct, idx) => (
+      <div
+        className={`pointer-events-none absolute inset-0 overflow-hidden ${roundedClassName} bg-gradient-to-br from-sky-300/30 via-cyan-200/22 to-indigo-300/28 dark:from-sky-900/45 dark:via-cyan-900/35 dark:to-indigo-950/45`}
+      >
+        {[12, 30, 50, 68, 86].map((leftPct, idx) => (
           <motion.span
             key={idx}
             animate={{
-              y: [-10, 122],
-              x: [0, idx % 2 === 0 ? 6 : -6, 0],
+              y: [-10, 185],
+              x: [0, idx % 2 === 0 ? 7 : -7, 0],
               opacity: [0, 0.9, 0],
             }}
             transition={{
               duration: 2.8 + idx * 0.35,
               repeat: Infinity,
-              delay: idx * 0.45,
+              delay: idx * 0.4,
               ease: "easeInOut",
             }}
             style={{ left: `${leftPct}%`, top: 0 }}
@@ -273,89 +289,45 @@ const WeatherConditionBackdrop: React.FC<{
   // Nuvoloso / Poco nuvoloso / Nebbia
   return (
     <div
-      className={`pointer-events-none absolute inset-0 overflow-hidden rounded-xl ${
+      className={`pointer-events-none absolute inset-0 overflow-hidden ${roundedClassName} ${
         condition === "partly-cloudy" && isDay
-          ? "bg-gradient-to-br from-sky-400/24 via-slate-300/22 to-amber-300/20 dark:from-sky-900/35 dark:via-slate-800/45 dark:to-amber-900/20"
+          ? "bg-gradient-to-br from-sky-400/26 via-slate-300/20 to-amber-300/22 dark:from-sky-900/40 dark:via-slate-800/45 dark:to-amber-900/22"
           : "bg-gradient-to-br from-slate-400/25 via-zinc-400/20 to-slate-500/28 dark:from-slate-800/55 dark:via-zinc-800/50 dark:to-slate-900/60"
       }`}
     >
       <motion.div
-        animate={{ x: [-12, 14, -12] }}
+        animate={{ x: [-14, 18, -14] }}
         transition={{ duration: 7.5, repeat: Infinity, ease: "easeInOut" }}
-        className="absolute -top-3 left-2 h-14 w-28 rounded-full bg-white/25 blur-lg dark:bg-white/10"
+        className="absolute -top-4 left-6 h-16 w-44 rounded-full bg-white/25 blur-xl dark:bg-white/10"
       />
       <motion.div
-        animate={{ x: [12, -10, 12] }}
+        animate={{ x: [14, -14, 14] }}
         transition={{ duration: 9, repeat: Infinity, ease: "easeInOut" }}
-        className="absolute bottom-1 right-1 h-12 w-24 rounded-full bg-white/20 blur-lg dark:bg-white/8"
+        className="absolute bottom-2 right-8 h-14 w-36 rounded-full bg-white/20 blur-xl dark:bg-white/8"
       />
     </div>
   );
 };
 
-interface DayPhaseStyle {
-  label: string;
-  gradientClass: string;
-  isNightSky: boolean;
-}
-
-function resolveTimeOfDayStyle(
+function resolveDayPhaseLabel(
   nowMins: number,
   sunriseMins: number,
   sunsetMins: number
-): DayPhaseStyle {
+): string {
   const dawnStart = Math.max(0, sunriseMins - 45);
   const dawnEnd = sunriseMins + 45;
   const duskStart = Math.max(0, sunsetMins - 45);
   const duskEnd = Math.min(1439, sunsetMins + 45);
   const solarNoon = Math.round((sunriseMins + sunsetMins) / 2);
 
-  if (nowMins >= dawnStart && nowMins <= dawnEnd) {
-    return {
-      label: "Alba",
-      gradientClass:
-        "bg-gradient-to-br from-[#2d1e46] via-[#a34e6d] to-[#f4a261] text-white",
-      isNightSky: false,
-    };
-  }
-  if (nowMins > dawnEnd && nowMins < solarNoon - 45) {
-    return {
-      label: "Mattina",
-      gradientClass:
-        "bg-gradient-to-br from-[#1b6ca8] via-[#4ea8de] to-[#90e0ef] text-white",
-      isNightSky: false,
-    };
-  }
-  if (nowMins >= solarNoon - 45 && nowMins < duskStart) {
-    return {
-      label: "Pomeriggio",
-      gradientClass:
-        "bg-gradient-to-br from-[#0284c7] via-[#38bdf8] to-[#7dd3fc] text-white",
-      isNightSky: false,
-    };
-  }
-  if (nowMins >= duskStart && nowMins <= duskEnd) {
-    return {
-      label: "Tramonto",
-      gradientClass:
-        "bg-gradient-to-br from-[#231942] via-[#be4b66] to-[#f77f00] text-white",
-      isNightSky: false,
-    };
-  }
+  if (nowMins >= dawnStart && nowMins <= dawnEnd) return "Alba";
+  if (nowMins > dawnEnd && nowMins < solarNoon - 45) return "Mattina";
+  if (nowMins >= solarNoon - 45 && nowMins < duskStart) return "Pomeriggio";
+  if (nowMins >= duskStart && nowMins <= duskEnd) return "Tramonto";
   if (nowMins > duskEnd && nowMins <= Math.min(1439, duskEnd + 55)) {
-    return {
-      label: "Crepuscolo",
-      gradientClass:
-        "bg-gradient-to-br from-[#121636] via-[#27295c] to-[#4a306d] text-white",
-      isNightSky: true,
-    };
+    return "Crepuscolo";
   }
-  return {
-    label: "Notte",
-    gradientClass:
-      "bg-gradient-to-br from-[#070b1e] via-[#10183b] to-[#1b2252] text-white",
-    isNightSky: true,
-  };
+  return "Notte";
 }
 
 interface WeatherExpandedCardProps {
@@ -379,22 +351,26 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
 }) => {
   const [viewMode, setViewMode] = useState<"today" | "7days">("today");
   const savedCities = (prefs.savedCities ?? []).slice(0, 3);
+  const hourlyList = (weather?.hourly ?? []).slice(0, 12);
   const dailyList = (weather?.daily ?? []).slice(0, 7);
-  const hasFooterItems =
-    prefs.showMinMax || prefs.showHumidity || prefs.showWind;
 
   const condition = weather?.condition ?? "partly-cloudy";
   const isDay = weather?.isDay ?? true;
-  const isNightClearLeft = condition === "clear" && !isDay;
+  const isNightClear = condition === "clear" && !isDay;
 
   const sunriseMins = weather?.sunriseMinutes ?? 6 * 60 + 30;
   const sunsetMins = weather?.sunsetMinutes ?? 18 * 60 + 30;
   const nowMins = weather?.cityTimeMinutes ?? 12 * 60;
 
-  const dayPhase = useMemo(
-    () => resolveTimeOfDayStyle(nowMins, sunriseMins, sunsetMins),
+  const dayPhaseLabel = useMemo(
+    () => resolveDayPhaseLabel(nowMins, sunriseMins, sunsetMins),
     [nowMins, sunriseMins, sunsetMins]
   );
+
+  const currentPrecipProb = useMemo(() => {
+    if (hourlyList.length === 0) return null;
+    return Math.round(hourlyList[0].precipitationProb);
+  }, [hourlyList]);
 
   const weekTempRange = useMemo(() => {
     if (dailyList.length === 0) {
@@ -405,38 +381,36 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
     return { min, span: Math.max(1, max - min) };
   }, [dailyList]);
 
-  // Calcolo posizione del Sole lungo l'arco diurno (0 = Alba a sinistra, 0.5 = Zenit, 1 = Tramonto a destra)
+  // Mini arco solare compatto integrato nell'hero (preserva Alba -> Tramonto senza spezzare la card)
   const sunArcGeometry = useMemo(() => {
     const daySpan = Math.max(60, sunsetMins - sunriseMins);
     const isSunAboveHorizon = nowMins >= sunriseMins && nowMins <= sunsetMins;
-
-    // Parametro t in [0..1] lungo l'arco superiore
     const t = isSunAboveHorizon
       ? (nowMins - sunriseMins) / daySpan
       : nowMins < sunriseMins
       ? 0
       : 1;
 
-    // Coordinate SVG su viewBox 0 0 180 76
-    // Arco semicircolare da (20, 62) a (160, 62) con vertice a (90, 14)
-    const cx = 90;
-    const cy = 62;
-    const rx = 70;
-    const ry = 48;
-    const theta = Math.PI * (1 - t); // PI -> 0
+    const cx = 42;
+    const cy = 24;
+    const rx = 32;
+    const ry = 18;
+    const theta = Math.PI * (1 - t);
     const sunX = cx + rx * Math.cos(theta);
     const sunY = cy - ry * Math.sin(theta);
 
-    // Arco percorso dall'alba fino alla posizione attuale del sole
-    const steps = 24;
+    const steps = 18;
     const maxStep = Math.max(1, Math.round(t * steps));
     const pathPts: string[] = [];
     for (let s = 0; s <= maxStep; s++) {
       const frac = (s / steps) * t;
       const a = Math.PI * (1 - frac);
-      const px = (cx + rx * Math.cos(a)).toFixed(1);
-      const py = (cy - ry * Math.sin(a)).toFixed(1);
-      pathPts.push(`${s === 0 ? "M" : "L"} ${px} ${py}`);
+      pathPts.push(
+        `${s === 0 ? "M" : "L"} ${(cx + rx * Math.cos(a)).toFixed(1)} ${(
+          cy -
+          ry * Math.sin(a)
+        ).toFixed(1)}`
+      );
     }
 
     return {
@@ -449,7 +423,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
     };
   }, [nowMins, sunriseMins, sunsetMins]);
 
-  const headerBtnClass = isNightClearLeft
+  const subtleBtnClass = isNightClear
     ? "bg-white/15 text-white hover:bg-white/25"
     : "bg-black/10 text-zinc-900 hover:bg-black/15 dark:bg-white/15 dark:text-white dark:hover:bg-white/25";
 
@@ -466,9 +440,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
               type="button"
               onClick={() => onSelectCity(cityName)}
               className={`rounded-md px-1.5 py-0.2 text-[8px] font-bold transition cursor-pointer ${
-                active
-                  ? "wdi-accent-solid shadow-2xs"
-                  : headerBtnClass
+                active ? "wdi-accent-solid shadow-2xs" : subtleBtnClass
               }`}
             >
               {cityName}
@@ -478,46 +450,53 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
       </div>
     ) : null;
 
-  if (viewMode === "7days") {
-    return (
-      <div onClick={(e) => e.stopPropagation()}>
-        <div
-          className={`relative flex min-w-0 flex-col overflow-hidden rounded-xl border border-black/10 p-2.5 dark:border-white/12 ${
-            isNightClearLeft ? "text-white" : "text-zinc-950 dark:text-white"
+  const panelShellClass = `relative flex min-w-0 flex-col overflow-hidden rounded-[20px] p-3 ${
+    isNightClear ? "text-white" : "text-zinc-950 dark:text-white"
+  }`;
+
+  const readabilityScrimClass = isNightClear
+    ? "pointer-events-none absolute inset-0 rounded-[20px] bg-gradient-to-b from-slate-950/10 via-slate-950/24 to-slate-950/42"
+    : "pointer-events-none absolute inset-0 rounded-[20px] bg-gradient-to-b from-white/14 via-white/24 to-white/38 dark:from-slate-950/10 dark:via-slate-950/24 dark:to-slate-950/42";
+
+  const headerBar = (isSevenDays: boolean) => (
+    <div className="relative z-10 flex items-center justify-between gap-2">
+      <div className="flex min-w-0 items-center gap-1.5">
+        <span className="truncate text-[11px] font-bold tracking-tight">
+          {weather ? weather.city : "Meteo..."}
+        </span>
+        <span
+          className={`shrink-0 rounded-full px-1.5 py-0.2 text-[8px] font-bold uppercase tracking-wide ${
+            isNightClear
+              ? "bg-white/15 text-indigo-100"
+              : "bg-black/10 text-zinc-700 dark:bg-white/14 dark:text-zinc-200"
           }`}
         >
-          <WeatherConditionBackdrop condition={condition} isDay={isDay} dynamicCanvasEffects={dynamicCanvasEffects} animationsEnabled={animationsEnabled} />
+          {isSevenDays ? "7 giorni" : dayPhaseLabel}
+        </span>
+      </div>
 
-          {/* Intestazione previsioni 7 giorni */}
-          <div className="relative z-10 flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-1.5">
-              <span
-                className={`truncate text-[9.5px] font-bold uppercase tracking-wider ${
-                  isNightClearLeft
-                    ? "text-indigo-200"
-                    : "text-zinc-800 dark:text-zinc-200"
-                }`}
-              >
-                {weather ? weather.city : "Meteo..."}
-              </span>
-              <span
-                className={`shrink-0 rounded px-1.5 py-0.2 text-[8px] font-bold uppercase tracking-wide ${
-                  isNightClearLeft
-                    ? "bg-white/15 text-indigo-100"
-                    : "bg-black/10 text-zinc-700 dark:bg-white/15 dark:text-zinc-200"
-                }`}
-              >
-                7 giorni
-              </span>
-            </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <div
+          title={`Durata luce diurna: ${sunArcGeometry.daylightText}`}
+          className="flex items-center gap-1.5 text-[8.5px] font-semibold tabular-nums opacity-80"
+        >
+          <span>↑ {weather?.sunrise ?? "06:30"}</span>
+          <span>↓ {weather?.sunset ?? "18:30"}</span>
+        </div>
 
-            <div className="flex shrink-0 items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setViewMode("today")}
-                title="Torna al meteo di oggi"
-                className={`flex items-center gap-1 rounded-lg px-2 py-0.5 text-[9px] font-bold transition cursor-pointer ${headerBtnClass}`}
-              >
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setViewMode(isSevenDays ? "today" : "7days")}
+            title={
+              isSevenDays
+                ? "Torna al meteo di oggi e alle prossime 12 ore"
+                : "Mostra previsioni a 7 giorni"
+            }
+            className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[8.5px] font-bold transition cursor-pointer ${subtleBtnClass}`}
+          >
+            {isSevenDays ? (
+              <>
                 <svg
                   className="h-2.5 w-2.5"
                   fill="none"
@@ -532,48 +511,83 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
                   />
                 </svg>
                 <span>Oggi</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onRefresh}
-                title="Aggiorna meteo"
-                className={`rounded-full p-1 opacity-80 transition hover:opacity-100 cursor-pointer ${
-                  isNightClearLeft
-                    ? "hover:bg-white/15"
-                    : "hover:bg-black/10 dark:hover:bg-white/15"
-                }`}
-              >
+              </>
+            ) : (
+              <>
                 <svg
-                  className="h-3 w-3"
+                  className="h-2.5 w-2.5"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="2"
+                  strokeWidth="2.2"
                   viewBox="0 0 24 24"
                 >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0 0 19.95 13M18.36 5.64A9 9 0 0 0 4.05 11"
-                  />
+                  <rect x="3" y="4" width="18" height="18" rx="2" />
+                  <path strokeLinecap="round" d="M16 2v4M8 2v4M3 10h18" />
                 </svg>
-              </button>
-            </div>
-          </div>
+                <span>7 giorni</span>
+              </>
+            )}
+          </button>
 
+          <button
+            type="button"
+            onClick={onRefresh}
+            title="Aggiorna meteo"
+            aria-label="Aggiorna meteo"
+            className={`rounded-full p-1 opacity-80 transition hover:opacity-100 cursor-pointer ${
+              isNightClear
+                ? "hover:bg-white/15"
+                : "hover:bg-black/10 dark:hover:bg-white/15"
+            }`}
+          >
+            <svg
+              className="h-3 w-3"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0 0 19.95 13M18.36 5.64A9 9 0 0 0 4.05 11"
+              />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  if (viewMode === "7days") {
+    return (
+      <div onClick={(e) => e.stopPropagation()}>
+        <div className={panelShellClass}>
+          <WeatherConditionBackdrop
+            condition={condition}
+            isDay={isDay}
+            dynamicCanvasEffects={dynamicCanvasEffects}
+            animationsEnabled={animationsEnabled}
+            roundedClassName="rounded-[20px]"
+          />
+          <div aria-hidden="true" className={readabilityScrimClass} />
+
+          {headerBar(true)}
           {cityChips}
 
-          {/* Elenco previsioni a 7 giorni con barra termica relativa */}
           {dailyList.length === 0 ? (
             <div className="relative z-10 my-4 rounded-xl border border-dashed border-current/20 px-3 py-4 text-center text-[10px] font-medium opacity-80">
               Previsioni a 7 giorni non ancora disponibili. Premi Aggiorna.
             </div>
           ) : (
-            <div className="relative z-10 mt-2 space-y-1">
+            <div className="relative z-10 mt-2.5 divide-y divide-current/10">
               {dailyList.map((d, idx) => {
                 const startPct = Math.max(
                   0,
-                  Math.min(100, ((d.minTempC - weekTempRange.min) / weekTempRange.span) * 100)
+                  Math.min(
+                    100,
+                    ((d.minTempC - weekTempRange.min) / weekTempRange.span) * 100
+                  )
                 );
                 const rawWidthPct =
                   ((d.maxTempC - d.minTempC) / weekTempRange.span) * 100;
@@ -582,17 +596,11 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
                 return (
                   <div
                     key={d.dateIso}
-                    className={`flex items-center gap-1.5 rounded-lg px-2 py-1 text-[9.5px] ${
-                      isNightClearLeft
-                        ? idx === 0
-                          ? "bg-white/18"
-                          : "bg-white/10"
-                        : idx === 0
-                        ? "bg-black/10 dark:bg-white/14"
-                        : "bg-black/[0.05] dark:bg-white/[0.08]"
+                    className={`flex items-center gap-2 px-1 py-1 text-[9.5px] ${
+                      idx === 0 ? "font-semibold" : ""
                     }`}
                   >
-                    <div className="flex w-[80px] shrink-0 items-baseline gap-1 truncate">
+                    <div className="flex w-[86px] shrink-0 items-baseline gap-1 truncate">
                       <span
                         className={`truncate ${
                           idx === 0 ? "font-extrabold" : "font-bold"
@@ -609,6 +617,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
                       condition={d.condition}
                       isDay
                       style={iconStyle}
+                      animated={false}
                       className="h-5 w-5 shrink-0"
                     />
 
@@ -621,10 +630,10 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
                     </span>
 
                     <div
-                      className={`relative h-1.5 w-16 shrink-0 overflow-hidden rounded-full ${
-                        isNightClearLeft
-                          ? "bg-white/15"
-                          : "bg-black/12 dark:bg-white/15"
+                      className={`relative h-[4px] w-20 shrink-0 overflow-hidden rounded-full ${
+                        isNightClear
+                          ? "bg-white/18"
+                          : "bg-black/14 dark:bg-white/16"
                       }`}
                     >
                       <div
@@ -650,261 +659,231 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
   }
 
   return (
-    <div
-      onClick={(e) => e.stopPropagation()}
-      className="grid grid-cols-2 items-stretch gap-2.5"
-    >
-      {/* SEZIONE DI SINISTRA: Informazioni meteo attuali + sfondo dinamico condizioni meteo */}
-      <div
-        className={`relative flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border border-black/10 p-2.5 dark:border-white/12 ${
-          isNightClearLeft
-            ? "text-white"
-            : "text-zinc-950 dark:text-white"
-        }`}
-      >
-        <WeatherConditionBackdrop condition={condition} isDay={isDay} dynamicCanvasEffects={dynamicCanvasEffects} animationsEnabled={animationsEnabled} />
+    <div onClick={(e) => e.stopPropagation()}>
+      <div className={panelShellClass}>
+        <WeatherConditionBackdrop
+          condition={condition}
+          isDay={isDay}
+          dynamicCanvasEffects={dynamicCanvasEffects}
+          animationsEnabled={animationsEnabled}
+          roundedClassName="rounded-[20px]"
+        />
+        <div aria-hidden="true" className={readabilityScrimClass} />
 
-        {/* Intestazione città + pulsante 7 giorni + aggiorna */}
-        <div className="relative z-10 flex items-center justify-between gap-1">
-          <span
-            className={`truncate text-[9.5px] font-bold uppercase tracking-wider ${
-              isNightClearLeft
-                ? "text-indigo-200"
-                : "text-zinc-800 dark:text-zinc-200"
-            }`}
-          >
-            {weather ? weather.city : "Meteo..."}
-          </span>
-
-          <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setViewMode("7days")}
-              title="Mostra previsioni a 7 giorni"
-              className={`flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[8.5px] font-bold transition cursor-pointer ${headerBtnClass}`}
-            >
-              <svg
-                className="h-2.5 w-2.5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                viewBox="0 0 24 24"
-              >
-                <rect x="3" y="4" width="18" height="18" rx="2" />
-                <path strokeLinecap="round" d="M16 2v4M8 2v4M3 10h18" />
-              </svg>
-              <span>7 giorni</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onRefresh}
-              title="Aggiorna meteo"
-              className={`rounded-full p-1 opacity-75 transition hover:opacity-100 cursor-pointer ${
-                isNightClearLeft
-                  ? "hover:bg-white/15"
-                  : "hover:bg-black/10 dark:hover:bg-white/15"
-              }`}
-            >
-              <svg
-                className="h-3 w-3"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0 0 19.95 13M18.36 5.64A9 9 0 0 0 4.05 11"
-                />
-              </svg>
-            </button>
-          </div>
-        </div>
-
+        {headerBar(false)}
         {cityChips}
 
-        {/* Temperatura principale + icona + descrizione */}
-        <div className="relative z-10 my-1.5 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-2xl font-extrabold leading-none tracking-tight tabular-nums">
-              {weather
-                ? `${formatTemp(weather.tempC, prefs.unit)}°${prefs.unit}`
-                : "--°"}
-            </div>
-            <div className="mt-1 truncate text-[10.5px] font-semibold opacity-85">
-              {weather ? weather.conditionLabel : "Open-Meteo"}
-            </div>
-          </div>
-
-          {weather && (
-            <WeatherConditionGraphic
-              condition={weather.condition}
-              isDay={weather.isDay}
-              style={iconStyle}
-              className={`${
-                iconStyle === "meteocons" ? "h-10 w-10" : "h-9 w-9"
-              } shrink-0 drop-shadow-sm`}
-            />
-          )}
-        </div>
-
-        {/* Dettagli inferiori (Max/Min, Umidità, Vento) */}
-        {hasFooterItems && (
-          <div className="relative z-10 flex items-center justify-between gap-1 border-t border-current/15 pt-1.5 text-[9.5px] font-semibold tabular-nums opacity-85">
-            {prefs.showMinMax && (
-              <span>
-                {weather
-                  ? `↑${formatTemp(weather.maxTempC, prefs.unit)}° ↓${formatTemp(
-                      weather.minTempC,
-                      prefs.unit
-                    )}°`
-                  : "↑--° ↓--°"}
-              </span>
-            )}
-            {(prefs.showHumidity || prefs.showWind) && weather && (
-              <span>
-                {prefs.showHumidity ? `💧${weather.humidity}%` : ""}
-                {prefs.showHumidity && prefs.showWind ? " · " : ""}
-                {prefs.showWind ? `💨${Math.round(weather.windKmh)}km/h` : ""}
-              </span>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* SEZIONE DI DESTRA: Arco diurno Alba/Tramonto + sfondo dinamico momento del giorno */}
-      <div
-        className={`relative flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border border-white/15 p-2.5 shadow-inner ${dayPhase.gradientClass}`}
-      >
-        {/* Stelle notturne sottili quando il momento del giorno è Notte / Crepuscolo */}
-        {dayPhase.isNightSky && (
-          <div className="pointer-events-none absolute inset-0">
-            {[
-              { top: "18%", left: "16%" },
-              { top: "24%", left: "78%" },
-              { top: "40%", left: "48%" },
-              { top: "14%", left: "54%" },
-            ].map((s, i) => (
-              <span
-                key={i}
-                style={{ top: s.top, left: s.left }}
-                className="absolute h-1 w-1 rounded-full bg-white/65"
-              />
-            ))}
-          </div>
-        )}
-
-        {/* Intestazione fase del giorno e ora locale */}
-        <div className="relative z-10 flex items-center justify-between text-[9.5px] font-bold">
-          <span className="uppercase tracking-wider text-white/90">
-            {dayPhase.label}
-          </span>
-          <span className="rounded bg-black/20 px-1.5 py-0.2 tabular-nums text-white/95 backdrop-blur-xs">
-            {weather?.updatedAt ?? "--:--"}
-          </span>
-        </div>
-
-        {/* Grafico SVG Arco Diurno Alba -> Tramonto */}
-        <div className="relative z-10 my-0.5 flex items-center justify-center">
-          <svg viewBox="0 0 180 74" className="h-[68px] w-full overflow-visible">
-            <defs>
-              <radialGradient id="sunHaloGrad" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#fde047" stopOpacity="0.85" />
-                <stop offset="100%" stopColor="#fde047" stopOpacity="0" />
-              </radialGradient>
-            </defs>
-
-            {/* Linea dell'orizzonte */}
-            <line
-              x1="10"
-              y1="62"
-              x2="170"
-              y2="62"
-              stroke="rgba(255,255,255,0.35)"
-              strokeWidth="1"
-              strokeDasharray="3 3"
-            />
-
-            {/* Arco completo Alba -> Tramonto (traccia base) */}
-            <path
-              d="M 20 62 A 70 48 0 0 1 160 62"
-              fill="none"
-              stroke="rgba(255,255,255,0.28)"
-              strokeWidth="2"
-              strokeLinecap="round"
-            />
-
-            {/* Arco percorso dall'alba fino all'ora attuale */}
-            {sunArcGeometry.isSunAboveHorizon && sunArcGeometry.t > 0.01 && (
-              <path
-                d={sunArcGeometry.traversedPath}
-                fill="none"
-                stroke="#fde047"
-                strokeWidth="2.5"
-                strokeLinecap="round"
+        {/* HERO: temperatura + condizione a sinistra, metriche e arco solare a destra */}
+        <div className="relative z-10 mt-2.5 flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            {weather && (
+              <WeatherConditionGraphic
+                condition={weather.condition}
+                isDay={weather.isDay}
+                style={iconStyle}
+                className={`${
+                  iconStyle === "meteocons" ? "h-12 w-12" : "h-11 w-11"
+                } shrink-0 drop-shadow-sm`}
               />
             )}
+            <div className="min-w-0">
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-[32px] font-extrabold leading-none tracking-tight tabular-nums">
+                  {weather
+                    ? `${formatTemp(weather.tempC, prefs.unit)}°${prefs.unit}`
+                    : "--°"}
+                </span>
+                {weather && (
+                  <span className="truncate text-[9.5px] font-semibold opacity-70 tabular-nums">
+                    Percepita {formatTemp(weather.apparentTempC, prefs.unit)}°
+                  </span>
+                )}
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[10px] font-semibold opacity-85">
+                <span>{weather ? weather.conditionLabel : "Open-Meteo"}</span>
+                {prefs.showMinMax && weather && (
+                  <span className="tabular-nums opacity-85">
+                    Max {formatTemp(weather.maxTempC, prefs.unit)}° · Min{" "}
+                    {formatTemp(weather.minTempC, prefs.unit)}°
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
 
-            {/* Punti di Alba (sinistra) e Tramonto (destra) sull'orizzonte */}
-            <circle cx="20" cy="62" r="2.5" fill="rgba(255,255,255,0.85)" />
-            <circle cx="160" cy="62" r="2.5" fill="rgba(255,255,255,0.85)" />
-
-            {/* Astro attivo: Sole lungo l'arco diurno oppure Luna sotto/sull'orizzonte di notte */}
-            {sunArcGeometry.isSunAboveHorizon ? (
-              <g>
-                <circle
-                  cx={sunArcGeometry.sunX}
-                  cy={sunArcGeometry.sunY}
-                  r="11"
-                  fill="url(#sunHaloGrad)"
-                />
-                <circle
-                  cx={sunArcGeometry.sunX}
-                  cy={sunArcGeometry.sunY}
-                  r="4.8"
-                  fill="#fef08a"
-                  stroke="#ffffff"
-                  strokeWidth="1.2"
-                />
-              </g>
-            ) : (
-              <g>
-                <circle
-                  cx="90"
-                  cy="34"
-                  r="9"
-                  fill="rgba(199, 210, 254, 0.18)"
+          <div className="flex shrink-0 items-center gap-3">
+            {/* Mini arco solare compatto (preserva vista giorno/notte) */}
+            <div
+              title={`Alba ${weather?.sunrise ?? "06:30"} · Tramonto ${weather?.sunset ?? "18:30"} (${sunArcGeometry.daylightText})`}
+              className="flex flex-col items-center"
+            >
+              <svg viewBox="0 0 84 30" className="h-[28px] w-[72px] overflow-visible">
+                <line
+                  x1="6"
+                  y1="24"
+                  x2="78"
+                  y2="24"
+                  stroke="currentColor"
+                  strokeOpacity="0.25"
+                  strokeWidth="1"
+                  strokeDasharray="2.5 2.5"
                 />
                 <path
-                  d="M 93 28.5 A 6 6 0 1 0 95.5 38.5 A 4.8 4.8 0 1 1 93 28.5 Z"
-                  fill="#e0e7ff"
+                  d="M 10 24 A 32 18 0 0 1 74 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeOpacity="0.25"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
                 />
-              </g>
-            )}
-          </svg>
+                {sunArcGeometry.isSunAboveHorizon && sunArcGeometry.t > 0.01 && (
+                  <path
+                    d={sunArcGeometry.traversedPath}
+                    fill="none"
+                    stroke="#f59e0b"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  />
+                )}
+                {sunArcGeometry.isSunAboveHorizon ? (
+                  <circle
+                    cx={sunArcGeometry.sunX}
+                    cy={sunArcGeometry.sunY}
+                    r="3.2"
+                    fill="#fde047"
+                    stroke="#ffffff"
+                    strokeWidth="1"
+                  />
+                ) : (
+                  <path
+                    d="M 44 10.5 A 4.2 4.2 0 1 0 46 17.5 A 3.4 3.4 0 1 1 44 10.5 Z"
+                    fill="currentColor"
+                    fillOpacity="0.82"
+                  />
+                )}
+              </svg>
+              <span className="mt-0.5 text-[7.5px] font-bold tabular-nums opacity-65">
+                {sunArcGeometry.daylightText}
+              </span>
+            </div>
+
+            {/* Stack metriche borderless */}
+            {(prefs.showWind || prefs.showHumidity || currentPrecipProb !== null) &&
+              weather && (
+                <div className="flex flex-col items-end gap-0.5 text-[9.5px] font-bold tabular-nums opacity-90">
+                  {prefs.showWind && (
+                    <span className="flex items-center gap-1" title="Vento">
+                      <svg
+                        className="h-2.5 w-2.5 opacity-75"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.1"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          d="M9.6 4.6A2 2 0 1 1 11 8H2m10.6 11.4A2 2 0 1 0 14 16H2m15.7-8.3A2.5 2.5 0 1 1 19.5 12H2"
+                        />
+                      </svg>
+                      <span>{Math.round(weather.windKmh)} km/h</span>
+                    </span>
+                  )}
+                  {currentPrecipProb !== null && (
+                    <span
+                      className="flex items-center gap-1"
+                      title="Probabilità di precipitazioni nell'ora corrente"
+                    >
+                      <svg
+                        className="h-2.5 w-2.5 text-sky-600 dark:text-sky-300"
+                        fill="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+                      </svg>
+                      <span>{currentPrecipProb}%</span>
+                    </span>
+                  )}
+                  {prefs.showHumidity && (
+                    <span className="flex items-center gap-1" title="Umidità relativa">
+                      <svg
+                        className="h-2.5 w-2.5 opacity-75"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.1"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          d="M3 12c2-2.5 4-2.5 6 0s4 2.5 6 0 4-2.5 6 0"
+                        />
+                      </svg>
+                      <span>{weather.humidity}%</span>
+                    </span>
+                  )}
+                </div>
+              )}
+          </div>
         </div>
 
-        {/* Footer orari Alba e Tramonto */}
-        <div className="relative z-10 flex items-center justify-between border-t border-white/20 pt-1 text-[9.5px] font-bold tabular-nums text-white">
-          <div className="flex flex-col items-start leading-tight">
-            <span className="text-[8px] font-semibold uppercase text-white/75">
-              Alba
-            </span>
-            <span>{weather?.sunrise ?? "06:30"}</span>
-          </div>
-
-          <span className="rounded-full bg-black/20 px-1.5 py-0.5 text-[8.5px] font-semibold text-white/90">
-            {sunArcGeometry.daylightText}
-          </span>
-
-          <div className="flex flex-col items-end leading-tight">
-            <span className="text-[8px] font-semibold uppercase text-white/75">
-              Tramonto
-            </span>
-            <span>{weather?.sunset ?? "18:30"}</span>
-          </div>
+        {/* Striscia oraria prossime 12 ore */}
+        <div className="relative z-10 mt-3 border-t border-current/12 pt-2">
+          {hourlyList.length === 0 ? (
+            <div className="py-1.5 text-center text-[9.5px] font-medium opacity-70">
+              Previsioni orarie in aggiornamento...
+            </div>
+          ) : (
+            <div className="grid grid-cols-12 gap-0.5 text-center">
+              {hourlyList.map((item, idx) => {
+                const showRain = item.precipitationProb > 0;
+                return (
+                  <div
+                    key={item.timeIso}
+                    title={`${item.hourLabel} · ${item.conditionLabel} · ${formatTemp(item.tempC, prefs.unit)}°${prefs.unit}${
+                      showRain ? ` · Pioggia ${item.precipitationProb}%` : ""
+                    }`}
+                    className={`flex min-w-0 flex-col items-center gap-0.5 rounded-lg py-1 ${
+                      idx === 0
+                        ? isNightClear
+                          ? "bg-white/14"
+                          : "bg-black/[0.07] dark:bg-white/[0.11]"
+                        : ""
+                    }`}
+                  >
+                    <span
+                      className={`text-[8px] tabular-nums leading-none ${
+                        idx === 0 ? "font-extrabold" : "font-semibold opacity-65"
+                      }`}
+                    >
+                      {formatHourShort(item.hourLabel, idx)}
+                    </span>
+                    <WeatherConditionGraphic
+                      condition={item.condition}
+                      isDay={item.isDay}
+                      style={iconStyle}
+                      animated={false}
+                      className={`${
+                        iconStyle === "meteocons" ? "h-5 w-5" : "h-4 w-4"
+                      } shrink-0`}
+                    />
+                    <span className="text-[9px] font-bold tabular-nums leading-none">
+                      {formatTemp(item.tempC, prefs.unit)}°
+                    </span>
+                    <span
+                      className={`text-[7.5px] font-bold tabular-nums leading-none ${
+                        showRain
+                          ? isNightClear
+                            ? "text-sky-300"
+                            : "text-sky-700 dark:text-sky-300"
+                          : "opacity-0"
+                      }`}
+                    >
+                      {item.precipitationProb}%
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -6,6 +6,10 @@ export type SettingsSection = SystemSectionId | PluginId;
 
 export const WIDGET_GROUPS: { title: string; ids: PluginId[] }[] = [
   {
+    title: "Panoramica",
+    ids: ["dashboard"],
+  },
+  {
     title: "Multimedia & Audio",
     ids: ["media", "volume"],
   },
@@ -77,6 +81,15 @@ export const SidebarStaticPluginIcon: React.FC<{
 }> = ({ id, className }) => {
   const cls = className ?? "h-4 w-4 shrink-0 text-current";
   switch (id) {
+    case "dashboard":
+      return (
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">
+          <rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2" fill="currentColor" fillOpacity="0.14" />
+          <rect x="13" y="3.5" width="7.5" height="5" rx="1.8" />
+          <rect x="3.5" y="13" width="7.5" height="7.5" rx="2" />
+          <rect x="13" y="10.5" width="7.5" height="10" rx="2" />
+        </svg>
+      );
     case "media":
       return (
         <svg className={cls} fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24">

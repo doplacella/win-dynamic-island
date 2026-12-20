@@ -127,16 +127,14 @@ export const NetworkExpandedCard: React.FC<NetworkExpandedCardProps> = ({
         </div>
       </div>
 
-      {/* Velocità Download & Upload con Sparkline Live */}
-      <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-        <div className="rounded-xl border wdi-accent-card px-2.5 py-1.5">
-          <div className="flex items-center justify-between text-[9px] font-semibold opacity-75">
-            <span className="flex items-center gap-1">
-              <span className="text-emerald-500 font-bold">↓</span>
-              <span>Download</span>
-            </span>
+      {/* Velocità Download & Upload con Sparkline Live (borderless) */}
+      <div className="mt-2.5 grid grid-cols-2 gap-4">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1 text-[9.5px] font-medium opacity-65">
+            <span className="font-bold text-emerald-500">↓</span>
+            <span>Download</span>
           </div>
-          <div className="mt-0.5 text-xs font-bold tabular-nums">
+          <div className="mt-0.5 text-[15px] font-extrabold leading-tight tracking-tight tabular-nums text-zinc-950 dark:text-white">
             {network ? formatSpeed(network.downloadBytesPerSec) : "0 B/s"}
           </div>
           {dlHistory.length > 1 && (
@@ -148,14 +146,12 @@ export const NetworkExpandedCard: React.FC<NetworkExpandedCardProps> = ({
           )}
         </div>
 
-        <div className="rounded-xl border wdi-accent-card px-2.5 py-1.5">
-          <div className="flex items-center justify-between text-[9px] font-semibold opacity-75">
-            <span className="flex items-center gap-1">
-              <span className="wdi-accent-text font-bold">↑</span>
-              <span>Upload</span>
-            </span>
+        <div className="min-w-0 border-l wdi-accent-divider pl-4">
+          <div className="flex items-center gap-1 text-[9.5px] font-medium opacity-65">
+            <span className="wdi-accent-text font-bold">↑</span>
+            <span>Upload</span>
           </div>
-          <div className="mt-0.5 text-xs font-bold tabular-nums">
+          <div className="mt-0.5 text-[15px] font-extrabold leading-tight tracking-tight tabular-nums text-zinc-950 dark:text-white">
             {network ? formatSpeed(network.uploadBytesPerSec) : "0 B/s"}
           </div>
           {ulHistory.length > 1 && (

@@ -131,14 +131,18 @@ export const NotchBackdropSvg: React.FC<NotchBackdropSvgProps> = ({
               <stop
                 offset="0%"
                 stopColor={rimColors.start}
-                stopOpacity={surfaceVisuals.isDarkSurface ? "0.08" : "0.14"}
+                stopOpacity={surfaceVisuals.isDarkSurface ? "0.06" : "0.14"}
               />
               <stop
                 offset="48%"
                 stopColor={rimColors.mid}
-                stopOpacity={surfaceVisuals.isDarkSurface ? "0.55" : "0.58"}
+                stopOpacity={surfaceVisuals.isDarkSurface ? "0.42" : "0.56"}
               />
-              <stop offset="100%" stopColor={rimColors.end} stopOpacity="1" />
+              <stop
+                offset="100%"
+                stopColor={rimColors.end}
+                stopOpacity={surfaceVisuals.isDarkSurface ? "0.86" : "0.96"}
+              />
             </linearGradient>
             <radialGradient
               ref={notchRimGradRef}
@@ -285,16 +289,16 @@ export const NotchBackdropSvg: React.FC<NotchBackdropSvgProps> = ({
           fill="none"
           strokeWidth={isLiquid ? "1.15" : "0.9"}
           stroke="url(#wdi-notch-rim-grad)"
-          strokeOpacity={isLiquid ? Math.max(0.5, surfaceVisuals.fillOpacity) : surfaceVisuals.fillOpacity}
+          strokeOpacity={isLiquid ? Math.max(0.42, surfaceVisuals.fillOpacity * 0.85) : surfaceVisuals.fillOpacity * 0.85}
         />
       </g>
       {isLiquid && surfaceVisuals.liquidOuterRimColor && (
         <path
           d={notchStrokePath}
           fill="none"
-          strokeWidth="2"
+          strokeWidth="1.9"
           stroke="url(#wdi-liquid-prismatic-stroke)"
-          strokeOpacity={surfaceVisuals.strokeOpacity * 0.24}
+          strokeOpacity={surfaceVisuals.strokeOpacity * (surfaceVisuals.isDarkSurface ? 0.16 : 0.22)}
           strokeLinecap="round"
           className="transition-colors duration-200"
         />
@@ -302,9 +306,9 @@ export const NotchBackdropSvg: React.FC<NotchBackdropSvgProps> = ({
       <path
         d={notchStrokePath}
         fill="none"
-        strokeWidth={isLiquid ? "1.1" : "1.05"}
+        strokeWidth={isLiquid ? "1" : "0.95"}
         stroke={isLiquid ? "url(#wdi-liquid-prismatic-stroke)" : "url(#wdi-notch-stroke-fade)"}
-        strokeOpacity={surfaceVisuals.strokeOpacity}
+        strokeOpacity={surfaceVisuals.isDarkSurface ? surfaceVisuals.strokeOpacity * 0.78 : surfaceVisuals.strokeOpacity}
         strokeLinecap="round"
         className="transition-colors duration-200"
       />

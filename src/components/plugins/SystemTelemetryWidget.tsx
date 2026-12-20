@@ -122,6 +122,9 @@ export const SystemTelemetryExpandedCard: React.FC<
           ramHistory={ramHistory}
           killError={killError}
           onTerminateProcess={onTerminateProcess}
+          network={network}
+          battery={battery}
+          onSelectTab={onSelectTab}
         />
       )}
 
