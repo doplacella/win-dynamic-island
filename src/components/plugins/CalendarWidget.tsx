@@ -1,5 +1,7 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, type Variants } from "motion/react";
 import { GlassSelect } from "../ui/GlassSelect";
+import { normalizeWheelDeltaY } from "../island/constants";
 import {
   CalendarEventItem,
   CalendarPreferences,
@@ -91,6 +93,30 @@ function parseTimeParts(ev: CalendarEventItem): { start: string; end: string } {
 const WEEKDAY_SHORT = ["LUN", "MAR", "MER", "GIO", "VEN", "SAB", "DOM"];
 const WEEKDAY_MED = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"];
 
+const CALENDAR_WHEEL_THRESHOLD = 36;
+const CALENDAR_WHEEL_COOLDOWN_MS = 230;
+const CALENDAR_EASE_SMOOTH: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
+function isInsideScrollableArea(
+  target: EventTarget | null,
+  root: HTMLElement | null
+): boolean {
+  if (!(target instanceof HTMLElement) || !root) return false;
+  if (target.closest("form, input, textarea, select")) return true;
+  let el: HTMLElement | null = target;
+  while (el && el !== root) {
+    const style = window.getComputedStyle(el);
+    if (
+      (style.overflowY === "auto" || style.overflowY === "scroll") &&
+      el.scrollHeight > el.clientHeight + 1
+    ) {
+      return true;
+    }
+    el = el.parentElement;
+  }
+  return false;
+}
+
 export const CalendarCompact: React.FC<{
   google: GoogleWorkspacePayload;
   prefs: CalendarPreferences;
@@ -131,6 +157,7 @@ interface CalendarExpandedCardProps {
   google: GoogleWorkspacePayload;
   prefs: CalendarPreferences;
   isSyncing?: boolean;
+  animationsEnabled?: boolean;
   onConnect: () => void;
   onRefresh: () => void;
   onSaveCredentialsAndConnect: (clientId: string, clientSecret: string) => void;
@@ -144,6 +171,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
   google,
   prefs,
   isSyncing = false,
+  animationsEnabled = true,
   onConnect,
   onRefresh,
   onSaveCredentialsAndConnect,
@@ -157,6 +185,11 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
   );
   const [calendarView, setCalendarView] = useState<"month" | "week">("month");
   const [cursorDate, setCursorDate] = useState<Date>(() => new Date());
+  const [navDirection, setNavDirection] = useState<1 | -1>(1);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const wheelAccumRef = useRef<number>(0);
+  const wheelCooldownUntilRef = useRef<number>(0);
+  const wheelResetTimerRef = useRef<number | null>(null);
   const [selectedIso, setSelectedIso] = useState<string>(() =>
     toLocalIsoDate(new Date())
   );
@@ -192,7 +225,12 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
       const nextIso = toLocalIsoDate(new Date());
       setTodayIso((prev) => (prev === nextIso ? prev : nextIso));
     }, 60000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      if (wheelResetTimerRef.current !== null) {
+        window.clearTimeout(wheelResetTimerRef.current);
+      }
+    };
   }, []);
 
   const isTodaySelected = selectedIso === todayIso;
@@ -300,7 +338,15 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
     );
   }, [cursorDate]);
 
+  const stepMonth = (delta: number) => {
+    setNavDirection(delta >= 0 ? 1 : -1);
+    setCursorDate(
+      (prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1)
+    );
+  };
+
   const stepWeek = (delta: number) => {
+    setNavDirection(delta >= 0 ? 1 : -1);
     setCursorDate(
       (prev) =>
         new Date(
@@ -314,11 +360,106 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
   const resetToToday = () => {
     const fresh = new Date();
     const iso = toLocalIsoDate(fresh);
+    setNavDirection(fresh.getTime() >= cursorDate.getTime() ? 1 : -1);
     setTodayIso(iso);
     setCursorDate(fresh);
     setSelectedIso(iso);
     setNewDateIso(iso);
   };
+
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (e.deltaY === 0) return;
+    if (isInsideScrollableArea(e.target, rootRef.current)) return;
+
+    e.stopPropagation();
+
+    const nowMs = Date.now();
+    const dy = normalizeWheelDeltaY(e);
+    if (dy === 0) return;
+
+    // Reset accumulatore se cambia direzione dello scroll
+    if (
+      (wheelAccumRef.current > 0 && dy < 0) ||
+      (wheelAccumRef.current < 0 && dy > 0)
+    ) {
+      wheelAccumRef.current = 0;
+    }
+
+    wheelAccumRef.current += dy;
+    if (wheelResetTimerRef.current !== null) {
+      window.clearTimeout(wheelResetTimerRef.current);
+    }
+    wheelResetTimerRef.current = window.setTimeout(() => {
+      wheelAccumRef.current = 0;
+      wheelResetTimerRef.current = null;
+    }, 160);
+
+    if (
+      Math.abs(wheelAccumRef.current) >= CALENDAR_WHEEL_THRESHOLD &&
+      nowMs >= wheelCooldownUntilRef.current
+    ) {
+      const dir: 1 | -1 = wheelAccumRef.current > 0 ? 1 : -1;
+      wheelAccumRef.current = 0;
+      wheelCooldownUntilRef.current = nowMs + CALENDAR_WHEEL_COOLDOWN_MS;
+      if (calendarView === "month") {
+        stepMonth(dir);
+      } else {
+        stepWeek(dir);
+      }
+    }
+  };
+
+  const periodKey =
+    calendarView === "month"
+      ? `month-${cursorDate.getFullYear()}-${cursorDate.getMonth()}`
+      : `week-${weekDays[0]?.iso ?? toLocalIsoDate(cursorDate)}`;
+  const monthTitleKey = `${cursorDate.getFullYear()}-${cursorDate.getMonth()}`;
+
+  const periodVariants = useMemo<Variants>(
+    () => ({
+      enter: (dir: number) =>
+        animationsEnabled ? { opacity: 0, y: dir * 16 } : { opacity: 1, y: 0 },
+      center: {
+        opacity: 1,
+        y: 0,
+        transition: animationsEnabled
+          ? { duration: 0.22, ease: CALENDAR_EASE_SMOOTH }
+          : { duration: 0 },
+      },
+      exit: (dir: number) =>
+        animationsEnabled
+          ? {
+              opacity: 0,
+              y: dir * -16,
+              transition: { duration: 0.12, ease: "easeIn" },
+            }
+          : { opacity: 0, y: 0, transition: { duration: 0 } },
+    }),
+    [animationsEnabled]
+  );
+
+  const titleVariants = useMemo<Variants>(
+    () => ({
+      enter: (dir: number) =>
+        animationsEnabled ? { opacity: 0, y: dir * 7 } : { opacity: 1, y: 0 },
+      center: {
+        opacity: 1,
+        y: 0,
+        transition: animationsEnabled
+          ? { duration: 0.18, ease: CALENDAR_EASE_SMOOTH }
+          : { duration: 0 },
+      },
+      exit: (dir: number) =>
+        animationsEnabled
+          ? {
+              opacity: 0,
+              y: dir * -7,
+              transition: { duration: 0.1, ease: "easeIn" },
+            }
+          : { opacity: 0, y: 0, transition: { duration: 0 } },
+    }),
+    [animationsEnabled]
+  );
 
   const handleSelectDate = (iso: string) => {
     setSelectedIso(iso);
@@ -475,6 +616,8 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
 
   return (
     <div
+      ref={rootRef}
+      onWheel={handleWheel}
       onClick={(e) => e.stopPropagation()}
       className="flex flex-col px-1.5 pb-1 pt-0.5"
     >
@@ -484,8 +627,20 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
           <span className="text-[14px] font-bold tracking-tight text-zinc-950 dark:text-white">
             Calendario
           </span>
-          <span className="truncate text-[13px] font-medium text-zinc-500 dark:text-zinc-400">
-            {monthTitle}
+          <span className="relative inline-flex overflow-hidden align-middle">
+            <AnimatePresence mode="wait" initial={false} custom={navDirection}>
+              <motion.span
+                key={monthTitleKey}
+                custom={navDirection}
+                variants={titleVariants}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                className="inline-block truncate text-[13px] font-medium text-zinc-500 dark:text-zinc-400"
+              >
+                {monthTitle}
+              </motion.span>
+            </AnimatePresence>
           </span>
           <button
             type="button"
@@ -666,9 +821,12 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                   <button
                     key={`${m.label}-${m.num}`}
                     type="button"
-                    onClick={() => setCursorDate(m.date)}
+                    onClick={() => {
+                      setNavDirection(m.offset >= 0 ? 1 : -1);
+                      setCursorDate(m.date);
+                    }}
                     title={`Vai a ${m.label} ${m.date.getFullYear()}`}
-                    className={`flex flex-col items-center leading-none transition cursor-pointer ${
+                    className={`flex flex-col items-center leading-none transition-all duration-200 ease-out cursor-pointer ${
                       m.active
                         ? "wdi-accent-text"
                         : "text-zinc-500 opacity-65 hover:opacity-100 dark:text-zinc-400"
@@ -703,45 +861,57 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                   ))}
                 </div>
 
-                <div className="mt-2 grid grid-cols-7 gap-y-2 text-center">
-                  {monthDays.map((cell) => {
-                    if (!cell.inMonth) {
-                      return (
-                        <div
-                          key={cell.iso}
-                          aria-hidden="true"
-                          className="h-7.5"
-                        />
-                      );
-                    }
-                    const isToday = cell.iso === todayIso;
-                    const isSelected = cell.iso === selectedIso;
-                    const hasEvents = (eventsCountByDate.get(cell.iso) ?? 0) > 0;
+                <div className="mt-2 min-h-57 overflow-hidden px-0.5 pt-0.5 pb-1.5">
+                  <AnimatePresence mode="wait" initial={false} custom={navDirection}>
+                    <motion.div
+                      key={periodKey}
+                      custom={navDirection}
+                      variants={periodVariants}
+                      initial="enter"
+                      animate="center"
+                      exit="exit"
+                      className="grid grid-cols-7 gap-y-2 text-center"
+                    >
+                      {monthDays.map((cell) => {
+                        if (!cell.inMonth) {
+                          return (
+                            <div
+                              key={cell.iso}
+                              aria-hidden="true"
+                              className="h-7.5"
+                            />
+                          );
+                        }
+                        const isToday = cell.iso === todayIso;
+                        const isSelected = cell.iso === selectedIso;
+                        const hasEvents = (eventsCountByDate.get(cell.iso) ?? 0) > 0;
 
-                    return (
-                      <div
-                        key={cell.iso}
-                        className="relative flex h-7.5 items-center justify-center"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleSelectDate(cell.iso)}
-                          className={`flex h-7 w-7 items-center justify-center rounded-full text-[12px] tabular-nums transition cursor-pointer ${
-                            isSelected
-                              ? "bg-zinc-950 font-extrabold text-white shadow-xs dark:bg-white dark:text-zinc-950"
-                              : isToday
-                              ? "wdi-accent-text font-extrabold ring-1 ring-current/45 hover:bg-black/6 dark:hover:bg-white/10"
-                              : "font-semibold text-zinc-800 hover:bg-black/6 dark:text-zinc-100 dark:hover:bg-white/10"
-                          }`}
-                        >
-                          {cell.date.getDate()}
-                        </button>
-                        {hasEvents && (
-                          <span className="wdi-accent-bg pointer-events-none absolute -bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full" />
-                        )}
-                      </div>
-                    );
-                  })}
+                        return (
+                          <div
+                            key={cell.iso}
+                            className="relative flex h-7.5 items-center justify-center"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleSelectDate(cell.iso)}
+                              className={`flex h-7 w-7 items-center justify-center rounded-full text-[12px] tabular-nums transition cursor-pointer ${
+                                isSelected
+                                  ? "bg-zinc-950 font-extrabold text-white shadow-xs dark:bg-white dark:text-zinc-950"
+                                  : isToday
+                                  ? "wdi-accent-text font-extrabold ring-1 ring-current/45 hover:bg-black/6 dark:hover:bg-white/10"
+                                  : "font-semibold text-zinc-800 hover:bg-black/6 dark:text-zinc-100 dark:hover:bg-white/10"
+                              }`}
+                            >
+                              {cell.date.getDate()}
+                            </button>
+                            {hasEvents && (
+                              <span className="wdi-accent-bg pointer-events-none absolute -bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full" />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </motion.div>
+                  </AnimatePresence>
                 </div>
               </div>
             </div>
@@ -773,39 +943,51 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                 </button>
               </div>
 
-              <div className="grid grid-cols-7 gap-1 text-center">
-                {weekDays.map((day) => {
-                  const isToday = day.iso === todayIso;
-                  const isSelected = day.iso === selectedIso;
-                  const evCount = eventsCountByDate.get(day.iso) ?? 0;
+              <div className="overflow-hidden px-0.5 py-0.5">
+                <AnimatePresence mode="wait" initial={false} custom={navDirection}>
+                  <motion.div
+                    key={periodKey}
+                    custom={navDirection}
+                    variants={periodVariants}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    className="grid grid-cols-7 gap-1 text-center"
+                  >
+                    {weekDays.map((day) => {
+                      const isToday = day.iso === todayIso;
+                      const isSelected = day.iso === selectedIso;
+                      const evCount = eventsCountByDate.get(day.iso) ?? 0;
 
-                  return (
-                    <div
-                      key={day.iso}
-                      className="relative flex flex-col items-center gap-1.5 pb-1.5"
-                    >
-                      <span className="text-[8.5px] font-bold uppercase text-zinc-500 dark:text-zinc-400/80">
-                        {day.dayName}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleSelectDate(day.iso)}
-                        className={`flex h-7 w-7 items-center justify-center rounded-full text-[12px] tabular-nums transition cursor-pointer ${
-                          isSelected
-                            ? "bg-zinc-950 font-extrabold text-white shadow-xs dark:bg-white dark:text-zinc-950"
-                            : isToday
-                            ? "wdi-accent-text font-extrabold ring-1 ring-current/45 hover:bg-black/6 dark:hover:bg-white/10"
-                            : "font-semibold text-zinc-800 hover:bg-black/6 dark:text-zinc-100 dark:hover:bg-white/10"
-                        }`}
-                      >
-                        {day.date.getDate()}
-                      </button>
-                      {evCount > 0 && (
-                        <span className="wdi-accent-bg pointer-events-none absolute bottom-0 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full" />
-                      )}
-                    </div>
-                  );
-                })}
+                      return (
+                        <div
+                          key={day.iso}
+                          className="relative flex flex-col items-center gap-1.5 pb-1.5"
+                        >
+                          <span className="text-[8.5px] font-bold uppercase text-zinc-500 dark:text-zinc-400/80">
+                            {day.dayName}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleSelectDate(day.iso)}
+                            className={`flex h-7 w-7 items-center justify-center rounded-full text-[12px] tabular-nums transition cursor-pointer ${
+                              isSelected
+                                ? "bg-zinc-950 font-extrabold text-white shadow-xs dark:bg-white dark:text-zinc-950"
+                                : isToday
+                                ? "wdi-accent-text font-extrabold ring-1 ring-current/45 hover:bg-black/6 dark:hover:bg-white/10"
+                                : "font-semibold text-zinc-800 hover:bg-black/6 dark:text-zinc-100 dark:hover:bg-white/10"
+                            }`}
+                          >
+                            {day.date.getDate()}
+                          </button>
+                          {evCount > 0 && (
+                            <span className="wdi-accent-bg pointer-events-none absolute bottom-0 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full" />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </motion.div>
+                </AnimatePresence>
               </div>
 
               <div className="flex items-center justify-between px-1.5 text-[10px]">

@@ -1532,6 +1532,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     google.authenticated && google.hasGmailAccess
       ? google.unreadMailCount ?? 0
       : 0;
+  const gmailBadgeLabel =
+    gmailUnreadCount > 99 ? "99+" : gmailUnreadCount > 9 ? "9+" : String(gmailUnreadCount);
 
   const containerTransition = isCollapsingToUltra
     ? getUltraMorphTransition(appearancePrefs.animationsEnabled, "collapse")
@@ -1936,7 +1938,6 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                       clipboardCount={clipboard.items.length}
                       pendingNotesCount={pendingNotesCount}
                       whatsappUnreadCount={whatsapp.unreadCount}
-                      gmailUnreadCount={gmailUnreadCount}
                       dropshelfCount={dropShelf.items.length}
                       isDropTargetOver={isDragOverBar}
                       micInUse={meetings.micInUse}
@@ -2010,6 +2011,60 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                   d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"
                 />
               </svg>
+            </span>
+          </button>
+
+          {/* Icona busta Gmail / notifiche email non lette */}
+          <button
+            type="button"
+            title={
+              !google.authenticated
+                ? "Collega Google per leggere Gmail"
+                : !google.hasGmailAccess
+                ? "Permesso Gmail non attivo · Apri Impostazioni"
+                : gmailUnreadCount > 0
+                ? `${gmailUnreadCount} email non lette in Gmail · Clicca per aprire la posta`
+                : "Apri Gmail"
+            }
+            aria-label={
+              gmailUnreadCount > 0
+                ? `Gmail (${gmailUnreadCount} non lette)`
+                : "Apri Gmail"
+            }
+            onMouseEnter={() => {
+              clearCloseTimer();
+              setHoveredPlugin(null);
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!google.authenticated || !google.hasGmailAccess) {
+                openSettings("pills");
+                return;
+              }
+              openUrl("https://mail.google.com");
+            }}
+            className="wdi-icon-chip group relative flex h-7 w-7 items-center justify-center rounded-full text-zinc-900 transition-all cursor-pointer hover:bg-black/10 dark:text-white dark:hover:bg-white/15"
+          >
+            <span className="wdi-icon-glyph relative flex items-center justify-center">
+              <svg
+                className="wdi-group-hover-accent h-4 w-4 transition-colors duration-200"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.85"
+                viewBox="0 0 24 24"
+              >
+                <rect x="2.5" y="4.5" width="19" height="15" rx="2.5" />
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="m21.5 7.5-9.5 6-9.5-6"
+                />
+              </svg>
+              {gmailUnreadCount > 0 && (
+                <span className="absolute -top-1.5 -right-2 flex h-[13px] min-w-[13px] items-center justify-center rounded-full bg-rose-500 px-[2.5px] text-[7px] font-extrabold leading-none text-white ring-1 ring-white/85 dark:ring-zinc-900">
+                  {gmailBadgeLabel}
+                </span>
+              )}
             </span>
           </button>
 
@@ -2092,7 +2147,6 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 clipboardCount: clipboard.items.length,
                 pendingNotesCount,
                 whatsappUnreadCount: whatsapp.unreadCount,
-                gmailUnreadCount,
                 dropshelfCount: dropShelf.items.length,
                 isDropTargetOver: isDragOverBar,
                 micInUse: meetings.micInUse,
@@ -2253,6 +2307,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 google,
                 prefs: calendarPrefs,
                 isSyncing: isGoogleSyncing,
+                animationsEnabled: appearancePrefs.animationsEnabled,
                 onConnect: connectGoogle,
                 onRefresh: refreshGoogle,
                 onSaveCredentialsAndConnect: saveCredentialsAndConnect,

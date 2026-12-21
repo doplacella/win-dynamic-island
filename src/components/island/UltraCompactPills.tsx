@@ -332,7 +332,7 @@ export const UltraGooglePills: React.FC<{
             openUrl("https://mail.google.com");
           }}
           title={`${unreadCount} email non lette in Gmail · Clicca per aprire la casella`}
-          className="mx-[3px] flex h-4.5 shrink-0 items-center gap-1 rounded-full bg-amber-500/20 px-1.5 text-[9.5px] font-bold tabular-nums text-amber-800 transition hover:bg-amber-500/30 dark:text-amber-200 cursor-pointer"
+          className="mx-[3px] flex h-4.5 shrink-0 items-center gap-1 rounded-full bg-black/8 px-1.5 text-[9.5px] font-bold tabular-nums text-zinc-900 transition hover:bg-black/14 dark:bg-white/12 dark:text-zinc-100 dark:hover:bg-white/18 cursor-pointer"
         >
           <svg
             className="h-2.5 w-2.5 shrink-0"

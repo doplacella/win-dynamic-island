@@ -94,7 +94,7 @@ export const PillsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
           connectGoogle();
         }
       }}
-      className="rounded-lg bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 hover:bg-amber-500/25 dark:text-amber-300 cursor-pointer"
+      className="rounded-lg bg-black/6 px-2 py-0.5 text-[10px] font-bold text-zinc-800 hover:bg-black/10 dark:bg-white/10 dark:text-zinc-200 dark:hover:bg-white/15 cursor-pointer"
     >
       Connetti Google
     </button>
@@ -105,13 +105,13 @@ export const PillsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
         setEditingOauth(false);
         setShowGoogleModal(true);
       }}
-      className="rounded-lg bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 hover:bg-amber-500/25 dark:text-amber-300 cursor-pointer"
+      className="rounded-lg bg-black/6 px-2 py-0.5 text-[10px] font-bold text-zinc-800 hover:bg-black/10 dark:bg-white/10 dark:text-zinc-200 dark:hover:bg-white/15 cursor-pointer"
     >
       Ricollega per Gmail
     </button>
   ) : (
     <span className="rounded-lg bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-      Attivo · {google.unreadMailCount ?? 0} non lette
+      Attivo
     </span>
   );
 
@@ -182,7 +182,7 @@ export const PillsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
                   );
                 case "mail":
                   return (
-                    <span key={id} className="shrink-0 rounded-full bg-amber-500/25 px-1.5 py-0.5 text-amber-200">
+                    <span key={id} className="shrink-0 rounded-full bg-white/15 px-1.5 py-0.5 text-zinc-100">
                       ✉ 3
                     </span>
                   );
@@ -266,7 +266,7 @@ export const PillsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
                   </div>
                   <p className="mt-0.5 text-[11px] opacity-60">{item.desc}</p>
                   {item.key === "showUnreadMail" && google.authenticated && google.gmailError && (
-                    <p className="mt-1 text-[10.5px] font-medium text-amber-700 dark:text-amber-300">
+                    <p className="mt-1 text-[10.5px] font-medium text-rose-600 dark:text-rose-300">
                       {google.gmailError}
                     </p>
                   )}
