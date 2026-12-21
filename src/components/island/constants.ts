@@ -22,9 +22,8 @@ export const ULTRA_EXIT_LEAD_MS = 140;
 export const ULTRA_PILL_GAP_PX = 6;
 export const ULTRA_EDGE_PAD_PX = 9; // + 3px di margine esterno della prima/ultima pillola = 12px visivi
 
-// Larghezze omogenee per evitare micro-spostamenti orizzontali nel passaggio tra pannelli
+// Larghezza omogenea per tutti i pannelli (incluso Media con viste Player | Radio)
 export const UNIFIED_PANEL_WIDTH = 620;
-export const MEDIA_TRIPLE_PANEL_WIDTH = 860;
 
 export type UltraSlotRefFn = (el: HTMLElement | null) => void;
 
@@ -40,17 +39,11 @@ export function normalizeWheelDeltaY(e: React.WheelEvent): number {
 }
 
 export function getPluginTabWidth(
-  pluginId: PluginId,
-  mediaPrefs: Pick<MediaPreferences, "showLyrics" | "showRadio">,
+  _pluginId: PluginId,
+  _mediaPrefs: Pick<MediaPreferences, "showLyrics" | "showRadio">,
   maxInnerWidth?: number
 ): number {
-  let baseWidth = UNIFIED_PANEL_WIDTH;
-  if (pluginId === "media") {
-    const showR = mediaPrefs.showRadio ?? true;
-    const showL = mediaPrefs.showLyrics;
-    baseWidth = showL && showR ? MEDIA_TRIPLE_PANEL_WIDTH : UNIFIED_PANEL_WIDTH;
-  }
-
+  const baseWidth = UNIFIED_PANEL_WIDTH;
   if (maxInnerWidth !== undefined && Number.isFinite(maxInnerWidth) && maxInnerWidth > 0) {
     return Math.min(baseWidth, Math.max(260, Math.floor(maxInnerWidth)));
   }

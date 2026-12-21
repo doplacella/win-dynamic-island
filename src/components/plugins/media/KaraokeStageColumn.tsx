@@ -390,7 +390,7 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
         >
           {!hasKaraokeTarget ? (
             <span className="text-[10.5px] font-medium text-zinc-600 dark:text-zinc-300">
-              Avvia un brano o una radio per il Karaoke
+              Avvia un brano per il Karaoke
             </span>
           ) : activeLyrics.status === "loading" ||
             (showingRadioInLeftCard &&

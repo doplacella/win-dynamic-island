@@ -82,8 +82,8 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     summary:
       "Controlla la riproduzione multimediale, visualizza i testi sincronizzati e regola l'audio per singola applicazione.",
     steps: [
-      "Media Control (SMTC) mostra tre sezioni simmetriche: controlli player riproporzionati (copertina 64px, pulsanti 40/48/40px) centrati con toggle Karaoke e Web Radio impilati sul lato destro, senza titoli ridondanti (incluso supporto HLS .m3u8 tramite hls.js; selezione uscita audio nel widget Volume), palco Karaoke sincronizzato al centro ed elenco Web Radio italiane (icone maginetweb-arch/TVITALIA) a destra. Selezionando una radio in elenco, la riproduzione si sposta nel Player a sinistra (con pausa, stop, cambio stazione e volume) e il palco Karaoke centrale legge automaticamente titolo/artista trasmessi dallo stream (metadati ICY) mostrando il testo su LRCLIB; clicca su una strofa o usa −/+ per sincronizzare la diretta, oppure usa ✎ per cercare manualmente.",
-      "In Impostazioni → Media Control puoi scegliere quali lettori controllare, sincronizzare le icone TVITALIA e decidere quali stazioni radio lasciare nella tendina Media.",
+      "Media Control (SMTC) usa un pannello uniforme da 620px con selettore a pillola solo icone (Player | Radio) e apertura automatica sulla sorgente appena avviata: nella vista Player trovi il lettore SMTC (copertina 64px, controlli 48/56/48px, timeline piatta) affiancabile al palco Karaoke sincronizzato; nella vista Radio trovi la griglia delle stazioni italiane (MP3/AAC/OGG/HLS) senza controlli ridondanti: clicca una tile per avviare lo stream e clicca nuovamente la tile attiva per spegnerlo.",
+      "In Impostazioni → Media Control scegli i lettori SMTC e le opzioni Karaoke; nella sezione dedicata Impostazioni → Radio gestisci stazioni, URL stream, ordine delle tile e icone TVITALIA.",
       "Controlli Volume offre lo spettro audio in tempo reale, il cambio rapido del dispositivo di uscita e lo slider indipendente per ogni applicazione con audio attivo.",
     ],
     targetSection: "volume",

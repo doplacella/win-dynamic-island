@@ -21,7 +21,6 @@ import { FocusExpandedCard } from "../plugins/FocusWidget";
 export interface IslandExpandedPanelProps {
   activePlugin: PluginId;
   contentMotion: ReturnType<typeof getContentMotionProps>;
-  targetPanelWidth?: number;
   setExpandedInnerEl: (el: HTMLDivElement | null) => void;
   dashboardProps: React.ComponentProps<typeof DashboardExpandedCard>;
   mediaProps: React.ComponentProps<typeof MediaExpandedCard>;
@@ -43,7 +42,6 @@ export interface IslandExpandedPanelProps {
 export const IslandExpandedPanel: React.FC<IslandExpandedPanelProps> = ({
   activePlugin,
   contentMotion,
-  targetPanelWidth,
   setExpandedInnerEl,
   dashboardProps,
   mediaProps,
@@ -68,50 +66,25 @@ export const IslandExpandedPanel: React.FC<IslandExpandedPanelProps> = ({
       initial={contentMotion.initial}
       animate={contentMotion.animate}
       transition={contentMotion.transition}
-      style={
-        targetPanelWidth && Number.isFinite(targetPanelWidth)
-          ? { width: targetPanelWidth }
-          : undefined
-      }
       className="w-full px-3.5 pb-3.5 pt-0.5"
     >
       <div className="mb-2 h-px w-full bg-black/10 dark:bg-white/10" />
 
-      {activePlugin === "dashboard" && (
-        <DashboardExpandedCard {...dashboardProps} />
-      )}
+      {activePlugin === "dashboard" && <DashboardExpandedCard {...dashboardProps} />}
       {activePlugin === "media" && <MediaExpandedCard {...mediaProps} />}
-      {activePlugin === "spotlight" && (
-        <SpotlightExpandedCard {...spotlightProps} />
-      )}
+      {activePlugin === "spotlight" && <SpotlightExpandedCard {...spotlightProps} />}
       {activePlugin === "volume" && <VolumeExpandedCard {...volumeProps} />}
-      {activePlugin === "meetings" && (
-        <MeetingsExpandedCard {...meetingsProps} />
-      )}
-      {activePlugin === "calendar" && (
-        <CalendarExpandedCard {...calendarProps} />
-      )}
-      {activePlugin === "filetools" && (
-        <FileToolsExpandedCard {...fileToolsProps} />
-      )}
+      {activePlugin === "meetings" && <MeetingsExpandedCard {...meetingsProps} />}
+      {activePlugin === "calendar" && <CalendarExpandedCard {...calendarProps} />}
+      {activePlugin === "filetools" && <FileToolsExpandedCard {...fileToolsProps} />}
       {activePlugin === "drive" && <DriveExpandedCard {...driveProps} />}
-      {activePlugin === "screenshot" && (
-        <ScreenshotExpandedCard {...screenshotProps} />
-      )}
-      {activePlugin === "clipboard" && (
-        <ClipboardDropShelfExpandedCard {...clipboardProps} />
-      )}
+      {activePlugin === "screenshot" && <ScreenshotExpandedCard {...screenshotProps} />}
+      {activePlugin === "clipboard" && <ClipboardDropShelfExpandedCard {...clipboardProps} />}
       {activePlugin === "notes" && <FocusExpandedCard {...notesProps} />}
       {activePlugin === "weather" && <WeatherExpandedCard {...weatherProps} />}
-      {activePlugin === "whatsapp" && (
-        <ContactsExpandedCard {...contactsProps} />
-      )}
-      {activePlugin === "quickactions" && (
-        <QuickActionsExpandedCard {...quickActionsProps} />
-      )}
-      {activePlugin === "sysmon" && (
-        <SystemTelemetryExpandedCard {...telemetryProps} />
-      )}
+      {activePlugin === "whatsapp" && <ContactsExpandedCard {...contactsProps} />}
+      {activePlugin === "quickactions" && <QuickActionsExpandedCard {...quickActionsProps} />}
+      {activePlugin === "sysmon" && <SystemTelemetryExpandedCard {...telemetryProps} />}
     </motion.div>
   );
 };

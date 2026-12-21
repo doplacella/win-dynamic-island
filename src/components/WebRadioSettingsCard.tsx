@@ -2,12 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { WebRadioStation } from "../types/plugins";
 import { useWebRadio } from "../hooks/useWebRadio";
 import { StationIcon } from "./StationIcon";
-
-interface WebRadioSettingsCardProps {
-  showRadio: boolean;
-  onToggleShowRadio: () => void;
-  toggleSwitchRender: (checked: boolean) => React.ReactNode;
-}
+import { ToggleSwitch } from "./settings/shared";
 
 const ACCENT_PALETTE = [
   "#0054a6",
@@ -34,11 +29,7 @@ function makeShortCode(name: string): string {
   return name.trim().slice(0, 3).toUpperCase() || "RAD";
 }
 
-export const WebRadioSettingsCard: React.FC<WebRadioSettingsCardProps> = ({
-  showRadio,
-  onToggleShowRadio,
-  toggleSwitchRender,
-}) => {
+export const WebRadioSettingsCard: React.FC = () => {
   const {
     prefs,
     commitPrefs,
@@ -310,25 +301,17 @@ export const WebRadioSettingsCard: React.FC<WebRadioSettingsCardProps> = ({
 
   return (
     <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3.5 dark:border-zinc-800 dark:bg-zinc-900">
-      {/* Intestazione + toggle visibilità sezione destra */}
+      {/* Intestazione */}
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
-            Web Radio Italiane (Sezione Destra)
+            Web Radio Italiane
           </h2>
           <p className="text-[11px] opacity-60">
-            Scegli e trascina le stazioni da mostrare nella tendina Media; sincronizza le icone da{" "}
+            Scegli e trascina le stazioni da mostrare nella vista Radio del widget Media; sincronizza le icone da{" "}
             <span className="font-mono font-semibold">maginetweb-arch/TVITALIA</span>.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onToggleShowRadio}
-          className="flex shrink-0 items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] font-semibold dark:border-zinc-700 dark:bg-zinc-950 cursor-pointer"
-        >
-          <span>Mostra</span>
-          {toggleSwitchRender(showRadio)}
-        </button>
       </div>
 
       {/* Azioni rapide: Sync TVITALIA, Aggiorna flussi live, Aggiungi */}
@@ -576,10 +559,10 @@ export const WebRadioSettingsCard: React.FC<WebRadioSettingsCardProps> = ({
                   <button
                     type="button"
                     onClick={() => toggleStationEnabled(station.id)}
-                    aria-label={`Mostra ${station.name} nella tendina Media`}
+                    aria-label={`Mostra ${station.name} nella vista Radio`}
                     className="ml-0.5 cursor-pointer"
                   >
-                    {toggleSwitchRender(station.enabled)}
+                    <ToggleSwitch checked={station.enabled} />
                   </button>
                 </div>
               </div>

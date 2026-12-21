@@ -1,14 +1,9 @@
 import React, { useEffect, useState } from "react";
-import {
-  MediaPayload,
-  WebRadioStation,
-} from "../../../types/plugins";
-import { StationIcon } from "../../StationIcon";
-import { formatTime, isHlsStreamUrl, isLegacyPlaylistUrl } from "./mediaUtils";
+import { MediaPayload } from "../../../types/plugins";
+import { formatTime } from "./mediaUtils";
 
 interface MediaPlayerColumnProps {
   media: MediaPayload | null;
-  showingRadioInLeftCard: boolean;
   leftCardTitle: string;
   subtitleText: string;
   durationMs: number;
@@ -16,28 +11,17 @@ interface MediaPlayerColumnProps {
   remainingSec: number;
   progressPct: number;
   showLyrics: boolean;
-  showRadio: boolean;
-  radioStationsCount: number;
-  radioActiveStation: WebRadioStation | null;
-  radioIsPlaying: boolean;
-  radioIsBuffering: boolean;
-  radioError: string | null;
   dynamicMediaBackground?: boolean;
   animationsEnabled?: boolean;
   onToggleLyrics: () => void;
-  onToggleRadio: () => void;
   onTogglePlayPause: () => void;
   onNext: () => void;
   onPrev: () => void;
   onSeekMs: (positionMs: number) => void;
-  onToggleRadioPlayPause: () => void;
-  onStopRadio: () => void;
-  onSkipRadioStation: (delta: -1 | 1) => void;
 }
 
 export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
   media,
-  showingRadioInLeftCard,
   leftCardTitle,
   subtitleText,
   durationMs,
@@ -45,23 +29,13 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
   remainingSec,
   progressPct,
   showLyrics,
-  showRadio,
-  radioStationsCount,
-  radioActiveStation,
-  radioIsPlaying,
-  radioIsBuffering,
-  radioError,
   dynamicMediaBackground = true,
   animationsEnabled = true,
   onToggleLyrics,
-  onToggleRadio,
   onTogglePlayPause,
   onNext,
   onPrev,
   onSeekMs,
-  onToggleRadioPlayPause,
-  onStopRadio,
-  onSkipRadioStation,
 }) => {
   const handleTimelineClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!media || durationMs <= 0) return;
@@ -71,9 +45,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
     onSeekMs(ratio * durationMs);
   };
 
-  const activeArtSrc = showingRadioInLeftCard
-    ? radioActiveStation?.iconUrl?.trim() || null
-    : media?.thumbnail || null;
+  const activeArtSrc = media?.thumbnail || null;
   const [prevArtSrc, setPrevArtSrc] = useState<string | null>(null);
   const [curArtSrc, setCurArtSrc] = useState<string | null>(activeArtSrc);
   const [artFadeIn, setArtFadeIn] = useState<boolean>(true);
@@ -93,13 +65,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
     };
   }, [activeArtSrc, curArtSrc]);
 
-  const isPlayingLive = showingRadioInLeftCard
-    ? radioIsPlaying
-    : Boolean(media?.isPlaying);
-  const isCurrentHls =
-    showingRadioInLeftCard && isHlsStreamUrl(radioActiveStation?.streamUrl);
-  const isCurrentLegacyPlaylist =
-    showingRadioInLeftCard && isLegacyPlaylistUrl(radioActiveStation?.streamUrl);
+  const isPlayingLive = Boolean(media?.isPlaying);
 
   return (
     <div className="wdi-accent-card relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-2.5">
@@ -108,22 +74,14 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl"
         >
-          {showingRadioInLeftCard && radioActiveStation?.accentHex && (
-            <div
-              style={{
-                background: `radial-gradient(120% 95% at 18% 20%, ${radioActiveStation.accentHex}55 0%, transparent 65%), radial-gradient(95% 90% at 88% 85%, ${radioActiveStation.accentHex}38 0%, transparent 70%)`,
-              }}
-              className="absolute inset-0 opacity-70 transition-opacity duration-500 dark:opacity-55"
-            />
-          )}
           {prevArtSrc && (
             <img
               src={prevArtSrc}
               alt=""
               referrerPolicy="no-referrer"
-              className={`absolute inset-0 h-full w-full object-cover blur-2xl saturate-150 transition-opacity duration-700 ${
+              className={`absolute inset-0 h-full w-full scale-125 object-cover blur-2xl saturate-150 transition-opacity duration-700 ${
                 artFadeIn ? "opacity-0" : "opacity-55 dark:opacity-50"
-              } scale-125`}
+              }`}
             />
           )}
           {curArtSrc && !ambientFailed && (
@@ -133,11 +91,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
               referrerPolicy="no-referrer"
               onError={() => setAmbientFailed(true)}
               className={`absolute inset-0 h-full w-full object-cover blur-2xl saturate-150 transition-opacity duration-700 ${
-                artFadeIn
-                  ? showingRadioInLeftCard
-                    ? "opacity-40 dark:opacity-35"
-                    : "opacity-60 dark:opacity-55"
-                  : "opacity-0"
+                artFadeIn ? "opacity-60 dark:opacity-55" : "opacity-0"
               } ${
                 isPlayingLive && animationsEnabled
                   ? "wdi-cover-breathe"
@@ -145,11 +99,9 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
               }`}
             />
           )}
-          {/* Scrim calibrato per mantenere alta leggibilità di titoli e controlli su qualsiasi copertina */}
           <div className="absolute inset-0 bg-linear-to-b from-white/74 via-white/58 to-white/80 dark:from-zinc-950/70 dark:via-zinc-950/54 dark:to-zinc-950/78" />
         </div>
       ) : (
-        !showingRadioInLeftCard &&
         media?.thumbnail && (
           <img
             src={media.thumbnail}
@@ -161,55 +113,16 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
       )}
 
       <div className="relative z-10 mb-1.5 flex min-h-4.5 items-center justify-end gap-1">
-        {showingRadioInLeftCard ? (
-          <div className="flex items-center gap-1">
-            {isCurrentHls && (
-              <span
-                title="Flusso HLS (.m3u8) riprodotto tramite hls.js via proxy locale"
-                className="rounded bg-sky-500/20 px-1 py-0.2 text-[7px] font-extrabold text-sky-700 dark:text-sky-300"
-              >
-                HLS
-              </span>
-            )}
-            {isCurrentLegacyPlaylist && (
-              <span
-                title="Playlist legacy (.pls/.asx): usa un URL MP3/AAC/M3U8 diretto se non parte"
-                className="rounded bg-amber-500/20 px-1 py-0.2 text-[7px] font-extrabold text-amber-800 dark:text-amber-300"
-              >
-                PLS!
-              </span>
-            )}
-            <span className="rounded bg-rose-500/20 px-1.5 py-0.2 text-[7.5px] font-extrabold text-rose-600 dark:text-rose-300">
-              {radioIsBuffering ? "..." : radioIsPlaying ? "LIVE" : "PAUSA"}
-            </span>
-            <button
-              type="button"
-              onClick={onStopRadio}
-              title="Interrompi Web Radio e torna ai controlli multimediali"
-              aria-label="Interrompi Web Radio"
-              className="flex h-4.5 w-4.5 items-center justify-center rounded-full bg-rose-500/15 text-rose-600 transition hover:bg-rose-500 hover:text-white dark:text-rose-300 dark:hover:bg-rose-500 dark:hover:text-white cursor-pointer"
-            >
-              <svg className="h-2.5 w-2.5" fill="currentColor" viewBox="0 0 24 24">
-                <rect x="6" y="6" width="12" height="12" rx="2" />
-              </svg>
-            </button>
-          </div>
-        ) : media?.appName ? (
-          <span className="truncate max-w-35 rounded bg-black/5 px-1.5 py-0.2 text-[8px] font-semibold opacity-70 dark:bg-white/8">
+        {media?.appName ? (
+          <span className="max-w-35 truncate rounded bg-black/5 px-1.5 py-0.2 text-[8px] font-semibold opacity-70 dark:bg-white/8">
             {media.appName}
           </span>
         ) : null}
       </div>
 
       {/* Copertina hero e metadati */}
-      <div className="relative z-10 flex items-center gap-3 min-w-0">
-        {showingRadioInLeftCard && radioActiveStation ? (
-          <StationIcon
-            station={radioActiveStation}
-            sizeClass="h-16 w-16"
-            textClass="text-[14px]"
-          />
-        ) : media?.thumbnail ? (
+      <div className="relative z-10 flex min-w-0 items-center gap-3">
+        {media?.thumbnail ? (
           <div className="relative shrink-0">
             <img
               src={media.thumbnail}
@@ -242,122 +155,61 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
           </div>
           <div
             title={subtitleText}
-            className={`mt-1 truncate text-[11px] font-medium leading-snug ${
-              showingRadioInLeftCard && radioError
-                ? "text-rose-600 dark:text-rose-300"
-                : "text-zinc-600 dark:text-zinc-400"
-            }`}
+            className="mt-1 truncate text-[11px] font-medium leading-snug text-zinc-600 dark:text-zinc-400"
           >
             {subtitleText}
           </div>
         </div>
       </div>
 
-      {/* Barra di avanzamento (SMTC) o indicatore diretta (Web Radio, stessa altezza senza slider volume) */}
-      {showingRadioInLeftCard ? (
-        <div className="relative z-10 my-2">
-          <div className="flex h-4 w-full items-center">
-            <div className="relative h-[3px] w-full overflow-hidden rounded-full bg-black/12 dark:bg-white/15">
-              <div
+      {/* Barra di avanzamento SMTC */}
+      <div className="relative z-10 my-2">
+        <div
+          onClick={handleTimelineClick}
+          title={durationMs > 0 ? "Clicca per spostarti nel brano" : undefined}
+          className={`group relative flex h-4 w-full items-center ${
+            durationMs > 0 ? "cursor-pointer" : ""
+          }`}
+        >
+          <div className="relative h-[3px] w-full rounded-full bg-black/12 transition-[height] duration-150 group-hover:h-1.5 dark:bg-white/15">
+            <div
+              className="h-full rounded-full transition-[width] duration-150"
+              style={{
+                width: `${progressPct}%`,
+                backgroundColor: "var(--wdi-accent)",
+              }}
+            />
+            {durationMs > 0 && (
+              <span
                 style={{
-                  backgroundColor: radioIsPlaying
-                    ? "#f43f5e"
-                    : radioIsBuffering
-                    ? "var(--wdi-accent)"
-                    : undefined,
-                }}
-                className={`h-full rounded-full transition-all duration-300 ${
-                  radioIsPlaying
-                    ? "w-full opacity-90"
-                    : radioIsBuffering
-                    ? "w-2/3 animate-pulse"
-                    : "w-1/4 bg-zinc-400/50 dark:bg-zinc-500/50"
-                }`}
-              />
-            </div>
-          </div>
-
-          <div className="mt-0.5 flex items-center justify-between text-[9.5px] font-medium tabular-nums text-zinc-600 dark:text-zinc-300">
-            <span className="flex items-center gap-1">
-              {radioIsPlaying && (
-                <span className="inline-block h-1.5 w-1.5 rounded-full bg-rose-500" />
-              )}
-              <span>
-                {radioIsBuffering
-                  ? "Connessione..."
-                  : radioIsPlaying
-                  ? "In diretta"
-                  : "In pausa"}
-              </span>
-            </span>
-            <span className="opacity-65">
-              {radioActiveStation?.name ?? "Web Radio"}
-            </span>
-          </div>
-        </div>
-      ) : (
-        <div className="relative z-10 my-2">
-          <div
-            onClick={handleTimelineClick}
-            title={durationMs > 0 ? "Clicca per spostarti nel brano" : undefined}
-            className={`group relative flex h-4 w-full items-center ${
-              durationMs > 0 ? "cursor-pointer" : ""
-            }`}
-          >
-            <div className="relative h-[3px] w-full rounded-full bg-black/12 transition-[height] duration-150 group-hover:h-1.5 dark:bg-white/15">
-              <div
-                className="h-full rounded-full transition-[width] duration-150"
-                style={{
-                  width: `${progressPct}%`,
+                  left: `${progressPct}%`,
                   backgroundColor: "var(--wdi-accent)",
                 }}
+                className="pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full opacity-0 shadow-sm ring-2 ring-white transition-all duration-150 group-hover:scale-100 group-hover:opacity-100 dark:ring-zinc-950"
               />
-              {durationMs > 0 && (
-                <span
-                  style={{
-                    left: `${progressPct}%`,
-                    backgroundColor: "var(--wdi-accent)",
-                  }}
-                  className="pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full opacity-0 shadow-sm ring-2 ring-white transition-all duration-150 group-hover:scale-100 group-hover:opacity-100 dark:ring-zinc-950"
-                />
-              )}
-            </div>
-          </div>
-
-          <div className="mt-0.5 flex items-center justify-between text-[9.5px] font-medium tabular-nums text-zinc-600 dark:text-zinc-300">
-            <span>{media ? formatTime(elapsedSec) : "0:00"}</span>
-            <span>
-              {media && durationMs > 0
-                ? `-${formatTime(remainingSec)}`
-                : "-0:00"}
-            </span>
+            )}
           </div>
         </div>
-      )}
 
-      {/* Comandi riproduzione ingranditi e IDENTICI tra SMTC e Web Radio + toggle Karaoke/Radio a destra */}
+        <div className="mt-0.5 flex items-center justify-between text-[9.5px] font-medium tabular-nums text-zinc-600 dark:text-zinc-300">
+          <span>{media ? formatTime(elapsedSec) : "0:00"}</span>
+          <span>
+            {media && durationMs > 0 ? `-${formatTime(remainingSec)}` : "-0:00"}
+          </span>
+        </div>
+      </div>
+
+      {/* Comandi riproduzione SMTC + toggle Karaoke a destra */}
       <div className="relative z-10 grid grid-cols-[28px_minmax(0,1fr)_31px] items-center gap-1 pt-0.5">
         <div aria-hidden="true" />
 
         <div className="flex min-w-0 items-center justify-center gap-2">
           <button
             type="button"
-            disabled={showingRadioInLeftCard ? radioStationsCount < 2 : !media}
-            onClick={() => {
-              if (showingRadioInLeftCard) {
-                onSkipRadioStation(-1);
-              } else {
-                onPrev();
-              }
-            }}
-            title={
-              showingRadioInLeftCard
-                ? "Stazione precedente"
-                : "Riavvolgi / Precedente"
-            }
-            aria-label={
-              showingRadioInLeftCard ? "Stazione precedente" : "Riavvolgi"
-            }
+            disabled={!media}
+            onClick={onPrev}
+            title="Riavvolgi / Precedente"
+            aria-label="Riavvolgi"
             className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-black/6 text-zinc-800 transition hover:scale-105 hover:bg-black/12 disabled:opacity-30 dark:bg-white/9 dark:text-zinc-100 dark:hover:bg-white/16 cursor-pointer"
           >
             <svg className="h-6 w-6" fill="currentColor" viewBox="0 0 24 24">
@@ -367,37 +219,13 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
 
           <button
             type="button"
-            disabled={!media && !showingRadioInLeftCard}
-            onClick={() => {
-              if (showingRadioInLeftCard) {
-                onToggleRadioPlayPause();
-              } else {
-                onTogglePlayPause();
-              }
-            }}
-            title={
-              showingRadioInLeftCard
-                ? radioIsPlaying || radioIsBuffering
-                  ? "Metti in pausa radio"
-                  : "Riprendi radio"
-                : media?.isPlaying
-                ? "Pausa"
-                : "Riproduci"
-            }
-            aria-label={
-              showingRadioInLeftCard
-                ? radioIsPlaying || radioIsBuffering
-                  ? "Metti in pausa radio"
-                  : "Riprendi radio"
-                : media?.isPlaying
-                ? "Pausa"
-                : "Riproduci"
-            }
+            disabled={!media}
+            onClick={onTogglePlayPause}
+            title={media?.isPlaying ? "Pausa" : "Riproduci"}
+            aria-label={media?.isPlaying ? "Pausa" : "Riproduci"}
             className="wdi-accent-solid flex h-14 w-14 shrink-0 items-center justify-center rounded-full shadow-md transition hover:scale-105 disabled:opacity-30 cursor-pointer"
           >
-            {(showingRadioInLeftCard
-              ? radioIsPlaying || radioIsBuffering
-              : Boolean(media?.isPlaying)) ? (
+            {media?.isPlaying ? (
               <svg className="h-7 w-7" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
               </svg>
@@ -414,22 +242,10 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
 
           <button
             type="button"
-            disabled={showingRadioInLeftCard ? radioStationsCount < 2 : !media}
-            onClick={() => {
-              if (showingRadioInLeftCard) {
-                onSkipRadioStation(1);
-              } else {
-                onNext();
-              }
-            }}
-            title={
-              showingRadioInLeftCard
-                ? "Stazione successiva"
-                : "Avanti veloce / Successivo"
-            }
-            aria-label={
-              showingRadioInLeftCard ? "Stazione successiva" : "Avanti veloce"
-            }
+            disabled={!media}
+            onClick={onNext}
+            title="Avanti veloce / Successivo"
+            aria-label="Avanti veloce"
             className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-black/6 text-zinc-800 transition hover:scale-105 hover:bg-black/12 disabled:opacity-30 dark:bg-white/9 dark:text-zinc-100 dark:hover:bg-white/16 cursor-pointer"
           >
             <svg className="h-6 w-6" fill="currentColor" viewBox="0 0 24 24">
@@ -438,7 +254,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
           </button>
         </div>
 
-        <div className="flex shrink-0 flex-col items-center justify-center gap-1 border-l border-black/10 pl-1.5 dark:border-white/12">
+        <div className="flex shrink-0 items-center justify-center border-l border-black/10 pl-1.5 dark:border-white/12">
           <button
             type="button"
             onClick={onToggleLyrics}
@@ -467,37 +283,6 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
                 d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"
               />
               <path strokeLinecap="round" d="M8.5 10.5h7M8.5 13.5h4.5" />
-            </svg>
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleRadio}
-            title={
-              showRadio
-                ? "Nascondi elenco Web Radio Italiane"
-                : "Mostra elenco Web Radio Italiane"
-            }
-            aria-label="Attiva o disattiva Web Radio"
-            className={`flex h-6 w-6 items-center justify-center rounded-full transition cursor-pointer ${
-              showRadio
-                ? "wdi-accent-solid shadow-xs"
-                : "wdi-accent-hover-text text-zinc-600 hover:bg-black/10 dark:text-zinc-400 dark:hover:bg-white/12"
-            }`}
-          >
-            <svg
-              className="h-3.5 w-3.5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5M19.1 4.9c3.9 3.9 3.9 10.3 0 14.2M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"
-              />
-              <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
             </svg>
           </button>
         </div>

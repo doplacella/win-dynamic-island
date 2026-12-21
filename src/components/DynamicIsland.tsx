@@ -1,10 +1,4 @@
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -197,89 +191,88 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const [plugins, setPlugins] = useState<PluginConfig[]>(loadSavedPlugins);
   const [hoveredPlugin, setHoveredPlugin] = useState<PluginId | null>(null);
   const [pinnedPlugin, setPinnedPlugin] = useState<PluginId | null>(
-    initialOpenPlugin,
+    initialOpenPlugin
   );
   const [liveActivityPlugin, setLiveActivityPlugin] = useState<PluginId | null>(
-    null,
+    null
   );
   const [draggingPluginId, setDraggingPluginId] = useState<PluginId | null>(
-    null,
+    null
   );
   const [dragOffsetX, setDragOffsetX] = useState<number>(0);
 
   const [iconsRowWidth, setIconsRowWidth] = useState<number>(420);
   const [liveWidth, setLiveWidth] = useState<number>(
-    morphFromUltra ? morphFromUltra.width : 420,
+    morphFromUltra ? morphFromUltra.width : 420
   );
   const [contentHeight, setContentHeight] = useState<number>(0);
   const [liveHeight, setLiveHeight] = useState<number>(
-    morphFromUltra ? morphFromUltra.height : COLLAPSED_HEIGHT,
+    morphFromUltra ? morphFromUltra.height : COLLAPSED_HEIGHT
   );
   const [overflowOpen, setOverflowOpen] = useState<boolean>(false);
-  const [isCollapsingToUltra, setIsCollapsingToUltra] =
-    useState<boolean>(false);
+  const [isCollapsingToUltra, setIsCollapsingToUltra] = useState<boolean>(false);
   const [isEnteringFromUltra, setIsEnteringFromUltra] = useState<boolean>(
-    Boolean(morphFromUltra),
+    Boolean(morphFromUltra)
   );
   const [telemetryTab, setTelemetryTab] = useState<TelemetryTab>("sysmon");
   const [barBehaviorPrefs, setBarBehaviorPrefs] =
     useState<BarBehaviorPreferences>(() =>
-      loadSavedJson(BAR_BEHAVIOR_PREFS_KEY, DEFAULT_BAR_BEHAVIOR_PREFS),
+      loadSavedJson(BAR_BEHAVIOR_PREFS_KEY, DEFAULT_BAR_BEHAVIOR_PREFS)
     );
 
   const [liveActivityPrefs, setLiveActivityPrefs] =
     useState<LiveActivityPreferences>(() =>
-      loadSavedJson(LIVE_ACTIVITY_PREFS_KEY, DEFAULT_LIVE_ACTIVITY_PREFS),
+      loadSavedJson(LIVE_ACTIVITY_PREFS_KEY, DEFAULT_LIVE_ACTIVITY_PREFS)
     );
   const [calendarPrefs, setCalendarPrefs] = useState<CalendarPreferences>(() =>
-    loadSavedJson(CALENDAR_PREFS_KEY, DEFAULT_CALENDAR_PREFS),
+    loadSavedJson(CALENDAR_PREFS_KEY, DEFAULT_CALENDAR_PREFS)
   );
   const [recentFilesPrefs, setRecentFilesPrefs] =
     useState<RecentFilesPreferences>(() =>
-      loadSavedJson(RECENT_FILES_PREFS_KEY, DEFAULT_RECENT_FILES_PREFS),
+      loadSavedJson(RECENT_FILES_PREFS_KEY, DEFAULT_RECENT_FILES_PREFS)
     );
   const [drivePrefs, setDrivePrefs] = useState<DrivePreferences>(() =>
-    loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS),
+    loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS)
   );
-  const [dropShelfPrefs, setDropShelfPrefs] = useState<DropShelfPreferences>(
-    () => loadSavedJson(DROPSHELF_PREFS_KEY, DEFAULT_DROPSHELF_PREFS),
+  const [dropShelfPrefs, setDropShelfPrefs] = useState<DropShelfPreferences>(() =>
+    loadSavedJson(DROPSHELF_PREFS_KEY, DEFAULT_DROPSHELF_PREFS)
   );
-  const [fileToolsPrefs, setFileToolsPrefs] = useState<FileToolsPreferences>(
-    () => loadSavedJson(FILETOOLS_PREFS_KEY, DEFAULT_FILETOOLS_PREFS),
+  const [fileToolsPrefs, setFileToolsPrefs] = useState<FileToolsPreferences>(() =>
+    loadSavedJson(FILETOOLS_PREFS_KEY, DEFAULT_FILETOOLS_PREFS)
   );
   const [screenshotPrefs, setScreenshotPrefs] = useState<ScreenshotPreferences>(
-    () => loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS),
+    () => loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS)
   );
   const [clipboardPrefs, setClipboardPrefs] = useState<ClipboardPreferences>(
-    () => loadSavedJson(CLIPBOARD_PREFS_KEY, DEFAULT_CLIPBOARD_PREFS),
+    () => loadSavedJson(CLIPBOARD_PREFS_KEY, DEFAULT_CLIPBOARD_PREFS)
   );
   const [networkPrefs, setNetworkPrefs] = useState<NetworkPreferences>(() =>
-    loadSavedJson(NETWORK_PREFS_KEY, DEFAULT_NETWORK_PREFS),
+    loadSavedJson(NETWORK_PREFS_KEY, DEFAULT_NETWORK_PREFS)
   );
   const [batteryPrefs, setBatteryPrefs] = useState<BatteryPreferences>(() =>
-    loadSavedJson(BATTERY_PREFS_KEY, DEFAULT_BATTERY_PREFS),
+    loadSavedJson(BATTERY_PREFS_KEY, DEFAULT_BATTERY_PREFS)
   );
   const [notesPrefs, setNotesPrefs] = useState<NotesPreferences>(() =>
-    loadSavedJson(NOTES_PREFS_KEY, DEFAULT_NOTES_PREFS),
+    loadSavedJson(NOTES_PREFS_KEY, DEFAULT_NOTES_PREFS)
   );
   const [volumePrefs, setVolumePrefs] = useState<VolumePreferences>(() =>
-    loadSavedJson(VOLUME_PREFS_KEY, DEFAULT_VOLUME_PREFS),
+    loadSavedJson(VOLUME_PREFS_KEY, DEFAULT_VOLUME_PREFS)
   );
   const [sysMonPrefs, setSysMonPrefs] = useState<SysMonPreferences>(() =>
-    loadSavedJson(SYSMON_PREFS_KEY, DEFAULT_SYSMON_PREFS),
+    loadSavedJson(SYSMON_PREFS_KEY, DEFAULT_SYSMON_PREFS)
   );
   const [whatsappPrefs, setWhatsappPrefs] = useState<WhatsAppPreferences>(() =>
-    loadSavedJson(WHATSAPP_PREFS_KEY, DEFAULT_WHATSAPP_PREFS),
+    loadSavedJson(WHATSAPP_PREFS_KEY, DEFAULT_WHATSAPP_PREFS)
   );
   const [contactsPrefs, setContactsPrefs] = useState<ContactsPreferences>(() =>
-    loadSavedJson(CONTACTS_PREFS_KEY, DEFAULT_CONTACTS_PREFS),
+    loadSavedJson(CONTACTS_PREFS_KEY, DEFAULT_CONTACTS_PREFS)
   );
   const [dashboardPrefs, setDashboardPrefs] = useState<DashboardPreferences>(
-    () => loadSavedJson(DASHBOARD_PREFS_KEY, DEFAULT_DASHBOARD_PREFS),
+    () => loadSavedJson(DASHBOARD_PREFS_KEY, DEFAULT_DASHBOARD_PREFS)
   );
   const [quickActionsPrefs, setQuickActionsPrefs] =
     useState<QuickActionsPreferences>(() =>
-      loadSavedJson(QUICKACTIONS_PREFS_KEY, DEFAULT_QUICKACTIONS_PREFS),
+      loadSavedJson(QUICKACTIONS_PREFS_KEY, DEFAULT_QUICKACTIONS_PREFS)
     );
 
   const activePlugin: PluginId | null =
@@ -298,14 +291,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     positionTickMs: activePlugin === "media" ? 100 : 0,
     skipApps: true,
   });
-  const { sysmon, cpuHistory, ramHistory, killError, terminateProcess } =
-    useSysMon();
-  const {
-    network,
-    dlHistory,
-    ulHistory,
-    resetSession: resetNetworkSession,
-  } = useNetwork(networkPrefs.pingHost);
+  const { sysmon, cpuHistory, ramHistory, killError, terminateProcess } = useSysMon();
+  const { network, dlHistory, ulHistory, resetSession: resetNetworkSession } =
+    useNetwork(networkPrefs.pingHost);
   const {
     battery,
     profileError,
@@ -386,7 +374,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   } = useRecentFiles();
   const isClipboardEnabledRef = useRef<boolean>(true);
   isClipboardEnabledRef.current = plugins.some(
-    (p) => p.id === "clipboard" && p.enabled,
+    (p) => p.id === "clipboard" && p.enabled
   );
 
   const handleDropDragEnterBar = useCallback(() => {
@@ -460,21 +448,19 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const notchRef = useRef<HTMLDivElement>(null);
   const iconsRowRef = useRef<HTMLDivElement>(null);
   const [expandedInnerEl, setExpandedInnerEl] = useState<HTMLDivElement | null>(
-    null,
+    null
   );
   const closeTimerRef = useRef<number | null>(null);
   const liveActivityTimerRef = useRef<number | null>(null);
   const isPointerInsideRef = useRef<boolean>(false);
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
-    typeof window !== "undefined" ? window.innerWidth : 960,
+    typeof window !== "undefined" ? window.innerWidth : 960
   );
   const notchSpotlightRef = useRef<SVGCircleElement>(null);
   const notchRimGradRef = useRef<SVGRadialGradientElement>(null);
   const notchRimPathRef = useRef<SVGPathElement>(null);
   const notchSpotlightRafRef = useRef<number | null>(null);
-  const iconButtonRefs = useRef<
-    Partial<Record<PluginId, HTMLButtonElement | null>>
-  >({});
+  const iconButtonRefs = useRef<Partial<Record<PluginId, HTMLButtonElement | null>>>({});
   const pluginsRef = useRef<PluginConfig[]>(plugins);
   pluginsRef.current = plugins;
   const dragSessionRef = useRef<{
@@ -487,7 +473,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const suppressClickRef = useRef<boolean>(false);
   const lastContactsRetryRef = useRef<number>(0);
   const suppressHoverUntilRef = useRef<number>(
-    initialOpenPlugin ? Date.now() + 750 : 0,
+    initialOpenPlugin ? Date.now() + 750 : 0
   );
   const isCollapsingRef = useRef<boolean>(false);
   const collapseTimerRef = useRef<number | null>(null);
@@ -579,10 +565,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     notchSpotlightRef.current?.setAttribute("opacity", "0");
     notchRimPathRef.current?.setAttribute("opacity", "0");
 
-    const finalTargetW = Math.max(
-      74,
-      Math.min(720, collapseTargetWidthRef.current),
-    );
+    const finalTargetW = Math.max(74, Math.min(720, collapseTargetWidthRef.current));
     if (!animationsEnabledRef.current) {
       finishCollapseRef.current(finalTargetW);
       return;
@@ -661,7 +644,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       liveActivityPrefs.autoCloseSeconds,
       plugins,
       clearLiveActivityTimer,
-    ],
+    ]
   );
 
   // Apertura automatica se invocata da pillola Ultra-compatta o scorciatoia globale
@@ -682,12 +665,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       suppressHoverUntilRef.current = Date.now() + 750;
       onConsumedInitialPlugin();
     }
-  }, [
-    initialOpenPlugin,
-    initialTelemetryTab,
-    onConsumedInitialPlugin,
-    clearLiveActivityTimer,
-  ]);
+  }, [initialOpenPlugin, initialTelemetryTab, onConsumedInitialPlugin, clearLiveActivityTimer]);
 
   // Ascolta scorciatoie da tastiera globali Win32 (Alt+V Appunti, Alt+N Note)
   useEffect(() => {
@@ -698,10 +676,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         raw === "dropshelf"
           ? "clipboard"
           : raw === "pomodoro"
-            ? "notes"
-            : raw === "network" || raw === "battery"
-              ? "sysmon"
-              : raw
+          ? "notes"
+          : raw === "network" || raw === "battery"
+          ? "sysmon"
+          : raw
       ) as PluginId;
       if (raw === "network" || raw === "battery") {
         setTelemetryTab(raw);
@@ -726,52 +704,42 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       const nextPlugins = loadSavedPlugins();
       setPlugins(nextPlugins);
       setHoveredPlugin((cur) =>
-        cur && !nextPlugins.some((p) => p.id === cur && p.enabled) ? null : cur,
+        cur && !nextPlugins.some((p) => p.id === cur && p.enabled) ? null : cur
       );
       setPinnedPlugin((cur) =>
-        cur && !nextPlugins.some((p) => p.id === cur && p.enabled) ? null : cur,
+        cur && !nextPlugins.some((p) => p.id === cur && p.enabled) ? null : cur
       );
       setLiveActivityPrefs(
-        loadSavedJson(LIVE_ACTIVITY_PREFS_KEY, DEFAULT_LIVE_ACTIVITY_PREFS),
+        loadSavedJson(LIVE_ACTIVITY_PREFS_KEY, DEFAULT_LIVE_ACTIVITY_PREFS)
       );
-      setCalendarPrefs(
-        loadSavedJson(CALENDAR_PREFS_KEY, DEFAULT_CALENDAR_PREFS),
-      );
+      setCalendarPrefs(loadSavedJson(CALENDAR_PREFS_KEY, DEFAULT_CALENDAR_PREFS));
       setRecentFilesPrefs(
-        loadSavedJson(RECENT_FILES_PREFS_KEY, DEFAULT_RECENT_FILES_PREFS),
+        loadSavedJson(RECENT_FILES_PREFS_KEY, DEFAULT_RECENT_FILES_PREFS)
       );
       setDrivePrefs(loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS));
-      setDropShelfPrefs(
-        loadSavedJson(DROPSHELF_PREFS_KEY, DEFAULT_DROPSHELF_PREFS),
-      );
-      setFileToolsPrefs(
-        loadSavedJson(FILETOOLS_PREFS_KEY, DEFAULT_FILETOOLS_PREFS),
-      );
+      setDropShelfPrefs(loadSavedJson(DROPSHELF_PREFS_KEY, DEFAULT_DROPSHELF_PREFS));
+      setFileToolsPrefs(loadSavedJson(FILETOOLS_PREFS_KEY, DEFAULT_FILETOOLS_PREFS));
       setScreenshotPrefs(
-        loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS),
+        loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS)
       );
       setClipboardPrefs(
-        loadSavedJson(CLIPBOARD_PREFS_KEY, DEFAULT_CLIPBOARD_PREFS),
+        loadSavedJson(CLIPBOARD_PREFS_KEY, DEFAULT_CLIPBOARD_PREFS)
       );
       setNetworkPrefs(loadSavedJson(NETWORK_PREFS_KEY, DEFAULT_NETWORK_PREFS));
       setBatteryPrefs(loadSavedJson(BATTERY_PREFS_KEY, DEFAULT_BATTERY_PREFS));
       setNotesPrefs(loadSavedJson(NOTES_PREFS_KEY, DEFAULT_NOTES_PREFS));
       setVolumePrefs(loadSavedJson(VOLUME_PREFS_KEY, DEFAULT_VOLUME_PREFS));
       setSysMonPrefs(loadSavedJson(SYSMON_PREFS_KEY, DEFAULT_SYSMON_PREFS));
-      setWhatsappPrefs(
-        loadSavedJson(WHATSAPP_PREFS_KEY, DEFAULT_WHATSAPP_PREFS),
-      );
-      setContactsPrefs(
-        loadSavedJson(CONTACTS_PREFS_KEY, DEFAULT_CONTACTS_PREFS),
-      );
+      setWhatsappPrefs(loadSavedJson(WHATSAPP_PREFS_KEY, DEFAULT_WHATSAPP_PREFS));
+      setContactsPrefs(loadSavedJson(CONTACTS_PREFS_KEY, DEFAULT_CONTACTS_PREFS));
       setBarBehaviorPrefs(
-        loadSavedJson(BAR_BEHAVIOR_PREFS_KEY, DEFAULT_BAR_BEHAVIOR_PREFS),
+        loadSavedJson(BAR_BEHAVIOR_PREFS_KEY, DEFAULT_BAR_BEHAVIOR_PREFS)
       );
       setDashboardPrefs(
-        loadSavedJson(DASHBOARD_PREFS_KEY, DEFAULT_DASHBOARD_PREFS),
+        loadSavedJson(DASHBOARD_PREFS_KEY, DEFAULT_DASHBOARD_PREFS)
       );
       setQuickActionsPrefs(
-        loadSavedJson(QUICKACTIONS_PREFS_KEY, DEFAULT_QUICKACTIONS_PREFS),
+        loadSavedJson(QUICKACTIONS_PREFS_KEY, DEFAULT_QUICKACTIONS_PREFS)
       );
     };
 
@@ -803,7 +771,11 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         triggerLiveActivity("media");
       }
     }
-  }, [media, liveActivityPrefs.mediaTrackChange, triggerLiveActivity]);
+  }, [
+    media,
+    liveActivityPrefs.mediaTrackChange,
+    triggerLiveActivity,
+  ]);
 
   // 2. Completamento ciclo Timer Pomodoro
   const prevPomodoroSessionsRef = useRef<number>(pomodoro.completedSessions);
@@ -819,10 +791,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     prevPomodoroRunningRef.current = pomodoro.isRunning;
     prevPomodoroSessionsRef.current = pomodoro.completedSessions;
 
-    if (
-      (justFinished || sessionsIncreased) &&
-      liveActivityPrefs.pomodoroComplete
-    ) {
+    if ((justFinished || sessionsIncreased) && liveActivityPrefs.pomodoroComplete) {
       triggerLiveActivity("notes");
     }
   }, [
@@ -873,11 +842,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     if (increased && liveActivityPrefs.whatsappAlert) {
       triggerLiveActivity("whatsapp");
     }
-  }, [
-    whatsapp.unreadCount,
-    liveActivityPrefs.whatsappAlert,
-    triggerLiveActivity,
-  ]);
+  }, [whatsapp.unreadCount, liveActivityPrefs.whatsappAlert, triggerLiveActivity]);
 
   // 4B. Switch automatico profilo energetico al cambio alimentazione CA / Batteria
   const lastPluggedStateRef = useRef<boolean | null>(null);
@@ -1019,12 +984,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
 
       if (targetEnabledIdx !== fromEnabledIdx) {
         const targetPluginId = enabledList[targetEnabledIdx].id;
-        const fullFromIdx = currentPlugins.findIndex(
-          (p) => p.id === session.id,
-        );
-        const fullToIdx = currentPlugins.findIndex(
-          (p) => p.id === targetPluginId,
-        );
+        const fullFromIdx = currentPlugins.findIndex((p) => p.id === session.id);
+        const fullToIdx = currentPlugins.findIndex((p) => p.id === targetPluginId);
         if (fullFromIdx !== -1 && fullToIdx !== -1) {
           const next = [...currentPlugins];
           const [moved] = next.splice(fullFromIdx, 1);
@@ -1106,11 +1067,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         break;
       case "media":
         if (webRadio.activeStation) {
-          if (
-            !webRadio.isPlaying &&
-            !webRadio.isBuffering &&
-            media?.isPlaying
-          ) {
+          if (!webRadio.isPlaying && !webRadio.isBuffering && media?.isPlaying) {
             togglePlayPause();
           }
           webRadio.togglePlayPauseRadio();
@@ -1268,11 +1225,12 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     googleContacts.contactsError,
   ]);
 
+
   const getTabWidth = (pluginId: PluginId): number =>
     getPluginTabWidth(
       pluginId,
       mediaPrefs,
-      Math.max(260, viewportWidth - EAR_RADIUS * 2 - 8),
+      Math.max(260, viewportWidth - EAR_RADIUS * 2 - 8)
     );
 
   // Larghezza adattiva: da chiusa occupa solo la riga icone reale, espandendosi orizzontalmente solo quando serve
@@ -1281,15 +1239,15 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const targetWidth = isCollapsingToUltra
     ? safeCollapseW
     : activePlugin
-      ? Math.max(collapsedWidth, getTabWidth(activePlugin))
-      : isOverflowDrawerVisible
-        ? Math.max(collapsedWidth, 300)
-        : collapsedWidth;
+    ? Math.max(collapsedWidth, getTabWidth(activePlugin))
+    : isOverflowDrawerVisible
+    ? Math.max(collapsedWidth, 300)
+    : collapsedWidth;
   const targetHeight = isCollapsingToUltra
     ? ULTRA_COMPACT_HEIGHT
     : (activePlugin || isOverflowDrawerVisible) && contentHeight > 0
-      ? COLLAPSED_HEIGHT + contentHeight
-      : COLLAPSED_HEIGHT;
+    ? COLLAPSED_HEIGHT + contentHeight
+    : COLLAPSED_HEIGHT;
 
   // Attiva cattura spettro audio e telemetria dettagliata solo quando i rispettivi pannelli sono aperti
   useEffect(() => {
@@ -1324,35 +1282,25 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     if (activePlugin === "sysmon" && telemetryTab === "battery") {
       invoke("set_battery_detailed_active", { active: true }).catch(() => {});
       return () => {
-        invoke("set_battery_detailed_active", { active: false }).catch(
-          () => {},
-        );
+        invoke("set_battery_detailed_active", { active: false }).catch(() => {});
       };
     }
   }, [activePlugin, telemetryTab]);
 
   useEffect(() => {
     if (activePlugin === "screenshot") {
-      invoke("set_screenshot_detailed_active", { active: true }).catch(
-        () => {},
-      );
+      invoke("set_screenshot_detailed_active", { active: true }).catch(() => {});
       return () => {
-        invoke("set_screenshot_detailed_active", { active: false }).catch(
-          () => {},
-        );
+        invoke("set_screenshot_detailed_active", { active: false }).catch(() => {});
       };
     }
   }, [activePlugin]);
 
   useEffect(() => {
     if (activePlugin === "drive") {
-      invoke("set_recent_files_detailed_active", { active: true }).catch(
-        () => {},
-      );
+      invoke("set_recent_files_detailed_active", { active: true }).catch(() => {});
       return () => {
-        invoke("set_recent_files_detailed_active", { active: false }).catch(
-          () => {},
-        );
+        invoke("set_recent_files_detailed_active", { active: false }).catch(() => {});
       };
     }
   }, [activePlugin]);
@@ -1361,9 +1309,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     if (activePlugin === "whatsapp") {
       invoke("set_whatsapp_detailed_active", { active: true }).catch(() => {});
       return () => {
-        invoke("set_whatsapp_detailed_active", { active: false }).catch(
-          () => {},
-        );
+        invoke("set_whatsapp_detailed_active", { active: false }).catch(() => {});
       };
     }
   }, [activePlugin]);
@@ -1372,9 +1318,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     if (activePlugin === "meetings") {
       invoke("set_meetings_detailed_active", { active: true }).catch(() => {});
       return () => {
-        invoke("set_meetings_detailed_active", { active: false }).catch(
-          () => {},
-        );
+        invoke("set_meetings_detailed_active", { active: false }).catch(() => {});
       };
     }
   }, [activePlugin]);
@@ -1383,15 +1327,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   useEffect(() => {
     const isMediaOpen = activePlugin === "media";
     setMetadataPanelActive(isMediaOpen);
-    if (isMediaOpen && (mediaPrefs.showRadio ?? true)) {
+    if (isMediaOpen) {
       autoSyncIconsIfNeeded();
     }
-  }, [
-    activePlugin,
-    mediaPrefs.showRadio,
-    autoSyncIconsIfNeeded,
-    setMetadataPanelActive,
-  ]);
+  }, [activePlugin, autoSyncIconsIfNeeded, setMetadataPanelActive]);
 
   // Se un lettore SMTC riparte mentre la radio è in pausa, restituisce il Player sinistro al brano SMTC
   const prevMediaPlayingRef = useRef<boolean>(Boolean(media?.isPlaying));
@@ -1420,9 +1359,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     if (activePlugin === "sysmon" && telemetryTab === "network") {
       invoke("set_network_detailed_active", { active: true }).catch(() => {});
       return () => {
-        invoke("set_network_detailed_active", { active: false }).catch(
-          () => {},
-        );
+        invoke("set_network_detailed_active", { active: false }).catch(() => {});
       };
     }
   }, [activePlugin, telemetryTab]);
@@ -1442,7 +1379,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   }>({ x: -1, width: -1, height: -1, ear: -1, bot: -1, visible: false });
   const nativeAcrylicVisible = Boolean(
     (appearancePrefs.nativeAcrylic ?? true) &&
-    isNativeAcrylicOpacityActive(appearancePrefs.barOpacity),
+      isNativeAcrylicOpacityActive(appearancePrefs.barOpacity)
   );
 
   useEffect(() => {
@@ -1454,9 +1391,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       if (cancelled) return;
       const vwNow = window.innerWidth;
       if (vwNow > 0) {
-        setViewportWidth((prev) =>
-          Math.abs(prev - vwNow) > 0.5 ? vwNow : prev,
-        );
+        setViewportWidth((prev) => (Math.abs(prev - vwNow) > 0.5 ? vwNow : prev));
       }
       if (notchRef.current) {
         const rect = notchRef.current.getBoundingClientRect();
@@ -1464,10 +1399,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           const roundedH = Math.round(rect.height * 2) / 2;
           const roundedInnerW = Math.round(rect.width * 2) / 2;
           setLiveHeight((prev) =>
-            Math.abs(prev - roundedH) > 0.25 ? roundedH : prev,
+            Math.abs(prev - roundedH) > 0.25 ? roundedH : prev
           );
           setLiveWidth((prev) =>
-            Math.abs(prev - roundedInnerW) > 0.5 ? roundedInnerW : prev,
+            Math.abs(prev - roundedInnerW) > 0.5 ? roundedInnerW : prev
           );
 
           const curEarR = interpolateNotchWingWidth(roundedH);
@@ -1557,20 +1492,13 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", handleResize);
     };
-  }, [
-    targetWidth,
-    targetHeight,
-    activePlugin,
-    nativeAcrylicVisible,
-    viewportWidth,
-    appearancePrefs.barZoom,
-  ]);
+  }, [targetWidth, targetHeight, activePlugin, nativeAcrylicVisible, viewportWidth, appearancePrefs.barZoom]);
 
   const todayIsoStr = (() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
       2,
-      "0",
+      "0"
     )}-${String(d.getDate()).padStart(2, "0")}`;
   })();
 
@@ -1580,41 +1508,41 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       const start = e.dateIso;
       const end = e.endDateIso || e.dateIso;
       return Boolean(
-        start && todayIsoStr >= start && todayIsoStr <= end && !e.isPast,
+        start && todayIsoStr >= start && todayIsoStr <= end && !e.isPast
       );
     });
 
   const upcomingMeetEvent = google.authenticated
-    ? (google.events.find(
-        (e) => !e.isPast && Boolean(e.meetLink) && e.dateIso >= todayIsoStr,
+    ? google.events.find(
+        (e) => !e.isPast && Boolean(e.meetLink) && e.dateIso >= todayIsoStr
       ) ??
       google.events.find((e) => !e.isPast && e.dateIso === todayIsoStr) ??
-      null)
+      null
     : null;
 
   const pendingNotesCount = notes.items.filter(
-    (i) => i.isTodo && !i.done,
+    (i) => i.isTodo && !i.done
   ).length;
   const gmailUnreadCount =
     google.authenticated && google.hasGmailAccess
-      ? (google.unreadMailCount ?? 0)
+      ? google.unreadMailCount ?? 0
       : 0;
 
   const containerTransition = isCollapsingToUltra
     ? getUltraMorphTransition(appearancePrefs.animationsEnabled, "collapse")
     : isEnteringFromUltra
-      ? getUltraMorphTransition(appearancePrefs.animationsEnabled, "expand")
-      : getContainerTransition(
-          appearancePrefs.animationsEnabled,
-          appearancePrefs.motionPreset,
-        );
+    ? getUltraMorphTransition(appearancePrefs.animationsEnabled, "expand")
+    : getContainerTransition(
+        appearancePrefs.animationsEnabled,
+        appearancePrefs.motionPreset
+      );
 
   const contentMotion = getContentMotionProps(
     appearancePrefs.animationsEnabled,
-    appearancePrefs.motionPreset,
+    appearancePrefs.motionPreset
   );
   const panelSwitchMotion = getPanelSwitchMotionProps(
-    appearancePrefs.animationsEnabled,
+    appearancePrefs.animationsEnabled
   );
 
   const minNotchH =
@@ -1631,7 +1559,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     svgH,
     activeEarR,
     BOTTOM_RADIUS,
-    activeFootInset,
+    activeFootInset
   );
   const svgW = notchGeom.svgW;
   const activeBotR = notchGeom.activeBottomRadius;
@@ -1642,13 +1570,13 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const surfaceVisuals = resolveSurfaceVisuals(
     appearancePrefs.surfaceTheme,
     effectiveTheme,
-    appearancePrefs.barOpacity,
+    appearancePrefs.barOpacity
   );
   const notchShadowFilter = resolveBarShadowFilter(
     appearancePrefs.barShadowIntensity,
     appearancePrefs.barShadowBlur,
     surfaceVisuals.fillOpacity,
-    "main",
+    "main"
   );
   const isHighTransparency =
     opacityToTransparencyPercent(appearancePrefs.barOpacity) >= 50;
@@ -1657,13 +1585,13 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       resolveIconVisibility(
         appearancePrefs.barOpacity,
         surfaceVisuals.isDarkSurface,
-        appearancePrefs.adaptiveIconVisibility ?? true,
+        appearancePrefs.adaptiveIconVisibility ?? true
       ),
     [
       appearancePrefs.barOpacity,
       surfaceVisuals.isDarkSurface,
       appearancePrefs.adaptiveIconVisibility,
-    ],
+    ]
   );
   const iconVisibilityStyle = useMemo(
     () =>
@@ -1672,26 +1600,22 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         "--wdi-bar-icon-stroke": String(iconVisibility.strokeWidth),
         "--wdi-bar-icon-stroke-bold": String(iconVisibility.strokeWidthBold),
         "--wdi-bar-icon-stroke-heavy": String(iconVisibility.strokeWidthHeavy),
-        "--wdi-bar-icon-fill-opacity": String(
-          iconVisibility.duotoneFillOpacity ?? 0.18,
-        ),
+        "--wdi-bar-icon-fill-opacity": String(iconVisibility.duotoneFillOpacity ?? 0.18),
         "--wdi-bar-icon-filter": iconVisibility.dropShadow ?? "none",
         "--wdi-bar-chip-bg": iconVisibility.chipBg ?? "transparent",
         "--wdi-bar-chip-border": iconVisibility.chipBorder ?? "transparent",
         "--wdi-bar-divider-color":
           iconVisibility.dividerColor ??
-          (surfaceVisuals.isDarkSurface
-            ? "rgba(255, 255, 255, 0.15)"
-            : "rgba(0, 0, 0, 0.15)"),
+          (surfaceVisuals.isDarkSurface ? "rgba(255, 255, 255, 0.15)" : "rgba(0, 0, 0, 0.15)"),
       }) as React.CSSProperties,
-    [iconVisibility, surfaceVisuals.isDarkSurface],
+    [iconVisibility, surfaceVisuals.isDarkSurface]
   );
   const accentMeta = getAccentMeta(appearancePrefs.accentColor);
   const notchScrollVars = resolveScrollbarVars(
     appearancePrefs.surfaceTheme,
     effectiveTheme,
     appearancePrefs.accentColor,
-    "surface",
+    "surface"
   );
 
   return (
@@ -1805,14 +1729,13 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           notchRimPathRef={notchRimPathRef}
         />
 
+
         {/* RIGA SUPERIORE DELLE ICONE */}
         <div
           className={`relative flex w-full shrink-0 items-center justify-center ${
             isCollapsingToUltra || isEnteringFromUltra ? "overflow-hidden" : ""
           }`}
-          style={{
-            height: safeH < COLLAPSED_HEIGHT ? safeH : COLLAPSED_HEIGHT,
-          }}
+          style={{ height: safeH < COLLAPSED_HEIGHT ? safeH : COLLAPSED_HEIGHT }}
         >
           <motion.div
             ref={iconsRowRef}
@@ -1830,12 +1753,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
               !appearancePrefs.animationsEnabled
                 ? { duration: 0 }
                 : isCollapsingToUltra
-                  ? { duration: 0.16, ease: [0.4, 0, 1, 1] }
-                  : {
-                      duration: 0.24,
-                      delay: isEnteringFromUltra ? 0.05 : 0,
-                      ease: [0.22, 1, 0.36, 1],
-                    }
+                ? { duration: 0.16, ease: [0.4, 0, 1, 1] }
+                : { duration: 0.24, delay: isEnteringFromUltra ? 0.05 : 0, ease: [0.22, 1, 0.36, 1] }
             }
             onWheel={(e) => {
               if (!(barBehaviorPrefs.wheelToggleUltraCompact ?? true)) return;
@@ -1849,10 +1768,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
               }
               e.stopPropagation();
               wheelAccumRef.current = Math.min(0, wheelAccumRef.current + dy);
-              const progress = Math.min(
-                1,
-                Math.abs(wheelAccumRef.current) / ULTRA_WHEEL_THRESHOLD,
-              );
+              const progress = Math.min(1, Math.abs(wheelAccumRef.current) / ULTRA_WHEEL_THRESHOLD);
 
               if (progress >= 1) {
                 if (onNotifyWheelToggleAttempt()) {
@@ -1897,233 +1813,231 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
             }}
             style={iconVisibilityStyle}
             className={`wdi-bar-icons flex shrink-0 items-center justify-center gap-1 px-4 ${
-              iconVisibility.duotoneFillOpacity !== undefined
-                ? "wdi-duotone-boosted"
-                : ""
+              iconVisibility.duotoneFillOpacity !== undefined ? "wdi-duotone-boosted" : ""
             }`}
           >
-            {primaryBarPlugins.length === 0 ? (
-              <span className="wdi-icon-glyph px-1.5 text-[11px] font-semibold opacity-80">
-                Dynamic Island
-              </span>
-            ) : (
-              primaryBarPlugins.map((plugin) => {
-                const isActive = activePlugin === plugin.id;
-                const isPinned = pinnedPlugin === plugin.id;
-                const isDraggingThis = draggingPluginId === plugin.id;
+          {primaryBarPlugins.length === 0 ? (
+            <span className="wdi-icon-glyph px-1.5 text-[11px] font-semibold opacity-80">
+              Dynamic Island
+            </span>
+          ) : (
+            primaryBarPlugins.map((plugin) => {
+              const isActive = activePlugin === plugin.id;
+              const isPinned = pinnedPlugin === plugin.id;
+              const isDraggingThis = draggingPluginId === plugin.id;
 
-                return (
-                  <button
-                    key={plugin.id}
-                    ref={(el) => {
-                      iconButtonRefs.current[plugin.id] = el;
-                    }}
-                    type="button"
-                    title={
-                      plugin.id === "sysmon" && battery
-                        ? battery.hasBattery
-                          ? `${plugin.label} · Bat ${battery.percent}%${
-                              battery.isCharging ? "⚡" : ""
-                            } (trascina per riordinare)`
-                          : `${plugin.label} · CA (trascina per riordinare)`
-                        : `${plugin.label} (trascina per riordinare)`
-                    }
-                    aria-label={plugin.label}
-                    onPointerDown={(e) => {
-                      if (e.button !== 0) return;
-                      dragSessionRef.current = {
-                        id: plugin.id,
-                        startX: e.clientX,
-                        activated: false,
-                        didReorder: false,
-                      };
-                    }}
-                    onMouseEnter={() => handleIconEnter(plugin.id)}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
+              return (
+                <button
+                  key={plugin.id}
+                  ref={(el) => {
+                    iconButtonRefs.current[plugin.id] = el;
+                  }}
+                  type="button"
+                  title={
+                    plugin.id === "sysmon" && battery
+                      ? battery.hasBattery
+                        ? `${plugin.label} · Bat ${battery.percent}%${
+                            battery.isCharging ? "⚡" : ""
+                          } (trascina per riordinare)`
+                        : `${plugin.label} · CA (trascina per riordinare)`
+                      : `${plugin.label} (trascina per riordinare)`
+                  }
+                  aria-label={plugin.label}
+                  onPointerDown={(e) => {
+                    if (e.button !== 0) return;
+                    dragSessionRef.current = {
+                      id: plugin.id,
+                      startX: e.clientX,
+                      activated: false,
+                      didReorder: false,
+                    };
+                  }}
+                  onMouseEnter={() => handleIconEnter(plugin.id)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleIconContextAction(plugin.id);
+                  }}
+                  onWheel={(e) => {
+                    if (plugin.id === "volume" && volume) {
                       e.stopPropagation();
-                      handleIconContextAction(plugin.id);
-                    }}
-                    onWheel={(e) => {
-                      if (plugin.id === "volume" && volume) {
-                        e.stopPropagation();
-                        const delta =
-                          e.deltaY < 0
-                            ? volumePrefs.wheelStep
-                            : -volumePrefs.wheelStep;
-                        setVolumePercent(volume.volumePercent + delta);
-                      }
-                    }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (suppressClickRef.current) {
-                        suppressClickRef.current = false;
-                        return;
-                      }
-                      suppressHoverUntilRef.current = 0;
-                      clearLiveActivityTimer();
-                      setLiveActivityPlugin(null);
-                      setPinnedPlugin((prev) =>
-                        prev === plugin.id ? null : plugin.id,
-                      );
-                    }}
-                    style={
-                      isDraggingThis
-                        ? {
-                            transform: `translateX(${dragOffsetX}px) scale(1.14)`,
-                            zIndex: 50,
-                          }
-                        : isPinned
-                          ? {
-                              boxShadow: `0 0 0 1.5px ${accentMeta.hex}`,
-                            }
-                          : undefined
+                      const delta =
+                        e.deltaY < 0
+                          ? volumePrefs.wheelStep
+                          : -volumePrefs.wheelStep;
+                      setVolumePercent(volume.volumePercent + delta);
                     }
-                    className={`wdi-icon-chip group relative flex h-7 w-7 select-none items-center justify-center rounded-full
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (suppressClickRef.current) {
+                      suppressClickRef.current = false;
+                      return;
+                    }
+                    suppressHoverUntilRef.current = 0;
+                    clearLiveActivityTimer();
+                    setLiveActivityPlugin(null);
+                    setPinnedPlugin((prev) =>
+                      prev === plugin.id ? null : plugin.id
+                    );
+                  }}
+                  style={
+                    isDraggingThis
+                      ? {
+                          transform: `translateX(${dragOffsetX}px) scale(1.14)`,
+                          zIndex: 50,
+                        }
+                      : isPinned
+                      ? {
+                          boxShadow: `0 0 0 1.5px ${accentMeta.hex}`,
+                        }
+                      : undefined
+                  }
+                  className={`wdi-icon-chip group relative flex h-7 w-7 select-none items-center justify-center rounded-full
                     ${
                       isDraggingThis
                         ? "wdi-chip-active bg-black/15 shadow-md ring-1 ring-current/40 cursor-grabbing transition-none dark:bg-white/20"
                         : isActive
-                          ? "wdi-chip-active transition-transform duration-150 cursor-pointer scale-105"
-                          : "transition-transform duration-150 cursor-pointer hover:bg-black/6 dark:hover:bg-white/10"
+                        ? "wdi-chip-active transition-transform duration-150 cursor-pointer scale-105"
+                        : "transition-transform duration-150 cursor-pointer hover:bg-black/6 dark:hover:bg-white/10"
                     }`}
-                  >
-                    {!isDraggingThis && isActive && (
-                      <motion.span
-                        layoutId="wdi-active-icon-pill"
-                        transition={{
-                          type: "spring",
-                          stiffness: 520,
-                          damping: 36,
-                        }}
-                        className="pointer-events-none absolute inset-0 rounded-full bg-black/10 dark:bg-white/15"
-                      />
-                    )}
-                    <span className="wdi-icon-glyph relative flex items-center justify-center">
-                      <PluginIcon
-                        id={plugin.id}
-                        media={media}
-                        volume={volume}
-                        pomodoro={pomodoro}
-                        weather={weather}
-                        sysmon={sysmon}
-                        network={network}
-                        battery={battery}
-                        calendarHasUpcoming={calendarHasUpcoming}
-                        isHighlighted={isActive}
-                        screenshotCount={screenshots.items.length}
-                        clipboardCount={clipboard.items.length}
-                        pendingNotesCount={pendingNotesCount}
-                        whatsappUnreadCount={whatsapp.unreadCount}
-                        gmailUnreadCount={gmailUnreadCount}
-                        dropshelfCount={dropShelf.items.length}
-                        isDropTargetOver={isDragOverBar}
-                        micInUse={meetings.micInUse}
-                        cameraInUse={meetings.cameraInUse}
-                        micMuted={meetings.micMuted}
-                        weatherIconStyle={appearancePrefs.weatherIconStyle}
-                      />
-                    </span>
-                  </button>
-                );
-              })
-            )}
+                >
+                  {!isDraggingThis && isActive && (
+                    <motion.span
+                      layoutId="wdi-active-icon-pill"
+                      transition={{
+                        type: "spring",
+                        stiffness: 520,
+                        damping: 36,
+                      }}
+                      className="pointer-events-none absolute inset-0 rounded-full bg-black/10 dark:bg-white/15"
+                    />
+                  )}
+                  <span className="wdi-icon-glyph relative flex items-center justify-center">
+                    <PluginIcon
+                      id={plugin.id}
+                      media={media}
+                      volume={volume}
+                      pomodoro={pomodoro}
+                      weather={weather}
+                      sysmon={sysmon}
+                      network={network}
+                      battery={battery}
+                      calendarHasUpcoming={calendarHasUpcoming}
+                      isHighlighted={isActive}
+                      screenshotCount={screenshots.items.length}
+                      clipboardCount={clipboard.items.length}
+                      pendingNotesCount={pendingNotesCount}
+                      whatsappUnreadCount={whatsapp.unreadCount}
+                      gmailUnreadCount={gmailUnreadCount}
+                      dropshelfCount={dropShelf.items.length}
+                      isDropTargetOver={isDragOverBar}
+                      micInUse={meetings.micInUse}
+                      cameraInUse={meetings.cameraInUse}
+                      micMuted={meetings.micMuted}
+                      weatherIconStyle={appearancePrefs.weatherIconStyle}
+                    />
+                  </span>
+                </button>
+              );
+            })
+          )}
 
-            {/* Pulsante Overflow `⋯` per icone secondarie */}
-            {hasOverflowIcons && (
-              <button
-                type="button"
-                title={`Altri ${overflowBarPlugins.length} widget`}
-                aria-label="Altri widget"
-                onMouseEnter={() => {
-                  clearCloseTimer();
-                  setHoveredPlugin(null);
-                }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  clearLiveActivityTimer();
-                  setLiveActivityPlugin(null);
-                  setHoveredPlugin(null);
-                  setPinnedPlugin(null);
-                  setOverflowOpen((v) => !v);
-                }}
-                className={`wdi-icon-chip flex h-7 w-7 items-center justify-center rounded-full text-xs font-extrabold transition cursor-pointer ${
-                  isOverflowDrawerVisible
-                    ? "wdi-chip-active bg-black/12 dark:bg-white/18"
-                    : "text-zinc-900 hover:bg-black/10 dark:text-white dark:hover:bg-white/15"
-                }`}
+          {/* Pulsante Overflow `⋯` per icone secondarie */}
+          {hasOverflowIcons && (
+            <button
+              type="button"
+              title={`Altri ${overflowBarPlugins.length} widget`}
+              aria-label="Altri widget"
+              onMouseEnter={() => {
+                clearCloseTimer();
+                setHoveredPlugin(null);
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                clearLiveActivityTimer();
+                setLiveActivityPlugin(null);
+                setHoveredPlugin(null);
+                setPinnedPlugin(null);
+                setOverflowOpen((v) => !v);
+              }}
+              className={`wdi-icon-chip flex h-7 w-7 items-center justify-center rounded-full text-xs font-extrabold transition cursor-pointer ${
+                isOverflowDrawerVisible
+                  ? "wdi-chip-active bg-black/12 dark:bg-white/18"
+                  : "text-zinc-900 hover:bg-black/10 dark:text-white dark:hover:bg-white/15"
+              }`}
+            >
+              <span className="wdi-icon-glyph leading-none">⋯</span>
+            </button>
+          )}
+
+          {/* Separatore verticale */}
+          <div className="wdi-bar-divider mx-0.5 h-4 w-px" />
+
+          {/* Icona Modalità riposo Ultra-compatta (spegne i widget per risparmiare memoria) */}
+          <button
+            type="button"
+            title="Modalità riposo Ultra-compatta (spegne i widget)"
+            aria-label="Modalità Ultra-compatta"
+            onMouseEnter={() => {
+              clearCloseTimer();
+              setHoveredPlugin(null);
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              beginSmoothCollapseToUltra();
+            }}
+            className="wdi-icon-chip group flex h-7 w-7 items-center justify-center rounded-full text-zinc-900 transition-all cursor-pointer hover:bg-black/10 dark:text-white dark:hover:bg-white/15"
+          >
+            <span className="wdi-icon-glyph flex items-center justify-center">
+              <svg
+                className="wdi-group-hover-accent h-4 w-4 transition-colors duration-200"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
               >
-                <span className="wdi-icon-glyph leading-none">⋯</span>
-              </button>
-            )}
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"
+                />
+              </svg>
+            </span>
+          </button>
 
-            {/* Separatore verticale */}
-            <div className="wdi-bar-divider mx-0.5 h-4 w-px" />
-
-            {/* Icona Modalità riposo Ultra-compatta (spegne i widget per risparmiare memoria) */}
-            <button
-              type="button"
-              title="Modalità riposo Ultra-compatta (spegne i widget)"
-              aria-label="Modalità Ultra-compatta"
-              onMouseEnter={() => {
-                clearCloseTimer();
-                setHoveredPlugin(null);
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                beginSmoothCollapseToUltra();
-              }}
-              className="wdi-icon-chip group flex h-7 w-7 items-center justify-center rounded-full text-zinc-900 transition-all cursor-pointer hover:bg-black/10 dark:text-white dark:hover:bg-white/15"
-            >
-              <span className="wdi-icon-glyph flex items-center justify-center">
-                <svg
-                  className="wdi-group-hover-accent h-4 w-4 transition-colors duration-200"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"
-                  />
-                </svg>
-              </span>
-            </button>
-
-            {/* Icona ingranaggio Impostazioni */}
-            <button
-              type="button"
-              title="Impostazioni"
-              aria-label="Impostazioni"
-              onMouseEnter={() => {
-                clearCloseTimer();
-                setHoveredPlugin(null);
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                openSettings("bar");
-              }}
-              className="wdi-icon-chip group flex h-7 w-7 items-center justify-center rounded-full text-zinc-900 transition-all cursor-pointer hover:bg-black/10 dark:text-white dark:hover:bg-white/15"
-            >
-              <span className="wdi-icon-glyph flex items-center justify-center">
-                <svg
-                  className="wdi-group-hover-accent h-4 w-4 transition-all duration-300 group-hover:rotate-45"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  viewBox="0 0 24 24"
-                >
-                  <circle cx="12" cy="12" r="3" />
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
-                  />
-                </svg>
-              </span>
-            </button>
+          {/* Icona ingranaggio Impostazioni */}
+          <button
+            type="button"
+            title="Impostazioni"
+            aria-label="Impostazioni"
+            onMouseEnter={() => {
+              clearCloseTimer();
+              setHoveredPlugin(null);
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              openSettings("bar");
+            }}
+            className="wdi-icon-chip group flex h-7 w-7 items-center justify-center rounded-full text-zinc-900 transition-all cursor-pointer hover:bg-black/10 dark:text-white dark:hover:bg-white/15"
+          >
+            <span className="wdi-icon-glyph flex items-center justify-center">
+              <svg
+                className="wdi-group-hover-accent h-4 w-4 transition-all duration-300 group-hover:rotate-45"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+              >
+                <circle cx="12" cy="12" r="3" />
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+                />
+              </svg>
+            </span>
+          </button>
           </motion.div>
           {isCollapsingToUltra && (
             <motion.span
@@ -2184,7 +2098,6 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
             <IslandExpandedPanel
               activePlugin={activePlugin}
               contentMotion={panelSwitchMotion}
-              targetPanelWidth={targetWidth}
               setExpandedInnerEl={setExpandedInnerEl}
               dashboardProps={{
                 prefs: dashboardPrefs,
@@ -2235,24 +2148,15 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 lyrics,
                 livePositionMs,
                 showLyrics: mediaPrefs.showLyrics,
-                showRadio: mediaPrefs.showRadio ?? true,
                 karaokeHighlightMode: mediaPrefs.karaokeHighlightMode,
                 karaokeFontSize: mediaPrefs.karaokeFontSize,
                 lyricsOffsetMs: mediaPrefs.lyricsOffsetMs,
-                dynamicMediaBackground:
-                  appearancePrefs.dynamicMediaBackground ?? true,
+                dynamicMediaBackground: appearancePrefs.dynamicMediaBackground ?? true,
                 animationsEnabled: appearancePrefs.animationsEnabled,
-
                 onToggleLyrics: () => {
                   onUpdateMediaPrefs({
                     ...mediaPrefs,
                     showLyrics: !mediaPrefs.showLyrics,
-                  });
-                },
-                onToggleRadio: () => {
-                  onUpdateMediaPrefs({
-                    ...mediaPrefs,
-                    showRadio: !(mediaPrefs.showRadio ?? true),
                   });
                 },
                 onTogglePlayPause: togglePlayPause,
@@ -2271,37 +2175,14 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 radioIsPlaying: webRadio.isPlaying,
                 radioIsBuffering: webRadio.isBuffering,
                 radioError: webRadio.errorMsg,
-                isSyncingRadioIcons: webRadio.isSyncingIcons,
+                radioNowPlaying: webRadio.nowPlaying,
                 onSelectRadioStation: (station) => {
                   if (media?.isPlaying) {
                     togglePlayPause();
                   }
                   webRadio.selectStation(station);
                 },
-                onToggleRadioPlayPause: () => {
-                  if (
-                    !webRadio.isPlaying &&
-                    !webRadio.isBuffering &&
-                    media?.isPlaying
-                  ) {
-                    togglePlayPause();
-                  }
-                  webRadio.togglePlayPauseRadio();
-                },
                 onStopRadio: webRadio.stopRadio,
-                onSkipRadioStation: (delta) => {
-                  if (media?.isPlaying) {
-                    togglePlayPause();
-                  }
-                  webRadio.skipStation(delta);
-                },
-                onSyncRadioIcons: () => webRadio.syncIconsFromTvItalia(false),
-                onOpenRadioSettings: () => openSettings("media"),
-                radioNowPlaying: webRadio.nowPlaying,
-                radioLyrics: webRadio.radioLyrics,
-                radioLivePositionMs: webRadio.radioLivePositionMs,
-                onSeekRadioLyricsMs: webRadio.seekRadioLyricsMs,
-                onRetryRadioLyrics: webRadio.retryRadioLyrics,
               }}
               spotlightProps={{
                 clipboard,
@@ -2338,8 +2219,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 volume,
                 spectrum,
                 wheelStep: volumePrefs.wheelStep,
-                dynamicCanvasEffects:
-                  appearancePrefs.dynamicCanvasEffects ?? true,
+                dynamicCanvasEffects: appearancePrefs.dynamicCanvasEffects ?? true,
                 animationsEnabled: appearancePrefs.animationsEnabled,
                 onSetVolumePercent: setVolumePercent,
                 onToggleMute: toggleMute,
@@ -2502,8 +2382,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 weather,
                 prefs: weatherPrefs,
                 iconStyle: appearancePrefs.weatherIconStyle,
-                dynamicCanvasEffects:
-                  appearancePrefs.dynamicCanvasEffects ?? true,
+                dynamicCanvasEffects: appearancePrefs.dynamicCanvasEffects ?? true,
                 animationsEnabled: appearancePrefs.animationsEnabled,
                 onRefresh: refresh,
                 onSelectCity: (cityName) => {
@@ -2610,26 +2489,26 @@ export const DynamicIsland: React.FC<{
   const [externalExpandSeq, setExternalExpandSeq] = useState<number>(0);
   const [rootBarBehaviorPrefs, setRootBarBehaviorPrefs] =
     useState<BarBehaviorPreferences>(() =>
-      loadSavedJson(BAR_BEHAVIOR_PREFS_KEY, DEFAULT_BAR_BEHAVIOR_PREFS),
+      loadSavedJson(BAR_BEHAVIOR_PREFS_KEY, DEFAULT_BAR_BEHAVIOR_PREFS)
     );
   const [appearancePrefs, setAppearancePrefs] = useState<AppearancePreferences>(
-    () => loadSavedJson(APPEARANCE_PREFS_KEY, DEFAULT_APPEARANCE_PREFS),
+    () => loadSavedJson(APPEARANCE_PREFS_KEY, DEFAULT_APPEARANCE_PREFS)
   );
-  const [compactPrefs, setCompactPrefs] =
-    useState<CompactIndicatorsPreferences>(() =>
+  const [compactPrefs, setCompactPrefs] = useState<CompactIndicatorsPreferences>(
+    () =>
       loadSavedJson(
         COMPACT_INDICATORS_PREFS_KEY,
-        DEFAULT_COMPACT_INDICATORS_PREFS,
-      ),
-    );
+        DEFAULT_COMPACT_INDICATORS_PREFS
+      )
+  );
   const [mediaPrefs, setMediaPrefs] = useState<MediaPreferences>(() =>
-    loadSavedJson(MEDIA_PREFS_KEY, DEFAULT_MEDIA_PREFS),
+    loadSavedJson(MEDIA_PREFS_KEY, DEFAULT_MEDIA_PREFS)
   );
   const [weatherPrefs, setWeatherPrefs] = useState<WeatherPreferences>(() =>
-    loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS),
+    loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS)
   );
   const [pomodoroPrefs, setPomodoroPrefs] = useState<PomodoroPreferences>(() =>
-    loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS),
+    loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS)
   );
 
   // Timer Pomodoro e Web Radio sollevati qui così restano attivi anche chiudendo la tendina o in modalità Ultra-compatta
@@ -2645,15 +2524,11 @@ export const DynamicIsland: React.FC<{
         media: Boolean(compactPrefs.enabled && compactPrefs.showMedia),
         mediaLyrics: Boolean(
           compactPrefs.enabled &&
-          compactPrefs.showMedia &&
-          (mediaPrefs.showCompactLyricLine ?? true),
+            compactPrefs.showMedia &&
+            (mediaPrefs.showCompactLyricLine ?? true)
         ),
-        gmail: Boolean(
-          compactPrefs.enabled && (compactPrefs.showUnreadMail ?? true),
-        ),
-        calendar: Boolean(
-          compactPrefs.enabled && compactPrefs.showCalendarEvent,
-        ),
+        gmail: Boolean(compactPrefs.enabled && (compactPrefs.showUnreadMail ?? true)),
+        calendar: Boolean(compactPrefs.enabled && compactPrefs.showCalendarEvent),
         whatsapp: Boolean(compactPrefs.enabled && compactPrefs.showWhatsApp),
         battery: Boolean(compactPrefs.enabled && compactPrefs.showBattery),
       },
@@ -2716,10 +2591,10 @@ export const DynamicIsland: React.FC<{
         raw === "dropshelf"
           ? "clipboard"
           : raw === "pomodoro"
-            ? "notes"
-            : raw === "network" || raw === "battery"
-              ? "sysmon"
-              : raw
+          ? "notes"
+          : raw === "network" || raw === "battery"
+          ? "sysmon"
+          : raw
       ) as PluginId;
       if (!target) return;
       if (ultraCompactRef.current) {
@@ -2732,7 +2607,7 @@ export const DynamicIsland: React.FC<{
         setPendingPluginAfterWake(target);
         setUltraCompact(false);
         invoke("set_ultra_compact_mode", { enabled: false }).catch(
-          console.error,
+          console.error
         );
       }
     }).then((fn) => {
@@ -2749,21 +2624,21 @@ export const DynamicIsland: React.FC<{
   useEffect(() => {
     const reloadSharedPrefs = () => {
       setAppearancePrefs(
-        loadSavedJson(APPEARANCE_PREFS_KEY, DEFAULT_APPEARANCE_PREFS),
+        loadSavedJson(APPEARANCE_PREFS_KEY, DEFAULT_APPEARANCE_PREFS)
       );
       setCompactPrefs(
         loadSavedJson(
           COMPACT_INDICATORS_PREFS_KEY,
-          DEFAULT_COMPACT_INDICATORS_PREFS,
-        ),
+          DEFAULT_COMPACT_INDICATORS_PREFS
+        )
       );
       setMediaPrefs(loadSavedJson(MEDIA_PREFS_KEY, DEFAULT_MEDIA_PREFS));
       setWeatherPrefs(loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS));
       setPomodoroPrefs(
-        loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS),
+        loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS)
       );
       setRootBarBehaviorPrefs(
-        loadSavedJson(BAR_BEHAVIOR_PREFS_KEY, DEFAULT_BAR_BEHAVIOR_PREFS),
+        loadSavedJson(BAR_BEHAVIOR_PREFS_KEY, DEFAULT_BAR_BEHAVIOR_PREFS)
       );
     };
     let unlisten: (() => void) | undefined;
@@ -2829,7 +2704,7 @@ export const DynamicIsland: React.FC<{
       setUltraCompact(false);
       invoke("set_ultra_compact_mode", { enabled: false }).catch(console.error);
     },
-    [],
+    []
   );
 
   const handleConsumedInitialPlugin = useCallback(() => {
@@ -2850,11 +2725,9 @@ export const DynamicIsland: React.FC<{
         radioName={
           webRadio.nowPlaying?.title
             ? `${webRadio.nowPlaying.title}${
-                webRadio.activeStation
-                  ? ` · ${webRadio.activeStation.name}`
-                  : ""
+                webRadio.activeStation ? ` · ${webRadio.activeStation.name}` : ""
               }`
-            : (webRadio.activeStation?.name ?? null)
+            : webRadio.activeStation?.name ?? null
         }
         radioPlaying={webRadio.isPlaying || webRadio.isBuffering}
         morphFromBar={morphFromBarRef.current}

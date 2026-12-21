@@ -1,5 +1,4 @@
 import React from "react";
-import { WebRadioSettingsCard } from "../WebRadioSettingsCard";
 import { GlassSlider } from "../ui/GlassSlider";
 import { ToggleSwitch } from "./shared";
 import type { SettingsSectionsContext } from "./context";
@@ -57,7 +56,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
               <div>
                 <h1 className="text-lg font-bold">Media Control (SMTC)</h1>
                 <p className="text-xs opacity-65">
-                  Rileva i lettori sul PC, personalizza il palco Karaoke e scegli quali Web Radio italiane mostrare nella tendina Media.
+                  Rileva i lettori sul PC e personalizza il palco Karaoke nella tendina Media.
                 </p>
               </div>
               <button
@@ -228,13 +227,27 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
               </div>
             </section>
 
-            <WebRadioSettingsCard
-              showRadio={mediaPrefs.showRadio ?? true}
-              onToggleShowRadio={() => {
-                updateMediaPrefs({ showRadio: !(mediaPrefs.showRadio ?? true) });
-              }}
-              toggleSwitchRender={(checked) => <ToggleSwitch checked={checked} />}
-            />
+            <section className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+              <div>
+                <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                  Web Radio Italiane
+                </h2>
+                <p className="text-[11px] opacity-60">
+                  La gestione di stazioni, URL stream e icone TVITALIA si trova nella sezione dedicata Radio.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleSelectSection("radio")}
+                style={{
+                  backgroundColor: "var(--wdi-accent-soft)",
+                  color: "var(--wdi-accent)",
+                }}
+                className="shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold transition hover:opacity-85 cursor-pointer"
+              >
+                Gestisci Radio →
+              </button>
+            </section>
 
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
               <div className="mb-3 flex items-center justify-between">

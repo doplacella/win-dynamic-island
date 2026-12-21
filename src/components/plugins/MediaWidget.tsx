@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import {
   KaraokeFontSize,
@@ -12,6 +12,9 @@ import { MediaPlayerColumn } from "./media/MediaPlayerColumn";
 import { KaraokeStageColumn } from "./media/KaraokeStageColumn";
 import { WebRadioColumn } from "./media/WebRadioColumn";
 
+type MediaViewMode = "player" | "radio";
+const LAST_MEDIA_VIEW_KEY = "wdi_media_last_view_v1";
+
 interface MediaCompactProps {
   media: MediaPayload | null;
 }
@@ -21,13 +24,13 @@ export const MediaCompact: React.FC<MediaCompactProps> = ({ media }) => {
     return (
       <div className="flex items-center gap-1.5 opacity-65">
         <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400" />
-        <span className="truncate max-w-[95px]">Idle</span>
+        <span className="max-w-[95px] truncate">Idle</span>
       </div>
     );
   }
 
   return (
-    <div className="flex items-center gap-1.5 min-w-0 max-w-[145px]">
+    <div className="flex max-w-[145px] min-w-0 items-center gap-1.5">
       {media.thumbnail ? (
         <img
           src={media.thumbnail}
@@ -40,7 +43,7 @@ export const MediaCompact: React.FC<MediaCompactProps> = ({ media }) => {
 
       <span className="truncate font-medium">{media.title}</span>
 
-      <div className="flex h-2.5 items-end gap-[1.5px] shrink-0">
+      <div className="flex h-2.5 shrink-0 items-end gap-[1.5px]">
         {[0.4, 0.9, 0.6].map((base, idx) => (
           <motion.span
             key={idx}
@@ -72,14 +75,12 @@ interface MediaExpandedCardProps {
   lyrics: LyricsPayload;
   livePositionMs: number;
   showLyrics: boolean;
-  showRadio: boolean;
   karaokeHighlightMode?: KaraokeHighlightMode;
   karaokeFontSize?: KaraokeFontSize;
   lyricsOffsetMs?: number;
   dynamicMediaBackground?: boolean;
   animationsEnabled?: boolean;
   onToggleLyrics: () => void;
-  onToggleRadio: () => void;
   onTogglePlayPause: () => void;
   onNext: () => void;
   onPrev: () => void;
@@ -91,18 +92,9 @@ interface MediaExpandedCardProps {
   radioIsPlaying: boolean;
   radioIsBuffering: boolean;
   radioError: string | null;
-  isSyncingRadioIcons: boolean;
-  onSelectRadioStation: (station: WebRadioStation) => void;
-  onToggleRadioPlayPause: () => void;
-  onStopRadio: () => void;
-  onSkipRadioStation: (delta: -1 | 1) => void;
-  onSyncRadioIcons: () => void;
-  onOpenRadioSettings: () => void;
   radioNowPlaying?: RadioNowPlayingPayload | null;
-  radioLyrics?: LyricsPayload;
-  radioLivePositionMs?: number;
-  onSeekRadioLyricsMs?: (positionMs: number) => void;
-  onRetryRadioLyrics?: (customTitle?: string, customArtist?: string) => void;
+  onSelectRadioStation: (station: WebRadioStation) => void;
+  onStopRadio: () => void;
 }
 
 export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
@@ -110,14 +102,12 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
   lyrics,
   livePositionMs,
   showLyrics,
-  showRadio,
   karaokeHighlightMode = "fill",
   karaokeFontSize = "md",
   lyricsOffsetMs = 0,
   dynamicMediaBackground = true,
   animationsEnabled = true,
   onToggleLyrics,
-  onToggleRadio,
   onTogglePlayPause,
   onNext,
   onPrev,
@@ -129,19 +119,50 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
   radioIsPlaying,
   radioIsBuffering,
   radioError,
-  isSyncingRadioIcons,
-  onSelectRadioStation,
-  onToggleRadioPlayPause,
-  onStopRadio,
-  onSkipRadioStation,
-  onSyncRadioIcons,
-  onOpenRadioSettings,
   radioNowPlaying = null,
-  radioLyrics,
-  radioLivePositionMs = 0,
-  onSeekRadioLyricsMs,
-  onRetryRadioLyrics,
+  onSelectRadioStation,
+  onStopRadio,
 }) => {
+  const isRadioLive = radioIsPlaying || radioIsBuffering;
+  const isMediaLive = Boolean(media?.isPlaying);
+
+  const [activeView, setActiveView] = useState<MediaViewMode>(() => {
+    if (isRadioLive) return "radio";
+    if (isMediaLive) return "player";
+    try {
+      return localStorage.getItem(LAST_MEDIA_VIEW_KEY) === "radio"
+        ? "radio"
+        : "player";
+    } catch {
+      return "player";
+    }
+  });
+
+  // Cambio automatico solo sulle transizioni di avvio (lascia libero il toggle manuale)
+  const prevRadioLiveRef = useRef(isRadioLive);
+  const prevMediaLiveRef = useRef(isMediaLive);
+  useEffect(() => {
+    const wasRadio = prevRadioLiveRef.current;
+    const wasMedia = prevMediaLiveRef.current;
+    prevRadioLiveRef.current = isRadioLive;
+    prevMediaLiveRef.current = isMediaLive;
+
+    if (!wasRadio && isRadioLive) {
+      setActiveView("radio");
+    } else if (!wasMedia && isMediaLive) {
+      setActiveView("player");
+    }
+  }, [isRadioLive, isMediaLive]);
+
+  const switchView = (next: MediaViewMode) => {
+    setActiveView(next);
+    try {
+      localStorage.setItem(LAST_MEDIA_VIEW_KEY, next);
+    } catch {
+      // Ignora errori storage in ambienti ristretti
+    }
+  };
+
   const durationMs = media
     ? media.durationMs > 0
       ? media.durationMs
@@ -153,60 +174,18 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
       ? Math.min(durationMs, Math.max(0, livePositionMs))
       : Math.max(0, livePositionMs);
 
-  const showingRadioInLeftCard = radioActiveStation !== null;
-
-  const activeLyrics: LyricsPayload =
-    showingRadioInLeftCard && radioLyrics ? radioLyrics : lyrics;
-
-  const effectivePosMs = showingRadioInLeftCard
-    ? Math.max(0, radioLivePositionMs)
-    : Math.max(0, clampedPosMs + lyricsOffsetMs);
-
-  const hasKaraokeTarget = showingRadioInLeftCard
-    ? radioIsPlaying ||
-      radioIsBuffering ||
-      Boolean(radioNowPlaying?.title) ||
-      activeLyrics.lines.length > 0
-    : Boolean(media);
-
-  const canSeekKaraokeLine = showingRadioInLeftCard
-    ? Boolean(onSeekRadioLyricsMs)
-    : durationMs > 0;
-
-  const activeRetryHandler = showingRadioInLeftCard
-    ? onRetryRadioLyrics
-    : onRetryLyrics;
-
+  const effectivePosMs = Math.max(0, clampedPosMs + lyricsOffsetMs);
   const elapsedSec = Math.floor(clampedPosMs / 1000);
   const remainingSec =
     durationMs > 0
       ? Math.max(0, Math.ceil((durationMs - clampedPosMs) / 1000))
       : 0;
-
   const progressPct =
     durationMs > 0 ? Math.min(100, (clampedPosMs / durationMs) * 100) : 0;
 
-  const leftCardTitle = showingRadioInLeftCard
-    ? radioNowPlaying?.title || radioActiveStation?.name || "Web Radio"
-    : media
-    ? media.title
-    : "Nessun brano";
+  const leftCardTitle = media ? media.title : "Nessun brano";
 
   const subtitleText = useMemo(() => {
-    if (showingRadioInLeftCard) {
-      if (radioError) return radioError;
-      if (radioNowPlaying?.title) {
-        const parts = [radioNowPlaying.artist, radioActiveStation?.name]
-          .map((s) => (s ?? "").trim())
-          .filter(Boolean);
-        return parts.join(" · ") || "In diretta · Web Radio";
-      }
-      return radioIsBuffering
-        ? "Connessione diretta..."
-        : radioIsPlaying
-        ? "In diretta · Web Radio"
-        : "In pausa · Web Radio";
-    }
     if (!media) {
       return "In attesa di riproduzione";
     }
@@ -214,94 +193,143 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
       .map((s) => s.trim())
       .filter(Boolean);
     return parts.length > 0 ? parts.join(" · ") : media.appName || "Sconosciuto";
-  }, [
-    showingRadioInLeftCard,
-    radioError,
-    radioNowPlaying,
-    radioActiveStation,
-    radioIsBuffering,
-    radioIsPlaying,
-    media,
-  ]);
-
-  const sectionCount = 1 + (showLyrics ? 1 : 0) + (showRadio ? 1 : 0);
-  const gridColsClass =
-    sectionCount === 3
-      ? "grid-cols-3"
-      : sectionCount === 2
-      ? "grid-cols-2"
-      : "grid-cols-1";
+  }, [media]);
 
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className={`relative grid ${gridColsClass} items-stretch gap-2.5`}
+      className="relative flex flex-col gap-2"
     >
-      <MediaPlayerColumn
-        media={media}
-        showingRadioInLeftCard={showingRadioInLeftCard}
-        leftCardTitle={leftCardTitle}
-        subtitleText={subtitleText}
-        durationMs={durationMs}
-        elapsedSec={elapsedSec}
-        remainingSec={remainingSec}
-        progressPct={progressPct}
-        showLyrics={showLyrics}
-        showRadio={showRadio}
-        radioStationsCount={radioStations.length}
-        radioActiveStation={radioActiveStation}
-        radioIsPlaying={radioIsPlaying}
-        radioIsBuffering={radioIsBuffering}
-        radioError={radioError}
-        dynamicMediaBackground={dynamicMediaBackground}
-        animationsEnabled={animationsEnabled}
-        onToggleLyrics={onToggleLyrics}
-        onToggleRadio={onToggleRadio}
-        onTogglePlayPause={onTogglePlayPause}
-        onNext={onNext}
-        onPrev={onPrev}
-        onSeekMs={onSeekMs}
-        onToggleRadioPlayPause={onToggleRadioPlayPause}
-        onStopRadio={onStopRadio}
-        onSkipRadioStation={onSkipRadioStation}
-      />
+      {/* Switcher compatto solo icone: Player | Radio */}
+      <div className="flex items-center justify-center">
+        <div
+          role="tablist"
+          aria-label="Modalità Media"
+          className="inline-flex items-center gap-0.5 rounded-full border border-black/8 bg-black/6 p-0.5 dark:border-white/10 dark:bg-white/6"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeView === "player"}
+            aria-label="Player"
+            title="Player"
+            onClick={() => switchView("player")}
+            className={`flex h-7 w-11 items-center justify-center rounded-full transition cursor-pointer ${
+              activeView === "player"
+                ? "wdi-accent-solid shadow-xs"
+                : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white"
+            }`}
+          >
+            <svg
+              className="h-4 w-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M9 18V5l12-2v13"
+              />
+              <circle cx="6" cy="18" r="3" />
+              <circle cx="18" cy="16" r="3" />
+            </svg>
+          </button>
 
-      {showLyrics && (
-        <KaraokeStageColumn
-          media={media}
-          showingRadioInLeftCard={showingRadioInLeftCard}
-          activeLyrics={activeLyrics}
-          effectivePosMs={effectivePosMs}
-          durationMs={durationMs}
-          lyricsOffsetMs={lyricsOffsetMs}
-          karaokeHighlightMode={karaokeHighlightMode}
-          karaokeFontSize={karaokeFontSize}
-          dynamicMediaBackground={dynamicMediaBackground}
-          hasKaraokeTarget={hasKaraokeTarget}
-          canSeekKaraokeLine={canSeekKaraokeLine}
-          radioActiveStation={radioActiveStation}
-          radioIsPlaying={radioIsPlaying}
-          radioIsBuffering={radioIsBuffering}
-          radioNowPlaying={radioNowPlaying}
-          radioLivePositionMs={radioLivePositionMs}
-          onSeekMs={onSeekMs}
-          onChangeOffsetMs={onChangeOffsetMs}
-          onSeekRadioLyricsMs={onSeekRadioLyricsMs}
-          activeRetryHandler={activeRetryHandler}
-        />
-      )}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeView === "radio"}
+            aria-label="Radio"
+            title="Radio"
+            onClick={() => switchView("radio")}
+            className={`relative flex h-7 w-11 items-center justify-center rounded-full transition cursor-pointer ${
+              activeView === "radio"
+                ? "wdi-accent-solid shadow-xs"
+                : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white"
+            }`}
+          >
+            <svg
+              className="h-4 w-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5M19.1 4.9c3.9 3.9 3.9 10.3 0 14.2M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"
+              />
+              <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
+            </svg>
+            {isRadioLive && activeView !== "radio" && (
+              <span className="absolute right-2 top-1.5 h-1.5 w-1.5 animate-pulse rounded-full bg-rose-500" />
+            )}
+          </button>
+        </div>
+      </div>
 
-      {showRadio && (
+      {activeView === "radio" ? (
         <WebRadioColumn
           radioStations={radioStations}
           radioActiveStation={radioActiveStation}
           radioIsPlaying={radioIsPlaying}
           radioIsBuffering={radioIsBuffering}
-          isSyncingRadioIcons={isSyncingRadioIcons}
+          radioError={radioError}
+          radioNowPlaying={radioNowPlaying}
           onSelectRadioStation={onSelectRadioStation}
-          onSyncRadioIcons={onSyncRadioIcons}
-          onOpenRadioSettings={onOpenRadioSettings}
+          onStopRadio={onStopRadio}
         />
+      ) : (
+        <div
+          className={`grid items-stretch gap-2.5 ${
+            showLyrics ? "grid-cols-2" : "grid-cols-1"
+          }`}
+        >
+          <MediaPlayerColumn
+            media={media}
+            leftCardTitle={leftCardTitle}
+            subtitleText={subtitleText}
+            durationMs={durationMs}
+            elapsedSec={elapsedSec}
+            remainingSec={remainingSec}
+            progressPct={progressPct}
+            showLyrics={showLyrics}
+            dynamicMediaBackground={dynamicMediaBackground}
+            animationsEnabled={animationsEnabled}
+            onToggleLyrics={onToggleLyrics}
+            onTogglePlayPause={onTogglePlayPause}
+            onNext={onNext}
+            onPrev={onPrev}
+            onSeekMs={onSeekMs}
+          />
+
+          {showLyrics && (
+            <KaraokeStageColumn
+              media={media}
+              showingRadioInLeftCard={false}
+              activeLyrics={lyrics}
+              effectivePosMs={effectivePosMs}
+              durationMs={durationMs}
+              lyricsOffsetMs={lyricsOffsetMs}
+              karaokeHighlightMode={karaokeHighlightMode}
+              karaokeFontSize={karaokeFontSize}
+              dynamicMediaBackground={dynamicMediaBackground}
+              hasKaraokeTarget={Boolean(media)}
+              canSeekKaraokeLine={durationMs > 0}
+              radioActiveStation={null}
+              radioIsPlaying={false}
+              radioIsBuffering={false}
+              radioNowPlaying={null}
+              radioLivePositionMs={0}
+              onSeekMs={onSeekMs}
+              onChangeOffsetMs={onChangeOffsetMs}
+              activeRetryHandler={onRetryLyrics}
+            />
+          )}
+        </div>
       )}
     </div>
   );

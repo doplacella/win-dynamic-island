@@ -111,6 +111,7 @@ import { AppearanceSettingsSection } from "./settings/AppearanceSettingsSection"
 import { AutomationSettingsSection } from "./settings/AutomationSettingsSection";
 import { SystemSettingsSection } from "./settings/SystemSettingsSection";
 import { MediaProductivitySettings } from "./settings/MediaProductivitySettings";
+import { RadioSettingsSection } from "./settings/RadioSettingsSection";
 import { UtilitiesSystemSettings } from "./settings/UtilitiesSystemSettings";
 import { TelemetrySettingsSection } from "./settings/TelemetrySettingsSection";
 import { GoogleAccountModal } from "./settings/GoogleAccountModal";
@@ -900,6 +901,7 @@ export const SettingsWindow: React.FC = () => {
   const isSystemSection = (sec: SettingsSection): sec is SystemSectionId =>
     sec === "bar" ||
     sec === "pills" ||
+    sec === "radio" ||
     sec === "appearance" ||
     sec === "automation" ||
     sec === "system" ||
@@ -1319,44 +1321,66 @@ export const SettingsWindow: React.FC = () => {
                   if (!plugin) return null;
                   const isSelected = activeSection === plugin.id;
                   return (
-                    <button
-                      key={plugin.id}
-                      type="button"
-                      onClick={() => handleSelectSection(plugin.id)}
-                      className={`relative flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer ${
-                        isSelected
-                          ? "bg-white font-semibold text-zinc-950 shadow-sm ring-1 ring-black/10 dark:bg-zinc-800 dark:text-white dark:ring-white/15"
-                          : plugin.enabled
-                          ? "text-zinc-600 hover:bg-black/5 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-zinc-100"
-                          : "text-zinc-500/65 hover:bg-black/5 hover:text-zinc-800 dark:text-zinc-500 dark:hover:bg-white/5 dark:hover:text-zinc-200"
-                      }`}
-                    >
-                      {isSelected && (
-                        <span
-                          style={{ backgroundColor: "var(--wdi-accent)" }}
-                          className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full"
-                        />
-                      )}
-                      <SidebarStaticPluginIcon id={plugin.id} />
-                      <span className="min-w-0 flex-1 truncate">
-                        {plugin.label}
-                      </span>
-
-                      <span className="flex shrink-0 items-center gap-1">
-                        {plugin.enabled ? (
+                    <React.Fragment key={plugin.id}>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectSection(plugin.id)}
+                        className={`relative flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer ${
+                          isSelected
+                            ? "bg-white font-semibold text-zinc-950 shadow-sm ring-1 ring-black/10 dark:bg-zinc-800 dark:text-white dark:ring-white/15"
+                            : plugin.enabled
+                            ? "text-zinc-600 hover:bg-black/5 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-zinc-100"
+                            : "text-zinc-500/65 hover:bg-black/5 hover:text-zinc-800 dark:text-zinc-500 dark:hover:bg-white/5 dark:hover:text-zinc-200"
+                        }`}
+                      >
+                        {isSelected && (
                           <span
-                            title="Attivo nella barra"
                             style={{ backgroundColor: "var(--wdi-accent)" }}
-                            className="h-1.5 w-1.5 rounded-full opacity-80"
-                          />
-                        ) : (
-                          <span
-                            title="Nascosto nella barra"
-                            className="h-1.5 w-1.5 rounded-full border border-zinc-400/60"
+                            className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full"
                           />
                         )}
-                      </span>
-                    </button>
+                        <SidebarStaticPluginIcon id={plugin.id} />
+                        <span className="min-w-0 flex-1 truncate">
+                          {plugin.label}
+                        </span>
+
+                        <span className="flex shrink-0 items-center gap-1">
+                          {plugin.enabled ? (
+                            <span
+                              title="Attivo nella barra"
+                              style={{ backgroundColor: "var(--wdi-accent)" }}
+                              className="h-1.5 w-1.5 rounded-full opacity-80"
+                            />
+                          ) : (
+                            <span
+                              title="Nascosto nella barra"
+                              className="h-1.5 w-1.5 rounded-full border border-zinc-400/60"
+                            />
+                          )}
+                        </span>
+                      </button>
+
+                      {group.title === "Multimedia & Audio" &&
+                        plugin.id === "media" &&
+                        renderSidebarSystemItem(
+                          "radio",
+                          "Radio",
+                          <svg
+                            className="h-4 w-4 shrink-0 text-current"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.75"
+                            viewBox="0 0 24 24"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5M19.1 4.9c3.9 3.9 3.9 10.3 0 14.2M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"
+                            />
+                            <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
+                          </svg>
+                        )}
+                    </React.Fragment>
                   );
                 })}
               </div>
@@ -1385,6 +1409,7 @@ export const SettingsWindow: React.FC = () => {
         <AutomationSettingsSection ctx={sectionsCtx} />
         <SystemSettingsSection ctx={sectionsCtx} />
         <MediaProductivitySettings ctx={sectionsCtx} />
+        <RadioSettingsSection ctx={sectionsCtx} />
         <UtilitiesSystemSettings ctx={sectionsCtx} />
         {activeSection === "about" && (
           <AboutSection
