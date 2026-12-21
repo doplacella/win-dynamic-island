@@ -8,10 +8,6 @@ mod plugins;
 mod tray;
 mod vibrancy;
 
-use acrylic::{
-    get_notch_acrylic_status, shutdown_notch_backdrop, sync_backdrop_window_transform,
-    update_notch_backdrop_geometry,
-};
 use autostart::{is_autostart_enabled, set_autostart_enabled};
 use drag_out::start_native_file_drag;
 use hit_test::{
@@ -26,6 +22,7 @@ use plugins::battery::{
     get_battery_state, init_battery, set_battery_detailed_active, set_battery_live_in_ultra,
     set_monitor_brightness, set_power_profile,
 };
+use plugins::bt_battery::get_bluetooth_battery_devices;
 use plugins::clipboard::{
     clear_clipboard_history, delete_clipboard_item, get_clipboard_state, init_clipboard,
     paste_clipboard_item, set_clipboard_max_items, set_clipboard_save_images,
@@ -42,17 +39,18 @@ use plugins::filetools::{
     extract_pdf_pages, images_to_pdf, inspect_pdf_info, merge_pdf_files, open_folder_path,
     pick_files_for_tool, resize_compress_images,
 };
+use plugins::launcher::{launch_custom_target, pick_launcher_target};
+use plugins::meetings::{
+    get_meetings_state, init_meetings, launch_meeting_platform, refresh_meetings_state,
+    set_meetings_detailed_active, set_meetings_live_in_ultra, set_microphone_volume,
+    toggle_microphone_mute,
+};
 use plugins::google::{
     create_google_calendar_event, delete_google_calendar_event, get_google_contacts_state,
     get_google_state, google_logout, init_google, open_browser_url, refresh_google,
     refresh_google_contacts, reset_google_local_credentials, save_google_credentials,
     set_google_calendar_filter, set_google_live_in_ultra, set_google_shared_drive_filter,
     start_google_oauth, update_google_calendar_event,
-};
-use plugins::meetings::{
-    get_meetings_state, init_meetings, launch_meeting_platform, refresh_meetings_state,
-    set_meetings_detailed_active, set_meetings_live_in_ultra, set_microphone_volume,
-    toggle_microphone_mute,
 };
 use plugins::network::{
     get_network_state, init_network, reset_network_session, set_network_detailed_active,
@@ -62,6 +60,7 @@ use plugins::notes::{
     add_note_item, clear_completed_notes, delete_note_item, get_notes_state, init_notes,
     set_note_tag, toggle_note_done, toggle_note_pin,
 };
+use plugins::ocr::{extract_text_from_image, ocr_from_picked_image};
 use plugins::quickactions::{
     empty_system_recycle_bin, get_quickactions_state, init_quickactions, refresh_quickactions,
     toggle_airplane_mode, toggle_bluetooth_radio, toggle_wifi_radio, trigger_quick_system_action,
@@ -77,10 +76,12 @@ use plugins::screenshot::{
 };
 use plugins::smtc::{
     get_detected_media_apps, get_media_lyrics, get_media_state, init_smtc, media_next_track,
-    media_prev_track, media_seek_ms, media_toggle_play_pause, retry_media_lyrics, scan_media_apps,
-    set_media_app_enabled, set_smtc_live_in_ultra,
+    media_prev_track, media_seek_ms, media_toggle_play_pause, retry_media_lyrics,
+    scan_media_apps, set_media_app_enabled, set_smtc_live_in_ultra,
 };
-use plugins::sysmon::{get_sysmon_state, init_sysmon, kill_process, set_sysmon_detailed_active};
+use plugins::sysmon::{
+    get_sysmon_state, init_sysmon, kill_process, set_sysmon_detailed_active,
+};
 use plugins::volume::{
     get_volume_spectrum, get_volume_state, init_volume, set_app_audio_volume,
     set_audio_output_device, set_volume_level, set_volume_spectrum_active, toggle_app_audio_mute,
@@ -108,16 +109,15 @@ use tauri::{
     State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 use tray::setup_system_tray;
-use vibrancy::{
-    apply_settings_vibrancy_on_window, is_system_dark_mode, set_settings_window_vibrancy,
-};
+use acrylic::{get_notch_acrylic_status, shutdown_notch_backdrop, sync_backdrop_window_transform, update_notch_backdrop_geometry};
+use vibrancy::{apply_settings_vibrancy_on_window, is_system_dark_mode, set_settings_window_vibrancy};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
     CallWindowProcW, DefWindowProcW, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos,
     GWLP_WNDPROC, GWL_STYLE, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS, WM_NCCALCSIZE, WM_WINDOWPOSCHANGING, WNDPROC, WS_BORDER,
-    WS_CAPTION, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_DLGFRAME, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
-    WS_POPUP, WS_SYSMENU, WS_THICKFRAME, WS_VISIBLE,
+    SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS, WM_NCCALCSIZE, WM_WINDOWPOSCHANGING, WNDPROC,
+    WS_BORDER, WS_CAPTION, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_DLGFRAME, WS_MAXIMIZEBOX,
+    WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME, WS_VISIBLE,
 };
 
 const CANVAS_WIDTH_LOGICAL: f64 = 960.0;
@@ -235,8 +235,7 @@ fn install_top_dock_hook(hwnd_raw: isize) {
         SetWindowLongPtrW(hwnd, GWL_STYLE, new_style as isize);
 
         if PREV_WNDPROC.load(Ordering::SeqCst) == 0 {
-            let prev =
-                SetWindowLongPtrW(hwnd, GWLP_WNDPROC, top_dock_wndproc as *const () as isize);
+            let prev = SetWindowLongPtrW(hwnd, GWLP_WNDPROC, top_dock_wndproc as *const () as isize);
             PREV_WNDPROC.store(prev, Ordering::SeqCst);
         }
 
@@ -364,12 +363,7 @@ fn build_system_payload(
             MonitorItem {
                 id: id.clone(),
                 label: if *is_prim {
-                    format!(
-                        "Schermo {} ({}×{}) · Principale",
-                        idx + 1,
-                        sz.width,
-                        sz.height
-                    )
+                    format!("Schermo {} ({}×{}) · Principale", idx + 1, sz.width, sz.height)
                 } else {
                     format!("Schermo {} ({}×{})", idx + 1, sz.width, sz.height)
                 },
@@ -513,7 +507,11 @@ fn get_system_settings(
         })
         .unwrap_or_default();
 
-    Ok(build_system_payload(&monitors_list, active_id, &persisted))
+    Ok(build_system_payload(
+        &monitors_list,
+        active_id,
+        &persisted,
+    ))
 }
 
 #[tauri::command]
@@ -675,8 +673,7 @@ pub fn show_settings_window(section: Option<String>, app: &AppHandle) -> Result<
         return Ok(());
     }
 
-    let url =
-        WebviewUrl::App(format!("index.html?window=settings&section={target_section}").into());
+    let url = WebviewUrl::App(format!("index.html?window=settings&section={target_section}").into());
     let win = WebviewWindowBuilder::new(app, "settings", url)
         .title("Impostazioni · Dynamic Island")
         .inner_size(790.0, 570.0)
@@ -885,6 +882,11 @@ pub fn run() {
             set_clipboard_tracking,
             set_clipboard_save_images,
             set_clipboard_max_items,
+            extract_text_from_image,
+            ocr_from_picked_image,
+            get_bluetooth_battery_devices,
+            pick_launcher_target,
+            launch_custom_target,
         ])
         .setup(move |app| {
             let data_dir = app

@@ -195,6 +195,7 @@ export const DEFAULT_SCREENSHOT_PREFS: ScreenshotPreferences = {
 
 export const DEFAULT_CLIPBOARD_PREFS: ClipboardPreferences = {
   autoPasteOnClick: true,
+  autoClearSensitiveMinutes: 0,
 };
 
 export const DEFAULT_NETWORK_PREFS: NetworkPreferences = {

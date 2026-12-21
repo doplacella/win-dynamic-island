@@ -1,5 +1,5 @@
 import React from "react";
-import { BatteryPayload, PowerProfileId } from "../../types/plugins";
+import { BatteryPayload, BluetoothBatteryDevice, PowerProfileId } from "../../types/plugins";
 import { GlassSlider } from "../ui/GlassSlider";
 
 function formatRemaining(mins: number): string {
@@ -15,6 +15,9 @@ interface BatteryExpandedCardProps {
   brightnessError?: string | null;
   onSelectProfile: (profile: PowerProfileId) => void;
   onSetBrightness?: (percent: number) => void;
+  btDevices?: BluetoothBatteryDevice[];
+  isRefreshingBt?: boolean;
+  onRefreshBt?: () => void;
 }
 
 export const BatteryExpandedCard: React.FC<BatteryExpandedCardProps> = ({
@@ -23,6 +26,9 @@ export const BatteryExpandedCard: React.FC<BatteryExpandedCardProps> = ({
   brightnessError = null,
   onSelectProfile,
   onSetBrightness,
+  btDevices = [],
+  isRefreshingBt = false,
+  onRefreshBt,
 }) => {
   const pct = battery ? battery.percent : 100;
   const hasBat = battery ? battery.hasBattery : true;
@@ -197,6 +203,71 @@ export const BatteryExpandedCard: React.FC<BatteryExpandedCardProps> = ({
           {profileError}
         </div>
       )}
+
+      {/* Periferiche Bluetooth con livello batteria riportato da Windows PnP */}
+      <div className="mt-2.5 border-t wdi-accent-divider pt-2">
+        <div className="mb-1.5 flex items-center justify-between gap-2 text-[9px]">
+          <div className="flex items-center gap-1 font-bold uppercase tracking-wider opacity-65">
+            <svg className="h-3 w-3 wdi-accent-icon" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="m6.5 6.5 11 11L12 22V2l5.5 4.5-11 11" />
+            </svg>
+            <span>Periferiche Bluetooth</span>
+          </div>
+          {onRefreshBt && (
+            <button
+              type="button"
+              onClick={onRefreshBt}
+              title="Aggiorna batterie Bluetooth"
+              className="rounded p-0.5 opacity-65 transition hover:bg-black/8 hover:opacity-100 dark:hover:bg-white/10 cursor-pointer"
+            >
+              <svg
+                className={`h-3 w-3 ${isRefreshingBt ? "animate-spin wdi-accent-icon" : ""}`}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0 0 19.95 13M18.36 5.64A9 9 0 0 0 4.05 11" />
+              </svg>
+            </button>
+          )}
+        </div>
+
+        {btDevices.length === 0 ? (
+          <div className="text-[9px] opacity-55">
+            {isRefreshingBt
+              ? "Ricerca dispositivi Bluetooth..."
+              : "Nessun dispositivo Bluetooth con batteria rilevata."}
+          </div>
+        ) : (
+          <div className="space-y-1.5">
+            {btDevices.map((dev) => {
+              const fillCls =
+                dev.percent <= 20
+                  ? "bg-rose-500"
+                  : dev.percent <= 45
+                  ? "bg-amber-500"
+                  : "bg-emerald-500";
+              return (
+                <div key={dev.id} className="flex items-center gap-2 text-[9.5px]">
+                  <span className="min-w-0 flex-1 truncate font-medium" title={dev.name}>
+                    {dev.name}
+                  </span>
+                  <div className="h-1.5 w-14 shrink-0 overflow-hidden rounded-full bg-black/10 dark:bg-white/15">
+                    <div
+                      style={{ width: `${Math.max(4, Math.min(100, dev.percent))}%` }}
+                      className={`h-full rounded-full transition-all duration-300 ${fillCls}`}
+                    />
+                  </div>
+                  <span className="w-7 shrink-0 text-right font-bold tabular-nums opacity-85">
+                    {dev.percent}%
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

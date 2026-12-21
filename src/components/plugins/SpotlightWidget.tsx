@@ -1,4 +1,9 @@
 import { isDriveFileAllowed } from "./DriveWidget";
+import {
+  detectSensitiveClipboardText,
+  getSensitiveBadgeLabel,
+  maskSensitivePreview,
+} from "../../utils/clipboardCore";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ClipboardStatePayload,
@@ -208,6 +213,7 @@ interface SpotlightExpandedCardProps {
     customUrl?: string | null
   ) => void;
   onCaptureScreenshot: () => void;
+  onOcrPickImage?: () => void;
   onOpenSettings: (section?: string) => void;
   onCloseSpotlight: () => void;
 }
@@ -240,6 +246,7 @@ export const SpotlightExpandedCard: React.FC<SpotlightExpandedCardProps> = ({
   onToggleMicMute,
   onLaunchMeetingPlatform,
   onCaptureScreenshot,
+  onOcrPickImage,
   onOpenSettings,
   onCloseSpotlight,
 }) => {
@@ -352,6 +359,20 @@ export const SpotlightExpandedCard: React.FC<SpotlightExpandedCardProps> = ({
             onCloseSpotlight();
           },
         },
+        ...(onOcrPickImage
+          ? [
+              {
+                id: "sys-ocr",
+                keywords: "ocr testo estrai immagine screenshot leggi",
+                title: "Estrai testo da immagine (OCR offline)",
+                subtitle: "Windows.Media.Ocr · copia il testo negli appunti",
+                exec: () => {
+                  onOcrPickImage();
+                  onCloseSpotlight();
+                },
+              },
+            ]
+          : []),
         {
           id: "sys-settings",
           keywords: "impostazioni configurazione opzioni settings",
@@ -522,14 +543,31 @@ export const SpotlightExpandedCard: React.FC<SpotlightExpandedCardProps> = ({
     if (scope === "all" || scope === "appunti") {
       for (const clip of clipboard.items) {
         const isImg = clip.itemType === "image";
-        const haystack = isImg ? `immagine img ${clip.preview}` : clip.text;
+        const sensKind = isImg ? null : detectSensitiveClipboardText(clip.text);
+        const sensLabel = getSensitiveBadgeLabel(sensKind);
+        const haystack = isImg
+          ? `immagine img ${clip.preview}`
+          : sensKind
+          ? `${sensLabel} ${sensKind} sensibile`
+          : clip.text;
         if (!q || haystack.toLowerCase().includes(q)) {
+          const safeTitle = sensKind
+            ? maskSensitivePreview(clip.text, sensKind)
+            : clip.preview;
           list.push({
             id: `clip-${clip.id}`,
             category: "Appunti",
-            badgeColor: "bg-orange-500/20 text-orange-700 dark:text-orange-300",
-            title: clip.preview,
-            subtitle: `${isImg ? "Immagine copiata" : "Copiato"} ${clip.timeLabel} · Clicca per incollare`,
+            badgeColor: sensKind
+              ? "bg-amber-500/20 text-amber-800 dark:text-amber-300"
+              : "bg-orange-500/20 text-orange-700 dark:text-orange-300",
+            title: safeTitle,
+            subtitle: `${
+              isImg
+                ? "Immagine copiata"
+                : sensKind
+                ? `${sensLabel} protetto · Copiato`
+                : "Copiato"
+            } ${clip.timeLabel} · Clicca per incollare`,
             onExecute: () => {
               onTriggerClipboard(clip.id, true);
             },
@@ -559,6 +597,7 @@ export const SpotlightExpandedCard: React.FC<SpotlightExpandedCardProps> = ({
     onToggleMicMute,
     onLaunchMeetingPlatform,
     onCaptureScreenshot,
+    onOcrPickImage,
     onOpenSettings,
     onCloseSpotlight,
   ]);

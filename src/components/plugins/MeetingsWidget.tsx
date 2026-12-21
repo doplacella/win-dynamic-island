@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   CalendarEventItem,
   MeetingsStatePayload,
@@ -34,6 +34,72 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
     ? meetings.cameraApps.join(", ")
     : "Spenta";
 
+  const [mirrorOpen, setMirrorOpen] = useState(false);
+  const [mirrorError, setMirrorError] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  useEffect(() => {
+    if (!mirrorOpen) {
+      if (streamRef.current) {
+        for (const t of streamRef.current.getTracks()) {
+          t.stop();
+        }
+        streamRef.current = null;
+      }
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
+      return;
+    }
+
+    let cancelled = false;
+    setMirrorError(null);
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setMirrorError("Anteprima webcam non disponibile in questo ambiente.");
+      return;
+    }
+
+    navigator.mediaDevices
+      .getUserMedia({
+        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 360 } },
+        audio: false,
+      })
+      .then((stream) => {
+        if (cancelled) {
+          for (const t of stream.getTracks()) t.stop();
+          return;
+        }
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        const msg = err instanceof Error ? err.message : String(err);
+        setMirrorError(
+          msg.toLowerCase().includes("denied") || msg.toLowerCase().includes("notallowed")
+            ? "Permesso fotocamera negato."
+            : "Impossibile aprire la webcam per lo specchio."
+        );
+      });
+
+    return () => {
+      cancelled = true;
+      if (streamRef.current) {
+        for (const t of streamRef.current.getTracks()) {
+          t.stop();
+        }
+        streamRef.current = null;
+      }
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
+    };
+  }, [mirrorOpen]);
+
   return (
     <div
       onClick={(e) => e.stopPropagation()}
@@ -50,10 +116,35 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={onRefresh}
-          title="Aggiorna stato microfono e fotocamera"
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setMirrorOpen((v) => !v)}
+            aria-pressed={mirrorOpen}
+            title={mirrorOpen ? "Chiudi specchio webcam" : "Apri specchio webcam pre-call"}
+            className={`flex items-center gap-1 rounded-lg px-2 py-0.5 text-[9px] font-bold transition cursor-pointer ${
+              mirrorOpen
+                ? "wdi-accent-solid shadow-2xs"
+                : "bg-black/6 opacity-80 hover:opacity-100 dark:bg-white/10"
+            }`}
+          >
+            <svg
+              className="h-3 w-3"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+            >
+              <rect x="2" y="6" width="14" height="12" rx="2" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="m16 10 6-3v10l-6-3" />
+            </svg>
+            <span>{mirrorOpen ? "Chiudi" : "Specchio"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onRefresh}
+            title="Aggiorna stato microfono e fotocamera"
           className="rounded-full p-1 opacity-75 transition wdi-accent-row-hover hover:opacity-100 cursor-pointer"
         >
           <svg
@@ -69,8 +160,30 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
               d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0 0 19.95 13M18.36 5.64A9 9 0 0 0 4.05 11"
             />
           </svg>
-        </button>
+          </button>
+        </div>
       </div>
+
+      {mirrorOpen && (
+        <div className="relative mb-1.5 overflow-hidden rounded-xl border border-black/10 bg-zinc-950 dark:border-white/15">
+          {mirrorError ? (
+            <div className="flex h-24 items-center justify-center px-3 text-center text-[10px] font-medium text-rose-300">
+              {mirrorError}
+            </div>
+          ) : (
+            <video
+              ref={videoRef}
+              autoPlay
+              playsInline
+              muted
+              className="block h-32 w-full -scale-x-100 object-cover"
+            />
+          )}
+          <span className="pointer-events-none absolute left-2 top-1.5 rounded bg-black/55 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-white/90">
+            Specchio pre-call
+          </span>
+        </div>
+      )}
 
       {/* INDICATORI PRIVACY HARDWARE: MICROFONO & FOTOCAMERA */}
       <div className="grid grid-cols-2 gap-1.5">

@@ -55,6 +55,7 @@ pub struct CalendarEventItem {
     pub starts_in_minutes: Option<i64>,
     pub is_all_day: bool,
     pub is_past: bool,
+    pub location: Option<String>,
     pub meet_link: Option<String>,
     pub html_link: Option<String>,
 }
@@ -245,6 +246,7 @@ pub(super) struct RawCalendarEvent {
     pub(super) status: Option<String>,
     pub(super) start: Option<EventDateTime>,
     pub(super) end: Option<EventDateTime>,
+    pub(super) location: Option<String>,
     pub(super) hangout_link: Option<String>,
     pub(super) html_link: Option<String>,
 }
@@ -395,8 +397,7 @@ pub(super) struct DriveFetchOutcome {
     pub(super) shared_drives_ok: bool,
     pub(super) shared_drives_error: Option<String>,
 }
-pub(super) type CalendarFetchResult =
-    Result<(Vec<CalendarEventItem>, Vec<CalendarListItem>, bool), String>;
+pub(super) type CalendarFetchResult = Result<(Vec<CalendarEventItem>, Vec<CalendarListItem>, bool), String>;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -409,6 +410,8 @@ pub struct CreateCalendarEventInput {
     pub duration_minutes: u32,
     pub is_all_day: bool,
     pub add_google_meet: bool,
+    #[serde(default)]
+    pub location: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -424,6 +427,8 @@ pub struct UpdateCalendarEventInput {
     pub start_time: Option<String>,
     pub duration_minutes: u32,
     pub is_all_day: bool,
+    #[serde(default)]
+    pub location: Option<String>,
 }
 
 pub(super) struct ParsedGoogleApiError {

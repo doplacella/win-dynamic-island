@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ScreenshotStatePayload } from "../types/plugins";
+import { OcrExtractResult, ScreenshotStatePayload } from "../types/plugins";
 
 const EMPTY_SCREENSHOT_STATE: ScreenshotStatePayload = {
   folderPath: "",
@@ -14,6 +14,9 @@ export function useScreenshots() {
   );
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [folderError, setFolderError] = useState<string | null>(null);
+  const [ocrBusy, setOcrBusy] = useState(false);
+  const [ocrFeedback, setOcrFeedback] = useState<string | null>(null);
+  const ocrTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -30,6 +33,9 @@ export function useScreenshots() {
 
     return () => {
       if (unlisten) unlisten();
+      if (ocrTimerRef.current !== null) {
+        window.clearTimeout(ocrTimerRef.current);
+      }
     };
   }, []);
 
@@ -88,10 +94,41 @@ export function useScreenshots() {
     }
   }, []);
 
+  const extractTextFromScreenshot = useCallback(async (filePath: string) => {
+    setOcrBusy(true);
+    setOcrFeedback(null);
+    try {
+      const res = await invoke<OcrExtractResult>("extract_text_from_image", {
+        filePath,
+        copyToClipboard: true,
+      });
+      if (!res.text.trim()) {
+        setOcrFeedback("Nessun testo rilevato nell'immagine.");
+      } else {
+        setOcrFeedback(
+          `OCR: ${res.lineCount} ${res.lineCount === 1 ? "riga copiata" : "righe copiate"} negli appunti.`
+        );
+      }
+    } catch (err) {
+      setOcrFeedback(String(err));
+    } finally {
+      setOcrBusy(false);
+      if (ocrTimerRef.current !== null) {
+        window.clearTimeout(ocrTimerRef.current);
+      }
+      ocrTimerRef.current = window.setTimeout(() => {
+        setOcrFeedback(null);
+        ocrTimerRef.current = null;
+      }, 4200);
+    }
+  }, []);
+
   return {
     screenshots,
     copiedId,
     folderError,
+    ocrBusy,
+    ocrFeedback,
     refreshScreenshots,
     setCustomFolder,
     captureNow,
@@ -99,5 +136,6 @@ export function useScreenshots() {
     deleteFile,
     openFolder,
     copyToClipboard,
+    extractTextFromScreenshot,
   };
 }

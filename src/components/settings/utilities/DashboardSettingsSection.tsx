@@ -1,6 +1,12 @@
-import React from "react";
-import type { DashboardProfile } from "../../../types/plugins";
-import { normalizeDashboardPrefs } from "../../../utils/dashboardCore";
+import React, { useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import type { CustomLauncherItem, DashboardProfile } from "../../../types/plugins";
+import {
+  MAX_CUSTOM_LAUNCHER_ITEMS,
+  inferLauncherLabelFromPath,
+  normalizeDashboardPrefs,
+  sanitizeCustomLauncherItems,
+} from "../../../utils/dashboardCore";
 import { GlassSelect } from "../../ui/GlassSelect";
 import { ToggleSwitch } from "../shared";
 import type { SettingsSectionsContext } from "../context";
@@ -20,6 +26,9 @@ export const DashboardSettingsSection: React.FC<{
     dashboardPrefs,
     updateDashboardPrefs,
   } = ctx;
+
+  const [urlDraft, setUrlDraft] = useState("");
+  const [launcherErr, setLauncherErr] = useState<string | null>(null);
 
   if (activeSection !== "dashboard" || !selectedPluginObj) return null;
 
@@ -66,6 +75,66 @@ export const DashboardSettingsSection: React.FC<{
         personalEndHour: next.personalEndHour,
       });
     }
+  };
+
+  const customItems = sanitizeCustomLauncherItems(
+    safePrefs.customLauncherItems ?? []
+  );
+
+  const addCustomTarget = async (kind: "app" | "folder") => {
+    setLauncherErr(null);
+    if (customItems.length >= MAX_CUSTOM_LAUNCHER_ITEMS) {
+      setLauncherErr(`Massimo ${MAX_CUSTOM_LAUNCHER_ITEMS} scorciatoie personalizzate.`);
+      return;
+    }
+    try {
+      const picked = await invoke<{ path: string; label: string; kind: "app" | "folder" } | null>(
+        "pick_launcher_target",
+        { kind }
+      );
+      if (!picked) return;
+      const next = sanitizeCustomLauncherItems([
+        ...customItems,
+        {
+          id: `custom-${Date.now()}`,
+          label: picked.label,
+          path: picked.path,
+          kind: picked.kind,
+        },
+      ]);
+      updateDashboardPrefs({ customLauncherItems: next });
+    } catch (err) {
+      setLauncherErr(String(err));
+    }
+  };
+
+  const addCustomUrl = () => {
+    setLauncherErr(null);
+    const trimmed = urlDraft.trim();
+    if (!/^https?:\/\//i.test(trimmed)) {
+      setLauncherErr("Inserisci un URL valido che inizi con http:// o https://");
+      return;
+    }
+    if (customItems.length >= MAX_CUSTOM_LAUNCHER_ITEMS) {
+      setLauncherErr(`Massimo ${MAX_CUSTOM_LAUNCHER_ITEMS} scorciatoie personalizzate.`);
+      return;
+    }
+    const nextItem: CustomLauncherItem = {
+      id: `custom-${Date.now()}`,
+      label: inferLauncherLabelFromPath(trimmed),
+      path: trimmed,
+      kind: "url",
+    };
+    updateDashboardPrefs({
+      customLauncherItems: sanitizeCustomLauncherItems([...customItems, nextItem]),
+    });
+    setUrlDraft("");
+  };
+
+  const removeCustomItem = (id: string) => {
+    updateDashboardPrefs({
+      customLauncherItems: customItems.filter((item) => item.id !== id),
+    });
   };
 
   return (
@@ -189,6 +258,96 @@ export const DashboardSettingsSection: React.FC<{
             </div>
           </div>
         </div>
+      </section>
+
+      <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+              Scorciatoie App & Cartelle Personalizzate ({customItems.length}/{MAX_CUSTOM_LAUNCHER_ITEMS})
+            </h2>
+            <p className="text-[11px] opacity-60">
+              Visibili nella scheda App del Launcher dentro la Dashboard.
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              disabled={customItems.length >= MAX_CUSTOM_LAUNCHER_ITEMS}
+              onClick={() => void addCustomTarget("app")}
+              className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[10.5px] font-semibold transition hover:bg-zinc-100 disabled:opacity-45 dark:border-zinc-700 dark:bg-zinc-950 dark:hover:bg-zinc-800 cursor-pointer"
+            >
+              + App
+            </button>
+            <button
+              type="button"
+              disabled={customItems.length >= MAX_CUSTOM_LAUNCHER_ITEMS}
+              onClick={() => void addCustomTarget("folder")}
+              className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[10.5px] font-semibold transition hover:bg-zinc-100 disabled:opacity-45 dark:border-zinc-700 dark:bg-zinc-950 dark:hover:bg-zinc-800 cursor-pointer"
+            >
+              + Cartella
+            </button>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            value={urlDraft}
+            onChange={(e) => setUrlDraft(e.target.value)}
+            placeholder="Oppure aggiungi URL https://..."
+            className="min-w-0 flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs outline-none focus:border-sky-500 dark:border-zinc-800 dark:bg-zinc-950"
+          />
+          <button
+            type="button"
+            disabled={customItems.length >= MAX_CUSTOM_LAUNCHER_ITEMS}
+            onClick={addCustomUrl}
+            className="shrink-0 rounded-xl bg-sky-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-600 disabled:opacity-45 cursor-pointer"
+          >
+            Aggiungi URL
+          </button>
+        </div>
+
+        {launcherErr && (
+          <div className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+            {launcherErr}
+          </div>
+        )}
+
+        {customItems.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-zinc-300 px-3 py-3 text-center text-[11px] opacity-60 dark:border-zinc-700">
+            Nessuna scorciatoia personalizzata aggiunta.
+          </div>
+        ) : (
+          <div className="space-y-1.5">
+            {customItems.map((item) => (
+              <div
+                key={item.id}
+                className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-2.5 py-1.5 dark:border-zinc-800 dark:bg-zinc-950/60"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="rounded bg-zinc-200 px-1 py-0.2 text-[8.5px] font-bold uppercase dark:bg-zinc-800">
+                      {item.kind === "folder" ? "DIR" : item.kind === "url" ? "URL" : "APP"}
+                    </span>
+                    <span className="truncate text-xs font-semibold">{item.label}</span>
+                  </div>
+                  <div className="truncate text-[10px] opacity-55" title={item.path}>
+                    {item.path}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeCustomItem(item.id)}
+                  title="Rimuovi scorciatoia"
+                  className="shrink-0 rounded-lg px-2 py-1 text-xs font-bold text-rose-500 transition hover:bg-rose-500/15 cursor-pointer"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

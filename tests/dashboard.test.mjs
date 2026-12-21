@@ -5,9 +5,12 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const {
   computeDayProgress,
+  MAX_CUSTOM_LAUNCHER_ITEMS,
   formatPomodoroClock,
   getLauncherShortcuts,
+  inferLauncherLabelFromPath,
   normalizeDashboardPrefs,
+  sanitizeCustomLauncherItems,
   pickDashboardMeetings,
   pickDashboardMessages,
   pickDashboardTodos,
@@ -116,4 +119,31 @@ test("formatPomodoroClock and getLauncherShortcuts return expected formats and p
   assert.notDeepEqual(workIds, personalIds);
   assert.ok(workIds.includes("calendar") && workIds.includes("drive"));
   assert.ok(personalIds.includes("media") && personalIds.includes("weather"));
+});
+
+test("inferLauncherLabelFromPath extracts clean labels from URLs and Windows paths", () => {
+  assert.equal(inferLauncherLabelFromPath("https://www.github.com/doplacella"), "github.com");
+  assert.equal(inferLauncherLabelFromPath("C:\\Tools\\VSCode\\Code.exe"), "Code");
+  assert.equal(inferLauncherLabelFromPath("C:\\Users\\demo\\Projects"), "Projects");
+  assert.equal(inferLauncherLabelFromPath("   "), "App");
+});
+
+test("sanitizeCustomLauncherItems filters unsafe schemes, deduplicates, and caps at 5", () => {
+  const cleaned = sanitizeCustomLauncherItems([
+    { id: "a", label: "GitHub", path: "https://github.com", kind: "url" },
+    { id: "dup", label: "Dup", path: "HTTPS://GITHUB.COM", kind: "url" },
+    { id: "bad", label: "XSS", path: "javascript:alert(1)", kind: "url" },
+    { id: "bad2", label: "File", path: "file:///C:/Windows/win.ini", kind: "url" },
+    { id: "b", label: "", path: "C:\\Tools\\App1.exe", kind: "app" },
+    { id: "c", label: "Docs", path: "C:\\Docs", kind: "folder" },
+    { id: "d", label: "App2", path: "C:\\Tools\\App2.exe", kind: "app" },
+    { id: "e", label: "App3", path: "C:\\Tools\\App3.exe", kind: "app" },
+    { id: "f", label: "Overflow", path: "C:\\Tools\\App4.exe", kind: "app" },
+  ]);
+  assert.equal(MAX_CUSTOM_LAUNCHER_ITEMS, 5);
+  assert.equal(cleaned.length, 5);
+  assert.equal(cleaned[0].kind, "url");
+  assert.equal(cleaned[1].label, "App1");
+  assert.equal(cleaned[2].kind, "folder");
+  assert.ok(!cleaned.some((item) => item.label === "Overflow"));
 });

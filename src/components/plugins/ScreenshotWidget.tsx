@@ -18,6 +18,9 @@ interface ScreenshotExpandedCardProps {
   onSendToShelf?: (filePath: string) => void;
   onSendToFileTools?: (filePath: string) => void;
   onCopyToClipboard: (id: string, filePath: string) => void;
+  ocrBusy?: boolean;
+  ocrFeedback?: string | null;
+  onExtractText?: (filePath: string) => void;
 }
 
 export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
@@ -32,6 +35,9 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
   onSendToShelf,
   onSendToFileTools,
   onCopyToClipboard,
+  ocrBusy = false,
+  ocrFeedback = null,
+  onExtractText,
 }) => {
   const visibleItems: ScreenshotItem[] = screenshots.items.slice(
     0,
@@ -269,8 +275,19 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
                   </div>
                 </div>
 
-                {(onSendToShelf || onSendToFileTools || onDeleteFile) && (
-                  <div className="flex items-center gap-1">
+                {(onExtractText || onSendToShelf || onSendToFileTools || onDeleteFile) && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    {onExtractText && (
+                      <button
+                        type="button"
+                        disabled={ocrBusy}
+                        onClick={() => onExtractText(currentItem.filePath)}
+                        title="Estrai testo offline (Windows OCR) e copia negli appunti"
+                        className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[8px] font-bold text-emerald-700 transition hover:bg-emerald-500/25 disabled:opacity-50 dark:text-emerald-300 cursor-pointer"
+                      >
+                        {ocrBusy ? "OCR…" : "Testo OCR"}
+                      </button>
+                    )}
                     {onSendToShelf && (
                       <button
                         type="button"
@@ -312,6 +329,15 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
                         </button>
                       )
                     )}
+                  </div>
+                )}
+                {ocrFeedback && (
+                  <div
+                    role="status"
+                    className="truncate rounded-md bg-black/5 px-1.5 py-0.5 text-[8px] font-semibold opacity-85 dark:bg-white/10"
+                    title={ocrFeedback}
+                  >
+                    {ocrFeedback}
                   </div>
                 )}
               </div>

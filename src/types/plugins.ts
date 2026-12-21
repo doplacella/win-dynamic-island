@@ -17,12 +17,22 @@ export type PluginId =
 
 export type DashboardProfile = "work" | "personal";
 
+export type CustomLauncherKind = "app" | "folder" | "url";
+
+export interface CustomLauncherItem {
+  id: string;
+  label: string;
+  path: string;
+  kind: CustomLauncherKind;
+}
+
 export interface DashboardPreferences {
   activeProfile: DashboardProfile;
   workStartHour: number;
   workEndHour: number;
   personalStartHour: number;
   personalEndHour: number;
+  customLauncherItems?: CustomLauncherItem[];
 }
 
 export interface BarBehaviorPreferences {
@@ -386,6 +396,7 @@ export interface CalendarEventItem {
   startsInMinutes: number | null;
   isAllDay: boolean;
   isPast: boolean;
+  location?: string | null;
   meetLink: string | null;
   htmlLink: string | null;
 }
@@ -458,6 +469,7 @@ export interface CreateCalendarEventInput {
   durationMinutes: number;
   isAllDay: boolean;
   addGoogleMeet: boolean;
+  location?: string | null;
 }
 
 export interface UpdateCalendarEventInput {
@@ -469,6 +481,7 @@ export interface UpdateCalendarEventInput {
   startTime: string | null;
   durationMinutes: number;
   isAllDay: boolean;
+  location?: string | null;
 }
 
 export interface GoogleWorkspacePayload {
@@ -520,6 +533,27 @@ export interface ScreenshotPreferences {
   defaultCoverAction: "copy" | "open";
 }
 
+export interface OcrExtractResult {
+  filePath: string;
+  text: string;
+  lineCount: number;
+  copiedToClipboard: boolean;
+}
+
+export type BluetoothDeviceKind =
+  | "headphones"
+  | "mouse"
+  | "keyboard"
+  | "controller"
+  | "other";
+
+export interface BluetoothBatteryDevice {
+  id: string;
+  name: string;
+  percent: number;
+  deviceKind: BluetoothDeviceKind;
+}
+
 export interface ClipboardItem {
   id: string;
   itemType?: "text" | "image";
@@ -547,6 +581,7 @@ export interface ClipboardStatePayload {
 
 export interface ClipboardPreferences {
   autoPasteOnClick: boolean;
+  autoClearSensitiveMinutes?: 0 | 2 | 5 | 15;
 }
 
 export interface NetworkPayload {

@@ -179,3 +179,27 @@ export function filterClipboardItems<T extends ClipboardFilterableItem>(
     return item.text.toLowerCase().includes(q);
   });
 }
+
+export function findExpiredSensitiveItemIds<
+  T extends ClipboardFilterableItem & { pinned: boolean; copiedAtUnix: number }
+>(
+  items: readonly T[],
+  nowUnixSec: number,
+  ttlMinutes: number,
+  sensitivityMap: ReadonlyMap<string, ClipboardSensitivityKind>
+): string[] {
+  if (!Number.isFinite(ttlMinutes) || ttlMinutes <= 0) return [];
+  const maxAgeSec = ttlMinutes * 60;
+  const expired: string[] = [];
+  for (const item of items) {
+    if (item.pinned || item.itemType === "image") continue;
+    if (!sensitivityMap.get(item.id)) continue;
+    if (
+      Number.isFinite(item.copiedAtUnix) &&
+      nowUnixSec - item.copiedAtUnix >= maxAgeSec
+    ) {
+      expired.push(item.id);
+    }
+  }
+  return expired;
+}

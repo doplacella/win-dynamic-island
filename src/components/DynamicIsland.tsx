@@ -120,6 +120,11 @@ import { useScreenshots } from "../hooks/useScreenshots";
 import { useClipboard } from "../hooks/useClipboard";
 import { useNetwork } from "../hooks/useNetwork";
 import { useBattery } from "../hooks/useBattery";
+import { useBluetoothBattery } from "../hooks/useBluetoothBattery";
+import {
+  detectSensitiveClipboardText,
+  findExpiredSensitiveItemIds,
+} from "../utils/clipboardCore";
 import { useQuickActions } from "../hooks/useQuickActions";
 import { useNotes } from "../hooks/useNotes";
 import { SystemSettingsPayload } from "../hooks/useSystemSettings";
@@ -139,6 +144,7 @@ import {
 import { NotchBackdropSvg } from "./island/NotchBackdropSvg";
 import { IslandOverflowDrawer } from "./island/IslandOverflowDrawer";
 import { IslandExpandedPanel } from "./island/IslandExpandedPanel";
+import { SystemHudStrip, type SystemHudEvent } from "./island/SystemHudStrip";
 import { UltraCompactPill } from "./island/UltraCompactPill";
 
 interface ActiveWorkspaceProps {
@@ -198,6 +204,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const [liveActivityPlugin, setLiveActivityPlugin] = useState<PluginId | null>(
     null
   );
+  const [systemHud, setSystemHud] = useState<SystemHudEvent | null>(null);
+  const systemHudTimerRef = useRef<number | null>(null);
+  const systemHudSeqRef = useRef<number>(0);
   const [draggingPluginId, setDraggingPluginId] = useState<PluginId | null>(
     null
   );
@@ -303,6 +312,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     selectPowerProfile,
     setBrightnessPercent,
   } = useBattery();
+  const { btDevices, btLoaded, isRefreshingBt, refreshBt } = useBluetoothBattery();
   const {
     quickActions,
     actionError: quickActionError,
@@ -431,12 +441,15 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const {
     screenshots,
     copiedId,
+    ocrBusy,
+    ocrFeedback,
     refreshScreenshots,
     captureNow,
     openFile: openScreenshotFile,
     deleteFile: deleteScreenshotFile,
     openFolder: openScreenshotsFolder,
     copyToClipboard: copyScreenshotToClipboard,
+    extractTextFromScreenshot,
   } = useScreenshots();
   const {
     clipboard,
@@ -623,8 +636,178 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       if (wheelTransformResetTimerRef.current !== null) {
         window.clearTimeout(wheelTransformResetTimerRef.current);
       }
+      if (systemHudTimerRef.current !== null) {
+        window.clearTimeout(systemHudTimerRef.current);
+      }
     };
   }, []);
+
+  const triggerSystemHud = useCallback(
+    (payload: Omit<SystemHudEvent, "id">, durationMs = 1750) => {
+      if (isCollapsingRef.current) return;
+      if (systemHudTimerRef.current !== null) {
+        window.clearTimeout(systemHudTimerRef.current);
+        systemHudTimerRef.current = null;
+      }
+      const nextId = ++systemHudSeqRef.current;
+      setSystemHud({ id: nextId, ...payload });
+      systemHudTimerRef.current = window.setTimeout(() => {
+        setSystemHud((cur) => (cur && cur.id === nextId ? null : cur));
+        systemHudTimerRef.current = null;
+      }, durationMs);
+    },
+    []
+  );
+
+  // HUD volume, mute e cambio dispositivo audio (es. collegamento cuffie)
+  const prevVolumeHudRef = useRef<{
+    percent: number;
+    muted: boolean;
+    deviceId: string;
+  } | null>(null);
+  useEffect(() => {
+    if (!volume) return;
+    const prev = prevVolumeHudRef.current;
+    prevVolumeHudRef.current = {
+      percent: volume.volumePercent,
+      muted: volume.isMuted,
+      deviceId: volume.activeDeviceId,
+    };
+    if (!prev) return;
+    if (activePlugin === "volume") return;
+
+    if (prev.deviceId && volume.activeDeviceId && prev.deviceId !== volume.activeDeviceId) {
+      const devName = volume.activeDeviceName?.trim() || "Uscita audio";
+      triggerSystemHud({ kind: "audioDevice", label: devName }, 2200);
+    } else if (prev.muted !== volume.isMuted) {
+      triggerSystemHud(
+        volume.isMuted
+          ? { kind: "mute", label: "Audio", valuePercent: 0 }
+          : { kind: "volume", label: "Audio", valuePercent: volume.volumePercent },
+        1650
+      );
+    } else if (prev.percent !== volume.volumePercent) {
+      triggerSystemHud(
+        {
+          kind: volume.isMuted || volume.volumePercent === 0 ? "mute" : "volume",
+          label: "Volume",
+          valuePercent: volume.volumePercent,
+        },
+        1550
+      );
+    }
+  }, [volume, activePlugin, triggerSystemHud]);
+
+  // HUD luminosità e collegamento/scollegamento alimentazione elettrica
+  const prevBatteryHudRef = useRef<{
+    brightness: number | null;
+    plugged: boolean;
+  } | null>(null);
+  useEffect(() => {
+    if (!battery) return;
+    const plugged = Boolean(battery.isPluggedIn || battery.isCharging);
+    const bright =
+      typeof battery.brightnessPercent === "number" &&
+      Number.isFinite(battery.brightnessPercent)
+        ? Math.round(battery.brightnessPercent)
+        : null;
+    const prev = prevBatteryHudRef.current;
+    prevBatteryHudRef.current = { brightness: bright, plugged };
+    if (!prev) return;
+    if (activePlugin === "sysmon" && telemetryTab === "battery") return;
+
+    if (battery.hasBattery && prev.plugged !== plugged) {
+      triggerSystemHud(
+        {
+          kind: "power",
+          label: plugged ? "Rete elettrica" : "Su batteria",
+          valuePercent: battery.percent,
+          active: plugged,
+        },
+        2200
+      );
+    } else if (bright !== null && prev.brightness !== null && prev.brightness !== bright) {
+      triggerSystemHud(
+        { kind: "brightness", label: "Luminosità", valuePercent: bright },
+        1550
+      );
+    }
+  }, [battery, activePlugin, telemetryTab, triggerSystemHud]);
+
+  // HUD batteria periferiche Bluetooth (nuova connessione o soglia <= 20%, solo dopo il primo load)
+  const prevBtMapRef = useRef<Map<string, number> | null>(null);
+  useEffect(() => {
+    if (!btLoaded) return;
+    const nextMap = new Map(btDevices.map((d) => [d.id, d.percent]));
+    const prevMap = prevBtMapRef.current;
+    prevBtMapRef.current = nextMap;
+    if (!prevMap) return;
+    if (activePlugin === "sysmon" && telemetryTab === "battery") return;
+
+    for (const dev of btDevices) {
+      const prevPct = prevMap.get(dev.id);
+      if (prevPct === undefined) {
+        triggerSystemHud(
+          { kind: "btBattery", label: dev.name, valuePercent: dev.percent },
+          2200
+        );
+        break;
+      }
+      if (prevPct > 20 && dev.percent <= 20) {
+        triggerSystemHud(
+          { kind: "btBattery", label: `${dev.name} scarico`, valuePercent: dev.percent },
+          2600
+        );
+        break;
+      }
+    }
+  }, [btDevices, btLoaded, activePlugin, telemetryTab, triggerSystemHud]);
+
+  // Auto-rimozione opzionale delle voci sensibili (OTP, chiavi, password) dagli Appunti
+  useEffect(() => {
+    const ttlMinutes = clipboardPrefs.autoClearSensitiveMinutes ?? 0;
+    if (ttlMinutes <= 0 || clipboard.items.length === 0) return;
+
+    const sweep = () => {
+      const sensMap = new Map(
+        clipboard.items.map((it) => [
+          it.id,
+          it.itemType === "image" ? null : detectSensitiveClipboardText(it.text),
+        ])
+      );
+      const nowSec = Math.floor(Date.now() / 1000);
+      const expired = findExpiredSensitiveItemIds(
+        clipboard.items,
+        nowSec,
+        ttlMinutes,
+        sensMap
+      );
+      for (const id of expired) {
+        deleteClipboardItem(id);
+      }
+    };
+
+    sweep();
+    const timer = window.setInterval(sweep, 15_000);
+    return () => window.clearInterval(timer);
+  }, [clipboardPrefs.autoClearSensitiveMinutes, clipboard.items, deleteClipboardItem]);
+
+  // HUD stato Bloc Maiusc (evento emesso dal thread hotkeys.rs già attivo)
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    listen<boolean>("system:caps-lock", (event) => {
+      const capsOn = Boolean(event.payload);
+      triggerSystemHud(
+        { kind: "capslock", label: "Bloc Maiusc", active: capsOn },
+        1400
+      );
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [triggerSystemHud]);
 
   const triggerLiveActivity = useCallback(
     (pluginId: PluginId) => {
@@ -1157,6 +1340,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     : [];
   const isOverflowDrawerVisible =
     hasOverflowIcons && overflowOpen && !activePlugin;
+  const isHudStripVisible =
+    Boolean(systemHud) && !activePlugin && !isOverflowDrawerVisible;
 
   useEffect(() => {
     const measureInner = () => {
@@ -1169,12 +1354,12 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           reportBarWidthRef.current(Math.max(96, w));
         }
       }
-      if ((activePlugin || isOverflowDrawerVisible) && expandedInnerEl) {
+      if ((activePlugin || isOverflowDrawerVisible || isHudStripVisible) && expandedInnerEl) {
         const h = Math.ceil(expandedInnerEl.offsetHeight);
         if (h > 0) {
           setContentHeight((prev) => (prev !== h ? h : prev));
         }
-      } else if (!activePlugin && !isOverflowDrawerVisible) {
+      } else if (!activePlugin && !isOverflowDrawerVisible && !isHudStripVisible) {
         setContentHeight((prev) => (prev === 0 ? prev : 0));
       }
     };
@@ -1185,7 +1370,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     if (expandedInnerEl) ro.observe(expandedInnerEl);
 
     return () => ro.disconnect();
-  }, [activePlugin, isOverflowDrawerVisible, expandedInnerEl, plugins]);
+  }, [activePlugin, isOverflowDrawerVisible, isHudStripVisible, expandedInnerEl, plugins]);
 
   useEffect(() => {
     if (activePlugin === "calendar" && google.authenticated) {
@@ -1250,7 +1435,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     : collapsedWidth;
   const targetHeight = isCollapsingToUltra
     ? ULTRA_COMPACT_HEIGHT
-    : (activePlugin || isOverflowDrawerVisible) && contentHeight > 0
+    : (activePlugin || isOverflowDrawerVisible || isHudStripVisible) && contentHeight > 0
     ? COLLAPSED_HEIGHT + contentHeight
     : COLLAPSED_HEIGHT;
 
@@ -1497,7 +1682,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", handleResize);
     };
-  }, [targetWidth, targetHeight, activePlugin, nativeAcrylicVisible, viewportWidth, appearancePrefs.barZoom]);
+  }, [targetWidth, targetHeight, activePlugin, isHudStripVisible, nativeAcrylicVisible, viewportWidth, appearancePrefs.barZoom]);
 
   const todayIsoStr = (() => {
     const d = new Date();
@@ -2115,6 +2300,14 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           )}
         </div>
 
+        {systemHud && (activePlugin || isOverflowDrawerVisible) && (
+          <SystemHudStrip
+            hud={systemHud}
+            variant="overlay"
+            animationsEnabled={appearancePrefs.animationsEnabled}
+          />
+        )}
+
         {/* CONTENUTO DEL PLUGIN ESPANSO SINCRONIZZATO ALL'APERTURA DELLA LINGUETTA */}
         <div
           style={{
@@ -2122,6 +2315,14 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           }}
           className="w-full overflow-hidden rounded-b-[28px]"
         >
+          {isHudStripVisible && systemHud && (
+            <SystemHudStrip
+              hud={systemHud}
+              variant="notch"
+              animationsEnabled={appearancePrefs.animationsEnabled}
+              setExpandedInnerEl={setExpandedInnerEl}
+            />
+          )}
           {isOverflowDrawerVisible && (
             <IslandOverflowDrawer
               overflowBarPlugins={overflowBarPlugins}
@@ -2184,6 +2385,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                   setLiveActivityPlugin(null);
                   setHoveredPlugin(null);
                   setPinnedPlugin(pluginId);
+                },
+                onLaunchCustomTarget: (targetPath) => {
+                  invoke("launch_custom_target", { targetPath }).catch(console.error);
                 },
                 onOpenUrl: openUrl,
                 onOpenSettings: openSettings,
@@ -2269,6 +2473,26 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 onToggleMicMute: toggleMicMute,
                 onLaunchMeetingPlatform: launchMeetingPlatform,
                 onCaptureScreenshot: handleTriggerCapture,
+                onOcrPickImage: () => {
+                  invoke<{ lineCount: number; text: string } | null>(
+                    "ocr_from_picked_image",
+                    { copyToClipboard: true }
+                  )
+                    .then((res) => {
+                      if (!res) return;
+                      triggerSystemHud(
+                        {
+                          kind: "ocr",
+                          label: res.text.trim()
+                            ? `OCR: ${res.lineCount} ${res.lineCount === 1 ? "riga" : "righe"} copiate`
+                            : "OCR: nessun testo trovato",
+                          active: Boolean(res.text.trim()),
+                        },
+                        2400
+                      );
+                    })
+                    .catch(console.error);
+                },
                 onOpenSettings: openSettings,
                 onCloseSpotlight: () => {
                   clearCloseTimer();
@@ -2391,6 +2615,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                   setPinnedPlugin("filetools");
                 },
                 onCopyToClipboard: copyScreenshotToClipboard,
+                ocrBusy,
+                ocrFeedback,
+                onExtractText: extractTextFromScreenshot,
               }}
               clipboardProps={{
                 clipboard,
@@ -2519,6 +2746,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 brightnessError,
                 onSelectPowerProfile: selectPowerProfile,
                 onSetBrightness: setBrightnessPercent,
+                btDevices,
+                isRefreshingBt,
+                onRefreshBt: refreshBt,
               }}
             />
           )}

@@ -111,7 +111,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
       "Sincronizza appuntamenti, crea nuovi eventi con link Meet e consulta i file modificati su Drive.",
     steps: [
       "L'accesso a Google è centralizzato in un unico pulsante sotto il nome dell'app nelle Impostazioni ('Accedi a' + icona Google / 'Accesso eseguito' + foto profilo): il modale mostra sempre il numero di progetto e la sorgente del Client ID, e azzera automaticamente il token se cambia il progetto.",
-      "In Google Calendar trovi un pannello borderless con rail verticale dei 3 mesi, navigazione fluida con rotella del mouse (cambia mese o settimana con transizione morbida), griglia mensile con cerchio pieno sul giorno selezionato e pallini sotto le date con eventi, agenda laterale con orari impilati a sinistra, pulsanti rapidi in alto (+ Nuovo, aggiorna, vista Mese/Settimana e ricerca 🔍), supporto ai calendari secondari (calendarList) con spostamento tra calendari in modifica (✎) e avviso Live Activity (2/5/10/15 min).",
+      "In Google Calendar trovi un pannello borderless con rail verticale dei 3 mesi, navigazione fluida con rotella del mouse (cambia mese o settimana con transizione morbida), griglia mensile con cerchio pieno sul giorno selezionato e pallini sotto le date con eventi, agenda laterale con orari impilati a sinistra e visualizzazione/modifica del luogo o sala, pulsanti rapidi in alto (+ Nuovo, aggiorna, vista Mese/Settimana e ricerca 🔍), supporto ai calendari secondari (calendarList) con spostamento tra calendari in modifica (✎) e avviso Live Activity (2/5/10/15 min).",
       "Configurazione Gmail: per leggere il numero di email non lette (icona busta accanto alle Impostazioni nella barra standard e pillola neutra Ultra-compatta) abilita la Gmail API nel progetto Google Cloud già usato per Calendar, Drive e Contatti, quindi premi Ricollega dal pulsante Google in alto a sinistra spuntando il permesso di lettura Gmail.",
       "In File Recenti & Drive visualizzi sia i file locali di Windows sia i file recenti su Il mio Drive e nei Drive condivisi, con il nome dell'ultimo autore.",
       "In Impostazioni → File Recenti & Drive → Google Drive puoi scegliere puntualmente quali singoli Drive condivisi monitorare (richiede lo scope OAuth in sola lettura https://www.googleapis.com/auth/drive.readonly: dopo un aggiornamento premi Ricollega dal pulsante Google).",
@@ -140,9 +140,9 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     summary:
       "Incolla testi copiati a sinistra, parcheggia file trascinati a destra e gestisci gli screenshot in un colpo d'occhio.",
     steps: [
-      "Appunti & Area di Appoggio unisce due sezioni simmetriche in un'unica icona (Ctrl + Shift + V): Cronologia Appunti a sinistra (listener nativo AddClipboardFormatListener, testi e immagini CF_DIB con miniature, fissaggio, incolla rapido e →Mensola) e Area di Appoggio File a destra.",
+      "Appunti & Area di Appoggio unisce due sezioni simmetriche in un'unica icona (Ctrl + Shift + V): Cronologia Appunti a sinistra (listener nativo AddClipboardFormatListener, filtri Tutti/Testo/Link/Img/OTP-Key, mascheramento automatico di OTP/token/chiavi/password/carte con tasto mostra/nascondi, miniature CF_DIB, fissaggio, incolla rapido e →Mensola) e Area di Appoggio File a destra.",
       "Trascina file o cartelle verso il bordo superiore dello schermo per parcheggiarli automaticamente: poi copiali insieme ('Copia (N)'), comprimili in .zip sul Desktop o inviali a Strumenti File.",
-      "Screenshot divide il pannello in due sezioni simmetriche (tasti ←/→/Canc): Cover-Flow 3D con Copia, Apri, → Mensola, → Strumenti ed Elimina a sinistra e tile rapidi a destra.",
+      "Screenshot divide il pannello in due sezioni simmetriche (tasti ←/→/Canc): Cover-Flow 3D con Copia, Apri, Testo OCR offline (Windows.Media.Ocr), → Mensola, → Strumenti ed Elimina a sinistra e tile rapidi a destra.",
     ],
     targetSection: "clipboard",
     targetLabel: "Apri Appunti & Area di Appoggio",

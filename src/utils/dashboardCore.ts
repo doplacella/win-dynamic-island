@@ -1,11 +1,15 @@
 import type {
   CalendarEventItem,
+  CustomLauncherItem,
+  CustomLauncherKind,
   DashboardPreferences,
   DashboardProfile,
   NoteItem,
   PluginId,
   WhatsAppMessageItem,
 } from "../types/plugins";
+
+export const MAX_CUSTOM_LAUNCHER_ITEMS = 5;
 
 export interface DayProgressResult {
   percent: number;
@@ -89,13 +93,83 @@ export function normalizeDashboardPrefs(
     fallback.personalEndHour
   );
 
-  return {
+  const result: DashboardPreferences = {
     activeProfile,
     workStartHour,
     workEndHour,
     personalStartHour,
     personalEndHour,
   };
+  if (Array.isArray(raw.customLauncherItems)) {
+    result.customLauncherItems = sanitizeCustomLauncherItems(
+      raw.customLauncherItems
+    );
+  } else if (Array.isArray(fallback.customLauncherItems)) {
+    result.customLauncherItems = sanitizeCustomLauncherItems(
+      fallback.customLauncherItems
+    );
+  }
+  return result;
+}
+
+export function inferLauncherLabelFromPath(rawPath: string): string {
+  const trimmed = rawPath.trim();
+  if (!trimmed) return "App";
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const host = new URL(trimmed).hostname.replace(/^www\./i, "");
+      if (host) return host;
+    } catch {
+      // Fallback sul percorso grezzo
+    }
+  }
+  const parts = trimmed.split(/[\/]+/).filter(Boolean);
+  const last = parts[parts.length - 1] ?? trimmed;
+  const stem = last.replace(/\.(exe|lnk|bat|cmd|url|msc)$/i, "").trim();
+  return stem || last || "App";
+}
+
+export function sanitizeCustomLauncherItems(
+  raw: unknown
+): CustomLauncherItem[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: CustomLauncherItem[] = [];
+
+  for (const entry of raw) {
+    if (!isPlainRecord(entry)) continue;
+    const rawPath = typeof entry.path === "string" ? entry.path.trim() : "";
+    if (!rawPath || /[\u0000\r\n]/.test(rawPath)) continue;
+
+    // Blocca schemi URL pericolosi mantenendo percorsi Windows (es. C:\...)
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]{1,}:/.test(rawPath) && !/^https?:\/\//i.test(rawPath)) {
+      continue;
+    }
+
+    const dedupeKey = rawPath.toLowerCase();
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+
+    const kind: CustomLauncherKind = /^https?:\/\//i.test(rawPath)
+      ? "url"
+      : entry.kind === "folder" || entry.kind === "app"
+      ? entry.kind
+      : "app";
+
+    const label =
+      typeof entry.label === "string" && entry.label.trim()
+        ? entry.label.trim().slice(0, 24)
+        : inferLauncherLabelFromPath(rawPath).slice(0, 24);
+    const id =
+      typeof entry.id === "string" && entry.id.trim()
+        ? entry.id.trim()
+        : `custom-${out.length + 1}`;
+
+    out.push({ id, label, path: rawPath, kind });
+    if (out.length >= MAX_CUSTOM_LAUNCHER_ITEMS) break;
+  }
+
+  return out;
 }
 
 /**

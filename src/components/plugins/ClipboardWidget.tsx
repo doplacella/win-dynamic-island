@@ -1,8 +1,16 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   ClipboardPreferences,
   ClipboardStatePayload,
 } from "../../types/plugins";
+import {
+  ClipboardFilterId,
+  ClipboardSensitivityKind,
+  detectSensitiveClipboardText,
+  filterClipboardItems,
+  getSensitiveBadgeLabel,
+  maskSensitivePreview,
+} from "../../utils/clipboardCore";
 
 interface ClipboardExpandedCardProps {
   clipboard: ClipboardStatePayload;
@@ -28,20 +36,47 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
   onSendImageToShelf,
 }) => {
   const [query, setQuery] = useState("");
+  const [activeFilter, setActiveFilter] = useState<ClipboardFilterId>("all");
+  const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
 
-  const q = query.trim().toLowerCase();
-  const filteredItems = q
-    ? clipboard.items.filter((item) => {
-        if (item.itemType === "image") {
-          return (
-            "immagine".includes(q) ||
-            "img".includes(q) ||
-            item.preview.toLowerCase().includes(q)
-          );
-        }
-        return item.text.toLowerCase().includes(q);
-      })
-    : clipboard.items;
+  const sensitivityMap = useMemo(() => {
+    const map = new Map<string, ClipboardSensitivityKind>();
+    for (const item of clipboard.items) {
+      if (item.itemType !== "image") {
+        map.set(item.id, detectSensitiveClipboardText(item.text));
+      }
+    }
+    return map;
+  }, [clipboard.items]);
+
+  const sensitiveCount = useMemo(() => {
+    let count = 0;
+    for (const kind of sensitivityMap.values()) {
+      if (kind) count += 1;
+    }
+    return count;
+  }, [sensitivityMap]);
+
+  const filteredItems = useMemo(
+    () =>
+      filterClipboardItems(clipboard.items, activeFilter, query, sensitivityMap),
+    [clipboard.items, activeFilter, query, sensitivityMap]
+  );
+
+  const toggleReveal = (id: string) => {
+    setRevealedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const q = query.trim();
+  const filterButtons: Array<{ id: ClipboardFilterId; label: string }> = [
+    { id: "all", label: "Tutti" },
+    { id: "text", label: "Testo" },
+    { id: "url", label: "Link" },
+    { id: "image", label: "Img" },
+  ];
+  if (sensitiveCount > 0 || activeFilter === "sensitive") {
+    filterButtons.push({ id: "sensitive", label: `OTP/Key (${sensitiveCount})` });
+  }
 
   return (
     <div
@@ -60,6 +95,14 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
         </div>
 
         <div className="flex items-center gap-1">
+          {(prefs.autoClearSensitiveMinutes ?? 0) > 0 && (
+            <span
+              title={`Rimozione automatica di OTP, chiavi e password dopo ${prefs.autoClearSensitiveMinutes} min`}
+              className="rounded bg-amber-500/15 px-1.5 py-0.2 text-[8px] font-bold text-amber-800 dark:text-amber-300"
+            >
+              Auto {prefs.autoClearSensitiveMinutes}m
+            </span>
+          )}
           {!clipboard.trackingEnabled && (
             <span className="rounded bg-amber-500/20 px-1.5 py-0.2 text-[8.5px] font-bold text-amber-700 dark:text-amber-300">
               In pausa
@@ -78,16 +121,41 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
         </div>
       </div>
 
-      {/* Campo filtro rapido quando ci sono almeno 3 voci */}
-      {clipboard.items.length >= 3 && (
-        <div className="mt-1.5">
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filtra testi o scrivi 'img'..."
-            className="w-full rounded-lg border wdi-accent-border-strong wdi-accent-border-focus bg-white/85 px-2 py-1 text-[10.5px] outline-none placeholder:opacity-55 dark:border-white/15 dark:bg-zinc-900/90"
-          />
+      {/* Filtri rapidi + campo ricerca */}
+      {clipboard.items.length > 0 && (
+        <div className="mt-1.5 space-y-1">
+          <div className="flex flex-wrap items-center gap-1">
+            {filterButtons.map((btn) => {
+              const active = activeFilter === btn.id;
+              return (
+                <button
+                  key={btn.id}
+                  type="button"
+                  onClick={() => setActiveFilter(btn.id)}
+                  className={`rounded-md px-1.5 py-0.5 text-[8.5px] font-bold transition cursor-pointer ${
+                    active
+                      ? btn.id === "sensitive"
+                        ? "bg-amber-500 text-zinc-950 shadow-2xs"
+                        : "wdi-accent-solid shadow-2xs"
+                      : "bg-black/5 opacity-70 hover:opacity-100 dark:bg-white/10"
+                  }`}
+                >
+                  {btn.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {(clipboard.items.length >= 2 || q.length > 0) && (
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filtra testi, link o 'img'..."
+              aria-label="Filtra cronologia appunti"
+              className="w-full rounded-lg border wdi-accent-border-strong wdi-accent-border-focus bg-white/85 px-2 py-1 text-[10.5px] outline-none placeholder:opacity-55 dark:border-white/15 dark:bg-zinc-900/90"
+            />
+          )}
         </div>
       )}
 
@@ -95,11 +163,13 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
       {filteredItems.length === 0 ? (
         <div className="my-1.5 flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed wdi-accent-dashed px-3 py-4 text-center">
           <div className="text-[11px] font-semibold opacity-80">
-            {q ? "Nessun risultato" : "Cronologia appunti vuota"}
+            {q || activeFilter !== "all"
+              ? "Nessun risultato"
+              : "Cronologia appunti vuota"}
           </div>
           <div className="mt-0.5 text-[9.5px] opacity-75">
-            {q
-              ? "Prova con un altro termine di ricerca."
+            {q || activeFilter !== "all"
+              ? "Prova con un altro filtro o termine di ricerca."
               : "Copia un testo o un'immagine (Ctrl + C) per salvarli qui automaticamente."}
           </div>
         </div>
@@ -108,6 +178,14 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
           {filteredItems.map((item) => {
             const isFeedback = feedbackId === item.id;
             const isImage = item.itemType === "image";
+            const sensitiveKind = isImage
+              ? null
+              : sensitivityMap.get(item.id) ?? null;
+            const isMasked = Boolean(sensitiveKind) && !revealedIds[item.id];
+            const displayPreview = sensitiveKind && isMasked
+              ? maskSensitivePreview(item.text, sensitiveKind)
+              : item.preview;
+
             return (
               <div
                 key={item.id}
@@ -161,13 +239,22 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                     </div>
                   ) : (
                     <>
-                      <div className="line-clamp-2 break-all text-[10.5px] font-medium leading-snug">
-                        {item.preview}
+                      <div
+                        className={`line-clamp-2 break-all text-[10.5px] font-medium leading-snug ${
+                          isMasked ? "font-mono tracking-wider opacity-85" : ""
+                        }`}
+                      >
+                        {displayPreview}
                       </div>
-                      <div className="mt-0.5 flex items-center gap-1.5 text-[9px] opacity-75">
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[9px] opacity-75">
                         {item.pinned && (
                           <span className="font-bold wdi-accent-text">
                             Fissato
+                          </span>
+                        )}
+                        {sensitiveKind && (
+                          <span className="rounded bg-amber-500/20 px-1 font-bold text-amber-800 dark:text-amber-300">
+                            {getSensitiveBadgeLabel(sensitiveKind)}
                           </span>
                         )}
                         {item.isUrl && (
@@ -187,11 +274,52 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                   )}
                 </div>
 
-                {/* Azioni rapide: Fissa, Copia solo, →Note / →Mensola, Elimina */}
+                {/* Azioni rapide: Mostra/Nascondi (se sensibile), Fissa, Copia solo, →Note / →Mensola, Elimina */}
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="flex items-center gap-0.5 shrink-0"
+                  className="flex shrink-0 items-center gap-0.5"
                 >
+                  {sensitiveKind && (
+                    <button
+                      type="button"
+                      onClick={() => toggleReveal(item.id)}
+                      aria-label={isMasked ? "Mostra valore sensibile" : "Nascondi valore sensibile"}
+                      title={isMasked ? "Mostra testo" : "Nascondi testo"}
+                      className="rounded p-1 opacity-70 transition hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10 cursor-pointer"
+                    >
+                      {isMasked ? (
+                        <svg
+                          className="h-3 w-3"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"
+                          />
+                          <circle cx="12" cy="12" r="3" />
+                        </svg>
+                      ) : (
+                        <svg
+                          className="h-3 w-3"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M3 3l18 18M10.58 10.58a2 2 0 1 0 2.83 2.83M9.88 4.24A10.94 10.94 0 0 1 12 4c6.5 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19M6.61 6.61A18.5 18.5 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.39-1.61"
+                          />
+                        </svg>
+                      )}
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => onTogglePin(item.id)}
@@ -239,7 +367,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                     </svg>
                   </button>
 
-                  {!isImage && onSendToNotes && (
+                  {!isImage && !sensitiveKind && onSendToNotes && (
                     <button
                       type="button"
                       onClick={() => onSendToNotes(item.text)}

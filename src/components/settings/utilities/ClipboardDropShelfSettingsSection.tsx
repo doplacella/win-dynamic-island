@@ -128,6 +128,43 @@ export const ClipboardDropShelfSettingsSection: React.FC<{ ctx: SettingsSections
             ))}
           </div>
         </div>
+
+        <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800">
+          <div className="text-xs font-semibold">
+            Rimozione automatica voci sensibili (OTP, chiavi API, password)
+          </div>
+          <div className="mb-2 text-[11px] opacity-60">
+            Elimina automaticamente dalla cronologia non fissata i codici e segreti copiati dopo il tempo scelto.
+          </div>
+          <div className="grid grid-cols-4 gap-2">
+            {(
+              [
+                { value: 0, label: "Off" },
+                { value: 2, label: "2 min" },
+                { value: 5, label: "5 min" },
+                { value: 15, label: "15 min" },
+              ] as const
+            ).map((opt) => {
+              const active = (clipboardPrefs.autoClearSensitiveMinutes ?? 0) === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() =>
+                    updateClipboardPrefs({ autoClearSensitiveMinutes: opt.value })
+                  }
+                  className={`rounded-xl py-2 text-xs font-semibold transition cursor-pointer ${
+                    active
+                      ? "bg-sky-500 text-white shadow-sm"
+                      : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </section>
 
       <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">

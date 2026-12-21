@@ -1,12 +1,15 @@
 pub mod battery;
+pub mod bt_battery;
 pub mod clipboard;
 pub mod dropshelf;
 pub mod filetools;
 pub mod google;
+pub mod launcher;
 pub mod lyrics;
 pub mod meetings;
 pub mod network;
 pub mod notes;
+pub mod ocr;
 pub mod quickactions;
 pub mod recent_files;
 pub mod screenshot;

@@ -1,6 +1,7 @@
 import React from "react";
 import {
   BatteryPayload,
+  BluetoothBatteryDevice,
   NetworkPayload,
   NetworkPreferences,
   PowerProfileId,
@@ -32,6 +33,9 @@ interface SystemTelemetryExpandedCardProps {
   brightnessError: string | null;
   onSelectPowerProfile: (profile: PowerProfileId) => void;
   onSetBrightness: (percent: number) => void;
+  btDevices?: BluetoothBatteryDevice[];
+  isRefreshingBt?: boolean;
+  onRefreshBt?: () => void;
 }
 
 export const SystemTelemetryExpandedCard: React.FC<
@@ -55,6 +59,9 @@ export const SystemTelemetryExpandedCard: React.FC<
   brightnessError,
   onSelectPowerProfile,
   onSetBrightness,
+  btDevices = [],
+  isRefreshingBt = false,
+  onRefreshBt,
 }) => {
   const tabs: { id: TelemetryTab; label: string; badge: string }[] = [
     {
@@ -145,6 +152,9 @@ export const SystemTelemetryExpandedCard: React.FC<
           brightnessError={brightnessError}
           onSelectProfile={onSelectPowerProfile}
           onSetBrightness={onSetBrightness}
+          btDevices={btDevices}
+          isRefreshingBt={isRefreshingBt}
+          onRefreshBt={onRefreshBt}
         />
       )}
     </div>

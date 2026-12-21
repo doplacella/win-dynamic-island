@@ -66,6 +66,7 @@ export interface DashboardExpandedCardProps {
   quickActions: QuickActionsPayload;
   pomodoro: PomodoroState;
   onOpenPlugin: (pluginId: PluginId) => void;
+  onLaunchCustomTarget?: (targetPath: string) => void;
   onOpenUrl: (url: string | null) => void;
   onOpenSettings: (section?: string) => void;
   onToggleNoteDone: (id: string) => void;
@@ -94,6 +95,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
   quickActions,
   pomodoro,
   onOpenPlugin,
+  onLaunchCustomTarget,
   onOpenUrl,
   onOpenSettings,
   onToggleNoteDone,
@@ -109,6 +111,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
   onRefreshWeather,
 }) => {
   const [now, setNow] = useState<Date>(() => new Date());
+  const [launcherMode, setLauncherMode] = useState<"widgets" | "apps">("widgets");
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
@@ -160,6 +163,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
     () => getLauncherShortcuts(profile),
     [profile]
   );
+  const customLauncherItems = safePrefs.customLauncherItems ?? [];
 
   const timeString = useMemo(
     () =>
@@ -553,32 +557,98 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
         {/* RIGA 2, COL 2: LAUNCHER CONTESTUALE + 4 TOGGLE RAPIDI */}
         <div className="flex min-w-0 flex-col justify-between border-r wdi-accent-divider px-3 pt-2.5">
           <div>
-            <div className="mb-1.5 text-[8.5px] font-bold uppercase tracking-wider opacity-55">
-              Launcher
-            </div>
-            <div className="grid grid-cols-5 gap-1.5">
-              {launcherItems.map((item) => (
+            <div className="mb-1.5 flex items-center justify-between gap-1">
+              <span className="text-[8.5px] font-bold uppercase tracking-wider opacity-55">
+                Launcher
+              </span>
+              <div className="flex items-center gap-0.5 rounded-md bg-black/5 p-0.5 text-[7px] font-bold dark:bg-white/10">
                 <button
-                  key={item.id}
                   type="button"
-                  onClick={() => onOpenPlugin(item.id)}
-                  title={`Apri ${item.label}`}
-                  className="group flex flex-col items-center gap-0.5 cursor-pointer"
+                  onClick={() => setLauncherMode("widgets")}
+                  className={`rounded px-1 py-0.2 transition cursor-pointer ${
+                    launcherMode === "widgets" ? "wdi-accent-solid" : "opacity-65 hover:opacity-100"
+                  }`}
                 >
-                  <span
-                    className={`flex h-7 w-7 items-center justify-center rounded-[9px] transition group-hover:scale-105 ${item.accentBg}`}
-                  >
-                    <SidebarStaticPluginIcon
-                      id={item.id}
-                      className="h-3.5 w-3.5"
-                    />
-                  </span>
-                  <span className="max-w-full truncate text-[7.5px] font-semibold opacity-65 group-hover:opacity-100">
-                    {item.label}
-                  </span>
+                  Widget
                 </button>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => setLauncherMode("apps")}
+                  className={`rounded px-1 py-0.2 transition cursor-pointer ${
+                    launcherMode === "apps" ? "wdi-accent-solid" : "opacity-65 hover:opacity-100"
+                  }`}
+                >
+                  App
+                </button>
+              </div>
             </div>
+            {launcherMode === "widgets" ? (
+              <div className="grid grid-cols-5 gap-1.5">
+                {launcherItems.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onOpenPlugin(item.id)}
+                    title={`Apri ${item.label}`}
+                    className="group flex flex-col items-center gap-0.5 cursor-pointer"
+                  >
+                    <span
+                      className={`flex h-7 w-7 items-center justify-center rounded-[9px] transition group-hover:scale-105 ${item.accentBg}`}
+                    >
+                      <SidebarStaticPluginIcon
+                        id={item.id}
+                        className="h-3.5 w-3.5"
+                      />
+                    </span>
+                    <span className="max-w-full truncate text-[7.5px] font-semibold opacity-65 group-hover:opacity-100">
+                      {item.label}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : customLauncherItems.length === 0 ? (
+              <div className="flex h-10.5 items-center justify-between gap-2 rounded-lg border border-dashed wdi-accent-dashed px-2 text-[8.5px]">
+                <span className="opacity-65">Nessuna app esterna</span>
+                <button
+                  type="button"
+                  onClick={() => onOpenSettings("dashboard")}
+                  className="shrink-0 font-bold wdi-accent-text hover:underline cursor-pointer"
+                >
+                  Configura →
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-5 gap-1.5">
+                {customLauncherItems.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() =>
+                      item.kind === "url"
+                        ? onOpenUrl(item.path)
+                        : onLaunchCustomTarget?.(item.path)
+                    }
+                    title={`${item.label} · ${item.path}`}
+                    className="group flex flex-col items-center gap-0.5 cursor-pointer"
+                  >
+                    <span
+                      className={`flex h-7 w-7 items-center justify-center rounded-[9px] text-[9px] font-extrabold uppercase transition group-hover:scale-105 ${
+                        item.kind === "folder"
+                          ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
+                          : item.kind === "url"
+                          ? "bg-sky-500/20 text-sky-700 dark:text-sky-300"
+                          : "bg-indigo-500/20 text-indigo-700 dark:text-indigo-300"
+                      }`}
+                    >
+                      {item.label.slice(0, 2)}
+                    </span>
+                    <span className="max-w-full truncate text-[7.5px] font-semibold opacity-65 group-hover:opacity-100">
+                      {item.label}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="mt-2 flex items-center justify-between border-t wdi-accent-divider pt-1.5">
