@@ -39,7 +39,19 @@ pub(super) fn calendar_events_url(calendar_id: &str) -> String {
     )
 }
 
-pub(super) fn sanitize_calendar_id(raw: Option<&str>) -> String {
+pub(super) fn normalize_event_location(raw: Option<&str>) -> Option<String> {
+    let cleaned = raw?
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if cleaned.is_empty() {
+        None
+    } else {
+        Some(cleaned)
+    }
+}
+
+fn sanitize_calendar_id(raw: Option<&str>) -> String {
     let clean = raw.map(str::trim).filter(|s| !s.is_empty());
     match clean {
         Some(id) if !id.contains("..") => id.to_string(),
@@ -293,6 +305,7 @@ async fn fetch_events_for_single_calendar(
                 starts_in_minutes,
                 is_all_day,
                 is_past,
+                location: normalize_event_location(ev.location.as_deref()),
                 meet_link: ev.hangout_link,
                 html_link: ev.html_link,
             }
@@ -406,7 +419,9 @@ pub(super) async fn create_google_calendar_event(
         duration_minutes,
         is_all_day,
         add_google_meet,
+        location,
     } = input;
+    let clean_location = normalize_event_location(location.as_deref());
     let target_cal_id = sanitize_calendar_id(calendar_id.as_deref());
     let clean_title = title.trim().to_string();
     if clean_title.is_empty() {
@@ -503,6 +518,9 @@ pub(super) async fn create_google_calendar_event(
         "start": start_obj,
         "end": end_obj,
     });
+    if let Some(ref loc) = clean_location {
+        body["location"] = serde_json::Value::String(loc.clone());
+    }
 
     if add_google_meet {
         let req_id: String = rand::thread_rng()
@@ -568,6 +586,7 @@ pub(super) async fn create_google_calendar_event(
         starts_in_minutes: None,
         is_all_day,
         is_past: false,
+        location: normalize_event_location(created_raw.location.as_deref()).or(clean_location),
         meet_link: created_raw.hangout_link,
         html_link: created_raw.html_link,
     };
@@ -630,7 +649,9 @@ pub(super) async fn update_google_calendar_event(
         start_time,
         duration_minutes,
         is_all_day,
+        location,
     } = input;
+    let location_patch = location.map(|raw| normalize_event_location(Some(&raw)).unwrap_or_default());
     let clean_id = validate_calendar_event_id(&event_id)?;
     let source_cal_id = sanitize_calendar_id(calendar_id.as_deref());
     let requested_dest_cal_id = destination_calendar_id
@@ -719,11 +740,14 @@ pub(super) async fn update_google_calendar_event(
         )
     };
 
-    let body = serde_json::json!({
+    let mut body = serde_json::json!({
         "summary": clean_title,
         "start": start_obj,
         "end": end_obj,
     });
+    if let Some(ref loc) = location_patch {
+        body["location"] = serde_json::Value::String(loc.clone());
+    }
     let url = format!("{}/{clean_id}", calendar_events_url(&source_cal_id));
     let resp = client
         .patch(&url)
@@ -820,6 +844,7 @@ pub(super) async fn update_google_calendar_event(
         starts_in_minutes: None,
         is_all_day,
         is_past: false,
+        location: normalize_event_location(final_raw.location.as_deref()),
         meet_link: final_raw.hangout_link,
         html_link: final_raw.html_link,
     };
@@ -1008,5 +1033,15 @@ mod tests {
         assert!(validate_calendar_event_id("id?query=1").is_err());
         assert!(validate_calendar_event_id("id#hash").is_err());
         assert!(validate_calendar_event_id("..parent").is_err());
+    }
+
+    #[test]
+    fn normalizes_calendar_event_location_strings() {
+        assert_eq!(normalize_event_location(None), None);
+        assert_eq!(normalize_event_location(Some("   \n\t  ")), None);
+        assert_eq!(
+            normalize_event_location(Some("  Edificio 2,\n  Piano 3  ")),
+            Some("Edificio 2, Piano 3".to_string())
+        );
     }
 }
