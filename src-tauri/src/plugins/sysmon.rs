@@ -242,11 +242,9 @@ fn read_top_processes(
                         .to_string();
 
                     if !exe_name.is_empty() {
-                        if let Ok(hproc) = OpenProcess(
-                            PROCESS_QUERY_LIMITED_INFORMATION,
-                            false,
-                            pid,
-                        ) {
+                        if let Ok(hproc) =
+                            OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+                        {
                             let mut creation = FILETIME::default();
                             let mut exit = FILETIME::default();
                             let mut kernel = FILETIME::default();
@@ -371,7 +369,10 @@ pub fn init_sysmon(app: AppHandle) -> SysMonState {
                     if total_sys > 0 {
                         let busy = total_sys.saturating_sub(d_idle);
                         let raw_pct = (busy as f64 / total_sys as f64) * 100.0;
-                        (((raw_pct.clamp(0.0, 100.0)) * 10.0).round() / 10.0, total_sys)
+                        (
+                            ((raw_pct.clamp(0.0, 100.0)) * 10.0).round() / 10.0,
+                            total_sys,
+                        )
                     } else {
                         (0.0, 0)
                     }
@@ -435,8 +436,9 @@ pub fn kill_process(pid: u32) -> Result<(), String> {
         return Err("Impossibile terminare questo processo di sistema".to_string());
     }
     unsafe {
-        let hproc = OpenProcess(PROCESS_TERMINATE, false, pid)
-            .map_err(|_| "Accesso negato: privilegi insufficienti per chiudere il processo".to_string())?;
+        let hproc = OpenProcess(PROCESS_TERMINATE, false, pid).map_err(|_| {
+            "Accesso negato: privilegi insufficienti per chiudere il processo".to_string()
+        })?;
         let res = TerminateProcess(hproc, 1);
         let _ = CloseHandle(hproc);
         res.map_err(|e| format!("Impossibile terminare il processo: {e}"))

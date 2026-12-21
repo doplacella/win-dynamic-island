@@ -10,7 +10,12 @@ fn default_note_tag() -> String {
 }
 
 fn normalize_note_tag(raw: Option<String>) -> String {
-    match raw.as_deref().map(str::trim).map(str::to_ascii_lowercase).as_deref() {
+    match raw
+        .as_deref()
+        .map(str::trim)
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
         Some("lavoro") => "lavoro".to_string(),
         Some("personale") => "personale".to_string(),
         Some("urgente") => "urgente".to_string(),
@@ -224,10 +229,7 @@ pub fn delete_note_item(
 }
 
 #[tauri::command]
-pub fn clear_completed_notes(
-    app: AppHandle,
-    state: State<'_, NotesState>,
-) -> NotesStatePayload {
+pub fn clear_completed_notes(app: AppHandle, state: State<'_, NotesState>) -> NotesStatePayload {
     let mut guard = state.data.lock().unwrap();
     guard.items.retain(|i| !i.done);
     persist_notes(&state.storage_path, &guard);
@@ -257,7 +259,10 @@ mod tests {
     #[test]
     fn normalizes_note_tags_case_insensitively() {
         assert_eq!(normalize_note_tag(Some("  Lavoro ".to_string())), "lavoro");
-        assert_eq!(normalize_note_tag(Some("PERSONALE".to_string())), "personale");
+        assert_eq!(
+            normalize_note_tag(Some("PERSONALE".to_string())),
+            "personale"
+        );
         assert_eq!(normalize_note_tag(Some("Urgente".to_string())), "urgente");
         assert_eq!(normalize_note_tag(Some("altro".to_string())), "none");
         assert_eq!(normalize_note_tag(None), "none");

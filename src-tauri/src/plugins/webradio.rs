@@ -1,8 +1,8 @@
 use super::lyrics::{fetch_lyrics_once, LyricsPayload};
 use chrono::Utc;
+use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
-use rand::RngCore;
 use std::fmt::Write as _;
 use std::fs;
 use std::net::IpAddr;
@@ -113,8 +113,8 @@ fn percent_encode_path(path: &str) -> String {
         .map(|seg| {
             let mut out = String::with_capacity(seg.len());
             for b in seg.bytes() {
-                let unreserved = b.is_ascii_alphanumeric()
-                    || matches!(b, b'-' | b'_' | b'.' | b'~');
+                let unreserved =
+                    b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~');
                 if unreserved {
                     out.push(b as char);
                 } else {
@@ -180,9 +180,8 @@ pub async fn sync_tvitalia_icons(app: AppHandle) -> Result<TvItaliaIconsCache, S
     }
 
     // 2. Scarica l'albero ricorsivo del repository
-    let tree_url = format!(
-        "https://api.github.com/repos/{TVITALIA_REPO}/git/trees/{branch}?recursive=1"
-    );
+    let tree_url =
+        format!("https://api.github.com/repos/{TVITALIA_REPO}/git/trees/{branch}?recursive=1");
     let resp = client
         .get(&tree_url)
         .header("Accept", "application/vnd.github+json")
@@ -193,7 +192,8 @@ pub async fn sync_tvitalia_icons(app: AppHandle) -> Result<TvItaliaIconsCache, S
     if !resp.status().is_success() {
         let status = resp.status();
         let err_msg = if status.as_u16() == 403 || status.as_u16() == 429 {
-            "Limite richieste GitHub API raggiunto temporaneamente. Riprova tra qualche minuto.".to_string()
+            "Limite richieste GitHub API raggiunto temporaneamente. Riprova tra qualche minuto."
+                .to_string()
         } else if status.as_u16() == 404 {
             format!("Repository {TVITALIA_REPO} non trovato o non pubblico (HTTP 404).")
         } else {
@@ -212,16 +212,10 @@ pub async fn sync_tvitalia_icons(app: AppHandle) -> Result<TvItaliaIconsCache, S
         .into_iter()
         .filter(|n| n.node_type == "blob" && is_supported_icon_file(&n.path))
         .map(|n| {
-            let file_name = n
-                .path
-                .rsplit('/')
-                .next()
-                .unwrap_or(&n.path)
-                .to_string();
+            let file_name = n.path.rsplit('/').next().unwrap_or(&n.path).to_string();
             let encoded = percent_encode_path(&n.path);
-            let raw_url = format!(
-                "https://raw.githubusercontent.com/{TVITALIA_REPO}/{branch}/{encoded}"
-            );
+            let raw_url =
+                format!("https://raw.githubusercontent.com/{TVITALIA_REPO}/{branch}/{encoded}");
             TvItaliaIconEntry {
                 name: file_name,
                 path: n.path,
@@ -571,9 +565,8 @@ pub async fn lookup_italian_radio_streams(
         }
     }
 
-    let list = catalog.ok_or_else(|| {
-        format!("Impossibile recuperare i flussi radio italiani ({last_err})")
-    })?;
+    let list = catalog
+        .ok_or_else(|| format!("Impossibile recuperare i flussi radio italiani ({last_err})"))?;
     let mirror = active_mirror.unwrap_or(mirrors[0]);
 
     let mut matches: Vec<RadioStreamMatch> = Vec::new();
@@ -590,7 +583,14 @@ pub async fn lookup_italian_radio_streams(
             .collect();
 
         let mut candidates: Vec<ScoredCandidateUrl> = Vec::new();
-        collect_candidate_urls(&list, &terms, &query.name, 90, &exclude_lower, &mut candidates);
+        collect_candidate_urls(
+            &list,
+            &terms,
+            &query.name,
+            90,
+            &exclude_lower,
+            &mut candidates,
+        );
 
         // Se nel catalogo top-500 mancano flussi diretti (o ce ne sono pochi), cerca miratamente per nome/alias
         if count_unique_urls(&candidates) < 3 {
@@ -635,11 +635,8 @@ pub async fn lookup_italian_radio_streams(
         }
 
         if let Some(first) = deduped.first() {
-            let fallback_urls: Vec<String> = deduped
-                .iter()
-                .skip(1)
-                .map(|c| c.url.clone())
-                .collect();
+            let fallback_urls: Vec<String> =
+                deduped.iter().skip(1).map(|c| c.url.clone()).collect();
             matches.push(RadioStreamMatch {
                 station_id: query.id,
                 name: first.name.clone(),
@@ -817,7 +814,21 @@ fn maybe_soft_title_case(raw: &str) -> String {
             if clean_len <= 3
                 && matches!(
                     word.to_ascii_uppercase().as_str(),
-                    "DJ" | "RMC" | "RDS" | "RTL" | "RAI" | "TV" | "FM" | "UK" | "USA" | "II" | "III" | "IV" | "OK" | "AC" | "DC" | "VIP"
+                    "DJ" | "RMC"
+                        | "RDS"
+                        | "RTL"
+                        | "RAI"
+                        | "TV"
+                        | "FM"
+                        | "UK"
+                        | "USA"
+                        | "II"
+                        | "III"
+                        | "IV"
+                        | "OK"
+                        | "AC"
+                        | "DC"
+                        | "VIP"
                 )
             {
                 return word.to_string();
@@ -1039,10 +1050,7 @@ pub async fn fetch_radio_now_playing(
 
     let (artist, title) = match found_raw.as_deref() {
         Some(raw) => match parse_radio_artist_and_title(raw, &station_name) {
-            Some((a, t)) => (
-                if a.is_empty() { None } else { Some(a) },
-                Some(t),
-            ),
+            Some((a, t)) => (if a.is_empty() { None } else { Some(a) }, Some(t)),
             None => (None, None),
         },
         None => (None, None),
@@ -1103,7 +1111,6 @@ pub async fn fetch_radio_lyrics(
 
     fetched
 }
-
 
 // ---------------------------------------------------------------------------
 // Proxy locale loopback (127.0.0.1:0) per flussi Web Radio + metadati ICY live
@@ -1175,7 +1182,10 @@ fn is_blocked_proxy_target(raw_url: &str) -> bool {
     if host_low == "localhost" || host_low.ends_with(".localhost") || host_low == "0.0.0.0" {
         return true;
     }
-    if let Ok(ip) = host.trim_matches(|c| c == '[' || c == ']').parse::<IpAddr>() {
+    if let Ok(ip) = host
+        .trim_matches(|c| c == '[' || c == ']')
+        .parse::<IpAddr>()
+    {
         return match ip {
             IpAddr::V4(v4) => {
                 v4.is_loopback() || v4.is_private() || v4.is_link_local() || v4.is_unspecified()
@@ -1528,11 +1538,13 @@ async fn handle_proxy_stream(
     app_opt: Option<AppHandle>,
 ) {
     let Some(target_url) = extract_query_param(query, "url") else {
-        write_simple_http_response(socket, "400 Bad Request", "text/plain", b"Missing url", "").await;
+        write_simple_http_response(socket, "400 Bad Request", "text/plain", b"Missing url", "")
+            .await;
         return;
     };
     if is_blocked_proxy_target(&target_url) {
-        write_simple_http_response(socket, "403 Forbidden", "text/plain", b"Blocked target", "").await;
+        write_simple_http_response(socket, "403 Forbidden", "text/plain", b"Blocked target", "")
+            .await;
         return;
     }
     let station_id = extract_query_param(query, "sid").unwrap_or_default();
@@ -1543,14 +1555,8 @@ async fn handle_proxy_stream(
         Ok(r) => r,
         Err(err) => {
             let msg = format!("Upstream stream error: {err}");
-            write_simple_http_response(
-                socket,
-                "502 Bad Gateway",
-                "text/plain",
-                msg.as_bytes(),
-                "",
-            )
-            .await;
+            write_simple_http_response(socket, "502 Bad Gateway", "text/plain", msg.as_bytes(), "")
+                .await;
             return;
         }
     };
@@ -1618,14 +1624,8 @@ async fn handle_proxy_stream(
 
     let safe_ct = normalize_stream_content_type(&content_type);
     if method == "HEAD" {
-        write_simple_http_response(
-            socket,
-            "200 OK",
-            &safe_ct,
-            b"",
-            "Accept-Ranges: none\r\n",
-        )
-        .await;
+        write_simple_http_response(socket, "200 OK", &safe_ct, b"", "Accept-Ranges: none\r\n")
+            .await;
         return;
     }
 
@@ -1740,10 +1740,9 @@ Connection: close\r\n\r\n"
                                 last_emitted_raw = Some(st_title.clone());
                                 let (artist, title) =
                                     match parse_radio_artist_and_title(&st_title, &station_name) {
-                                        Some((a, t)) => (
-                                            if a.is_empty() { None } else { Some(a) },
-                                            Some(t),
-                                        ),
+                                        Some((a, t)) => {
+                                            (if a.is_empty() { None } else { Some(a) }, Some(t))
+                                        }
                                         None => (None, None),
                                     };
                                 emit_now_playing(
@@ -1821,11 +1820,13 @@ async fn handle_proxy_hls(
     token: &str,
 ) {
     let Some(target_url) = extract_query_param(query, "url") else {
-        write_simple_http_response(socket, "400 Bad Request", "text/plain", b"Missing url", "").await;
+        write_simple_http_response(socket, "400 Bad Request", "text/plain", b"Missing url", "")
+            .await;
         return;
     };
     if is_blocked_proxy_target(&target_url) {
-        write_simple_http_response(socket, "403 Forbidden", "text/plain", b"Blocked target", "").await;
+        write_simple_http_response(socket, "403 Forbidden", "text/plain", b"Blocked target", "")
+            .await;
         return;
     }
 
@@ -1842,7 +1843,8 @@ async fn handle_proxy_hls(
         Ok(Ok(r)) => r,
         Ok(Err(e)) => {
             let msg = format!("Upstream HLS error: {}", format_reqwest_stream_error(&e));
-            write_simple_http_response(socket, "502 Bad Gateway", "text/plain", msg.as_bytes(), "").await;
+            write_simple_http_response(socket, "502 Bad Gateway", "text/plain", msg.as_bytes(), "")
+                .await;
             return;
         }
         Err(_) => {
@@ -1861,7 +1863,8 @@ async fn handle_proxy_hls(
     let status = resp.status();
     if !status.is_success() {
         let msg = format!("Upstream HTTP {status}");
-        write_simple_http_response(socket, "502 Bad Gateway", "text/plain", msg.as_bytes(), "").await;
+        write_simple_http_response(socket, "502 Bad Gateway", "text/plain", msg.as_bytes(), "")
+            .await;
         return;
     }
 
@@ -1932,7 +1935,14 @@ async fn handle_proxy_hls(
     let first_chunk = match tokio::time::timeout(Duration::from_secs(12), resp.chunk()).await {
         Ok(Ok(Some(c))) => c,
         _ => {
-            write_simple_http_response(socket, "502 Bad Gateway", "text/plain", b"Empty HLS response", "").await;
+            write_simple_http_response(
+                socket,
+                "502 Bad Gateway",
+                "text/plain",
+                b"Empty HLS response",
+                "",
+            )
+            .await;
             return;
         }
     };
@@ -2020,7 +2030,10 @@ async fn ensure_proxy_server(app: &AppHandle) -> Result<(u16, String), String> {
             }
             return Ok((state.port, state.token.clone()));
         }
-        return res.as_ref().map(|s| (s.port, s.token.clone())).map_err(Clone::clone);
+        return res
+            .as_ref()
+            .map(|s| (s.port, s.token.clone()))
+            .map_err(Clone::clone);
     }
 
     let listener = TcpListener::bind(("127.0.0.1", 0))
@@ -2053,11 +2066,25 @@ async fn ensure_proxy_server(app: &AppHandle) -> Result<(u16, String), String> {
                             return;
                         };
                         if req_head.method == "OPTIONS" {
-                            write_simple_http_response(&mut socket, "204 No Content", "text/plain", b"", "").await;
+                            write_simple_http_response(
+                                &mut socket,
+                                "204 No Content",
+                                "text/plain",
+                                b"",
+                                "",
+                            )
+                            .await;
                             return;
                         }
                         if req_head.method != "GET" && req_head.method != "HEAD" {
-                            write_simple_http_response(&mut socket, "405 Method Not Allowed", "text/plain", b"", "").await;
+                            write_simple_http_response(
+                                &mut socket,
+                                "405 Method Not Allowed",
+                                "text/plain",
+                                b"",
+                                "",
+                            )
+                            .await;
                             return;
                         }
 
@@ -2071,14 +2098,29 @@ async fn ensure_proxy_server(app: &AppHandle) -> Result<(u16, String), String> {
                         };
                         let provided_tok = extract_query_param(query, "tok").unwrap_or_default();
                         if provided_tok != srv.token {
-                            write_simple_http_response(&mut socket, "403 Forbidden", "text/plain", b"Bad token", "").await;
+                            write_simple_http_response(
+                                &mut socket,
+                                "403 Forbidden",
+                                "text/plain",
+                                b"Bad token",
+                                "",
+                            )
+                            .await;
                             return;
                         }
                         let app_opt = srv.app.lock().ok().and_then(|g| g.clone());
 
                         match path {
                             "/stream" => {
-                                handle_proxy_stream(&mut socket, &req_head.method, query, srv.port, &srv.token, app_opt).await;
+                                handle_proxy_stream(
+                                    &mut socket,
+                                    &req_head.method,
+                                    query,
+                                    srv.port,
+                                    &srv.token,
+                                    app_opt,
+                                )
+                                .await;
                             }
                             "/hls" => {
                                 handle_proxy_hls(
@@ -2092,7 +2134,14 @@ async fn ensure_proxy_server(app: &AppHandle) -> Result<(u16, String), String> {
                                 .await;
                             }
                             _ => {
-                                write_simple_http_response(&mut socket, "404 Not Found", "text/plain", b"Not found", "").await;
+                                write_simple_http_response(
+                                    &mut socket,
+                                    "404 Not Found",
+                                    "text/plain",
+                                    b"Not found",
+                                    "",
+                                )
+                                .await;
                             }
                         }
                     });
@@ -2206,15 +2255,26 @@ mod tests {
         assert!(!is_legacy_playlist_url("https://example.com/live.m3u8"));
         assert!(!is_legacy_playlist_url("https://example.com/radio.mp3"));
 
-        assert!(is_hls_stream(&None, "https://example.com/live/master.m3u8?a=1"));
-        assert!(is_hls_stream(&Some(serde_json::json!(1)), "https://example.com/live"));
-        assert!(!is_hls_stream(&Some(serde_json::json!(0)), "https://example.com/radio.mp3"));
+        assert!(is_hls_stream(
+            &None,
+            "https://example.com/live/master.m3u8?a=1"
+        ));
+        assert!(is_hls_stream(
+            &Some(serde_json::json!(1)),
+            "https://example.com/live"
+        ));
+        assert!(!is_hls_stream(
+            &Some(serde_json::json!(0)),
+            "https://example.com/radio.mp3"
+        ));
     }
 
     #[test]
     fn extracts_icy_titles_with_apostrophes_entities_and_double_quotes() {
         assert_eq!(
-            extract_icy_stream_title("StreamTitle='L&apos;estate sta finendo - Righeira';StreamUrl='';"),
+            extract_icy_stream_title(
+                "StreamTitle='L&apos;estate sta finendo - Righeira';StreamUrl='';"
+            ),
             Some("L'estate sta finendo - Righeira".to_string())
         );
         assert_eq!(
@@ -2262,7 +2322,12 @@ mod tests {
 seg_001.ts
 variant/audio.m3u8?q=1
 ";
-        let out = rewrite_hls_playlist(playlist, "https://cdn.example.com/live/master.m3u8", 41234, "abc");
+        let out = rewrite_hls_playlist(
+            playlist,
+            "https://cdn.example.com/live/master.m3u8",
+            41234,
+            "abc",
+        );
         assert!(out.contains("http://127.0.0.1:41234/hls?tok=abc&url=https%3A%2F%2Fcdn.example.com%2Flive%2Fkeys%2Fenc.key"));
         assert!(out.contains("http://127.0.0.1:41234/hls?tok=abc&url=https%3A%2F%2Fcdn.example.com%2Flive%2Fseg_001.ts"));
         assert!(out.contains("http://127.0.0.1:41234/hls?tok=abc&url=https%3A%2F%2Fcdn.example.com%2Flive%2Fvariant%2Faudio.m3u8%3Fq%3D1"));
@@ -2274,8 +2339,12 @@ variant/audio.m3u8?q=1
         assert!(is_blocked_proxy_target("http://localhost/test.mp3"));
         assert!(is_blocked_proxy_target("http://192.168.1.5/stream"));
         assert!(is_blocked_proxy_target("file:///C:/Windows/win.ini"));
-        assert!(!is_blocked_proxy_target("https://icestreaming.rai.it/1.mp3"));
-        assert!(!is_blocked_proxy_target("http://icy.unitedradio.it/Radio105.mp3"));
+        assert!(!is_blocked_proxy_target(
+            "https://icestreaming.rai.it/1.mp3"
+        ));
+        assert!(!is_blocked_proxy_target(
+            "http://icy.unitedradio.it/Radio105.mp3"
+        ));
     }
 
     #[test]
@@ -2289,8 +2358,13 @@ variant/audio.m3u8?q=1
 
         let terms = expand_query_norms("Radio m20", &["m2o".to_string()]);
         assert!(terms.iter().any(|t| t == "m2o"));
-        assert!(score_name_against_terms(&["rairadio1".to_string()], "RAI Radio 1", "RAI Radio 1") > 200);
-        assert!(score_name_against_terms(&["rairadio1".to_string()], "RAI Radio 1", "Radio 1") < 200);
+        assert!(
+            score_name_against_terms(&["rairadio1".to_string()], "RAI Radio 1", "RAI Radio 1")
+                > 200
+        );
+        assert!(
+            score_name_against_terms(&["rairadio1".to_string()], "RAI Radio 1", "Radio 1") < 200
+        );
     }
 
     #[test]
@@ -2304,7 +2378,10 @@ variant/audio.m3u8?q=1
             normalize_stream_content_type("application/octet-stream"),
             "audio/mpeg"
         );
-        assert_eq!(normalize_stream_content_type("audio/mpeg\r\nX: y"), "audio/mpeg");
+        assert_eq!(
+            normalize_stream_content_type("audio/mpeg\r\nX: y"),
+            "audio/mpeg"
+        );
         assert_eq!(normalize_stream_content_type("audio/ogg"), "audio/ogg");
         assert!(is_html_content_type("text/html; charset=utf-8"));
         assert!(!is_html_content_type("audio/mpeg"));
@@ -2343,7 +2420,9 @@ variant/audio.m3u8?q=1
     fn skips_proxy_retries_only_for_permanent_not_found_statuses() {
         assert!(should_retry_stream_status(reqwest::StatusCode::FORBIDDEN));
         assert!(should_retry_stream_status(reqwest::StatusCode::BAD_REQUEST));
-        assert!(should_retry_stream_status(reqwest::StatusCode::NOT_ACCEPTABLE));
+        assert!(should_retry_stream_status(
+            reqwest::StatusCode::NOT_ACCEPTABLE
+        ));
         assert!(!should_retry_stream_status(reqwest::StatusCode::NOT_FOUND));
         assert!(!should_retry_stream_status(reqwest::StatusCode::GONE));
     }

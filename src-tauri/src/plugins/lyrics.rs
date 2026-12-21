@@ -421,15 +421,17 @@ async fn fetch_lyrics_for_track(client: &reqwest::Client, query: &LyricsQuery) -
 
     // 1. Ricerca precisa su LRCLIB (/api/get), provando anche l'ordine invertito per le radio ICY
     let mut get_attempts: Vec<(String, String)> = vec![(norm_title.clone(), norm_artist.clone())];
-    if query.duration_sec == 0 && !norm_title.is_empty() && !norm_artist.is_empty() && norm_title != norm_artist {
+    if query.duration_sec == 0
+        && !norm_title.is_empty()
+        && !norm_artist.is_empty()
+        && norm_title != norm_artist
+    {
         get_attempts.push((norm_artist.clone(), norm_title.clone()));
     }
 
     for (try_title, try_artist) in get_attempts {
-        let mut params: Vec<(&str, String)> = vec![
-            ("track_name", try_title),
-            ("artist_name", try_artist),
-        ];
+        let mut params: Vec<(&str, String)> =
+            vec![("track_name", try_title), ("artist_name", try_artist)];
         if !clean_album.is_empty() {
             params.push(("album_name", clean_album.clone()));
         }
@@ -445,7 +447,9 @@ async fn fetch_lyrics_for_track(client: &reqwest::Client, query: &LyricsQuery) -
         {
             if resp.status().is_success() {
                 if let Ok(rec) = resp.json::<LrcLibRecord>().await {
-                    if let Some(payload) = record_to_payload(&query.track_key, rec, query.duration_sec) {
+                    if let Some(payload) =
+                        record_to_payload(&query.track_key, rec, query.duration_sec)
+                    {
                         return payload;
                     }
                 }
@@ -706,10 +710,7 @@ fn parse_enhanced_lrc_words(raw_text: &str, line_start_ms: u64) -> (String, Vec<
         });
     }
 
-    let normalized_clean = clean_text
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
+    let normalized_clean = clean_text.split_whitespace().collect::<Vec<_>>().join(" ");
 
     (normalized_clean, words)
 }
@@ -793,7 +794,8 @@ mod tests {
 
     #[test]
     fn parses_and_sorts_multi_timestamp_lrc_lines() {
-        let sample = "[ar:Test]\n[00:10.00][00:02.50]Ritornello\n[00:05.00]   \n[00:04.00]Prima riga";
+        let sample =
+            "[ar:Test]\n[00:10.00][00:02.50]Ritornello\n[00:05.00]   \n[00:04.00]Prima riga";
         let lines = parse_lrc_lines(sample);
         assert_eq!(lines.len(), 3);
         assert_eq!(lines[0].time_ms, 2_500);

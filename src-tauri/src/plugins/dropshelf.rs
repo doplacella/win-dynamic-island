@@ -307,10 +307,7 @@ pub fn get_drop_shelf_state(state: State<'_, DropShelfState>) -> DropShelfStateP
 }
 
 #[tauri::command]
-pub fn add_files_to_drop_shelf(
-    paths: Vec<String>,
-    app: AppHandle,
-) -> DropShelfStatePayload {
+pub fn add_files_to_drop_shelf(paths: Vec<String>, app: AppHandle) -> DropShelfStatePayload {
     let pb: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
     append_paths_internal(&app, &pb)
 }
@@ -351,7 +348,14 @@ try {{
     );
 
     let mut cmd = Command::new("powershell");
-    cmd.args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", &ps_script]);
+    cmd.args([
+        "-NoProfile",
+        "-STA",
+        "-WindowStyle",
+        "Hidden",
+        "-Command",
+        &ps_script,
+    ]);
     #[cfg(windows)]
     {
         cmd.creation_flags(CREATE_NO_WINDOW);
@@ -415,7 +419,14 @@ try {{
     );
 
     let mut cmd = Command::new("powershell");
-    cmd.args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", &ps_script]);
+    cmd.args([
+        "-NoProfile",
+        "-STA",
+        "-WindowStyle",
+        "Hidden",
+        "-Command",
+        &ps_script,
+    ]);
     #[cfg(windows)]
     {
         cmd.creation_flags(CREATE_NO_WINDOW);
@@ -473,7 +484,14 @@ try {{
     );
 
     let mut cmd = Command::new("powershell");
-    cmd.args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", &ps_script]);
+    cmd.args([
+        "-NoProfile",
+        "-STA",
+        "-WindowStyle",
+        "Hidden",
+        "-Command",
+        &ps_script,
+    ]);
     #[cfg(windows)]
     {
         cmd.creation_flags(CREATE_NO_WINDOW);
@@ -545,10 +563,7 @@ pub fn clear_dropshelf_on_exit(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub fn clear_drop_shelf(
-    app: AppHandle,
-    state: State<'_, DropShelfState>,
-) -> DropShelfStatePayload {
+pub fn clear_drop_shelf(app: AppHandle, state: State<'_, DropShelfState>) -> DropShelfStatePayload {
     let mut guard = state.items.lock().unwrap();
     guard.clear();
     persist_items(&state.storage_path, &guard);
@@ -604,9 +619,7 @@ pub fn copy_drop_shelf_to_clipboard(
 }
 
 #[tauri::command]
-pub async fn zip_drop_shelf_items(
-    app: AppHandle,
-) -> Result<DropShelfStatePayload, String> {
+pub async fn zip_drop_shelf_items(app: AppHandle) -> Result<DropShelfStatePayload, String> {
     let paths: Vec<String> = {
         let state = app.state::<DropShelfState>();
         let guard = state.items.lock().unwrap();

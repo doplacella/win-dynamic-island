@@ -67,7 +67,8 @@ pub async fn resize_compress_images(
     convert_to_jpeg: bool,
     app: AppHandle,
 ) -> Result<FileToolResult, String> {
-    images::resize_compress_images(paths, scale_percent, quality_percent, convert_to_jpeg, app).await
+    images::resize_compress_images(paths, scale_percent, quality_percent, convert_to_jpeg, app)
+        .await
 }
 
 #[tauri::command]
@@ -105,10 +106,7 @@ pub async fn inspect_pdf_info(file_path: String) -> Result<PdfInfoPayload, Strin
 }
 
 #[tauri::command]
-pub async fn merge_pdf_files(
-    paths: Vec<String>,
-    app: AppHandle,
-) -> Result<FileToolResult, String> {
+pub async fn merge_pdf_files(paths: Vec<String>, app: AppHandle) -> Result<FileToolResult, String> {
     pdf::merge_pdf_files(paths, app).await
 }
 

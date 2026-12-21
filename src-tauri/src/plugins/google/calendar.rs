@@ -13,8 +13,10 @@ use rand::{distributions::Alphanumeric, Rng};
 use std::fs;
 use tauri::{AppHandle, Emitter, State};
 
-pub(super) const CALENDAR_LIST_URL: &str = "https://www.googleapis.com/calendar/v3/users/me/calendarList";
-pub(super) const CALENDAR_EVENTS_BASE_URL: &str = "https://www.googleapis.com/calendar/v3/calendars";
+pub(super) const CALENDAR_LIST_URL: &str =
+    "https://www.googleapis.com/calendar/v3/users/me/calendarList";
+pub(super) const CALENDAR_EVENTS_BASE_URL: &str =
+    "https://www.googleapis.com/calendar/v3/calendars";
 
 pub(super) fn encode_path_segment(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
@@ -40,10 +42,7 @@ pub(super) fn calendar_events_url(calendar_id: &str) -> String {
 }
 
 pub(super) fn normalize_event_location(raw: Option<&str>) -> Option<String> {
-    let cleaned = raw?
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
+    let cleaned = raw?.split_whitespace().collect::<Vec<_>>().join(" ");
     if cleaned.is_empty() {
         None
     } else {
@@ -248,13 +247,7 @@ async fn fetch_events_for_single_calendar(
                                     .as_ref()
                                     .and_then(|e| e.date.as_deref())
                                     .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
-                                    .and_then(|ed| {
-                                        if ed > sd {
-                                            ed.pred_opt()
-                                        } else {
-                                            Some(sd)
-                                        }
-                                    })
+                                    .and_then(|ed| if ed > sd { ed.pred_opt() } else { Some(sd) })
                                     .unwrap_or(sd);
 
                                 let d_iso = sd.format("%Y-%m-%d").to_string();
@@ -347,10 +340,16 @@ pub(super) async fn fetch_calendar_events(
     let active_calendars: Vec<&CalendarListItem> = match filter.enabled_calendar_ids.as_ref() {
         Some(ids) => calendars
             .iter()
-            .filter(|c| ids.iter().any(|id| id == &c.id || (c.primary && id == "primary")))
+            .filter(|c| {
+                ids.iter()
+                    .any(|id| id == &c.id || (c.primary && id == "primary"))
+            })
             .collect(),
         None => {
-            let sel: Vec<&CalendarListItem> = calendars.iter().filter(|c| c.selected || c.primary).collect();
+            let sel: Vec<&CalendarListItem> = calendars
+                .iter()
+                .filter(|c| c.selected || c.primary)
+                .collect();
             if sel.is_empty() {
                 calendars.iter().take(1).collect()
             } else {
@@ -376,8 +375,7 @@ pub(super) async fn fetch_calendar_events(
     };
 
     for cal in active_calendars.into_iter().take(12) {
-        match fetch_events_for_single_calendar(client, access_token, cal, &window).await
-        {
+        match fetch_events_for_single_calendar(client, access_token, cal, &window).await {
             Ok(mut evs) => {
                 any_ok = true;
                 all_events.append(&mut evs);
@@ -468,9 +466,7 @@ pub(super) async fn create_google_calendar_event(
         .map_err(|_| "Data non valida (formato richiesto YYYY-MM-DD).".to_string())?;
 
     let (start_obj, end_obj, end_date_iso_out, time_range_out) = if is_all_day {
-        let next_day = parsed_date
-            .succ_opt()
-            .unwrap_or(parsed_date);
+        let next_day = parsed_date.succ_opt().unwrap_or(parsed_date);
         let start_str = parsed_date.format("%Y-%m-%d").to_string();
         let end_str = next_day.format("%Y-%m-%d").to_string();
         (
@@ -651,7 +647,8 @@ pub(super) async fn update_google_calendar_event(
         is_all_day,
         location,
     } = input;
-    let location_patch = location.map(|raw| normalize_event_location(Some(&raw)).unwrap_or_default());
+    let location_patch =
+        location.map(|raw| normalize_event_location(Some(&raw)).unwrap_or_default());
     let clean_id = validate_calendar_event_id(&event_id)?;
     let source_cal_id = sanitize_calendar_id(calendar_id.as_deref());
     let requested_dest_cal_id = destination_calendar_id
@@ -788,10 +785,7 @@ pub(super) async fn update_google_calendar_event(
     let mut move_error_msg: Option<String> = None;
 
     if dst_canon != src_canon {
-        let move_url = format!(
-            "{}/{clean_id}/move",
-            calendar_events_url(&source_cal_id)
-        );
+        let move_url = format!("{}/{clean_id}/move", calendar_events_url(&source_cal_id));
         match client
             .post(&move_url)
             .bearer_auth(&access_token)
@@ -809,9 +803,9 @@ pub(super) async fn update_google_calendar_event(
             Ok(move_resp) => {
                 let st = move_resp.status();
                 let body = move_resp.text().await.unwrap_or_default();
-                let detail = parse_google_api_error(&body)
-                    .message
-                    .unwrap_or_else(|| "verifica permessi del calendario di destinazione".to_string());
+                let detail = parse_google_api_error(&body).message.unwrap_or_else(|| {
+                    "verifica permessi del calendario di destinazione".to_string()
+                });
                 move_error_msg = Some(format!(
                     "Contenuto salvato, ma spostamento non riuscito (HTTP {st}): {detail}"
                 ));
@@ -997,7 +991,10 @@ mod tests {
         assert_eq!(sanitize_calendar_id(None), "primary");
         assert_eq!(sanitize_calendar_id(Some("   ")), "primary");
         assert_eq!(sanitize_calendar_id(Some("../evil")), "primary");
-        assert_eq!(sanitize_calendar_id(Some("work@example.com")), "work@example.com");
+        assert_eq!(
+            sanitize_calendar_id(Some("work@example.com")),
+            "work@example.com"
+        );
 
         let cals = vec![
             CalendarListItem {
@@ -1027,7 +1024,10 @@ mod tests {
 
     #[test]
     fn validates_calendar_event_id() {
-        assert_eq!(validate_calendar_event_id("  abc123_def  ").unwrap(), "abc123_def");
+        assert_eq!(
+            validate_calendar_event_id("  abc123_def  ").unwrap(),
+            "abc123_def"
+        );
         assert!(validate_calendar_event_id("").is_err());
         assert!(validate_calendar_event_id("id/with/slash").is_err());
         assert!(validate_calendar_event_id("id?query=1").is_err());

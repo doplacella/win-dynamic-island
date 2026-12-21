@@ -18,14 +18,7 @@ use tauri::AppHandle;
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 const SUPPORTED_ARCHIVE_SUFFIXES: &[&str] = &[
-    ".tar.gz",
-    ".tar.bz2",
-    ".tar.xz",
-    ".zip",
-    ".tar",
-    ".tgz",
-    ".tbz2",
-    ".txz",
+    ".tar.gz", ".tar.bz2", ".tar.xz", ".zip", ".tar", ".tgz", ".tbz2", ".txz",
 ];
 
 const MAX_DIR_SCAN_DEPTH: u8 = 16;
@@ -156,7 +149,9 @@ fn path_size_bytes(path: &Path, depth: u8) -> u64 {
 }
 
 fn count_dir_entries(dir: &Path) -> usize {
-    fs::read_dir(dir).map(|it| it.flatten().count()).unwrap_or(0)
+    fs::read_dir(dir)
+        .map(|it| it.flatten().count())
+        .unwrap_or(0)
 }
 
 fn run_tar_command(args: &[OsString]) -> Result<(), String> {
@@ -326,9 +321,7 @@ pub(super) async fn extract_archive_files(
             })
             .collect();
         if valid_archives.is_empty() {
-            return Err(
-                "Nessun archivio supportato trovato (ZIP, TAR, TGZ, TAR.GZ)".to_string(),
-            );
+            return Err("Nessun archivio supportato trovato (ZIP, TAR, TGZ, TAR.GZ)".to_string());
         }
 
         let total = valid_archives.len();
@@ -462,7 +455,10 @@ mod tests {
     #[test]
     fn sanitizes_archive_stem_and_strips_zip_extension() {
         assert_eq!(sanitize_archive_stem("backup.zip", "def"), "backup");
-        assert_eq!(sanitize_archive_stem("Report:2026*.", "def"), "Report_2026_");
+        assert_eq!(
+            sanitize_archive_stem("Report:2026*.", "def"),
+            "Report_2026_"
+        );
         assert_eq!(sanitize_archive_stem("   .zip ", "Archivio"), "Archivio");
     }
 

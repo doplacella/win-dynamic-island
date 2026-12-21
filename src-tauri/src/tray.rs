@@ -72,7 +72,9 @@ pub fn setup_system_tray(app: &AppHandle) -> tauri::Result<()> {
             "tray_settings" => {
                 let app_handle = app.clone();
                 std::thread::spawn(move || {
-                    if let Err(err) = crate::show_settings_window(Some("bar".to_string()), &app_handle) {
+                    if let Err(err) =
+                        crate::show_settings_window(Some("bar".to_string()), &app_handle)
+                    {
                         eprintln!("[Tray] Errore apertura Impostazioni: {err}");
                     }
                 });
@@ -80,7 +82,9 @@ pub fn setup_system_tray(app: &AppHandle) -> tauri::Result<()> {
             "tray_about" => {
                 let app_handle = app.clone();
                 std::thread::spawn(move || {
-                    if let Err(err) = crate::show_settings_window(Some("about".to_string()), &app_handle) {
+                    if let Err(err) =
+                        crate::show_settings_window(Some("about".to_string()), &app_handle)
+                    {
                         eprintln!("[Tray] Errore apertura About: {err}");
                     }
                 });

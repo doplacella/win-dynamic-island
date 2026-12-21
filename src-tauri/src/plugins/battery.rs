@@ -18,7 +18,7 @@ use windows::Win32::Devices::Display::{
     DestroyPhysicalMonitors, GetMonitorBrightness, GetNumberOfPhysicalMonitorsFromHMONITOR,
     GetPhysicalMonitorsFromHMONITOR, SetMonitorBrightness, PHYSICAL_MONITOR,
 };
-use windows::Win32::Foundation::{BOOL, HWND, LPARAM, LocalFree, HLOCAL, RECT};
+use windows::Win32::Foundation::{LocalFree, BOOL, HLOCAL, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{
     CreateDCW, DeleteDC, EnumDisplayMonitors, GetDC, GetMonitorInfoW, ReleaseDC, HDC, HMONITOR,
     MONITORINFO, MONITORINFOEXW,
@@ -149,13 +149,12 @@ unsafe fn read_wmi_brightness_cached(cached_wmi: &mut Option<IWbemServices>) -> 
         *cached_wmi = connect_wmi_root().ok();
     }
     let services = cached_wmi.as_ref()?;
-    let enumerator = match services
-        .ExecQuery(
-            &BSTR::from("WQL"),
-            &BSTR::from("SELECT CurrentBrightness FROM WmiMonitorBrightness"),
-            WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY,
-            None,
-        ) {
+    let enumerator = match services.ExecQuery(
+        &BSTR::from("WQL"),
+        &BSTR::from("SELECT CurrentBrightness FROM WmiMonitorBrightness"),
+        WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY,
+        None,
+    ) {
         Ok(e) => e,
         Err(_) => {
             // Invalida la sessione WMI solo in caso di errore effettivo
@@ -398,7 +397,12 @@ unsafe fn apply_software_gamma_brightness(percent: u8) -> Result<(), String> {
     for hmon in enumerate_all_hmonitors() {
         let mut info = MONITORINFOEXW::default();
         info.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
-        if !GetMonitorInfoW(hmon, (&mut info as *mut MONITORINFOEXW).cast::<MONITORINFO>()).as_bool() {
+        if !GetMonitorInfoW(
+            hmon,
+            (&mut info as *mut MONITORINFOEXW).cast::<MONITORINFO>(),
+        )
+        .as_bool()
+        {
             continue;
         }
         let hdc = CreateDCW(
