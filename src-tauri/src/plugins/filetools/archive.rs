@@ -34,7 +34,7 @@ fn strip_supported_archive_suffix(name: &str) -> Option<&str> {
     let trimmed = name.trim();
     let lower = trimmed.to_ascii_lowercase();
     for suffix in SUPPORTED_ARCHIVE_SUFFIXES {
-        if lower.ends_with(suffix) && trimmed.len() > suffix.len() {
+        if lower.ends_with(suffix) && trimmed.len() >= suffix.len() {
             let cut = trimmed.len() - suffix.len();
             if trimmed.is_char_boundary(cut) {
                 return Some(&trimmed[..cut]);
@@ -64,7 +64,7 @@ pub(super) fn archive_extract_folder_name(file_name: &str) -> String {
 
 pub(super) fn sanitize_archive_stem(raw: &str, fallback_stem: &str) -> String {
     let trimmed = raw.trim();
-    let without_zip = if trimmed.to_ascii_lowercase().ends_with(".zip") && trimmed.len() > 4 {
+    let without_zip = if trimmed.to_ascii_lowercase().ends_with(".zip") && trimmed.len() >= 4 {
         let cut = trimmed.len() - 4;
         if trimmed.is_char_boundary(cut) {
             &trimmed[..cut]
