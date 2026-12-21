@@ -44,5 +44,8 @@ pub(super) async fn fetch_gmail_unread_count(
         .json()
         .await
         .map_err(|e| GmailFetchError::Other(e.to_string()))?;
-    Ok(label.messages_unread.or(label.threads_unread).unwrap_or(0))
+    Ok(label
+        .messages_unread
+        .or(label.threads_unread)
+        .unwrap_or(0))
 }

@@ -54,11 +54,7 @@ fn compute_renamed_stem(
         result.push_str(&core);
     }
     if !num_part.is_empty() {
-        if !result.is_empty()
-            && !result.ends_with('_')
-            && !result.ends_with('-')
-            && !result.ends_with(' ')
-        {
+        if !result.is_empty() && !result.ends_with('_') && !result.ends_with('-') && !result.ends_with(' ') {
             result.push('_');
         }
         result.push_str(&num_part);

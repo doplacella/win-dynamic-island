@@ -15,11 +15,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
-fn write_images_as_pdf(
-    entries: &[PdfImageEntry],
-    page_mode: &str,
-    out_path: &Path,
-) -> Result<(), String> {
+fn write_images_as_pdf(entries: &[PdfImageEntry], page_mode: &str, out_path: &Path) -> Result<(), String> {
     if entries.is_empty() {
         return Err("Nessuna immagine valida per creare il PDF".to_string());
     }
@@ -52,8 +48,7 @@ fn write_images_as_pdf(
         .map(|id| format!("{id} 0 R"))
         .collect::<Vec<_>>()
         .join(" ");
-    let pages_header =
-        format!("2 0 obj\n<< /Type /Pages /Kids [ {kids_str} ] /Count {n} >>\nendobj\n");
+    let pages_header = format!("2 0 obj\n<< /Type /Pages /Kids [ {kids_str} ] /Count {n} >>\nendobj\n");
     pdf_bytes.extend_from_slice(pages_header.as_bytes());
 
     let use_a4 = page_mode != "fit";
@@ -101,8 +96,7 @@ fn write_images_as_pdf(
         pdf_bytes.extend_from_slice(b"\nendstream\nendobj\n");
 
         // Content stream
-        let content_cmd =
-            format!("q\n{draw_w:.2} 0 0 {draw_h:.2} {draw_x:.2} {draw_y:.2} cm\n/Im0 Do\nQ\n");
+        let content_cmd = format!("q\n{draw_w:.2} 0 0 {draw_h:.2} {draw_x:.2} {draw_y:.2} cm\n/Im0 Do\nQ\n");
         offsets[content_id] = pdf_bytes.len();
         let content_hdr = format!(
             "{content_id} 0 obj\n<< /Length {} >>\nstream\n{content_cmd}endstream\nendobj\n",
@@ -158,13 +152,7 @@ pub(super) async fn images_to_pdf(
 
         for (idx, raw) in paths.into_iter().enumerate() {
             let p = PathBuf::from(&raw);
-            emit_file_tool_progress(
-                &app,
-                "img2pdf",
-                idx + 1,
-                total_files,
-                &file_display_name(&p),
-            );
+            emit_file_tool_progress(&app, "img2pdf", idx + 1, total_files, &file_display_name(&p));
             if !p.exists() || !p.is_file() || !is_image_path(&p) {
                 errors.push(format!("{}: immagine non valida", file_display_name(&p)));
                 continue;

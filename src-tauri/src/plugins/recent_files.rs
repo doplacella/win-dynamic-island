@@ -164,8 +164,7 @@ fn resolve_lnk_target(lnk_path: &Path) -> Option<PathBuf> {
                     if let Some(local_uni_off) = read_u32_le(&data, pos + 0x1C) {
                         let off = local_uni_off as usize;
                         if off > 0 && off < link_info_size {
-                            if let Some(mut base_path) =
-                                read_null_terminated_utf16(&data, pos + off)
+                            if let Some(mut base_path) = read_null_terminated_utf16(&data, pos + off)
                             {
                                 if let Some(suffix_uni_off) = read_u32_le(&data, pos + 0x20) {
                                     let s_off = suffix_uni_off as usize;

@@ -353,8 +353,11 @@ async fn fetch_weather(
     let fallback_now_mins = now_local.hour() * 60 + now_local.minute();
     let fallback_now_str = format!("{:02}:{:02}", now_local.hour(), now_local.minute());
 
-    let (updated_at, city_time_minutes) =
-        parse_iso_hhmm(&forecast.current.time, &fallback_now_str, fallback_now_mins);
+    let (updated_at, city_time_minutes) = parse_iso_hhmm(
+        &forecast.current.time,
+        &fallback_now_str,
+        fallback_now_mins,
+    );
 
     let (sunrise, sunrise_minutes) = forecast
         .daily
@@ -386,11 +389,7 @@ async fn fetch_weather(
             .as_ref()
             .and_then(|v| v.get(idx))
             .cloned()
-            .unwrap_or_else(|| {
-                (now_local.date_naive() + chrono::Duration::days(idx as i64))
-                    .format("%Y-%m-%d")
-                    .to_string()
-            });
+            .unwrap_or_else(|| (now_local.date_naive() + chrono::Duration::days(idx as i64)).format("%Y-%m-%d").to_string());
         let day_code = forecast
             .daily
             .weather_code
@@ -578,14 +577,6 @@ mod tests {
         let parsed: OpenMeteoForecastResponse = serde_json::from_str(raw).unwrap();
         assert!(parsed.hourly.is_none());
         assert_eq!(parsed.current.temperature_2m, 8.2);
-        assert!(build_hourly_forecast_items(
-            parsed.hourly.as_ref(),
-            "2026-12-20T21:45",
-            8.2,
-            2,
-            false,
-            12
-        )
-        .is_empty());
+        assert!(build_hourly_forecast_items(parsed.hourly.as_ref(), "2026-12-20T21:45", 8.2, 2, false, 12).is_empty());
     }
 }

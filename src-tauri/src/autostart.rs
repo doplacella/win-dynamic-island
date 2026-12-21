@@ -10,10 +10,7 @@ const RUN_KEY_PATH: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const APP_VALUE_NAME: &str = "WinDynamicIsland";
 
 fn to_wide_null(s: &str) -> Vec<u16> {
-    OsStr::new(s)
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect()
+    OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
 }
 
 pub fn is_autostart_enabled() -> bool {
@@ -34,8 +31,15 @@ pub fn is_autostart_enabled() -> bool {
             return false;
         }
 
-        let exists =
-            RegQueryValueExW(hkey, PCWSTR(value_name.as_ptr()), None, None, None, None).is_ok();
+        let exists = RegQueryValueExW(
+            hkey,
+            PCWSTR(value_name.as_ptr()),
+            None,
+            None,
+            None,
+            None,
+        )
+        .is_ok();
 
         let _ = RegCloseKey(hkey);
         exists

@@ -7,6 +7,7 @@ const {
   MOTION_PRESETS,
   getContainerTransition,
   getContentMotionProps,
+  getPanelSwitchMotionProps,
   getUltraMorphTransition,
 } = require("../.tmp-tests/src/utils/motionPresets.js");
 
@@ -52,4 +53,17 @@ test("getUltraMorphTransition returns distinct collapse/expand eases and zero du
   assert.equal(collapse.duration, 0.38);
   assert.equal(expand.duration, 0.4);
   assert.notDeepEqual(collapse.ease, expand.ease);
+});
+
+test("getPanelSwitchMotionProps uses crisp non-spring ease for smooth tab changes", () => {
+  const off = getPanelSwitchMotionProps(false);
+  assert.deepEqual(off.initial, { opacity: 1, y: 0, scale: 1 });
+  assert.deepEqual(off.transition, { duration: 0 });
+
+  const on = getPanelSwitchMotionProps(true);
+  assert.equal(on.initial.opacity, 0);
+  assert.equal(on.animate.opacity, 1);
+  assert.equal(on.animate.scale, 1);
+  assert.equal(on.transition.duration, 0.18);
+  assert.equal(Array.isArray(on.transition.ease), true);
 });

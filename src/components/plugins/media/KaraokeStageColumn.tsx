@@ -392,7 +392,10 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
             <span className="text-[10.5px] font-medium text-zinc-600 dark:text-zinc-300">
               Avvia un brano o una radio per il Karaoke
             </span>
-          ) : activeLyrics.status === "loading" ? (
+          ) : activeLyrics.status === "loading" ||
+            (showingRadioInLeftCard &&
+              Boolean(radioNowPlaying?.title) &&
+              activeLyrics.status === "idle") ? (
             <div className="flex flex-col items-center gap-1.5">
               <div className="flex items-end gap-1 h-3">
                 {[0, 0.2, 0.4].map((d, i) => (
@@ -421,9 +424,9 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
                     {radioIsBuffering
                       ? "Connessione allo stream..."
                       : radioNowPlaying && !radioNowPlaying.supportsIcy
-                      ? "Lo stream non invia titolo brano"
+                      ? "Questa emittente non invia metadati brano (ICY)"
                       : radioIsPlaying
-                      ? "In attesa del titolo brano in onda"
+                      ? "In attesa del prossimo titolo in onda…"
                       : "Radio in pausa"}
                   </span>
                 </>

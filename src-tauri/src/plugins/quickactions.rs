@@ -152,13 +152,8 @@ fn query_radios_state() -> (bool, bool, bool, bool, bool) {
 }
 
 fn read_quick_actions_payload(snapshot: &SavedAirplaneSnapshot) -> QuickActionsPayload {
-    let (
-        bluetooth_available,
-        bluetooth_enabled,
-        wifi_available,
-        wifi_enabled,
-        airplane_mode_active,
-    ) = query_radios_state();
+    let (bluetooth_available, bluetooth_enabled, wifi_available, wifi_enabled, airplane_mode_active) =
+        query_radios_state();
     let (recycle_bin_items, recycle_bin_size_mb) = query_recycle_bin_info();
     let airplane_restore_hint = if airplane_mode_active {
         format_restore_hint(snapshot)

@@ -21,6 +21,7 @@ import { FocusExpandedCard } from "../plugins/FocusWidget";
 export interface IslandExpandedPanelProps {
   activePlugin: PluginId;
   contentMotion: ReturnType<typeof getContentMotionProps>;
+  targetPanelWidth?: number;
   setExpandedInnerEl: (el: HTMLDivElement | null) => void;
   dashboardProps: React.ComponentProps<typeof DashboardExpandedCard>;
   mediaProps: React.ComponentProps<typeof MediaExpandedCard>;
@@ -42,6 +43,7 @@ export interface IslandExpandedPanelProps {
 export const IslandExpandedPanel: React.FC<IslandExpandedPanelProps> = ({
   activePlugin,
   contentMotion,
+  targetPanelWidth,
   setExpandedInnerEl,
   dashboardProps,
   mediaProps,
@@ -66,7 +68,12 @@ export const IslandExpandedPanel: React.FC<IslandExpandedPanelProps> = ({
       initial={contentMotion.initial}
       animate={contentMotion.animate}
       transition={contentMotion.transition}
-      className="w-full px-3.5 pb-3.5 pt-0.5"
+      style={
+        targetPanelWidth && Number.isFinite(targetPanelWidth)
+          ? { width: targetPanelWidth }
+          : undefined
+      }
+      className="w-full shrink-0 px-3.5 pb-3.5 pt-0.5"
     >
       <div className="mb-2 h-px w-full bg-black/10 dark:bg-white/10" />
 

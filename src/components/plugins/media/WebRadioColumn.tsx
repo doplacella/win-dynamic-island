@@ -26,8 +26,11 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
 }) => {
   return (
     <div className="wdi-accent-card relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-2.5">
-      <div className="mb-1 flex items-center justify-between gap-1">
-        <div className="flex items-center gap-1 min-w-0">
+      <div className="mb-1.5 flex items-center justify-between gap-1">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="text-[8px] font-bold uppercase tracking-[0.12em] opacity-50">
+            Radio
+          </span>
           {radioActiveStation && (radioIsPlaying || radioIsBuffering) && (
             <span className="wdi-accent-chip shrink-0 rounded px-1 py-0.2 text-[7px] font-extrabold">
               {radioIsBuffering ? "..." : "ON"}
@@ -35,7 +38,7 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-0.5 shrink-0">
+        <div className="flex shrink-0 items-center gap-0.5">
           <button
             type="button"
             disabled={isSyncingRadioIcons}
@@ -74,7 +77,7 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
           </button>
         </div>
       ) : (
-        <div className="max-h-39.5 flex-1 space-y-1 overflow-y-auto pr-0.5">
+        <div className="grid max-h-42 flex-1 grid-cols-3 content-start gap-1.5 overflow-y-auto pr-0.5">
           {radioStations.map((st) => {
             const isSelected = radioActiveStation?.id === st.id;
             const isLive = isSelected && radioIsPlaying;
@@ -98,36 +101,30 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
                     ? `Riprendi ${st.name}`
                     : `Ascolta ${st.name}`
                 }
-                className={`flex w-full items-center gap-1.5 rounded-xl px-1.5 py-1 text-left transition cursor-pointer ${
+                className={`group relative flex min-h-13.5 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-center transition cursor-pointer ${
                   isSelected
-                    ? "wdi-accent-soft wdi-accent-ring"
-                    : "bg-white/60 hover:bg-white/95 dark:bg-white/[0.045] dark:hover:bg-white/10"
+                    ? "wdi-accent-soft wdi-accent-ring shadow-xs"
+                    : "bg-white/60 hover:bg-white/95 dark:bg-white/5 dark:hover:bg-white/11"
                 }`}
               >
-                <StationIcon
-                  station={st}
-                  sizeClass="h-5.5 w-5.5"
-                  textClass="text-[7.5px]"
-                />
-                <span className="min-w-0 flex-1 truncate text-[10px] font-semibold leading-tight">
-                  {st.name}
-                </span>
-
-                {isHls && (
-                  <span className="shrink-0 rounded bg-sky-500/20 px-1 py-0.2 text-[7px] font-extrabold text-sky-700 dark:text-sky-300">
-                    HLS
-                  </span>
-                )}
-                {isLegacyPl && (
-                  <span className="shrink-0 rounded bg-amber-500/20 px-1 py-0.2 text-[7px] font-extrabold text-amber-800 dark:text-amber-300">
-                    PLS!
+                {/* Micro badge protocollo in alto a sinistra */}
+                {(isHls || isLegacyPl) && (
+                  <span
+                    className={`absolute top-1 left-1 rounded px-0.5 py-0.2 text-[6.5px] font-extrabold leading-none ${
+                      isLegacyPl
+                        ? "bg-amber-500/20 text-amber-800 dark:text-amber-300"
+                        : "bg-sky-500/20 text-sky-700 dark:text-sky-300"
+                    }`}
+                  >
+                    {isLegacyPl ? "PLS" : "HLS"}
                   </span>
                 )}
 
+                {/* Stato riproduzione in alto a destra */}
                 {isLive ? (
                   <span
                     aria-hidden="true"
-                    className="flex h-2.5 shrink-0 items-end gap-[1.5px] pr-0.5"
+                    className="absolute top-1.5 right-1.5 flex h-2.5 items-end gap-[1px]"
                   >
                     {[0, 0.2, 0.4].map((d, i) => (
                       <span
@@ -136,31 +133,32 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
                           animationDelay: `${d}s`,
                           backgroundColor: "#f43f5e",
                         }}
-                        className="wdi-eq-active h-2.5 w-0.5 rounded-full"
+                        className="wdi-eq-active h-2 w-[1.8px] rounded-full"
                       />
                     ))}
                   </span>
                 ) : isWait ? (
-                  <span className="shrink-0 text-[8.5px] font-bold opacity-60">
+                  <span className="absolute top-1 right-1.5 text-[8px] font-extrabold opacity-65">
                     …
                   </span>
                 ) : isPausedSel ? (
                   <svg
-                    className="wdi-accent-icon h-3 w-3 shrink-0"
+                    className="wdi-accent-icon absolute top-1 right-1 h-2.5 w-2.5"
                     fill="currentColor"
                     viewBox="0 0 24 24"
                   >
                     <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
                   </svg>
-                ) : (
-                  <svg
-                    className="h-3 w-3 shrink-0 opacity-45"
-                    fill="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path d="M8 5v14l11-7z" />
-                  </svg>
-                )}
+                ) : null}
+
+                <StationIcon
+                  station={st}
+                  sizeClass="h-7 w-7"
+                  textClass="text-[8.5px]"
+                />
+                <span className="w-full truncate text-[8.5px] font-semibold leading-tight">
+                  {st.name}
+                </span>
               </button>
             );
           })}

@@ -110,6 +110,35 @@ export function getContentMotionProps(enabled: boolean, preset: MotionPreset) {
   };
 }
 
+/**
+ * Transizione leggera e senza rimbalzo dedicata al cambio tra pannelli aperti
+ * (evita il salto verticale del testo quando la cornice sta ancora cambiando altezza).
+ */
+export function getPanelSwitchMotionProps(enabled: boolean) {
+  if (!enabled) {
+    return {
+      initial: { opacity: 1, y: 0, scale: 1 },
+      animate: { opacity: 1, y: 0, scale: 1 },
+      exit: { opacity: 0 },
+      transition: { duration: 0 } as Transition,
+    };
+  }
+
+  return {
+    initial: { opacity: 0, y: -4, scale: 0.99 },
+    animate: { opacity: 1, y: 0, scale: 1 },
+    exit: {
+      opacity: 0,
+      y: -3,
+      transition: { duration: 0.1, ease: "easeIn" } as Transition,
+    },
+    transition: {
+      duration: 0.18,
+      ease: [0.22, 1, 0.36, 1],
+    } as Transition,
+  };
+}
+
 export function getUltraMorphTransition(
   enabled: boolean,
   direction: "collapse" | "expand"

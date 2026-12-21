@@ -27,8 +27,8 @@ use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
 };
 use windows::Win32::System::Registry::{
-    RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER, KEY_READ,
-    REG_QWORD,
+    RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER,
+    KEY_READ, REG_QWORD,
 };
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -60,10 +60,7 @@ pub struct MeetingsState {
 }
 
 fn to_wide_null(s: &str) -> Vec<u16> {
-    OsStr::new(s)
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect()
+    OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
 }
 
 fn prettify_consent_subkey(raw_key: &str) -> String {
@@ -145,11 +142,7 @@ unsafe fn check_subkey_in_use(parent: HKEY, subkey_name: &str) -> bool {
     start > 0 && stop == 0
 }
 
-unsafe fn scan_consent_store_branch(
-    branch_path: &str,
-    out_apps: &mut Vec<String>,
-    seen: &mut HashSet<String>,
-) {
+unsafe fn scan_consent_store_branch(branch_path: &str, out_apps: &mut Vec<String>, seen: &mut HashSet<String>) {
     let wpath = to_wide_null(branch_path);
     let mut hkey = HKEY::default();
     if RegOpenKeyExW(
@@ -241,9 +234,7 @@ unsafe fn get_default_capture_endpoint_cached(
     }
 }
 
-unsafe fn read_meetings_payload(
-    cached_enum: &mut Option<IMMDeviceEnumerator>,
-) -> MeetingsStatePayload {
+unsafe fn read_meetings_payload(cached_enum: &mut Option<IMMDeviceEnumerator>) -> MeetingsStatePayload {
     let mic_apps = scan_active_capability_apps("microphone");
     let camera_apps = scan_active_capability_apps("webcam");
 
@@ -426,8 +417,7 @@ pub fn set_microphone_volume(percent: u32, state: State<'_, MeetingsState>) {
 
 #[tauri::command]
 pub fn launch_meeting_platform(platform: String, custom_url: Option<String>) {
-    if let Some(url) = custom_url.filter(|u| u.starts_with("https://") || u.starts_with("http://"))
-    {
+    if let Some(url) = custom_url.filter(|u| u.starts_with("https://") || u.starts_with("http://")) {
         let wide = HSTRING::from(url);
         unsafe {
             ShellExecuteW(None, w!("open"), &wide, None, None, SW_SHOWNORMAL);

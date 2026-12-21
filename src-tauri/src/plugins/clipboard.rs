@@ -271,11 +271,7 @@ fn decode_dib_to_rgba(dib: &[u8]) -> Option<RgbaImage> {
             let src = &dib[data_start..data_start + needed];
             let mut out = vec![0u8; needed];
             for y in 0..(height as usize) {
-                let src_y = if top_down {
-                    y
-                } else {
-                    (height as usize) - 1 - y
-                };
+                let src_y = if top_down { y } else { (height as usize) - 1 - y };
                 let s_row = &src[src_y * row_bytes..(src_y + 1) * row_bytes];
                 let d_row = &mut out[y * row_bytes..(y + 1) * row_bytes];
                 for x in 0..(width as usize) {
@@ -549,7 +545,11 @@ fn trim_history_preserving_pins(
     *items = kept;
 }
 
-fn record_copied_text(data: &mut StoredClipboardData, raw_text: String, images_dir: &Path) -> bool {
+fn record_copied_text(
+    data: &mut StoredClipboardData,
+    raw_text: String,
+    images_dir: &Path,
+) -> bool {
     if !data.tracking_enabled || raw_text.trim().is_empty() {
         return false;
     }
@@ -1035,8 +1035,8 @@ pub fn paste_clipboard_item(
     };
 
     if item_type == "image" {
-        let path_str =
-            image_path.ok_or_else(|| "File immagine non più disponibile sul disco.".to_string())?;
+        let path_str = image_path
+            .ok_or_else(|| "File immagine non più disponibile sul disco.".to_string())?;
         let reader = ImageReader::open(&path_str)
             .map_err(|e| format!("File immagine non più disponibile: {e}"))?
             .with_guessed_format()

@@ -151,7 +151,8 @@ mod win {
     unsafe fn com_release(ptr: *mut c_void) {
         if !ptr.is_null() {
             let vtbl = *(ptr as *const *const *const c_void);
-            let release: extern "system" fn(*mut c_void) -> u32 = std::mem::transmute(*vtbl.add(2));
+            let release: extern "system" fn(*mut c_void) -> u32 =
+                std::mem::transmute(*vtbl.add(2));
             let _ = release(ptr);
         }
     }
@@ -263,7 +264,10 @@ mod win {
         }
     }
 
-    fn execute_drag_on_current_sta(hwnd_raw: isize, paths: &[PathBuf]) -> Result<String, String> {
+    fn execute_drag_on_current_sta(
+        hwnd_raw: isize,
+        paths: &[PathBuf],
+    ) -> Result<String, String> {
         unsafe {
             let ole_hr = OleInitialize(std::ptr::null_mut());
             let _ole_guard = OleGuard {
@@ -290,10 +294,7 @@ mod win {
             } else if hr >= 0 {
                 Ok("completed".to_string())
             } else {
-                Err(format!(
-                    "SHDoDragDrop fallito (HRESULT 0x{:08X})",
-                    hr as u32
-                ))
+                Err(format!("SHDoDragDrop fallito (HRESULT 0x{:08X})", hr as u32))
             }
         }
     }
@@ -345,7 +346,10 @@ mod win {
 }
 
 #[tauri::command]
-pub async fn start_native_file_drag(paths: Vec<String>, app: AppHandle) -> Result<String, String> {
+pub async fn start_native_file_drag(
+    paths: Vec<String>,
+    app: AppHandle,
+) -> Result<String, String> {
     let valid_paths = collect_valid_paths(paths);
     if valid_paths.is_empty() {
         return Err("Nessun file valido disponibile per il trascinamento.".to_string());
@@ -368,7 +372,12 @@ mod tests {
         let f1_slash = f1_str.replace('\\', "/");
         let missing = dir.join("does_not_exist.txt").to_string_lossy().to_string();
 
-        let res = collect_valid_paths(vec!["".to_string(), f1_slash, f1_upper, missing]);
+        let res = collect_valid_paths(vec![
+            "".to_string(),
+            f1_slash,
+            f1_upper,
+            missing,
+        ]);
         assert_eq!(res.len(), 1);
         assert_eq!(res[0].file_name().unwrap(), "sample.txt");
 

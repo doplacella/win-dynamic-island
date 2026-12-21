@@ -5,9 +5,7 @@ use super::helpers::{
 use super::models::FileToolResult;
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
-use image::{
-    DynamicImage, ExtendedColorType, GenericImageView, ImageFormat, ImageReader, Rgb, RgbImage,
-};
+use image::{DynamicImage, ExtendedColorType, GenericImageView, ImageFormat, ImageReader, Rgb, RgbImage};
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
@@ -118,10 +116,7 @@ pub(super) async fn resize_compress_images(
             emit_file_tool_progress(&app, "resize", idx + 1, total_files, &file_display_name(&p));
             if !p.exists() || !p.is_file() || !is_image_path(&p) {
                 failed_count += 1;
-                errors.push(format!(
-                    "{}: formato immagine non valido o mancante",
-                    file_display_name(&p)
-                ));
+                errors.push(format!("{}: formato immagine non valido o mancante", file_display_name(&p)));
                 continue;
             }
 
@@ -169,12 +164,11 @@ pub(super) async fn resize_compress_images(
                 img
             };
 
-            let (target_fmt, target_ext) =
-                if convert_to_jpeg || orig_ext == "jpg" || orig_ext == "jpeg" {
-                    (ImageFormat::Jpeg, "jpg")
-                } else {
-                    parse_target_format(&orig_ext).unwrap_or((ImageFormat::Png, "png"))
-                };
+            let (target_fmt, target_ext) = if convert_to_jpeg || orig_ext == "jpg" || orig_ext == "jpeg" {
+                (ImageFormat::Jpeg, "jpg")
+            } else {
+                parse_target_format(&orig_ext).unwrap_or((ImageFormat::Png, "png"))
+            };
 
             let suffix = if scale_percent < 100 {
                 format!("_{scale_percent}pct")
@@ -286,13 +280,7 @@ pub(super) async fn convert_images_format(
 
         for (idx, raw) in paths.into_iter().enumerate() {
             let p = PathBuf::from(&raw);
-            emit_file_tool_progress(
-                &app,
-                "convert",
-                idx + 1,
-                total_files,
-                &file_display_name(&p),
-            );
+            emit_file_tool_progress(&app, "convert", idx + 1, total_files, &file_display_name(&p));
             if !p.exists() || !p.is_file() || !is_image_path(&p) {
                 failed_count += 1;
                 errors.push(format!("{}: immagine non valida", file_display_name(&p)));

@@ -85,6 +85,7 @@ import {
 import {
   getContainerTransition,
   getContentMotionProps,
+  getPanelSwitchMotionProps,
   getUltraMorphTransition,
 } from "../utils/motionPresets";
 import {
@@ -1158,15 +1159,18 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       if (iconsRowRef.current) {
         const w = Math.ceil(iconsRowRef.current.scrollWidth);
         if (w > 0) {
-          setIconsRowWidth(w);
+          // Ignora micro-variazioni da 1px (es. cambio cifre badge/orologio) per mantenere ferma la barra
+          setIconsRowWidth((prev) => (Math.abs(prev - w) >= 2 ? w : prev));
           reportBarWidthRef.current(Math.max(96, w));
         }
       }
       if ((activePlugin || isOverflowDrawerVisible) && expandedInnerEl) {
         const h = Math.ceil(expandedInnerEl.getBoundingClientRect().height);
-        if (h > 0) setContentHeight(h);
+        if (h > 0) {
+          setContentHeight((prev) => (Math.abs(prev - h) >= 2 ? h : prev));
+        }
       } else if (!activePlugin && !isOverflowDrawerVisible) {
-        setContentHeight(0);
+        setContentHeight((prev) => (prev === 0 ? prev : 0));
       }
     };
 
@@ -1536,6 +1540,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const contentMotion = getContentMotionProps(
     appearancePrefs.animationsEnabled,
     appearancePrefs.motionPreset
+  );
+  const panelSwitchMotion = getPanelSwitchMotionProps(
+    appearancePrefs.animationsEnabled
   );
 
   const minNotchH =
@@ -2051,7 +2058,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           style={{
             maxHeight: Math.max(0, liveHeight - COLLAPSED_HEIGHT),
           }}
-          className="w-full overflow-hidden rounded-b-[20px]"
+          className="flex w-full justify-center overflow-hidden rounded-b-[28px]"
         >
           {isOverflowDrawerVisible && (
             <IslandOverflowDrawer
@@ -2090,7 +2097,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           {activePlugin && (
             <IslandExpandedPanel
               activePlugin={activePlugin}
-              contentMotion={contentMotion}
+              contentMotion={panelSwitchMotion}
+              targetPanelWidth={targetWidth}
               setExpandedInnerEl={setExpandedInnerEl}
               dashboardProps={{
                 prefs: dashboardPrefs,
@@ -2176,7 +2184,6 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 radioIsPlaying: webRadio.isPlaying,
                 radioIsBuffering: webRadio.isBuffering,
                 radioError: webRadio.errorMsg,
-                radioVolumePercent: webRadio.prefs.volumePercent,
                 isSyncingRadioIcons: webRadio.isSyncingIcons,
                 onSelectRadioStation: (station) => {
                   if (media?.isPlaying) {
@@ -2197,7 +2204,6 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                   }
                   webRadio.skipStation(delta);
                 },
-                onChangeRadioVolume: webRadio.setVolumePercent,
                 onSyncRadioIcons: () => webRadio.syncIconsFromTvItalia(false),
                 onOpenRadioSettings: () => openSettings("media"),
                 radioNowPlaying: webRadio.nowPlaying,

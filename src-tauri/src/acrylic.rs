@@ -53,7 +53,10 @@ fn update_status(app: Option<&AppHandle>, next: NotchAcrylicStatus) {
 
 #[tauri::command]
 pub fn get_notch_acrylic_status() -> NotchAcrylicStatus {
-    status_cell().lock().map(|g| g.clone()).unwrap_or_default()
+    status_cell()
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default()
 }
 
 #[cfg(any(windows, test))]
@@ -91,12 +94,7 @@ fn compute_tight_backdrop_rect(
     canvas: CanvasBoundsPx,
     scale_factor: f64,
 ) -> Option<BackdropPixelRect> {
-    if !geom.visible
-        || !geom.x.is_finite()
-        || !geom.y.is_finite()
-        || !geom.width.is_finite()
-        || !geom.height.is_finite()
-    {
+    if !geom.visible || !geom.x.is_finite() || !geom.y.is_finite() || !geom.width.is_finite() || !geom.height.is_finite() {
         return None;
     }
     let s = scale_factor.max(0.5);
@@ -150,10 +148,14 @@ fn push_cubic_bezier_gdi_points(
     for i in 0..=CURVE_STEPS {
         let t = i as f32 / CURVE_STEPS as f32;
         let u = 1.0 - t;
-        let x =
-            u * u * u * p0.x + 3.0 * u * u * t * p1.x + 3.0 * u * t * t * p2.x + t * t * t * p3.x;
-        let y =
-            u * u * u * p0.y + 3.0 * u * u * t * p1.y + 3.0 * u * t * t * p2.y + t * t * t * p3.y;
+        let x = u * u * u * p0.x
+            + 3.0 * u * u * t * p1.x
+            + 3.0 * u * t * t * p2.x
+            + t * t * t * p3.x;
+        let y = u * u * u * p0.y
+            + 3.0 * u * u * t * p1.y
+            + 3.0 * u * t * t * p2.y
+            + t * t * t * p3.y;
         let next = GdiPoint {
             x: x.round() as i32,
             y: y.round() as i32,
@@ -273,7 +275,10 @@ fn build_notch_polygon_local_gdi_points(
         push_cubic_bezier_gdi_points(
             &mut pts,
             FPoint { x: r3x, y: yv },
-            FPoint { x: r3x, y: yv + kb },
+            FPoint {
+                x: r3x,
+                y: yv + kb,
+            },
             FPoint {
                 x: r3x - bi + kb,
                 y: bot_y,
@@ -294,7 +299,10 @@ fn build_notch_polygon_local_gdi_points(
                 x: lx + bi - kb,
                 y: bot_y,
             },
-            FPoint { x: l3x, y: yv + kb },
+            FPoint {
+                x: l3x,
+                y: yv + kb,
+            },
             FPoint { x: l3x, y: yv },
         );
         // Ala superiore sinistra
@@ -492,10 +500,7 @@ mod win {
 
         let proc = GetProcAddress(user32, c"SetWindowCompositionAttribute".as_ptr());
         if proc.is_null() {
-            return Err(
-                "SetWindowCompositionAttribute non disponibile su questa build di Windows"
-                    .to_string(),
-            );
+            return Err("SetWindowCompositionAttribute non disponibile su questa build di Windows".to_string());
         }
 
         let set_wca: SetWindowCompositionAttributeFn =
@@ -797,13 +802,8 @@ mod win {
                 shown: false,
             };
 
-            let is_active = sync_backdrop_window_state(
-                hwnd,
-                &cur_tf,
-                cur_geom,
-                fullscreen_hidden,
-                &mut sync_st,
-            );
+            let is_active =
+                sync_backdrop_window_state(hwnd, &cur_tf, cur_geom, fullscreen_hidden, &mut sync_st);
             let mut last_reported_active = is_active;
 
             update_status(
@@ -872,8 +872,7 @@ mod win {
                                     reason: if active_now {
                                         active_reason.to_string()
                                     } else {
-                                        "Pronto (barra opaca o completamente trasparente)"
-                                            .to_string()
+                                        "Pronto (barra opaca o completamente trasparente)".to_string()
                                     },
                                 },
                             );
@@ -987,15 +986,7 @@ pub fn sync_backdrop_window_transform(
     height_px: i32,
     scale_factor: f64,
 ) {
-    win::sync_transform(
-        app,
-        main_hwnd_raw,
-        x_px,
-        y_px,
-        width_px,
-        height_px,
-        scale_factor,
-    );
+    win::sync_transform(app, main_hwnd_raw, x_px, y_px, width_px, height_px, scale_factor);
 }
 
 pub fn set_backdrop_fullscreen_hidden(hidden: bool) {

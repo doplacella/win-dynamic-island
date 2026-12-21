@@ -24,9 +24,9 @@ use windows::Win32::Storage::FileSystem::{
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
 };
+use windows::Win32::System::IO::{CancelIo, GetOverlappedResult, OVERLAPPED};
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 use windows::Win32::System::Threading::{CreateEventW, ResetEvent, WaitForSingleObject};
-use windows::Win32::System::IO::{CancelIo, GetOverlappedResult, OVERLAPPED};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
@@ -290,21 +290,20 @@ pub fn init_screenshot(app: &AppHandle) -> ScreenshotState {
             }
         };
 
-        let release_watch =
-            |watched: &mut Option<(String, HANDLE)>, is_pending: &mut bool, ov: &mut OVERLAPPED| {
-                if let Some((_, hdir)) = watched.take() {
-                    unsafe {
-                        if *is_pending {
-                            let _ = CancelIo(hdir);
-                            let mut dummy = 0u32;
-                            let _ = GetOverlappedResult(hdir, &*ov, &mut dummy, true);
-                            *is_pending = false;
-                        }
-                        let _ = ResetEvent(event);
-                        let _ = CloseHandle(hdir);
+        let release_watch = |watched: &mut Option<(String, HANDLE)>, is_pending: &mut bool, ov: &mut OVERLAPPED| {
+            if let Some((_, hdir)) = watched.take() {
+                unsafe {
+                    if *is_pending {
+                        let _ = CancelIo(hdir);
+                        let mut dummy = 0u32;
+                        let _ = GetOverlappedResult(hdir, &*ov, &mut dummy, true);
+                        *is_pending = false;
                     }
+                    let _ = ResetEvent(event);
+                    let _ = CloseHandle(hdir);
                 }
-            };
+            }
+        };
 
         loop {
             if crate::is_widgets_paused() {
@@ -368,8 +367,7 @@ pub fn init_screenshot(app: &AppHandle) -> ScreenshotState {
                 if wait == WAIT_OBJECT_0 {
                     let mut bytes_transferred = 0u32;
                     unsafe {
-                        let _ =
-                            GetOverlappedResult(hdir, &overlapped, &mut bytes_transferred, false);
+                        let _ = GetOverlappedResult(hdir, &overlapped, &mut bytes_transferred, false);
                         let _ = ResetEvent(event);
                     }
                     pending = false;
@@ -454,14 +452,7 @@ pub fn set_screenshot_folder(
 #[tauri::command]
 pub fn trigger_screenshot_capture() {
     unsafe {
-        ShellExecuteW(
-            None,
-            w!("open"),
-            w!("ms-screenclip:"),
-            None,
-            None,
-            SW_SHOWNORMAL,
-        );
+        ShellExecuteW(None, w!("open"), w!("ms-screenclip:"), None, None, SW_SHOWNORMAL);
     }
 }
 
@@ -506,13 +497,11 @@ pub fn delete_screenshot_file(
     let folder = resolve_screenshots_folder(custom.as_deref());
     let canon_folder = fs::canonicalize(&folder)
         .map_err(|_| "Cartella Screenshot non accessibile.".to_string())?;
-    let canon_target =
-        fs::canonicalize(&file_path).map_err(|_| "File screenshot non trovato.".to_string())?;
+    let canon_target = fs::canonicalize(&file_path)
+        .map_err(|_| "File screenshot non trovato.".to_string())?;
 
     if !canon_target.is_file() || !canon_target.starts_with(&canon_folder) {
-        return Err(
-            "Operazione consentita solo sui file nella cartella Screenshot attiva.".to_string(),
-        );
+        return Err("Operazione consentita solo sui file nella cartella Screenshot attiva.".to_string());
     }
 
     fs::remove_file(&canon_target)
@@ -582,11 +571,7 @@ pub fn copy_screenshot_to_clipboard(file_path: String) -> Result<(), String> {
         }
 
         // Copia BITMAPINFOHEADER
-        std::ptr::copy_nonoverlapping(
-            &bmi as *const BITMAPINFOHEADER as *const u8,
-            ptr,
-            header_size,
-        );
+        std::ptr::copy_nonoverlapping(&bmi as *const BITMAPINFOHEADER as *const u8, ptr, header_size);
 
         // Copia pixel in ordine bottom-up BGRA
         let dst_pixels = ptr.add(header_size);
@@ -596,8 +581,7 @@ pub fn copy_screenshot_to_clipboard(file_path: String) -> Result<(), String> {
         for y in 0..(height as usize) {
             let src_y = (height as usize) - 1 - y;
             let src_row = &raw_rgba[(src_y * row_stride)..((src_y + 1) * row_stride)];
-            let dst_row =
-                std::slice::from_raw_parts_mut(dst_pixels.add(y * row_stride), row_stride);
+            let dst_row = std::slice::from_raw_parts_mut(dst_pixels.add(y * row_stride), row_stride);
 
             for x in 0..(width as usize) {
                 let i = x * 4;

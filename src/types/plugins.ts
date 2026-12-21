@@ -214,6 +214,7 @@ export interface RadioStreamMatch {
 }
 
 export interface RadioNowPlayingPayload {
+  stationId?: string | null;
   streamUrl: string;
   rawTitle: string | null;
   title: string | null;

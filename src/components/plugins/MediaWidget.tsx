@@ -91,13 +91,11 @@ interface MediaExpandedCardProps {
   radioIsPlaying: boolean;
   radioIsBuffering: boolean;
   radioError: string | null;
-  radioVolumePercent: number;
   isSyncingRadioIcons: boolean;
   onSelectRadioStation: (station: WebRadioStation) => void;
   onToggleRadioPlayPause: () => void;
   onStopRadio: () => void;
   onSkipRadioStation: (delta: -1 | 1) => void;
-  onChangeRadioVolume: (percent: number) => void;
   onSyncRadioIcons: () => void;
   onOpenRadioSettings: () => void;
   radioNowPlaying?: RadioNowPlayingPayload | null;
@@ -131,13 +129,11 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
   radioIsPlaying,
   radioIsBuffering,
   radioError,
-  radioVolumePercent,
   isSyncingRadioIcons,
   onSelectRadioStation,
   onToggleRadioPlayPause,
   onStopRadio,
   onSkipRadioStation,
-  onChangeRadioVolume,
   onSyncRadioIcons,
   onOpenRadioSettings,
   radioNowPlaying = null,
@@ -257,7 +253,6 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
         radioIsPlaying={radioIsPlaying}
         radioIsBuffering={radioIsBuffering}
         radioError={radioError}
-        radioVolumePercent={radioVolumePercent}
         dynamicMediaBackground={dynamicMediaBackground}
         animationsEnabled={animationsEnabled}
         onToggleLyrics={onToggleLyrics}
@@ -269,7 +264,6 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
         onToggleRadioPlayPause={onToggleRadioPlayPause}
         onStopRadio={onStopRadio}
         onSkipRadioStation={onSkipRadioStation}
-        onChangeRadioVolume={onChangeRadioVolume}
       />
 
       {showLyrics && (

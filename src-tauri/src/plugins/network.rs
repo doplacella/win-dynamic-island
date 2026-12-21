@@ -232,24 +232,23 @@ pub fn init_network(app: AppHandle) -> NetworkState {
             let now = Instant::now();
             let elapsed_secs = now.duration_since(prev_time).as_secs_f64().max(0.2);
 
-            let (dl_bps, ul_bps) =
-                if snap.is_connected && prev_rx > 0 && snap.total_rx_bytes >= prev_rx {
-                    let d_rx = snap.total_rx_bytes - prev_rx;
-                    let d_tx = snap.total_tx_bytes.saturating_sub(prev_tx);
+            let (dl_bps, ul_bps) = if snap.is_connected && prev_rx > 0 && snap.total_rx_bytes >= prev_rx {
+                let d_rx = snap.total_rx_bytes - prev_rx;
+                let d_tx = snap.total_tx_bytes.saturating_sub(prev_tx);
 
-                    {
-                        let mut sess = session_clone.lock().unwrap();
-                        sess.0 = sess.0.saturating_add(d_rx);
-                        sess.1 = sess.1.saturating_add(d_tx);
-                    }
+                {
+                    let mut sess = session_clone.lock().unwrap();
+                    sess.0 = sess.0.saturating_add(d_rx);
+                    sess.1 = sess.1.saturating_add(d_tx);
+                }
 
-                    (
-                        (d_rx as f64 / elapsed_secs).round() as u64,
-                        (d_tx as f64 / elapsed_secs).round() as u64,
-                    )
-                } else {
-                    (0, 0)
-                };
+                (
+                    (d_rx as f64 / elapsed_secs).round() as u64,
+                    (d_tx as f64 / elapsed_secs).round() as u64,
+                )
+            } else {
+                (0, 0)
+            };
 
             prev_rx = snap.total_rx_bytes;
             prev_tx = snap.total_tx_bytes;
@@ -351,16 +350,10 @@ mod tests {
 
     #[test]
     fn filters_virtual_and_kernel_network_adapters() {
-        assert!(is_virtual_or_filter_desc(
-            "hyper-v virtual ethernet adapter"
-        ));
+        assert!(is_virtual_or_filter_desc("hyper-v virtual ethernet adapter"));
         assert!(is_virtual_or_filter_desc("wan miniport (ip)"));
-        assert!(is_virtual_or_filter_desc(
-            "bluetooth device (personal area network)"
-        ));
+        assert!(is_virtual_or_filter_desc("bluetooth device (personal area network)"));
         assert!(!is_virtual_or_filter_desc("intel(r) wi-fi 6 ax201 160mhz"));
-        assert!(!is_virtual_or_filter_desc(
-            "realtek pcie gbe family controller"
-        ));
+        assert!(!is_virtual_or_filter_desc("realtek pcie gbe family controller"));
     }
 }

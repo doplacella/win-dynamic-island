@@ -4,10 +4,7 @@ use super::models::{
     GoogleUserProfile, GoogleWorkspacePayload, ParsedGoogleApiError, ResolvedOAuthCredentials,
     StoredClientCredentials, StoredTokens, TokenEndpointResponse, UserInfoResponse,
 };
-use super::{
-    open_external_url, process_contacts_fetch_result, read_tokens_snapshot,
-    request_drive_force_refresh, GoogleState,
-};
+use super::{open_external_url, process_contacts_fetch_result, read_tokens_snapshot, request_drive_force_refresh, GoogleState};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use chrono::Utc;
 use rand::{distributions::Alphanumeric, Rng};
@@ -82,18 +79,12 @@ pub(super) async fn fetch_google_userinfo(
         return None;
     }
     let u = resp.json::<UserInfoResponse>().await.ok()?;
-    let email = u
-        .email
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
+    let email = u.email.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     let picture_url = u
         .picture
         .map(|s| s.trim().to_string())
         .filter(|s| s.starts_with("https://"));
-    let display_name = u
-        .name
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
+    let display_name = u.name.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     Some(GoogleUserProfile {
         email,
         picture_url,
@@ -102,11 +93,7 @@ pub(super) async fn fetch_google_userinfo(
 }
 
 pub(super) fn clean_credential(raw: &str) -> String {
-    raw.trim()
-        .trim_matches('"')
-        .trim_matches('\'')
-        .trim()
-        .to_string()
+    raw.trim().trim_matches('"').trim_matches('\'').trim().to_string()
 }
 
 pub(super) fn preview_client_id(id: &str) -> String {
@@ -172,9 +159,7 @@ pub(super) fn resolve_oauth_credentials_with_source(
     Err("Inserisci Client ID e Client Secret di Google Cloud (App desktop).".to_string())
 }
 
-pub(super) fn resolve_oauth_credentials(
-    creds_path: &PathBuf,
-) -> Result<(String, Option<String>), String> {
+pub(super) fn resolve_oauth_credentials(creds_path: &PathBuf) -> Result<(String, Option<String>), String> {
     let resolved = resolve_oauth_credentials_with_source(creds_path)?;
     Ok((resolved.client_id, resolved.client_secret))
 }
@@ -193,10 +178,7 @@ pub(super) fn build_credentials_info(creds_path: &PathBuf) -> CredentialsUiInfo 
     }
 }
 
-pub(super) fn apply_creds_info_to_payload(
-    payload: &mut GoogleWorkspacePayload,
-    info: CredentialsUiInfo,
-) {
+pub(super) fn apply_creds_info_to_payload(payload: &mut GoogleWorkspacePayload, info: CredentialsUiInfo) {
     payload.has_client_credentials = info.has_client_credentials;
     payload.configured_client_id_preview = info.configured_client_id_preview;
     payload.configured_project_number = info.configured_project_number;
@@ -499,9 +481,9 @@ pub(super) fn reset_google_local_credentials(
             .as_deref()
             .and_then(extract_project_number_from_client_id);
         let notice = match (old_p.as_deref(), new_p.as_deref()) {
-            (Some(o), Some(n)) if o != n => {
-                format!("Override locale rimosso ({o} → {n}): token azzerato. Accedi di nuovo.")
-            }
+            (Some(o), Some(n)) if o != n => format!(
+                "Override locale rimosso ({o} → {n}): token azzerato. Accedi di nuovo."
+            ),
             (_, Some(n)) => format!(
                 "Override locale rimosso (progetto attivo {n}): token azzerato. Accedi di nuovo."
             ),
@@ -560,10 +542,7 @@ pub(super) fn parse_google_api_error(body: &str) -> ParsedGoogleApiError {
     let mut reason: Option<String> = None;
     let mut consumer_project: Option<String> = None;
 
-    if let Some(details) = err_obj
-        .and_then(|e| e.get("details"))
-        .and_then(|d| d.as_array())
-    {
+    if let Some(details) = err_obj.and_then(|e| e.get("details")).and_then(|d| d.as_array()) {
         for detail in details {
             if reason.is_none() {
                 if let Some(r) = detail.get("reason").and_then(|v| v.as_str()) {
@@ -693,8 +672,10 @@ pub(super) async fn start_google_oauth(
                 }
                 let has_contacts_scope =
                     token_grants_contacts_scope(stored.granted_scopes.as_deref());
-                let has_gmail_scope = token_grants_gmail_scope(stored.granted_scopes.as_deref());
-                let has_drive_scope = token_grants_drive_scope(stored.granted_scopes.as_deref());
+                let has_gmail_scope =
+                    token_grants_gmail_scope(stored.granted_scopes.as_deref());
+                let has_drive_scope =
+                    token_grants_drive_scope(stored.granted_scopes.as_deref());
                 let has_shared_drives_scope =
                     token_grants_shared_drives_scope(stored.granted_scopes.as_deref());
                 let access_token_now = stored.access_token.clone();
@@ -824,7 +805,8 @@ pub(super) async fn handle_oauth_callback(
 
     let first_line = request_raw.lines().next().unwrap_or_default();
     let path = first_line.split_whitespace().nth(1).unwrap_or("/");
-    let parsed_url = Url::parse(&format!("http://127.0.0.1{path}")).map_err(|e| e.to_string())?;
+    let parsed_url =
+        Url::parse(&format!("http://127.0.0.1{path}")).map_err(|e| e.to_string())?;
 
     let mut code: Option<String> = None;
     let mut returned_state: Option<String> = None;

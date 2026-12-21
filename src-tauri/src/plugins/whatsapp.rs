@@ -337,7 +337,9 @@ fn parse_whatsapp_toast_xml(
     Some((sender, group_name, message, timestamp_unix, source))
 }
 
-fn scan_wpndatabase_toasts(persisted: &PersistedWhatsAppState) -> Vec<WhatsAppMessageItem> {
+fn scan_wpndatabase_toasts(
+    persisted: &PersistedWhatsAppState,
+) -> Vec<WhatsAppMessageItem> {
     let Ok(local_app_data) = std::env::var("LOCALAPPDATA") else {
         return Vec::new();
     };
@@ -378,7 +380,10 @@ fn scan_wpndatabase_toasts(persisted: &PersistedWhatsAppState) -> Vec<WhatsAppMe
         // Scansiona tutti i blocchi <toast ...>...</toast> UTF-8 presenti nelle pagine SQLite / WAL
         let mut idx = 0usize;
         while idx + 14 < bytes.len() {
-            let Some(rel_start) = bytes[idx..].windows(6).position(|w| w == b"<toast") else {
+            let Some(rel_start) = bytes[idx..]
+                .windows(6)
+                .position(|w| w == b"<toast")
+            else {
                 break;
             };
             let start = idx + rel_start;
@@ -474,8 +479,8 @@ unsafe extern "system" fn find_whatsapp_window_proc(hwnd: HWND, lparam: LPARAM) 
     let title = String::from_utf16_lossy(&buf[..len]);
     let trimmed = title.trim();
     // WhatsApp Desktop ha titolo "WhatsApp" oppure "(3) WhatsApp"
-    let is_wa =
-        trimmed == "WhatsApp" || (trimmed.starts_with('(') && trimmed.ends_with(") WhatsApp"));
+    let is_wa = trimmed == "WhatsApp"
+        || (trimmed.starts_with('(') && trimmed.ends_with(") WhatsApp"));
 
     if is_wa {
         *out_ptr = Some(hwnd.0 as isize);
@@ -608,7 +613,10 @@ pub fn get_whatsapp_state(state: State<'_, WhatsAppState>) -> WhatsAppStatePaylo
 }
 
 #[tauri::command]
-pub fn refresh_whatsapp(app: AppHandle, state: State<'_, WhatsAppState>) -> WhatsAppStatePayload {
+pub fn refresh_whatsapp(
+    app: AppHandle,
+    state: State<'_, WhatsAppState>,
+) -> WhatsAppStatePayload {
     let next = {
         let p_guard = state.persisted.lock().unwrap();
         build_whatsapp_payload(&p_guard)
@@ -630,9 +638,7 @@ pub fn whatsapp_mark_read(
             p_guard.read_ids.push(id);
             trim_id_history(&mut p_guard.read_ids, 250);
             save_persisted(&state.state_path, &p_guard);
-            state
-                .persisted_rev
-                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            state.persisted_rev.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
         build_whatsapp_payload(&p_guard)
     };
@@ -664,9 +670,7 @@ pub fn whatsapp_mark_all_read(
         }
         trim_id_history(&mut p_guard.read_ids, 250);
         save_persisted(&state.state_path, &p_guard);
-        state
-            .persisted_rev
-            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            state.persisted_rev.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         build_whatsapp_payload(&p_guard)
     };
     *state.payload.lock().unwrap() = next.clone();
@@ -675,7 +679,10 @@ pub fn whatsapp_mark_all_read(
 }
 
 #[tauri::command]
-pub fn whatsapp_clear_all(app: AppHandle, state: State<'_, WhatsAppState>) -> WhatsAppStatePayload {
+pub fn whatsapp_clear_all(
+    app: AppHandle,
+    state: State<'_, WhatsAppState>,
+) -> WhatsAppStatePayload {
     let current_ids: Vec<String> = state
         .payload
         .lock()
@@ -694,9 +701,7 @@ pub fn whatsapp_clear_all(app: AppHandle, state: State<'_, WhatsAppState>) -> Wh
         }
         trim_id_history(&mut p_guard.dismissed_ids, 250);
         save_persisted(&state.state_path, &p_guard);
-        state
-            .persisted_rev
-            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            state.persisted_rev.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         build_whatsapp_payload(&p_guard)
     };
     *state.payload.lock().unwrap() = next.clone();
@@ -764,9 +769,7 @@ pub fn open_contact_action(scheme: String, value: String) {
         }
         "mailto" => {
             if !trimmed.contains('@')
-                || trimmed
-                    .chars()
-                    .any(|c| c.is_whitespace() || c == '\r' || c == '\n')
+                || trimmed.chars().any(|c| c.is_whitespace() || c == '\r' || c == '\n')
             {
                 return;
             }

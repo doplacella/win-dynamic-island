@@ -1,6 +1,6 @@
 use super::models::{FileToolProgressPayload, FileToolResult};
-use crate::plugins::dropshelf::{pick_folder_with_dialog, pick_save_file_with_dialog};
 use chrono::Local;
+use crate::plugins::dropshelf::{pick_folder_with_dialog, pick_save_file_with_dialog};
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter};
@@ -57,10 +57,7 @@ fn is_dir_writable(dir: &Path) -> bool {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    let probe = dir.join(format!(
-        ".__wdi_write_probe_{}_{nanos}__",
-        std::process::id()
-    ));
+    let probe = dir.join(format!(".__wdi_write_probe_{}_{nanos}__", std::process::id()));
     match OpenOptions::new().write(true).create_new(true).open(&probe) {
         Ok(f) => {
             drop(f);
