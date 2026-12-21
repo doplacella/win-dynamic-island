@@ -722,13 +722,14 @@ fn decode_html_entities(input: &str) -> String {
 
 fn extract_icy_stream_title(meta_block: &str) -> Option<String> {
     let lower = meta_block.to_ascii_lowercase();
-    let (quote_ch, start_idx) = if let Some(idx) = lower.find("streamtitle='") {
-        ('\'', idx + "streamtitle='".len())
-    } else if let Some(idx) = lower.find("streamtitle=\"") {
-        ('"', idx + "streamtitle=\"".len())
-    } else {
-        return None;
-    };
+    let (quote_ch, start_idx) = lower
+        .find("streamtitle='")
+        .map(|idx| ('\'', idx + "streamtitle='".len()))
+        .or_else(|| {
+            lower
+                .find("streamtitle=\"")
+                .map(|idx| ('"', idx + "streamtitle=\"".len()))
+        })?;
     let rest = &meta_block[start_idx..];
 
     // Cerca il terminatore "<quote>;" per non troncare apostrofi italiani/inglesi interni (es. L'estate, I'm)
