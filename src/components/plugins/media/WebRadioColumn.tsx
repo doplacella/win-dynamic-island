@@ -144,7 +144,10 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
       </div>
 
       {radioError && (
-        <div className="truncate rounded-xl border border-rose-500/25 bg-rose-500/10 px-2.5 py-1 text-[10.5px] font-medium text-rose-700 dark:text-rose-300">
+        <div
+          title={radioError}
+          className="line-clamp-2 wrap-break-word rounded-xl border border-rose-500/25 bg-rose-500/10 px-2.5 py-1 text-[10px] font-medium leading-snug text-rose-700 dark:text-rose-300"
+        >
           {radioError}
         </div>
       )}

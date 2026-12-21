@@ -1111,6 +1111,8 @@ pub async fn fetch_radio_lyrics(
 
 const STREAM_USER_AGENT: &str =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+const PLAIN_STREAM_USER_AGENT: &str =
+    "WinDynamicIsland/0.77.2 (https://github.com/doplacella/win-dynamic-island)";
 const MAX_HLS_PLAYLIST_BYTES: usize = 2 * 1024 * 1024;
 
 struct ProxyServerState {
@@ -1124,9 +1126,11 @@ static PROXY_SERVER: OnceLock<Result<ProxyServerState, String>> = OnceLock::new(
 fn streaming_http_client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
-        // Nessun timeout totale sul body per non interrompere i flussi audio continui
+        // Nessun timeout totale sul body per non interrompere i flussi audio continui;
+        // pool_max_idle_per_host(0) evita il riuso di socket keep-alive chiuse dai server streaming
         reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(8))
+            .connect_timeout(Duration::from_secs(6))
+            .pool_max_idle_per_host(0)
             .redirect(reqwest::redirect::Policy::limited(10))
             .user_agent(STREAM_USER_AGENT)
             .build()
@@ -1209,16 +1213,119 @@ fn normalize_stream_content_type(raw_ct: &str) -> String {
         raw_ct.trim()
     };
     let low = cleaned.to_ascii_lowercase();
-    if low.starts_with("audio/aacp") {
-        if let Some((_, params)) = cleaned.split_once(';') {
-            return format!("audio/aac;{params}");
-        }
-        return "audio/aac".to_string();
+    let params_suffix = cleaned
+        .split_once(';')
+        .map(|(_, p)| format!(";{p}"))
+        .unwrap_or_default();
+    if low.starts_with("audio/aacp") || low.starts_with("audio/x-aac") {
+        return format!("audio/aac{params_suffix}");
     }
-    if low.starts_with("application/octet-stream") || low.starts_with("binary/octet-stream") {
-        return "audio/mpeg".to_string();
+    if low.starts_with("audio/mp3")
+        || low.starts_with("audio/x-mp3")
+        || low.starts_with("audio/x-mpeg")
+        || low.starts_with("application/octet-stream")
+        || low.starts_with("binary/octet-stream")
+    {
+        return format!("audio/mpeg{params_suffix}");
     }
     cleaned.to_string()
+}
+
+fn should_retry_stream_status(status: reqwest::StatusCode) -> bool {
+    matches!(
+        status.as_u16(),
+        400 | 401 | 403 | 405 | 406 | 429 | 500 | 502 | 503 | 504
+    )
+}
+
+fn format_reqwest_stream_error(err: &reqwest::Error) -> String {
+    let raw = err.to_string();
+    let low = raw.to_ascii_lowercase();
+    if err.is_timeout() {
+        "timeout connessione server".to_string()
+    } else if low.contains("invalid http version")
+        || low.contains("invalid status")
+        || low.contains("icy")
+    {
+        "risposta ICY legacy non standard HTTP".to_string()
+    } else if low.contains("dns") || low.contains("resolve") || low.contains("no such host") {
+        "host non risolto (DNS)".to_string()
+    } else if low.contains("certificate") || low.contains("tls") || low.contains("ssl") {
+        format!("errore TLS/certificato ({raw})")
+    } else if err.is_connect() {
+        format!("connessione rifiutata ({raw})")
+    } else {
+        raw
+    }
+}
+
+async fn open_upstream_stream(
+    client: &reqwest::Client,
+    target_url: &str,
+) -> Result<reqwest::Response, String> {
+    let attempt1 = tokio::time::timeout(
+        Duration::from_secs(6),
+        client
+            .get(target_url)
+            .header("Icy-MetaData", "1")
+            .header("Accept", "*/*")
+            .header("Accept-Encoding", "identity")
+            .header("Connection", "close")
+            .send(),
+    )
+    .await;
+
+    let mut last_err = match attempt1 {
+        Ok(Ok(r)) if r.status().is_success() => return Ok(r),
+        Ok(Ok(r)) if !should_retry_stream_status(r.status()) => {
+            return Err(format!("HTTP {}", r.status()));
+        }
+        Ok(Ok(r)) => format!("HTTP {}", r.status()),
+        Ok(Err(e)) => format_reqwest_stream_error(&e),
+        Err(_) => "timeout connessione server".to_string(),
+    };
+
+    // Alcuni server rifiutano Icy-MetaData: 1 o resettano la connessione: ritenta senza ICY
+    let attempt2 = tokio::time::timeout(
+        Duration::from_secs(5),
+        client
+            .get(target_url)
+            .header("Accept", "audio/*,*/*;q=0.8")
+            .header("Accept-Encoding", "identity")
+            .header("Connection", "close")
+            .send(),
+    )
+    .await;
+
+    match attempt2 {
+        Ok(Ok(r)) if r.status().is_success() => return Ok(r),
+        Ok(Ok(r)) if !should_retry_stream_status(r.status()) => {
+            return Err(format!("HTTP {}", r.status()));
+        }
+        Ok(Ok(r)) => last_err = format!("HTTP {}", r.status()),
+        Ok(Err(e)) => last_err = format_reqwest_stream_error(&e),
+        Err(_) => last_err = "timeout connessione server".to_string(),
+    }
+
+    // Ultimo tentativo con User-Agent nativo (utile con server Icecast che bloccano Chrome UA)
+    let attempt3 = tokio::time::timeout(
+        Duration::from_secs(5),
+        client
+            .get(target_url)
+            .header(reqwest::header::USER_AGENT, PLAIN_STREAM_USER_AGENT)
+            .header("Accept", "*/*")
+            .header("Accept-Encoding", "identity")
+            .header("Connection", "close")
+            .send(),
+    )
+    .await;
+
+    match attempt3 {
+        Ok(Ok(r)) if r.status().is_success() => Ok(r),
+        Ok(Ok(r)) => Err(format!("HTTP {}", r.status())),
+        Ok(Err(e)) => Err(format_reqwest_stream_error(&e)),
+        Err(_) => Err(last_err),
+    }
 }
 
 fn format_chunked_frame(data: &[u8]) -> Vec<u8> {
@@ -1434,38 +1541,21 @@ async fn handle_proxy_stream(
     let station_name = extract_query_param(query, "name").unwrap_or_default();
 
     let client = streaming_http_client();
-    let first_attempt = client
-        .get(&target_url)
-        .header("Icy-MetaData", "1")
-        .header("Accept", "*/*")
-        .send()
-        .await;
-
-    // Alcuni server rifiutano Icy-MetaData: 1 (400/403/406 o reset): ritenta una volta senza header ICY
-    let mut resp = match first_attempt {
-        Ok(r) if r.status().is_success() => r,
-        _ => match client.get(&target_url).header("Accept", "*/*").send().await {
-            Ok(r) => r,
-            Err(e) => {
-                let msg = format!("Upstream stream error: {e}");
-                write_simple_http_response(
-                    socket,
-                    "502 Bad Gateway",
-                    "text/plain",
-                    msg.as_bytes(),
-                    "",
-                )
-                .await;
-                return;
-            }
-        },
+    let mut resp = match open_upstream_stream(client, &target_url).await {
+        Ok(r) => r,
+        Err(err) => {
+            let msg = format!("Upstream stream error: {err}");
+            write_simple_http_response(
+                socket,
+                "502 Bad Gateway",
+                "text/plain",
+                msg.as_bytes(),
+                "",
+            )
+            .await;
+            return;
+        }
     };
-
-    if !resp.status().is_success() {
-        let msg = format!("Upstream HTTP {}", resp.status());
-        write_simple_http_response(socket, "502 Bad Gateway", "text/plain", msg.as_bytes(), "").await;
-        return;
-    }
 
     let final_url = resp.url().to_string();
     let content_type = resp
@@ -1535,14 +1625,14 @@ async fn handle_proxy_stream(
             "200 OK",
             &safe_ct,
             b"",
-            "Accept-Ranges: none\r\nX-Content-Type-Options: nosniff\r\n",
+            "Accept-Ranges: none\r\n",
         )
         .await;
         return;
     }
 
     // Leggi in anticipo il primo chunk per intercettare manifest HLS (#EXTM3U) privi di estensione .m3u8
-    let first_chunk = match tokio::time::timeout(Duration::from_secs(12), resp.chunk()).await {
+    let first_chunk = match tokio::time::timeout(Duration::from_secs(8), resp.chunk()).await {
         Ok(Ok(Some(c))) => c,
         _ => {
             write_simple_http_response(
@@ -1588,7 +1678,6 @@ async fn handle_proxy_stream(
 Content-Type: {safe_ct}\r\n\
 Accept-Ranges: none\r\n\
 Transfer-Encoding: chunked\r\n\
-X-Content-Type-Options: nosniff\r\n\
 Access-Control-Allow-Origin: *\r\n\
 Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n\
 Access-Control-Allow-Headers: Range, Content-Type\r\n\
@@ -1743,15 +1832,30 @@ async fn handle_proxy_hls(
     }
 
     let client = streaming_http_client();
-    let mut req = client.get(&target_url).header("Accept", "*/*");
+    let mut req = client
+        .get(&target_url)
+        .header("Accept", "*/*")
+        .header("Accept-Encoding", "identity")
+        .header("Connection", "close");
     if let Some(range) = range_header {
         req = req.header(reqwest::header::RANGE, range);
     }
-    let mut resp = match req.send().await {
-        Ok(r) => r,
-        Err(e) => {
-            let msg = format!("Upstream HLS error: {e}");
+    let mut resp = match tokio::time::timeout(Duration::from_secs(7), req.send()).await {
+        Ok(Ok(r)) => r,
+        Ok(Err(e)) => {
+            let msg = format!("Upstream HLS error: {}", format_reqwest_stream_error(&e));
             write_simple_http_response(socket, "502 Bad Gateway", "text/plain", msg.as_bytes(), "").await;
+            return;
+        }
+        Err(_) => {
+            write_simple_http_response(
+                socket,
+                "502 Bad Gateway",
+                "text/plain",
+                b"Upstream HLS timeout",
+                "",
+            )
+            .await;
             return;
         }
     };
@@ -2003,6 +2107,70 @@ async fn ensure_proxy_server(app: &AppHandle) -> Result<(u16, String), String> {
     Err("Impossibile inizializzare il proxy radio locale.".to_string())
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RadioStreamProbeResult {
+    pub ok: bool,
+    pub status: Option<u16>,
+    pub content_type: Option<String>,
+    pub final_url: Option<String>,
+    pub is_hls: bool,
+    pub error: Option<String>,
+}
+
+#[tauri::command]
+pub async fn probe_radio_stream(stream_url: String) -> RadioStreamProbeResult {
+    let clean_url = stream_url.trim();
+    if is_blocked_proxy_target(clean_url) {
+        return RadioStreamProbeResult {
+            ok: false,
+            status: None,
+            content_type: None,
+            final_url: None,
+            is_hls: false,
+            error: Some("URL non valido o bloccato".to_string()),
+        };
+    }
+
+    let client = streaming_http_client();
+    match open_upstream_stream(client, clean_url).await {
+        Ok(resp) => {
+            let status = resp.status().as_u16();
+            let final_url = resp.url().to_string();
+            let content_type = resp
+                .headers()
+                .get(reqwest::header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            let ct_str = content_type.as_deref().unwrap_or("");
+            let is_html = is_html_content_type(ct_str);
+            let is_hls = is_hls_content_type_or_url(ct_str, &final_url);
+            drop(resp);
+            RadioStreamProbeResult {
+                ok: !is_html,
+                status: Some(status),
+                content_type,
+                final_url: Some(final_url),
+                is_hls,
+                error: if is_html {
+                    Some("risposta HTML invece di audio".to_string())
+                } else {
+                    None
+                },
+            }
+        }
+        Err(err) => RadioStreamProbeResult {
+            ok: false,
+            status: None,
+            content_type: None,
+            final_url: None,
+            is_hls: false,
+            error: Some(err),
+        },
+    }
+}
+
 #[tauri::command]
 pub async fn get_radio_proxy_url(
     app: AppHandle,
@@ -2159,5 +2327,26 @@ variant/audio.m3u8?q=1
             format_chunked_frame(b"0123456789abcdef"),
             b"10\r\n0123456789abcdef\r\n"
         );
+    }
+
+    #[test]
+    fn normalizes_extended_audio_mime_aliases() {
+        assert_eq!(normalize_stream_content_type("audio/x-aac"), "audio/aac");
+        assert_eq!(normalize_stream_content_type("audio/mp3"), "audio/mpeg");
+        assert_eq!(normalize_stream_content_type("audio/x-mp3"), "audio/mpeg");
+        assert_eq!(normalize_stream_content_type("audio/x-mpeg"), "audio/mpeg");
+        assert_eq!(
+            normalize_stream_content_type("binary/octet-stream"),
+            "audio/mpeg"
+        );
+    }
+
+    #[test]
+    fn skips_proxy_retries_only_for_permanent_not_found_statuses() {
+        assert!(should_retry_stream_status(reqwest::StatusCode::FORBIDDEN));
+        assert!(should_retry_stream_status(reqwest::StatusCode::BAD_REQUEST));
+        assert!(should_retry_stream_status(reqwest::StatusCode::NOT_ACCEPTABLE));
+        assert!(!should_retry_stream_status(reqwest::StatusCode::NOT_FOUND));
+        assert!(!should_retry_stream_status(reqwest::StatusCode::GONE));
     }
 }
