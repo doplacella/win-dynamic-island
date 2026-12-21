@@ -1188,6 +1188,64 @@ fn is_hls_content_type_or_url(content_type: &str, url: &str) -> bool {
     ct.contains("mpegurl") || u.contains(".m3u8")
 }
 
+fn looks_like_hls_manifest(bytes: &[u8]) -> bool {
+    let trimmed = bytes
+        .iter()
+        .copied()
+        .skip_while(|b| b.is_ascii_whitespace())
+        .take(7)
+        .collect::<Vec<u8>>();
+    trimmed.eq_ignore_ascii_case(b"#EXTM3U")
+}
+
+fn is_html_content_type(content_type: &str) -> bool {
+    content_type.to_ascii_lowercase().contains("text/html")
+}
+
+fn normalize_stream_content_type(raw_ct: &str) -> String {
+    let cleaned = if raw_ct.contains('\r') || raw_ct.contains('\n') || raw_ct.trim().is_empty() {
+        "audio/mpeg"
+    } else {
+        raw_ct.trim()
+    };
+    let low = cleaned.to_ascii_lowercase();
+    if low.starts_with("audio/aacp") {
+        if let Some((_, params)) = cleaned.split_once(';') {
+            return format!("audio/aac;{params}");
+        }
+        return "audio/aac".to_string();
+    }
+    if low.starts_with("application/octet-stream") || low.starts_with("binary/octet-stream") {
+        return "audio/mpeg".to_string();
+    }
+    cleaned.to_string()
+}
+
+fn format_chunked_frame(data: &[u8]) -> Vec<u8> {
+    if data.is_empty() {
+        return Vec::new();
+    }
+    let header = format!("{:x}\r\n", data.len());
+    let mut out = Vec::with_capacity(header.len() + data.len() + 2);
+    out.extend_from_slice(header.as_bytes());
+    out.extend_from_slice(data);
+    out.extend_from_slice(b"\r\n");
+    out
+}
+
+async fn write_chunked_bytes(socket: &mut TcpStream, data: &[u8]) -> bool {
+    if data.is_empty() {
+        return true;
+    }
+    let frame = format_chunked_frame(data);
+    socket.write_all(&frame).await.is_ok()
+}
+
+async fn write_chunked_end(socket: &mut TcpStream) {
+    let _ = socket.write_all(b"0\r\n\r\n").await;
+    let _ = socket.flush().await;
+}
+
 fn build_hls_proxy_url(port: u16, token: &str, target_url: &str) -> String {
     format!(
         "http://127.0.0.1:{port}/hls?tok={}&url={}",
@@ -1295,8 +1353,14 @@ Connection: close\r\n\
     let _ = socket.flush().await;
 }
 
-async fn read_request_line(socket: &mut TcpStream) -> Option<(String, String)> {
-    let mut buf = [0u8; 4096];
+struct ProxyHttpRequest {
+    method: String,
+    target: String,
+    range_header: Option<String>,
+}
+
+async fn read_request_head(socket: &mut TcpStream) -> Option<ProxyHttpRequest> {
+    let mut buf = [0u8; 8192];
     let mut filled = 0usize;
     let deadline = tokio::time::timeout(Duration::from_secs(4), async {
         while filled < buf.len() {
@@ -1317,11 +1381,31 @@ async fn read_request_line(socket: &mut TcpStream) -> Option<(String, String)> {
         return None;
     }
     let text = String::from_utf8_lossy(&buf[..filled]);
-    let first_line = text.lines().next()?;
+    let mut lines = text.lines();
+    let first_line = lines.next()?;
     let mut parts = first_line.split_whitespace();
     let method = parts.next()?.to_ascii_uppercase();
     let target = parts.next()?.to_string();
-    Some((method, target))
+    let mut range_header: Option<String> = None;
+    for line in lines {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            break;
+        }
+        if let Some((k, v)) = trimmed.split_once(':') {
+            if k.trim().eq_ignore_ascii_case("range") {
+                let val = v.trim();
+                if !val.is_empty() && !val.contains('\r') && !val.contains('\n') {
+                    range_header = Some(val.to_string());
+                }
+            }
+        }
+    }
+    Some(ProxyHttpRequest {
+        method,
+        target,
+        range_header,
+    })
 }
 
 fn emit_now_playing(app_opt: Option<&AppHandle>, payload: &RadioNowPlayingPayload) {
@@ -1350,19 +1434,31 @@ async fn handle_proxy_stream(
     let station_name = extract_query_param(query, "name").unwrap_or_default();
 
     let client = streaming_http_client();
-    let mut resp = match client
+    let first_attempt = client
         .get(&target_url)
         .header("Icy-MetaData", "1")
         .header("Accept", "*/*")
         .send()
-        .await
-    {
-        Ok(r) => r,
-        Err(e) => {
-            let msg = format!("Upstream stream error: {e}");
-            write_simple_http_response(socket, "502 Bad Gateway", "text/plain", msg.as_bytes(), "").await;
-            return;
-        }
+        .await;
+
+    // Alcuni server rifiutano Icy-MetaData: 1 (400/403/406 o reset): ritenta una volta senza header ICY
+    let mut resp = match first_attempt {
+        Ok(r) if r.status().is_success() => r,
+        _ => match client.get(&target_url).header("Accept", "*/*").send().await {
+            Ok(r) => r,
+            Err(e) => {
+                let msg = format!("Upstream stream error: {e}");
+                write_simple_http_response(
+                    socket,
+                    "502 Bad Gateway",
+                    "text/plain",
+                    msg.as_bytes(),
+                    "",
+                )
+                .await;
+                return;
+            }
+        },
     };
 
     if !resp.status().is_success() {
@@ -1379,6 +1475,18 @@ async fn handle_proxy_stream(
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "audio/mpeg".to_string());
+
+    if is_html_content_type(&content_type) {
+        write_simple_http_response(
+            socket,
+            "502 Bad Gateway",
+            "text/plain",
+            b"Upstream returned HTML instead of audio",
+            "",
+        )
+        .await;
+        return;
+    }
 
     if is_hls_content_type_or_url(&content_type, &final_url) {
         let hls_proxy_url = build_hls_proxy_url(port, token, &final_url);
@@ -1420,24 +1528,74 @@ async fn handle_proxy_stream(
         .and_then(|s| s.trim().parse::<usize>().ok())
         .filter(|&n| n > 0 && n <= 262_144);
 
-    let safe_ct = if content_type.contains('\r') || content_type.contains('\n') {
-        "audio/mpeg".to_string()
-    } else {
-        content_type
+    let safe_ct = normalize_stream_content_type(&content_type);
+    if method == "HEAD" {
+        write_simple_http_response(
+            socket,
+            "200 OK",
+            &safe_ct,
+            b"",
+            "Accept-Ranges: none\r\nX-Content-Type-Options: nosniff\r\n",
+        )
+        .await;
+        return;
+    }
+
+    // Leggi in anticipo il primo chunk per intercettare manifest HLS (#EXTM3U) privi di estensione .m3u8
+    let first_chunk = match tokio::time::timeout(Duration::from_secs(12), resp.chunk()).await {
+        Ok(Ok(Some(c))) => c,
+        _ => {
+            write_simple_http_response(
+                socket,
+                "502 Bad Gateway",
+                "text/plain",
+                b"Upstream stream ended before sending audio",
+                "",
+            )
+            .await;
+            return;
+        }
     };
+
+    if metaint_opt.is_none() && looks_like_hls_manifest(&first_chunk) {
+        let hls_proxy_url = build_hls_proxy_url(port, token, &final_url);
+        if let Some(ref app) = app_opt {
+            if !station_id.is_empty() {
+                let _ = app.emit(
+                    "webradio:stream-hls",
+                    &RadioStreamHlsEvent {
+                        station_id,
+                        raw_url: target_url,
+                        final_url,
+                        hls_proxy_url,
+                    },
+                );
+            }
+        }
+        write_simple_http_response(
+            socket,
+            "415 Unsupported Media Type",
+            "text/plain",
+            b"HLS stream detected",
+            "X-Wdi-Is-Hls: 1\r\n",
+        )
+        .await;
+        return;
+    }
+
     let head = format!(
         "HTTP/1.1 200 OK\r\n\
 Content-Type: {safe_ct}\r\n\
+Accept-Ranges: none\r\n\
+Transfer-Encoding: chunked\r\n\
+X-Content-Type-Options: nosniff\r\n\
 Access-Control-Allow-Origin: *\r\n\
 Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n\
+Access-Control-Allow-Headers: Range, Content-Type\r\n\
 Cache-Control: no-store\r\n\
 Connection: close\r\n\r\n"
     );
     if socket.write_all(head.as_bytes()).await.is_err() {
-        return;
-    }
-    if method == "HEAD" {
-        let _ = socket.flush().await;
         return;
     }
 
@@ -1465,8 +1623,18 @@ Connection: close\r\n\r\n"
         let mut meta_bytes_remaining: Option<usize> = None;
         let mut meta_buf: Vec<u8> = Vec::new();
         let mut last_emitted_raw: Option<String> = None;
+        let mut pending_first = Some(first_chunk);
 
-        while let Ok(Some(chunk)) = resp.chunk().await {
+        loop {
+            let chunk = if let Some(c) = pending_first.take() {
+                c
+            } else {
+                match tokio::time::timeout(Duration::from_secs(15), resp.chunk()).await {
+                    Ok(Ok(Some(c))) => c,
+                    _ => break,
+                }
+            };
+
             let mut offset = 0usize;
             while offset < chunk.len() {
                 if let Some(rem_meta) = meta_bytes_remaining {
@@ -1510,7 +1678,7 @@ Connection: close\r\n\r\n"
                     }
                 } else if audio_remaining > 0 {
                     let take = audio_remaining.min(chunk.len() - offset);
-                    if socket.write_all(&chunk[offset..offset + take]).await.is_err() {
+                    if !write_chunked_bytes(socket, &chunk[offset..offset + take]).await {
                         return;
                     }
                     audio_remaining -= take;
@@ -1528,6 +1696,7 @@ Connection: close\r\n\r\n"
                 }
             }
         }
+        write_chunked_end(socket).await;
     } else {
         emit_now_playing(
             app_opt.as_ref(),
@@ -1542,11 +1711,17 @@ Connection: close\r\n\r\n"
             },
         );
 
-        while let Ok(Some(chunk)) = resp.chunk().await {
-            if socket.write_all(&chunk).await.is_err() {
+        if !write_chunked_bytes(socket, &first_chunk).await {
+            return;
+        }
+        while let Ok(Ok(Some(chunk))) =
+            tokio::time::timeout(Duration::from_secs(15), resp.chunk()).await
+        {
+            if !write_chunked_bytes(socket, &chunk).await {
                 return;
             }
         }
+        write_chunked_end(socket).await;
     }
 }
 
@@ -1554,6 +1729,7 @@ async fn handle_proxy_hls(
     socket: &mut TcpStream,
     method: &str,
     query: &str,
+    range_header: Option<&str>,
     port: u16,
     token: &str,
 ) {
@@ -1567,7 +1743,11 @@ async fn handle_proxy_hls(
     }
 
     let client = streaming_http_client();
-    let mut resp = match client.get(&target_url).header("Accept", "*/*").send().await {
+    let mut req = client.get(&target_url).header("Accept", "*/*");
+    if let Some(range) = range_header {
+        req = req.header(reqwest::header::RANGE, range);
+    }
+    let mut resp = match req.send().await {
         Ok(r) => r,
         Err(e) => {
             let msg = format!("Upstream HLS error: {e}");
@@ -1576,8 +1756,9 @@ async fn handle_proxy_hls(
         }
     };
 
-    if !resp.status().is_success() {
-        let msg = format!("Upstream HTTP {}", resp.status());
+    let status = resp.status();
+    if !status.is_success() {
+        let msg = format!("Upstream HTTP {status}");
         write_simple_http_response(socket, "502 Bad Gateway", "text/plain", msg.as_bytes(), "").await;
         return;
     }
@@ -1591,9 +1772,19 @@ async fn handle_proxy_hls(
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "application/octet-stream".to_string());
 
-    if is_hls_content_type_or_url(&content_type, &final_url) {
+    let content_range = resp
+        .headers()
+        .get(reqwest::header::CONTENT_RANGE)
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty() && !s.contains('\r') && !s.contains('\n'));
+
+    let is_manifest_hint = is_hls_content_type_or_url(&content_type, &final_url);
+    if is_manifest_hint {
         let mut raw_bytes = Vec::new();
-        while let Ok(Some(chunk)) = resp.chunk().await {
+        while let Ok(Ok(Some(chunk))) =
+            tokio::time::timeout(Duration::from_secs(12), resp.chunk()).await
+        {
             if raw_bytes.len() + chunk.len() > MAX_HLS_PLAYLIST_BYTES {
                 write_simple_http_response(
                     socket,
@@ -1625,31 +1816,96 @@ async fn handle_proxy_hls(
         return;
     }
 
+    if method == "HEAD" {
+        let safe_ct = if content_type.contains('\r') || content_type.contains('\n') {
+            "application/octet-stream".to_string()
+        } else {
+            content_type
+        };
+        write_simple_http_response(socket, "200 OK", &safe_ct, b"", "").await;
+        return;
+    }
+
+    // Controlla se un URL senza estensione .m3u8 contiene comunque un manifest #EXTM3U
+    let first_chunk = match tokio::time::timeout(Duration::from_secs(12), resp.chunk()).await {
+        Ok(Ok(Some(c))) => c,
+        _ => {
+            write_simple_http_response(socket, "502 Bad Gateway", "text/plain", b"Empty HLS response", "").await;
+            return;
+        }
+    };
+
+    if looks_like_hls_manifest(&first_chunk) {
+        let mut raw_bytes = Vec::with_capacity(first_chunk.len().min(MAX_HLS_PLAYLIST_BYTES));
+        raw_bytes.extend_from_slice(&first_chunk);
+        while let Ok(Ok(Some(chunk))) =
+            tokio::time::timeout(Duration::from_secs(12), resp.chunk()).await
+        {
+            if raw_bytes.len() + chunk.len() > MAX_HLS_PLAYLIST_BYTES {
+                write_simple_http_response(
+                    socket,
+                    "502 Bad Gateway",
+                    "text/plain",
+                    b"HLS playlist too large",
+                    "",
+                )
+                .await;
+                return;
+            }
+            raw_bytes.extend_from_slice(&chunk);
+        }
+        let body_text = String::from_utf8_lossy(&raw_bytes);
+        let rewritten = rewrite_hls_playlist(&body_text, &final_url, port, token);
+        write_simple_http_response(
+            socket,
+            "200 OK",
+            "application/vnd.apple.mpegurl; charset=utf-8",
+            rewritten.as_bytes(),
+            "",
+        )
+        .await;
+        return;
+    }
+
     let safe_ct = if content_type.contains('\r') || content_type.contains('\n') {
         "application/octet-stream".to_string()
     } else {
         content_type
     };
+    let status_line = if status == reqwest::StatusCode::PARTIAL_CONTENT {
+        "206 Partial Content"
+    } else {
+        "200 OK"
+    };
+    let range_hdr = content_range
+        .as_deref()
+        .map(|r| format!("Content-Range: {r}\r\n"))
+        .unwrap_or_default();
     let head = format!(
-        "HTTP/1.1 200 OK\r\n\
+        "HTTP/1.1 {status_line}\r\n\
 Content-Type: {safe_ct}\r\n\
+{range_hdr}\
+Transfer-Encoding: chunked\r\n\
 Access-Control-Allow-Origin: *\r\n\
 Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n\
+Access-Control-Allow-Headers: Range, Content-Type\r\n\
 Cache-Control: no-store\r\n\
 Connection: close\r\n\r\n"
     );
     if socket.write_all(head.as_bytes()).await.is_err() {
         return;
     }
-    if method == "HEAD" {
-        let _ = socket.flush().await;
+    if !write_chunked_bytes(socket, &first_chunk).await {
         return;
     }
-    while let Ok(Some(chunk)) = resp.chunk().await {
-        if socket.write_all(&chunk).await.is_err() {
+    while let Ok(Ok(Some(chunk))) =
+        tokio::time::timeout(Duration::from_secs(15), resp.chunk()).await
+    {
+        if !write_chunked_bytes(socket, &chunk).await {
             return;
         }
     }
+    write_chunked_end(socket).await;
 }
 
 async fn ensure_proxy_server(app: &AppHandle) -> Result<(u16, String), String> {
@@ -1691,21 +1947,21 @@ async fn ensure_proxy_server(app: &AppHandle) -> Result<(u16, String), String> {
                         break;
                     };
                     tokio::spawn(async move {
-                        let Some((method, target)) = read_request_line(&mut socket).await else {
+                        let Some(req_head) = read_request_head(&mut socket).await else {
                             return;
                         };
-                        if method == "OPTIONS" {
+                        if req_head.method == "OPTIONS" {
                             write_simple_http_response(&mut socket, "204 No Content", "text/plain", b"", "").await;
                             return;
                         }
-                        if method != "GET" && method != "HEAD" {
+                        if req_head.method != "GET" && req_head.method != "HEAD" {
                             write_simple_http_response(&mut socket, "405 Method Not Allowed", "text/plain", b"", "").await;
                             return;
                         }
 
-                        let (path, query) = match target.split_once('?') {
+                        let (path, query) = match req_head.target.split_once('?') {
                             Some((p, q)) => (p, q),
-                            None => (target.as_str(), ""),
+                            None => (req_head.target.as_str(), ""),
                         };
 
                         let Some(Ok(srv)) = PROXY_SERVER.get() else {
@@ -1720,10 +1976,18 @@ async fn ensure_proxy_server(app: &AppHandle) -> Result<(u16, String), String> {
 
                         match path {
                             "/stream" => {
-                                handle_proxy_stream(&mut socket, &method, query, srv.port, &srv.token, app_opt).await;
+                                handle_proxy_stream(&mut socket, &req_head.method, query, srv.port, &srv.token, app_opt).await;
                             }
                             "/hls" => {
-                                handle_proxy_hls(&mut socket, &method, query, srv.port, &srv.token).await;
+                                handle_proxy_hls(
+                                    &mut socket,
+                                    &req_head.method,
+                                    query,
+                                    req_head.range_header.as_deref(),
+                                    srv.port,
+                                    &srv.token,
+                                )
+                                .await;
                             }
                             _ => {
                                 write_simple_http_response(&mut socket, "404 Not Found", "text/plain", b"Not found", "").await;
@@ -1861,5 +2125,39 @@ variant/audio.m3u8?q=1
         assert!(terms.iter().any(|t| t == "m2o"));
         assert!(score_name_against_terms(&["rairadio1".to_string()], "RAI Radio 1", "RAI Radio 1") > 200);
         assert!(score_name_against_terms(&["rairadio1".to_string()], "RAI Radio 1", "Radio 1") < 200);
+    }
+
+    #[test]
+    fn normalizes_stream_mime_types_and_detects_html() {
+        assert_eq!(normalize_stream_content_type("audio/aacp"), "audio/aac");
+        assert_eq!(
+            normalize_stream_content_type("audio/aacp; charset=utf-8"),
+            "audio/aac; charset=utf-8"
+        );
+        assert_eq!(
+            normalize_stream_content_type("application/octet-stream"),
+            "audio/mpeg"
+        );
+        assert_eq!(normalize_stream_content_type("audio/mpeg\r\nX: y"), "audio/mpeg");
+        assert_eq!(normalize_stream_content_type("audio/ogg"), "audio/ogg");
+        assert!(is_html_content_type("text/html; charset=utf-8"));
+        assert!(!is_html_content_type("audio/mpeg"));
+    }
+
+    #[test]
+    fn detects_extm3u_manifest_with_leading_whitespace() {
+        assert!(looks_like_hls_manifest(b"#EXTM3U\n#EXT-X-VERSION:3\n"));
+        assert!(looks_like_hls_manifest(b"  \r\n#extm3u\n"));
+        assert!(!looks_like_hls_manifest(b"ID3\x04\x00\x00\x00\x00"));
+        assert!(!looks_like_hls_manifest(b""));
+    }
+
+    #[test]
+    fn formats_http_chunked_frames_correctly() {
+        assert_eq!(format_chunked_frame(b""), Vec::<u8>::new());
+        assert_eq!(
+            format_chunked_frame(b"0123456789abcdef"),
+            b"10\r\n0123456789abcdef\r\n"
+        );
     }
 }
