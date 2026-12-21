@@ -741,7 +741,7 @@ export interface MeetingsStatePayload {
   micVolumePercent: number;
 }
 
-export type FileToolId = "resize" | "convert" | "img2pdf" | "rename" | "pdf";
+export type FileToolId = "resize" | "convert" | "img2pdf" | "pdf" | "rename" | "archive";
 
 export interface FileToolProgressPayload {
   tool: FileToolId;

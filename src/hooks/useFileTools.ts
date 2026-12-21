@@ -10,6 +10,16 @@ import {
 } from "../types/plugins";
 
 const IMAGE_EXTS = new Set(["jpg", "jpeg", "png", "webp", "bmp"]);
+const ARCHIVE_SUFFIXES = [
+  ".tar.gz",
+  ".tar.bz2",
+  ".tar.xz",
+  ".zip",
+  ".tar",
+  ".tgz",
+  ".tbz2",
+  ".txz",
+];
 
 function getExtLower(path: string): string {
   const name = path.split(/[/\\]/).pop() ?? "";
@@ -23,6 +33,11 @@ export function isImageFilePath(path: string): boolean {
 
 export function isPdfFilePath(path: string): boolean {
   return getExtLower(path) === "pdf";
+}
+
+export function isArchiveFilePath(path: string): boolean {
+  const lower = (path.split(/[/\\]/).pop() ?? "").toLowerCase();
+  return ARCHIVE_SUFFIXES.some((suffix) => lower.endsWith(suffix));
 }
 
 function mergeUniquePaths(prev: string[], incoming: string[]): string[] {
@@ -76,6 +91,8 @@ export function useFileTools(options?: { onFilesDroppedOnTool?: () => void }) {
           chosenTool = "resize";
         } else if (incoming.every(isPdfFilePath)) {
           chosenTool = "pdf";
+        } else if (incoming.every(isArchiveFilePath)) {
+          chosenTool = "archive";
         } else {
           chosenTool = "rename";
         }
@@ -191,6 +208,9 @@ export function useFileTools(options?: { onFilesDroppedOnTool?: () => void }) {
       } else if (paths.length > 0 && paths.every(isPdfFilePath)) {
         setActiveTool("pdf");
         inspectFirstPdfIfNeeded(paths);
+      } else if (paths.length > 0 && paths.every(isArchiveFilePath)) {
+        setActiveTool("archive");
+        setPdfPageCount(null);
       } else {
         setActiveTool("rename");
         setPdfPageCount(null);
@@ -199,14 +219,15 @@ export function useFileTools(options?: { onFilesDroppedOnTool?: () => void }) {
     [inspectFirstPdfIfNeeded]
   );
 
-  const pickFiles = useCallback(async () => {
+  const pickFiles = useCallback(async (modeOverride?: "images" | "pdf" | "archive" | "all") => {
     const tool = activeToolRef.current;
     const mode =
-      tool === "resize" || tool === "convert" || tool === "img2pdf"
+      modeOverride ??
+      (tool === "resize" || tool === "convert" || tool === "img2pdf"
         ? "images"
         : tool === "pdf"
         ? "pdf"
-        : "all";
+        : "all");
     try {
       setErrorMsg(null);
       setIsBusy(true);
@@ -398,6 +419,50 @@ export function useFileTools(options?: { onFilesDroppedOnTool?: () => void }) {
     [filePaths]
   );
 
+  const runCreateZipArchive = useCallback(
+    async (archiveName: string) => {
+      if (filePaths.length === 0) return;
+      try {
+        setErrorMsg(null);
+        setResult(null);
+        setIsBusy(true);
+        const res = await invoke<FileToolResult>("create_zip_archive", {
+          paths: filePaths,
+          archiveName,
+        });
+        setResult(res);
+      } catch (err) {
+        setErrorMsg(String(err));
+      } finally {
+        setIsBusy(false);
+        setProgress(null);
+      }
+    },
+    [filePaths]
+  );
+
+  const runExtractArchives = useCallback(async () => {
+    const archivePaths = filePaths.filter(isArchiveFilePath);
+    if (archivePaths.length === 0) {
+      setErrorMsg("Seleziona almeno un archivio supportato (ZIP, TAR, TGZ, TAR.GZ)");
+      return;
+    }
+    try {
+      setErrorMsg(null);
+      setResult(null);
+      setIsBusy(true);
+      const res = await invoke<FileToolResult>("extract_archive_files", {
+        paths: archivePaths,
+      });
+      setResult(res);
+    } catch (err) {
+      setErrorMsg(String(err));
+    } finally {
+      setIsBusy(false);
+      setProgress(null);
+    }
+  }, [filePaths]);
+
   return {
     activeTool,
     selectTool,
@@ -420,5 +485,7 @@ export function useFileTools(options?: { onFilesDroppedOnTool?: () => void }) {
     runBatchRename,
     runMergePdfs,
     runExtractPdfPages,
+    runCreateZipArchive,
+    runExtractArchives,
   };
 }

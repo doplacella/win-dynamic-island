@@ -34,8 +34,9 @@ use plugins::dropshelf::{
     set_dropshelf_clear_on_exit, zip_drop_shelf_items,
 };
 use plugins::filetools::{
-    batch_rename_files, convert_images_format, extract_pdf_pages, images_to_pdf, inspect_pdf_info,
-    merge_pdf_files, open_folder_path, pick_files_for_tool, resize_compress_images,
+    batch_rename_files, convert_images_format, create_zip_archive, extract_archive_files,
+    extract_pdf_pages, images_to_pdf, inspect_pdf_info, merge_pdf_files, open_folder_path,
+    pick_files_for_tool, resize_compress_images,
 };
 use plugins::meetings::{
     get_meetings_state, init_meetings, launch_meeting_platform, refresh_meetings_state,
@@ -858,6 +859,8 @@ pub fn run() {
             inspect_pdf_info,
             merge_pdf_files,
             extract_pdf_pages,
+            create_zip_archive,
+            extract_archive_files,
             get_screenshot_state,
             refresh_screenshots,
             set_screenshot_folder,

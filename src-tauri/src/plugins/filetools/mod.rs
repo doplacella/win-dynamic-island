@@ -1,3 +1,4 @@
+mod archive;
 mod helpers;
 mod images;
 mod models;
@@ -22,6 +23,11 @@ pub async fn pick_files_for_tool(mode: String) -> Result<Vec<String>, String> {
         "pdf" => pick_files_with_dialog(
             "Seleziona file PDF",
             "Documenti PDF (*.pdf)|*.pdf|Tutti i file (*.*)|*.*",
+            true,
+        ),
+        "archive" => pick_files_with_dialog(
+            "Seleziona archivi",
+            "Archivi (*.zip;*.tar;*.tgz;*.gz;*.bz2;*.xz)|*.zip;*.tar;*.tgz;*.gz;*.bz2;*.xz|Tutti i file (*.*)|*.*",
             true,
         ),
         _ => pick_files_with_dialog(
@@ -113,4 +119,21 @@ pub async fn extract_pdf_pages(
     app: AppHandle,
 ) -> Result<FileToolResult, String> {
     pdf::extract_pdf_pages(path, page_range, app).await
+}
+
+#[tauri::command]
+pub async fn create_zip_archive(
+    paths: Vec<String>,
+    archive_name: String,
+    app: AppHandle,
+) -> Result<FileToolResult, String> {
+    archive::create_zip_archive(paths, archive_name, app).await
+}
+
+#[tauri::command]
+pub async fn extract_archive_files(
+    paths: Vec<String>,
+    app: AppHandle,
+) -> Result<FileToolResult, String> {
+    archive::extract_archive_files(paths, app).await
 }

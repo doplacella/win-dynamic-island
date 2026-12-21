@@ -1,5 +1,6 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { beginPointerNativeDrag } from "../../utils/nativeDrag";
+import { isArchiveFilePath } from "../../hooks/useFileTools";
 import {
   BatchRenameOptions,
   FileToolId,
@@ -105,6 +106,14 @@ const ToolGlyph: React.FC<{ tool: FileToolId; className?: string }> = ({
           <path strokeLinecap="round" strokeLinejoin="round" d="M14 2v6h6M9 13h6M9 17h4" />
         </svg>
       );
+    case "archive":
+      return (
+        <svg className={className} fill="none" stroke="currentColor" strokeWidth="1.9" viewBox="0 0 24 24">
+          <rect x="3" y="4" width="18" height="4" rx="1.5" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M10 12h4" />
+        </svg>
+      );
   }
 };
 
@@ -137,6 +146,13 @@ const TOOL_CARDS: Array<{
     badgeClass: "wdi-accent-chip",
   },
   {
+    id: "pdf",
+    title: "PDF Rapido",
+    subtitle: "Unisci · Estrai pagine",
+    toneClass: "wdi-accent-tile",
+    badgeClass: "wdi-accent-chip",
+  },
+  {
     id: "rename",
     title: "Rinomina in blocco",
     subtitle: "Prefisso · Data · N°",
@@ -144,9 +160,9 @@ const TOOL_CARDS: Array<{
     badgeClass: "wdi-accent-chip",
   },
   {
-    id: "pdf",
-    title: "PDF Rapido",
-    subtitle: "Unisci · Estrai pagine",
+    id: "archive",
+    title: "Archivi ZIP",
+    subtitle: "Comprimi · Estrai",
     toneClass: "wdi-accent-tile",
     badgeClass: "wdi-accent-chip",
   },
@@ -164,7 +180,7 @@ interface FileToolsExpandedCardProps {
   errorMsg: string | null;
   pdfPageCount: number | null;
   onSelectTool: (tool: FileToolId | null) => void;
-  onPickFiles: () => void;
+  onPickFiles: (modeOverride?: "images" | "pdf" | "archive" | "all") => void;
   onRemoveFileAt: (idx: number) => void;
   onMoveFile: (idx: number, dir: -1 | 1) => void;
   onClearFiles: () => void;
@@ -180,6 +196,8 @@ interface FileToolsExpandedCardProps {
   onRunBatchRename: (options: BatchRenameOptions) => void;
   onRunMergePdfs: () => void;
   onRunExtractPdfPages: (pageRange: string) => void;
+  onRunCreateZipArchive: (archiveName: string) => void;
+  onRunExtractArchives: () => void;
 }
 
 export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
@@ -206,6 +224,8 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
   onRunBatchRename,
   onRunMergePdfs,
   onRunExtractPdfPages,
+  onRunCreateZipArchive,
+  onRunExtractArchives,
 }) => {
   // Opzioni Ridimensiona & Comprimi
   const [scalePct, setScalePct] = useState<number>(prefs.defaultScalePercent);
@@ -244,8 +264,24 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
   const [pdfSubMode, setPdfSubMode] = useState<"merge" | "extract">("merge");
   const [pageRange, setPageRange] = useState<string>("1-2");
 
+  // Opzioni Archivi ZIP
+  const [archiveSubMode, setArchiveSubMode] = useState<"compress" | "extract">("compress");
+  const [archiveName, setArchiveName] = useState<string>("");
+
   const suppressOutClickRef = useRef(false);
   const activeMeta = TOOL_CARDS.find((t) => t.id === activeTool) ?? null;
+  const archiveFilesCount = useMemo(
+    () => filePaths.filter(isArchiveFilePath).length,
+    [filePaths]
+  );
+  const allFilesAreArchives =
+    filePaths.length > 0 && archiveFilesCount === filePaths.length;
+
+  useEffect(() => {
+    if (activeTool === "archive" && allFilesAreArchives) {
+      setArchiveSubMode("extract");
+    }
+  }, [activeTool, allFilesAreArchives]);
 
   const renamePreviewList = useMemo(() => {
     if (activeTool !== "rename") return [];
@@ -275,30 +311,23 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
         )}
 
         <div className="grid grid-cols-3 gap-2">
-          {TOOL_CARDS.map((card, idx) => (
+          {TOOL_CARDS.map((card) => (
             <button
               key={card.id}
               type="button"
               onClick={() => onSelectTool(card.id)}
-              className={`group flex flex-col items-center justify-center rounded-xl border p-2.5 text-center transition cursor-pointer ${
-                idx === 0 ? "col-span-2 flex-row gap-3 text-left px-3" : ""
-              } ${card.toneClass}`}
+              className={`group flex min-h-24 flex-col items-center justify-center rounded-xl border p-2.5 text-center transition cursor-pointer ${card.toneClass}`}
             >
               <div
-                className={`flex shrink-0 items-center justify-center rounded-xl shadow-xs transition-transform group-hover:scale-105 ${
-                  idx === 0 ? "h-12 w-12" : "h-11 w-11 mb-1.5"
-                } ${card.badgeClass}`}
+                className={`mb-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl shadow-xs transition-transform group-hover:scale-105 ${card.badgeClass}`}
               >
-                <ToolGlyph
-                  tool={card.id}
-                  className={idx === 0 ? "h-7 w-7" : "h-6 w-6"}
-                />
+                <ToolGlyph tool={card.id} className="h-6 w-6" />
               </div>
               <div className="min-w-0">
                 <div className="text-[10.5px] font-bold leading-tight">
                   {card.title}
                 </div>
-                <div className="mt-0.5 text-[9px] opacity-75 leading-tight">
+                <div className="mt-0.5 text-[9px] leading-tight opacity-75">
                   {card.subtitle}
                 </div>
               </div>
@@ -311,11 +340,25 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
 
   // Vista 2: Pannello operativo del singolo tool selezionato
   const canOrderList = activeTool === "img2pdf" || (activeTool === "pdf" && pdfSubMode === "merge");
+  const handlePickForActiveTool = () => {
+    if (activeTool === "archive" && archiveSubMode === "extract") {
+      onPickFiles("archive");
+    } else if (activeTool === "archive") {
+      onPickFiles("all");
+    } else {
+      onPickFiles();
+    }
+  };
+
   const dropHint =
     activeTool === "pdf"
       ? "Trascina qui uno o più PDF"
       : activeTool === "rename"
       ? "Trascina qui i file da rinominare"
+      : activeTool === "archive"
+      ? archiveSubMode === "extract"
+        ? "Trascina qui uno o più archivi (ZIP, TAR, TGZ, TAR.GZ)"
+        : "Trascina qui file o cartelle da comprimere in ZIP"
       : "Trascina qui una o più immagini (JPG, PNG, WebP, BMP)";
 
   return (
@@ -361,7 +404,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
           <button
             type="button"
             disabled={isBusy}
-            onClick={onPickFiles}
+            onClick={handlePickForActiveTool}
             className="rounded-lg bg-black/7 px-2 py-1 text-[9.5px] font-bold transition hover:bg-black/15 disabled:opacity-40 dark:bg-white/12 dark:hover:bg-white/20 cursor-pointer"
           >
             + File
@@ -508,7 +551,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
       {/* Zona Drop o Coda File */}
       {count === 0 ? (
         <div
-          onClick={onPickFiles}
+          onClick={handlePickForActiveTool}
           className={`mb-2 flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-3 py-3 text-center transition cursor-pointer ${
             isDragOver
               ? "wdi-accent-border-strong wdi-accent-soft"
@@ -1013,6 +1056,87 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
                 className="wdi-accent-solid w-full rounded-xl py-1.5 text-[10px] font-bold shadow-xs transition disabled:opacity-40 cursor-pointer"
               >
                 {isBusy ? "Estrazione..." : "Estrai pagine e salva"}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTool === "archive" && (
+        <div className="space-y-2 rounded-xl border border-black/8 bg-white/60 p-2 dark:border-white/10 dark:bg-white/3">
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => setArchiveSubMode("compress")}
+              className={`rounded-lg py-1 text-[9.5px] font-bold transition cursor-pointer ${
+                archiveSubMode === "compress"
+                  ? "wdi-accent-solid"
+                  : "bg-black/6 opacity-75 hover:opacity-100 dark:bg-white/10"
+              }`}
+            >
+              Comprimi ZIP
+            </button>
+            <button
+              type="button"
+              onClick={() => setArchiveSubMode("extract")}
+              className={`rounded-lg py-1 text-[9.5px] font-bold transition cursor-pointer ${
+                archiveSubMode === "extract"
+                  ? "wdi-accent-solid"
+                  : "bg-black/6 opacity-75 hover:opacity-100 dark:bg-white/10"
+              }`}
+            >
+              Estrai
+            </button>
+          </div>
+
+          {archiveSubMode === "compress" ? (
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1 rounded-lg border border-black/15 bg-white px-2 py-1 dark:border-white/15 dark:bg-zinc-900">
+                <input
+                  type="text"
+                  value={archiveName}
+                  onChange={(e) => setArchiveName(e.target.value)}
+                  placeholder="Nome archivio (opzionale, es. backup)"
+                  aria-label="Nome archivio ZIP"
+                  className="min-w-0 flex-1 bg-transparent text-[10px] outline-none"
+                />
+                <span className="shrink-0 text-[9px] font-bold opacity-50">
+                  .zip
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={isBusy || count === 0}
+                onClick={() => onRunCreateZipArchive(archiveName)}
+                className="wdi-accent-solid w-full rounded-xl py-1.5 text-[10px] font-bold shadow-xs transition disabled:opacity-40 cursor-pointer"
+              >
+                {isBusy
+                  ? "Compressione ZIP..."
+                  : count === 0
+                  ? "Aggiungi file o cartelle"
+                  : `Crea archivio ZIP (${count})`}
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <div className="text-[9px] leading-snug opacity-70">
+                {count > 0 && archiveFilesCount < count
+                  ? `${archiveFilesCount} di ${count} file sono archivi supportati (ZIP, TAR, TGZ, TAR.GZ).`
+                  : "Ogni archivio viene estratto in una sottocartella dedicata tramite tar.exe nativo."}
+              </div>
+              <button
+                type="button"
+                disabled={isBusy || archiveFilesCount === 0}
+                onClick={onRunExtractArchives}
+                className="wdi-accent-solid w-full rounded-xl py-1.5 text-[10px] font-bold shadow-xs transition disabled:opacity-40 cursor-pointer"
+              >
+                {isBusy
+                  ? "Estrazione..."
+                  : archiveFilesCount === 0
+                  ? "Aggiungi un archivio supportato"
+                  : `Estrai ${archiveFilesCount} ${
+                      archiveFilesCount === 1 ? "archivio" : "archivi"
+                    }`}
               </button>
             </div>
           )}

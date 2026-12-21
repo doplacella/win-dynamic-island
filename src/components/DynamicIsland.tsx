@@ -2350,6 +2350,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 onRunBatchRename: fileTools.runBatchRename,
                 onRunMergePdfs: fileTools.runMergePdfs,
                 onRunExtractPdfPages: fileTools.runExtractPdfPages,
+                onRunCreateZipArchive: fileTools.runCreateZipArchive,
+                onRunExtractArchives: fileTools.runExtractArchives,
               }}
               driveProps={{
                 recentFiles,

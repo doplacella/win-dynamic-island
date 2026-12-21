@@ -152,7 +152,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     category: "Workspace & Cloud",
     title: "Strumenti File & Ufficio",
     summary:
-      "Ridimensiona/comprimi immagini, converti formato, crea PDF da foto, rinomina file in blocco e unisci/estrai PDF.",
+      "Griglia 3×2 con ridimensionamento/compressione immagini, conversione formato, immagini→PDF, PDF rapido (unisci/estrai), rinomina in blocco e Archivi ZIP (comprimi/estrai con tar.exe nativo).",
     steps: [
       "Apri il pannello Strumenti File dalla barra: scegli uno strumento tramite le tessere grandi oppure trascina direttamente i file sulla linguetta.",
       "Ogni file elaborato viene salvato nella cartella di origine (con suffisso automatico anti-sovrascrittura); se la cartella non è scrivibile o non è disponibile, l'app chiede dove salvare.",
