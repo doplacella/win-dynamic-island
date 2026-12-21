@@ -1275,15 +1275,13 @@ async fn open_upstream_stream(
     )
     .await;
 
-    let mut last_err = match attempt1 {
+    match attempt1 {
         Ok(Ok(r)) if r.status().is_success() => return Ok(r),
         Ok(Ok(r)) if !should_retry_stream_status(r.status()) => {
             return Err(format!("HTTP {}", r.status()));
         }
-        Ok(Ok(r)) => format!("HTTP {}", r.status()),
-        Ok(Err(e)) => format_reqwest_stream_error(&e),
-        Err(_) => "timeout connessione server".to_string(),
-    };
+        _ => {}
+    }
 
     // Alcuni server rifiutano Icy-MetaData: 1 o resettano la connessione: ritenta senza ICY
     let attempt2 = tokio::time::timeout(
@@ -1297,15 +1295,15 @@ async fn open_upstream_stream(
     )
     .await;
 
-    match attempt2 {
+    let last_err = match attempt2 {
         Ok(Ok(r)) if r.status().is_success() => return Ok(r),
         Ok(Ok(r)) if !should_retry_stream_status(r.status()) => {
             return Err(format!("HTTP {}", r.status()));
         }
-        Ok(Ok(r)) => last_err = format!("HTTP {}", r.status()),
-        Ok(Err(e)) => last_err = format_reqwest_stream_error(&e),
-        Err(_) => last_err = "timeout connessione server".to_string(),
-    }
+        Ok(Ok(r)) => format!("HTTP {}", r.status()),
+        Ok(Err(e)) => format_reqwest_stream_error(&e),
+        Err(_) => "timeout connessione server".to_string(),
+    };
 
     // Ultimo tentativo con User-Agent nativo (utile con server Icecast che bloccano Chrome UA)
     let attempt3 = tokio::time::timeout(
