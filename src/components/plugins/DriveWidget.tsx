@@ -213,7 +213,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
           value={searchFilter}
           onChange={(e) => setSearchFilter(e.target.value)}
           placeholder="Filtra file locali e Google Drive..."
-          className="w-full rounded-xl border border-black/10 bg-white/75 py-1 pl-7 pr-6 text-[10px] font-medium outline-none transition wdi-accent-border-focus/60 dark:border-white/10 dark:bg-white/[0.06]"
+          className="w-full rounded-xl border border-black/10 bg-white/75 py-1 pl-7 pr-6 text-[10px] font-medium outline-none transition wdi-accent-border-focus/60 dark:border-white/10 dark:bg-white/6"
         />
         {searchFilter && (
           <button
@@ -279,7 +279,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
               Nessun file recente rilevato sul PC.
             </div>
           ) : (
-            <div className="max-h-[164px] space-y-1 overflow-y-auto pr-0.5">
+            <div className="max-h-41 space-y-1 overflow-y-auto pr-0.5">
               {visibleLocalFiles.map((file) => {
                 const badge = localFileBadge(file);
                 return (
@@ -287,7 +287,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
                     key={file.id}
                     onClick={() => onOpenRecentFile(file.filePath)}
                     title={`${file.filePath}\nClicca per aprire`}
-                    className="group flex items-center justify-between gap-1.5 rounded-lg bg-white/60 px-1.5 py-1 transition wdi-accent-row-hover dark:bg-white/[0.04] cursor-pointer"
+                    className="group flex items-center justify-between gap-1.5 rounded-lg bg-white/60 px-1.5 py-1 transition wdi-accent-row-hover dark:bg-white/4 cursor-pointer"
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span
@@ -317,7 +317,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
                             onAddToShelf(file.filePath);
                           }}
                           title="Aggiungi alla mensola Appunti & Area di Appoggio"
-                          className="rounded px-1 py-0.2 text-[8px] font-bold wdi-accent-text wdi-accent-soft-hover opacity-0 transition group-hover:opacity-90 hover:!opacity-100 cursor-pointer"
+                          className="rounded px-1 py-0.2 text-[8px] font-bold wdi-accent-text wdi-accent-soft-hover opacity-0 transition group-hover:opacity-90 hover:opacity-100! cursor-pointer"
                         >
                           +
                         </button>
@@ -329,7 +329,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
                           onOpenRecentLocation(file.filePath);
                         }}
                         title="Apri cartella contenitore"
-                        className="rounded p-0.5 opacity-0 transition hover:bg-black/10 group-hover:opacity-80 hover:!opacity-100 dark:hover:bg-white/15 cursor-pointer"
+                        className="rounded p-0.5 opacity-0 transition hover:bg-black/10 group-hover:opacity-80 hover:opacity-100! dark:hover:bg-white/15 cursor-pointer"
                       >
                         <svg
                           className="h-2.5 w-2.5"
@@ -383,7 +383,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
               {google.authenticated && hasAnySharedEnabled && (
                 <span
                   title="Drive condivisi attivi"
-                  className="truncate max-w-[92px] rounded wdi-accent-chip px-1.5 py-0.2 text-[8px] font-semibold"
+                  className="truncate max-w-23 rounded wdi-accent-chip px-1.5 py-0.2 text-[8px] font-semibold"
                 >
                   {sharedHeaderTag}
                 </span>
@@ -452,7 +452,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
               {google.driveError || "Nessun file recente sui Drive selezionati."}
             </div>
           ) : (
-            <div className="max-h-[164px] space-y-1 overflow-y-auto pr-0.5">
+            <div className="max-h-41 space-y-1 overflow-y-auto pr-0.5">
               {visibleDriveFiles.map((file) => {
                 const badge = driveFileBadge(file.fileType);
                 const sharedLabel = file.isSharedDrive
@@ -473,7 +473,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
                     key={file.id}
                     onClick={() => onOpenUrl(file.webViewLink)}
                     title={tooltipParts.join("\n")}
-                    className="group flex items-center justify-between gap-1.5 rounded-lg bg-white/60 px-1.5 py-1 transition wdi-accent-row-hover dark:bg-white/[0.04] cursor-pointer"
+                    className="group flex items-center justify-between gap-1.5 rounded-lg bg-white/60 px-1.5 py-1 transition wdi-accent-row-hover dark:bg-white/4 cursor-pointer"
                   >
                     <div className="flex items-center gap-1.5 min-w-0 flex-1">
                       <span

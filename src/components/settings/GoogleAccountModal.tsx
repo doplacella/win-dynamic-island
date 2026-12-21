@@ -113,7 +113,7 @@ export const GoogleAccountModal: React.FC<{ ctx: SettingsSectionsContext }> = ({
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold opacity-70">Sorgente Client ID</span>
                     <span
-                      className={`max-w-[230px] truncate rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                      className={`max-w-57.5 truncate rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
                         google.credentialsSource === "local_file"
                           ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
                           : google.hasClientCredentials
@@ -169,13 +169,13 @@ export const GoogleAccountModal: React.FC<{ ctx: SettingsSectionsContext }> = ({
             })()}
 
             {google.lastError && (
-              <div className="break-words rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-[11px] text-rose-600 dark:text-rose-300">
+              <div className="wrap-break-word rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-[11px] text-rose-600 dark:text-rose-300">
                 {google.lastError}
               </div>
             )}
 
             {google.authenticated && googleContacts.contactsError && (
-              <div className="break-words rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-800 dark:text-amber-300">
+              <div className="wrap-break-word rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-800 dark:text-amber-300">
                 {googleContacts.contactsError}
               </div>
             )}
