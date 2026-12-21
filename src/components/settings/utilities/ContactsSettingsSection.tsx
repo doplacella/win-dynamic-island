@@ -81,7 +81,7 @@ export const ContactsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }>
           (googleContacts.contactsError ||
             !googleContacts.hasContactsAccess) && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] font-medium text-amber-900 dark:text-amber-200">
-              <span className="min-w-0 flex-1 break-words">
+              <span className="min-w-0 flex-1 wrap-break-word">
                 {googleContacts.contactsError ||
                   "Permesso Contatti mancante: apri il pulsante account in alto a sinistra e premi Ricollega."}
               </span>

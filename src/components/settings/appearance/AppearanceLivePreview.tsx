@@ -252,7 +252,7 @@ export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
 
         <div
           style={prevIconVisStyle}
-          className={`wdi-bar-icons flex h-[36px] w-full shrink-0 items-center justify-center gap-2 px-4 ${
+          className={`wdi-bar-icons flex h-9 w-full shrink-0 items-center justify-center gap-2 px-4 ${
             prevIconVis.duotoneFillOpacity !== undefined
               ? "wdi-duotone-boosted"
               : ""

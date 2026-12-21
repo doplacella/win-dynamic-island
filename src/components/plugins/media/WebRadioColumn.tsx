@@ -74,7 +74,7 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
           </button>
         </div>
       ) : (
-        <div className="max-h-[158px] flex-1 space-y-1 overflow-y-auto pr-0.5">
+        <div className="max-h-39.5 flex-1 space-y-1 overflow-y-auto pr-0.5">
           {radioStations.map((st) => {
             const isSelected = radioActiveStation?.id === st.id;
             const isLive = isSelected && radioIsPlaying;
@@ -101,7 +101,7 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
                 className={`flex w-full items-center gap-1.5 rounded-xl px-1.5 py-1 text-left transition cursor-pointer ${
                   isSelected
                     ? "wdi-accent-soft wdi-accent-ring"
-                    : "bg-white/60 hover:bg-white/95 dark:bg-white/[0.045] dark:hover:bg-white/[0.1]"
+                    : "bg-white/60 hover:bg-white/95 dark:bg-white/[0.045] dark:hover:bg-white/10"
                 }`}
               >
                 <StationIcon
@@ -136,7 +136,7 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
                           animationDelay: `${d}s`,
                           backgroundColor: "#f43f5e",
                         }}
-                        className="wdi-eq-active h-2.5 w-[2px] rounded-full"
+                        className="wdi-eq-active h-2.5 w-0.5 rounded-full"
                       />
                     ))}
                   </span>

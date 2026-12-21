@@ -107,7 +107,7 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
               type="button"
               onClick={handleCopyList}
               title="Copia elenco negli appunti"
-              className="rounded-lg bg-black/[0.05] px-1.5 py-0.5 text-[8.5px] font-semibold opacity-80 transition hover:opacity-100 dark:bg-white/10 cursor-pointer"
+              className="rounded-lg bg-black/5 px-1.5 py-0.5 text-[8.5px] font-semibold opacity-80 transition hover:opacity-100 dark:bg-white/10 cursor-pointer"
             >
               {copiedList ? "Copiato!" : "Copia"}
             </button>
@@ -173,7 +173,7 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
                 className={`rounded px-1.5 py-0.2 text-[8px] font-bold transition cursor-pointer ${
                   active
                     ? "wdi-accent-solid"
-                    : "bg-black/[0.05] opacity-75 hover:opacity-100 dark:bg-white/10"
+                    : "bg-black/5 opacity-75 hover:opacity-100 dark:bg-white/10"
                 }`}
               >
                 {tf === "all" ? "Tutte" : TAG_META[tf].label}
@@ -193,7 +193,7 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
           </div>
         </div>
       ) : (
-        <div className="mt-1.5 max-h-[158px] flex-1 space-y-1 overflow-y-auto pr-0.5">
+        <div className="mt-1.5 max-h-39.5 flex-1 space-y-1 overflow-y-auto pr-0.5">
           {visibleItems.map((item) => {
             const itemTag: NoteTag = item.tag ?? "none";
             return (
@@ -202,7 +202,7 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
                 className={`group flex items-start justify-between gap-1.5 rounded-xl border px-2 py-1.5 transition ${
                   item.pinned
                     ? "wdi-accent-border-strong wdi-accent-soft"
-                    : "border-black/5 bg-black/[0.03] dark:border-white/10 dark:bg-white/[0.04]"
+                    : "border-black/5 bg-black/3 dark:border-white/10 dark:bg-white/4"
                 }`}
               >
                 <div
@@ -229,7 +229,7 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
 
                   <div className="min-w-0 flex-1">
                     <div
-                      className={`break-words text-[10px] font-medium leading-snug ${
+                      className={`wrap-break-word text-[10px] font-medium leading-snug ${
                         item.done ? "line-through opacity-50" : ""
                       }`}
                     >

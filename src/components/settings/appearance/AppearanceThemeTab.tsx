@@ -66,7 +66,7 @@ export const AppearanceThemeTab: React.FC<AppearanceThemeTabProps> = ({
               label: "Segui dispositivo",
               desc: `Windows (${osTheme === "dark" ? "Scuro" : "Chiaro"})`,
               previewClass:
-                "bg-gradient-to-r from-zinc-200 via-zinc-200 to-zinc-900 border-zinc-400 text-zinc-800",
+                "bg-linear-to-r from-zinc-200 via-zinc-200 to-zinc-900 border-zinc-400 text-zinc-800",
             },
           ] as const
         ).map((item) => {
@@ -78,7 +78,7 @@ export const AppearanceThemeTab: React.FC<AppearanceThemeTabProps> = ({
               onClick={() => updateAppearance({ themeMode: item.id })}
               className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition last:col-span-2 md:last:col-span-1 cursor-pointer ${
                 selected
-                  ? "border-sky-500 bg-sky-500/[0.06] ring-1 ring-sky-500"
+                  ? "border-sky-500 bg-sky-500/6 ring-1 ring-sky-500"
                   : "border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/60"
               }`}
             >

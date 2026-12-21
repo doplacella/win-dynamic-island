@@ -1892,7 +1892,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                         ? "wdi-chip-active bg-black/15 shadow-md ring-1 ring-current/40 cursor-grabbing transition-none dark:bg-white/20"
                         : isActive
                         ? "wdi-chip-active transition-transform duration-150 cursor-pointer scale-105"
-                        : "transition-transform duration-150 cursor-pointer hover:bg-black/[0.06] dark:hover:bg-white/10"
+                        : "transition-transform duration-150 cursor-pointer hover:bg-black/6 dark:hover:bg-white/10"
                     }`}
                 >
                   {!isDraggingThis && isActive && (

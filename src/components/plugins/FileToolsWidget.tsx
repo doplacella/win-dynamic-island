@@ -265,7 +265,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
         className={`flex flex-col rounded-2xl p-2.5 transition-colors ${
           isDragOver
             ? "wdi-accent-soft wdi-accent-ring-2"
-            : "bg-zinc-500/[0.06] dark:bg-white/[0.05]"
+            : "bg-zinc-500/6 dark:bg-white/5"
         }`}
       >
         {isDragOver && (
@@ -324,7 +324,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
       className={`flex flex-col rounded-2xl p-2.5 transition-colors ${
         isDragOver
           ? "wdi-accent-soft wdi-accent-ring-2"
-          : "bg-zinc-500/[0.06] dark:bg-white/[0.05]"
+          : "bg-zinc-500/6 dark:bg-white/5"
       }`}
     >
       {/* Intestazione con pulsante Indietro + icona grande del tool */}
@@ -334,7 +334,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
             type="button"
             onClick={() => onSelectTool(null)}
             title="Torna agli Strumenti File"
-            className="flex h-6 items-center gap-1 rounded-lg bg-black/[0.06] px-2 text-[9.5px] font-bold opacity-80 transition hover:bg-black/12 hover:opacity-100 dark:bg-white/10 dark:hover:bg-white/15 cursor-pointer"
+            className="flex h-6 items-center gap-1 rounded-lg bg-black/6 px-2 text-[9.5px] font-bold opacity-80 transition hover:bg-black/12 hover:opacity-100 dark:bg-white/10 dark:hover:bg-white/15 cursor-pointer"
           >
             <span>←</span>
           </button>
@@ -362,7 +362,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
             type="button"
             disabled={isBusy}
             onClick={onPickFiles}
-            className="rounded-lg bg-black/[0.07] px-2 py-1 text-[9.5px] font-bold transition hover:bg-black/15 disabled:opacity-40 dark:bg-white/12 dark:hover:bg-white/20 cursor-pointer"
+            className="rounded-lg bg-black/7 px-2 py-1 text-[9.5px] font-bold transition hover:bg-black/15 disabled:opacity-40 dark:bg-white/12 dark:hover:bg-white/20 cursor-pointer"
           >
             + File
           </button>
@@ -490,7 +490,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
                     if (result.outputDir) onOpenFolder(result.outputDir);
                   }}
                   title={`${outFp} · Trascina in Esplora Risorse/Desktop (drag nativo OLE) o clicca per aprire la cartella`}
-                  className="max-w-[130px] select-none truncate rounded bg-white/75 px-1.5 py-0.5 text-[8px] font-semibold text-emerald-900 ring-1 ring-emerald-600/20 hover:bg-white dark:bg-zinc-900/60 dark:text-emerald-200 dark:ring-emerald-400/25 cursor-grab active:cursor-grabbing"
+                  className="max-w-32.5 select-none truncate rounded bg-white/75 px-1.5 py-0.5 text-[8px] font-semibold text-emerald-900 ring-1 ring-emerald-600/20 hover:bg-white dark:bg-zinc-900/60 dark:text-emerald-200 dark:ring-emerald-400/25 cursor-grab active:cursor-grabbing"
                 >
                   {baseName(outFp)}
                 </button>
@@ -512,7 +512,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
           className={`mb-2 flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-3 py-3 text-center transition cursor-pointer ${
             isDragOver
               ? "wdi-accent-border-strong wdi-accent-soft"
-              : "border-black/15 bg-white/45 hover:bg-white/75 dark:border-white/15 dark:bg-white/[0.03] dark:hover:bg-white/[0.06]"
+              : "border-black/15 bg-white/45 hover:bg-white/75 dark:border-white/15 dark:bg-white/3 dark:hover:bg-white/6"
           }`}
         >
           {activeMeta && (
@@ -528,11 +528,11 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
           </div>
         </div>
       ) : (
-        <div className="mb-2 max-h-[82px] space-y-1 overflow-y-auto pr-0.5">
+        <div className="mb-2 max-h-20.5 space-y-1 overflow-y-auto pr-0.5">
           {filePaths.map((fp, idx) => (
             <div
               key={`${fp}-${idx}`}
-              className="flex items-center justify-between gap-1.5 rounded-lg border border-black/5 bg-white/70 px-2 py-1 text-[9.5px] dark:border-white/10 dark:bg-white/[0.04]"
+              className="flex items-center justify-between gap-1.5 rounded-lg border border-black/5 bg-white/70 px-2 py-1 text-[9.5px] dark:border-white/10 dark:bg-white/4"
             >
               <div className="min-w-0 flex-1 truncate">
                 <span className="font-semibold">{baseName(fp)}</span>
@@ -576,13 +576,13 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
 
       {/* CONTROLLI SPECIFICI PER TOOL */}
       {activeTool === "resize" && (
-        <div className="space-y-2 rounded-xl border border-black/8 bg-white/60 p-2 dark:border-white/10 dark:bg-white/[0.03]">
+        <div className="space-y-2 rounded-xl border border-black/8 bg-white/60 p-2 dark:border-white/10 dark:bg-white/3">
           {(resizePresets.length > 0 || onUpdatePrefs) && (
             <div className="flex flex-wrap items-center gap-1 border-b border-black/8 pb-1.5 dark:border-white/10">
               {resizePresets.map((p) => (
                 <div
                   key={p.id}
-                  className="flex items-center overflow-hidden rounded-md bg-black/[0.06] text-[8.5px] font-bold dark:bg-white/10"
+                  className="flex items-center overflow-hidden rounded-md bg-black/6 text-[8.5px] font-bold dark:bg-white/10"
                 >
                   <button
                     type="button"
@@ -678,7 +678,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
                   className={`rounded px-1.5 py-0.5 text-[8.5px] font-bold cursor-pointer ${
                     scalePct === v
                       ? "wdi-accent-solid"
-                      : "bg-black/[0.06] opacity-75 hover:opacity-100 dark:bg-white/10"
+                      : "bg-black/6 opacity-75 hover:opacity-100 dark:bg-white/10"
                   }`}
                 >
                   {v}%
@@ -728,7 +728,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
       )}
 
       {activeTool === "convert" && (
-        <div className="space-y-2 rounded-xl border border-black/8 bg-white/60 p-2 dark:border-white/10 dark:bg-white/[0.03]">
+        <div className="space-y-2 rounded-xl border border-black/8 bg-white/60 p-2 dark:border-white/10 dark:bg-white/3">
           <div className="grid grid-cols-4 gap-1.5">
             {(["jpg", "png", "webp", "bmp"] as const).map((fmt) => (
               <button
@@ -738,7 +738,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
                 className={`rounded-lg py-1.5 text-[10px] font-bold uppercase transition cursor-pointer ${
                   targetFormat === fmt
                     ? "wdi-accent-solid shadow-xs"
-                    : "bg-black/[0.06] opacity-75 hover:opacity-100 dark:bg-white/10"
+                    : "bg-black/6 opacity-75 hover:opacity-100 dark:bg-white/10"
                 }`}
               >
                 {fmt}
@@ -777,7 +777,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
       )}
 
       {activeTool === "img2pdf" && (
-        <div className="space-y-2 rounded-xl border border-black/8 bg-white/60 p-2 dark:border-white/10 dark:bg-white/[0.03]">
+        <div className="space-y-2 rounded-xl border border-black/8 bg-white/60 p-2 dark:border-white/10 dark:bg-white/3">
           <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
@@ -785,7 +785,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
               className={`rounded-lg py-1 text-[9.5px] font-bold cursor-pointer ${
                 pdfPageMode === "a4"
                   ? "wdi-accent-solid"
-                  : "bg-black/[0.06] opacity-75 dark:bg-white/10"
+                  : "bg-black/6 opacity-75 dark:bg-white/10"
               }`}
             >
               Foglio A4 (auto ruota)
@@ -796,7 +796,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
               className={`rounded-lg py-1 text-[9.5px] font-bold cursor-pointer ${
                 pdfPageMode === "fit"
                   ? "wdi-accent-solid"
-                  : "bg-black/[0.06] opacity-75 dark:bg-white/10"
+                  : "bg-black/6 opacity-75 dark:bg-white/10"
               }`}
             >
               Adatta all'immagine
@@ -832,7 +832,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
       )}
 
       {activeTool === "rename" && (
-        <div className="space-y-1.5 rounded-xl border border-black/8 bg-white/60 p-2 dark:border-white/10 dark:bg-white/[0.03]">
+        <div className="space-y-1.5 rounded-xl border border-black/8 bg-white/60 p-2 dark:border-white/10 dark:bg-white/3">
           <div className="grid grid-cols-2 gap-1.5">
             <input
               type="text"
@@ -923,7 +923,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
           </div>
 
           {renamePreviewList.length > 0 && (
-            <div className="rounded-lg bg-black/[0.04] px-2 py-1 text-[8.5px] space-y-0.5 dark:bg-white/[0.05]">
+            <div className="rounded-lg bg-black/4 px-2 py-1 text-[8.5px] space-y-0.5 dark:bg-white/5">
               {renamePreviewList.map((row, i) => (
                 <div key={i} className="truncate">
                   <span className="opacity-70">{row.oldName}</span>
@@ -948,7 +948,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
       )}
 
       {activeTool === "pdf" && (
-        <div className="space-y-2 rounded-xl border border-black/8 bg-white/60 p-2 dark:border-white/10 dark:bg-white/[0.03]">
+        <div className="space-y-2 rounded-xl border border-black/8 bg-white/60 p-2 dark:border-white/10 dark:bg-white/3">
           <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
@@ -956,7 +956,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
               className={`rounded-lg py-1 text-[9.5px] font-bold cursor-pointer ${
                 pdfSubMode === "merge"
                   ? "wdi-accent-solid"
-                  : "bg-black/[0.06] opacity-75 dark:bg-white/10"
+                  : "bg-black/6 opacity-75 dark:bg-white/10"
               }`}
             >
               Unisci PDF
@@ -967,7 +967,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
               className={`rounded-lg py-1 text-[9.5px] font-bold cursor-pointer ${
                 pdfSubMode === "extract"
                   ? "wdi-accent-solid"
-                  : "bg-black/[0.06] opacity-75 dark:bg-white/10"
+                  : "bg-black/6 opacity-75 dark:bg-white/10"
               }`}
             >
               Estrai pagine

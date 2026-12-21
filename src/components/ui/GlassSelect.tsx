@@ -204,8 +204,8 @@ export const GlassSelect: React.FC<GlassSelectProps> = ({
                       : isHighlighted
                       ? isDarkContext
                         ? "bg-white/10"
-                        : "bg-black/[0.06]"
-                      : "hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
+                        : "bg-black/6"
+                      : "hover:bg-black/5 dark:hover:bg-white/8"
                   }`}
                 >
                   <div className="min-w-0 flex-1">

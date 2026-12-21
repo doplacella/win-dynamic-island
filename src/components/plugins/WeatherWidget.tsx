@@ -185,7 +185,7 @@ const WeatherConditionBackdrop: React.FC<{
   if (condition === "clear" && isDay) {
     return (
       <div
-        className={`pointer-events-none absolute inset-0 overflow-hidden ${roundedClassName} bg-gradient-to-br from-sky-400/28 via-amber-300/22 to-orange-400/28 dark:from-sky-500/25 dark:via-amber-500/20 dark:to-orange-500/22`}
+        className={`pointer-events-none absolute inset-0 overflow-hidden ${roundedClassName} bg-linear-to-br from-sky-400/28 via-amber-300/22 to-orange-400/28 dark:from-sky-500/25 dark:via-amber-500/20 dark:to-orange-500/22`}
       >
         <motion.div
           animate={{ scale: [1, 1.16, 1], opacity: [0.55, 0.85, 0.55] }}
@@ -199,7 +199,7 @@ const WeatherConditionBackdrop: React.FC<{
   if (condition === "clear" && !isDay) {
     return (
       <div
-        className={`pointer-events-none absolute inset-0 overflow-hidden ${roundedClassName} bg-gradient-to-br from-indigo-950/82 via-slate-900/78 to-blue-950/82`}
+        className={`pointer-events-none absolute inset-0 overflow-hidden ${roundedClassName} bg-linear-to-br from-indigo-950/82 via-slate-900/78 to-blue-950/82`}
       >
         {[
           { top: "18%", left: "16%", delay: 0 },
@@ -230,8 +230,8 @@ const WeatherConditionBackdrop: React.FC<{
       <div
         className={`pointer-events-none absolute inset-0 overflow-hidden ${roundedClassName} ${
           condition === "storm"
-            ? "bg-gradient-to-br from-slate-800/60 via-purple-950/50 to-slate-900/65"
-            : "bg-gradient-to-br from-slate-500/28 via-sky-700/25 to-blue-900/30"
+            ? "bg-linear-to-br from-slate-800/60 via-purple-950/50 to-slate-900/65"
+            : "bg-linear-to-br from-slate-500/28 via-sky-700/25 to-blue-900/30"
         }`}
       >
         {[10, 26, 44, 62, 78, 90].map((leftPct, idx) => (
@@ -262,7 +262,7 @@ const WeatherConditionBackdrop: React.FC<{
   if (condition === "snow") {
     return (
       <div
-        className={`pointer-events-none absolute inset-0 overflow-hidden ${roundedClassName} bg-gradient-to-br from-sky-300/30 via-cyan-200/22 to-indigo-300/28 dark:from-sky-900/45 dark:via-cyan-900/35 dark:to-indigo-950/45`}
+        className={`pointer-events-none absolute inset-0 overflow-hidden ${roundedClassName} bg-linear-to-br from-sky-300/30 via-cyan-200/22 to-indigo-300/28 dark:from-sky-900/45 dark:via-cyan-900/35 dark:to-indigo-950/45`}
       >
         {[12, 30, 50, 68, 86].map((leftPct, idx) => (
           <motion.span
@@ -291,8 +291,8 @@ const WeatherConditionBackdrop: React.FC<{
     <div
       className={`pointer-events-none absolute inset-0 overflow-hidden ${roundedClassName} ${
         condition === "partly-cloudy" && isDay
-          ? "bg-gradient-to-br from-sky-400/26 via-slate-300/20 to-amber-300/22 dark:from-sky-900/40 dark:via-slate-800/45 dark:to-amber-900/22"
-          : "bg-gradient-to-br from-slate-400/25 via-zinc-400/20 to-slate-500/28 dark:from-slate-800/55 dark:via-zinc-800/50 dark:to-slate-900/60"
+          ? "bg-linear-to-br from-sky-400/26 via-slate-300/20 to-amber-300/22 dark:from-sky-900/40 dark:via-slate-800/45 dark:to-amber-900/22"
+          : "bg-linear-to-br from-slate-400/25 via-zinc-400/20 to-slate-500/28 dark:from-slate-800/55 dark:via-zinc-800/50 dark:to-slate-900/60"
       }`}
     >
       <motion.div
@@ -455,8 +455,8 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
   }`;
 
   const readabilityScrimClass = isNightClear
-    ? "pointer-events-none absolute inset-0 rounded-[20px] bg-gradient-to-b from-slate-950/10 via-slate-950/24 to-slate-950/42"
-    : "pointer-events-none absolute inset-0 rounded-[20px] bg-gradient-to-b from-white/14 via-white/24 to-white/38 dark:from-slate-950/10 dark:via-slate-950/24 dark:to-slate-950/42";
+    ? "pointer-events-none absolute inset-0 rounded-[20px] bg-linear-to-b from-slate-950/10 via-slate-950/24 to-slate-950/42"
+    : "pointer-events-none absolute inset-0 rounded-[20px] bg-linear-to-b from-white/14 via-white/24 to-white/38 dark:from-slate-950/10 dark:via-slate-950/24 dark:to-slate-950/42";
 
   const headerBar = (isSevenDays: boolean) => (
     <div className="relative z-10 flex items-center justify-between gap-2">
@@ -600,7 +600,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
                       idx === 0 ? "font-semibold" : ""
                     }`}
                   >
-                    <div className="flex w-[86px] shrink-0 items-baseline gap-1 truncate">
+                    <div className="flex w-21.5 shrink-0 items-baseline gap-1 truncate">
                       <span
                         className={`truncate ${
                           idx === 0 ? "font-extrabold" : "font-bold"
@@ -630,14 +630,14 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
                     </span>
 
                     <div
-                      className={`relative h-[4px] w-20 shrink-0 overflow-hidden rounded-full ${
+                      className={`relative h-1 w-20 shrink-0 overflow-hidden rounded-full ${
                         isNightClear
                           ? "bg-white/18"
                           : "bg-black/14 dark:bg-white/16"
                       }`}
                     >
                       <div
-                        className="absolute top-0 h-full rounded-full bg-gradient-to-r from-sky-400 via-amber-300 to-orange-500"
+                        className="absolute top-0 h-full rounded-full bg-linear-to-r from-sky-400 via-amber-300 to-orange-500"
                         style={{
                           left: `${startPct.toFixed(1)}%`,
                           width: `${widthPct.toFixed(1)}%`,
@@ -717,7 +717,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
               title={`Alba ${weather?.sunrise ?? "06:30"} · Tramonto ${weather?.sunset ?? "18:30"} (${sunArcGeometry.daylightText})`}
               className="flex flex-col items-center"
             >
-              <svg viewBox="0 0 84 30" className="h-[28px] w-[72px] overflow-visible">
+              <svg viewBox="0 0 84 30" className="h-7 w-18 overflow-visible">
                 <line
                   x1="6"
                   y1="24"
@@ -845,7 +845,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
                       idx === 0
                         ? isNightClear
                           ? "bg-white/14"
-                          : "bg-black/[0.07] dark:bg-white/[0.11]"
+                          : "bg-black/7 dark:bg-white/11"
                         : ""
                     }`}
                   >

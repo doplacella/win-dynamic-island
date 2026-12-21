@@ -59,7 +59,7 @@ export const MediaCompact: React.FC<MediaCompactProps> = ({ media }) => {
                 : { duration: 0.2 }
             }
             style={{ originY: 1 }}
-            className="wdi-accent-bg h-2.5 w-[2px] rounded-full"
+            className="wdi-accent-bg h-2.5 w-0.5 rounded-full"
           />
         ))}
       </div>

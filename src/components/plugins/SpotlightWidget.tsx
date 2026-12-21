@@ -594,7 +594,7 @@ export const SpotlightExpandedCard: React.FC<SpotlightExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col rounded-2xl bg-zinc-500/[0.06] p-2.5 dark:bg-white/[0.05]"
+      className="flex flex-col rounded-2xl bg-zinc-500/6 p-2.5 dark:bg-white/5"
     >
       <div className="flex items-center gap-2 rounded-xl border border-black/10 bg-white/85 px-2.5 py-1.5 shadow-2xs dark:border-white/15 dark:bg-zinc-900/90">
         <svg
@@ -639,7 +639,7 @@ export const SpotlightExpandedCard: React.FC<SpotlightExpandedCardProps> = ({
             className={`rounded-md px-1.5 py-0.2 font-mono text-[8.5px] font-bold transition cursor-pointer ${
               parsed.scope === pfx.slice(0, -1)
                 ? "wdi-accent-solid"
-                : "bg-black/[0.06] opacity-75 hover:opacity-100 dark:bg-white/10"
+                : "bg-black/6 opacity-75 hover:opacity-100 dark:bg-white/10"
             }`}
           >
             {pfx}
@@ -668,7 +668,7 @@ export const SpotlightExpandedCard: React.FC<SpotlightExpandedCardProps> = ({
                 className={`flex items-center justify-between gap-2 rounded-xl px-2 py-1.5 transition cursor-pointer ${
                   active
                     ? "wdi-accent-soft wdi-accent-ring"
-                    : "bg-white/55 hover:bg-black/5 dark:bg-white/[0.03] dark:hover:bg-white/10"
+                    : "bg-white/55 hover:bg-black/5 dark:bg-white/3 dark:hover:bg-white/10"
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0 flex-1">

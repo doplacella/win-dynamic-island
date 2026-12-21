@@ -125,7 +125,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
                 else stepCover(-1);
               }}
               style={{ perspective: "760px" }}
-              className="relative flex h-[108px] w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-black/[0.04] to-black/[0.11] dark:from-white/[0.03] dark:to-black/45"
+              className="relative flex h-27 w-full items-center justify-center overflow-hidden rounded-xl bg-linear-to-b from-black/4 to-black/11 dark:from-white/3 dark:to-black/45"
             >
               {/* Frecce laterali navigazione dischi */}
               {visibleItems.length > 1 && (
@@ -189,14 +189,14 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
                           })`
                         : `Seleziona ${item.fileName}`
                     }
-                    className={`absolute flex h-[84px] w-[134px] overflow-hidden rounded-lg border shadow-lg cursor-pointer select-none ${
+                    className={`absolute flex h-21 w-33.5 overflow-hidden rounded-lg border shadow-lg cursor-pointer select-none ${
                       isCenter
                         ? "wdi-accent-border-strong wdi-accent-ring-2 shadow-black/35"
                         : "border-white/25 shadow-black/25"
                     }`}
                   >
                     {/* Costina sinistra stile custodia CD */}
-                    <div className="h-full w-2 shrink-0 border-r border-white/20 bg-gradient-to-b from-zinc-200 via-zinc-400 to-zinc-300 dark:from-zinc-700 dark:via-zinc-900 dark:to-zinc-800" />
+                    <div className="h-full w-2 shrink-0 border-r border-white/20 bg-linear-to-b from-zinc-200 via-zinc-400 to-zinc-300 dark:from-zinc-700 dark:via-zinc-900 dark:to-zinc-800" />
 
                     {/* Copertina immagine screenshot */}
                     <div className="relative h-full flex-1 bg-zinc-900">
@@ -207,7 +207,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
                         className="h-full w-full object-cover"
                       />
                       {/* Riflesso lucido diagonale tipo custodia CD */}
-                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/10 to-white/25" />
+                      <div className="pointer-events-none absolute inset-0 bg-linear-to-tr from-transparent via-white/10 to-white/25" />
                     </div>
                   </motion.div>
                 );
@@ -284,7 +284,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
                       <button
                         type="button"
                         onClick={() => onSendToFileTools(currentItem.filePath)}
-                        className="flex-1 rounded-md bg-black/[0.06] px-1.5 py-0.5 text-[8px] font-bold opacity-85 transition hover:opacity-100 dark:bg-white/10 cursor-pointer"
+                        className="flex-1 rounded-md bg-black/6 px-1.5 py-0.5 text-[8px] font-bold opacity-85 transition hover:opacity-100 dark:bg-white/10 cursor-pointer"
                       >
                         → Strumenti
                       </button>
@@ -328,7 +328,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
             type="button"
             onClick={onCaptureNow}
             title="Avvia Strumento di cattura (Win + Shift + S)"
-            className="wdi-accent-border-strong wdi-accent-soft wdi-accent-soft-hover group col-span-2 flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition active:scale-[0.99] cursor-pointer"
+            className="wdi-accent-border-strong wdi-accent-soft wdi-accent-soft-hover group col-span-2 flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition active:scale-99 cursor-pointer"
           >
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl wdi-accent-solid shadow-sm transition-transform group-hover:scale-105">
               <svg
@@ -361,7 +361,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
             type="button"
             onClick={onOpenFolder}
             title="Apri cartella Screenshot"
-            className="wdi-accent-hover-border group flex flex-col items-center justify-center rounded-xl border border-black/8 bg-white/65 p-2.5 text-center transition hover:bg-white/95 active:scale-[0.98] dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.09] cursor-pointer"
+            className="wdi-accent-hover-border group flex flex-col items-center justify-center rounded-xl border border-black/8 bg-white/65 p-2.5 text-center transition hover:bg-white/95 active:scale-98 dark:border-white/10 dark:bg-white/4 dark:hover:bg-white/9 cursor-pointer"
           >
             <div className="wdi-accent-chip mb-1.5 flex h-10 w-10 items-center justify-center rounded-xl transition-transform group-hover:scale-105">
               <svg
@@ -389,7 +389,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
             type="button"
             onClick={onRefresh}
             title="Aggiorna raccolta"
-            className="wdi-accent-hover-border group flex flex-col items-center justify-center rounded-xl border border-black/8 bg-white/65 p-2.5 text-center transition hover:bg-white/95 active:scale-[0.98] dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.09] cursor-pointer"
+            className="wdi-accent-hover-border group flex flex-col items-center justify-center rounded-xl border border-black/8 bg-white/65 p-2.5 text-center transition hover:bg-white/95 active:scale-98 dark:border-white/10 dark:bg-white/4 dark:hover:bg-white/9 cursor-pointer"
           >
             <div className="wdi-accent-chip mb-1.5 flex h-10 w-10 items-center justify-center rounded-xl transition-transform group-hover:scale-105">
               <svg

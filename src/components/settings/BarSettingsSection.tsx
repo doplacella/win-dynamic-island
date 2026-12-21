@@ -98,9 +98,9 @@ export const BarSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = ({
                           : undefined
                       }
                       title={`${plugin.label} · Trascina per riordinare`}
-                      className={`group flex min-h-[42px] select-none touch-none items-center gap-2 rounded-xl border px-2 py-1.5 transition ${
+                      className={`group flex min-h-10.5 select-none touch-none items-center gap-2 rounded-xl border px-2 py-1.5 transition ${
                         isDragging
-                          ? "z-20 scale-[1.02] bg-white shadow-md dark:bg-zinc-800 cursor-grabbing"
+                          ? "z-20 scale-102 bg-white shadow-md dark:bg-zinc-800 cursor-grabbing"
                           : plugin.enabled
                           ? "border-zinc-200/90 bg-zinc-50/80 hover:border-zinc-300 hover:bg-white dark:border-zinc-800 dark:bg-zinc-950/60 dark:hover:border-zinc-700 dark:hover:bg-zinc-800/70 cursor-grab"
                           : "border-zinc-200/60 bg-zinc-100/50 hover:bg-zinc-100/80 dark:border-zinc-800/60 dark:bg-zinc-950/30 dark:hover:bg-zinc-900/50 cursor-grab"

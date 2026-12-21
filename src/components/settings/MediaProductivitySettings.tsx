@@ -98,7 +98,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                 <button
                   type="button"
                   onClick={() => handleSelectSection("pills")}
-                  className="shrink-0 rounded-lg bg-black/[0.06] px-2.5 py-1 text-[10.5px] font-semibold transition hover:bg-black/10 dark:bg-white/10 dark:hover:bg-white/15 cursor-pointer"
+                  className="shrink-0 rounded-lg bg-black/6 px-2.5 py-1 text-[10.5px] font-semibold transition hover:bg-black/10 dark:bg-white/10 dark:hover:bg-white/15 cursor-pointer"
                 >
                   Pillole →
                 </button>
@@ -396,7 +396,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                 <button
                   type="button"
                   onClick={() => handleSelectSection("pills")}
-                  className="shrink-0 rounded-lg bg-black/[0.06] px-2.5 py-1 text-[10.5px] font-semibold transition hover:bg-black/10 dark:bg-white/10 dark:hover:bg-white/15 cursor-pointer"
+                  className="shrink-0 rounded-lg bg-black/6 px-2.5 py-1 text-[10.5px] font-semibold transition hover:bg-black/10 dark:bg-white/10 dark:hover:bg-white/15 cursor-pointer"
                 >
                   Pillole →
                 </button>
@@ -880,7 +880,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                               onClick={() => toggleSingleSharedDrive(sd.id)}
                               className={`flex items-center justify-between gap-2.5 rounded-xl border px-3 py-2 transition cursor-pointer ${
                                 isChecked
-                                  ? "border-violet-500/35 bg-violet-500/[0.06] dark:bg-violet-400/[0.08]"
+                                  ? "border-violet-500/35 bg-violet-500/6 dark:bg-violet-400/8"
                                   : "border-zinc-200/80 bg-zinc-50/70 opacity-75 hover:opacity-100 dark:border-zinc-800 dark:bg-zinc-950/50"
                               }`}
                             >

@@ -120,7 +120,7 @@ export const DashboardSettingsSection: React.FC<{
                 onClick={() => updateDashboardPrefs({ activeProfile: item.id })}
                 className={`rounded-xl border p-2.5 text-left transition cursor-pointer ${
                   active
-                    ? "border-sky-500 bg-sky-500/[0.08] ring-1 ring-sky-500"
+                    ? "border-sky-500 bg-sky-500/8 ring-1 ring-sky-500"
                     : "border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/60"
                 }`}
               >

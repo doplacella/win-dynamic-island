@@ -538,11 +538,11 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
               </button>
             </div>
           ) : !contacts.hasContactsAccess ? (
-            <div className="my-auto flex flex-col items-center justify-center rounded-xl border border-dashed border-amber-500/40 bg-amber-500/[0.08] px-3 py-3.5 text-center">
+            <div className="my-auto flex flex-col items-center justify-center rounded-xl border border-dashed border-amber-500/40 bg-amber-500/8 px-3 py-3.5 text-center">
               <div className="text-[10px] font-bold text-amber-800 dark:text-amber-300">
                 Permesso Contatti richiesto
               </div>
-              <div className="mt-0.5 break-words text-[9px] leading-snug opacity-80">
+              <div className="mt-0.5 wrap-break-word text-[9px] leading-snug opacity-80">
                 {contacts.contactsError ||
                   "Ricollega Google e spunta la casella di lettura Contatti."}
               </div>
@@ -573,7 +573,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Cerca altri contatti..."
-                  className="w-full rounded-lg border border-black/10 bg-white/75 py-1 pl-6 pr-6 text-[9.5px] font-medium outline-none transition wdi-accent-border-focus/60 dark:border-white/10 dark:bg-white/[0.06]"
+                  className="w-full rounded-lg border border-black/10 bg-white/75 py-1 pl-6 pr-6 text-[9.5px] font-medium outline-none transition wdi-accent-border-focus dark:border-white/10 dark:bg-white/6"
                 />
                 {searchQuery && (
                   <button
@@ -603,7 +603,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                       className={`rounded px-1.5 py-0.2 text-[8px] font-bold transition cursor-pointer ${
                         channelFilter === f.id
                           ? "wdi-accent-solid"
-                          : "bg-black/[0.05] opacity-75 hover:opacity-100 dark:bg-white/10"
+                          : "bg-black/5 opacity-75 hover:opacity-100 dark:bg-white/10"
                       }`}
                     >
                       {f.label}
@@ -635,7 +635,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
 
               {contacts.contactsError && (
                 <div className="mt-1 flex items-start justify-between gap-1.5 rounded-md border border-amber-500/25 bg-amber-500/15 px-1.5 py-1 text-[8.5px] font-semibold leading-snug text-amber-900 dark:text-amber-200">
-                  <span className="min-w-0 flex-1 break-words">
+                  <span className="min-w-0 flex-1 wrap-break-word">
                     {contacts.contactsError}
                   </span>
                   <button
@@ -652,7 +652,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
 
               {/* Corpo: Risultati ricerca oppure Griglia icona Preferiti */}
               {isSearching ? (
-                <div className="mt-1.5 max-h-[146px] flex-1 space-y-1 overflow-y-auto pr-0.5">
+                <div className="mt-1.5 max-h-36.5 flex-1 space-y-1 overflow-y-auto pr-0.5">
                   {searchResults.length === 0 ? (
                     <div className="py-5 text-center text-[9.5px] opacity-60">
                       Nessun contatto trovato
@@ -665,7 +665,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                         <div
                           key={c.resourceName}
                           onClick={() => setSelectedContactId(c.resourceName)}
-                          className="wdi-accent-row-hover group flex items-center justify-between gap-1.5 rounded-xl border border-black/5 bg-white/70 px-1.5 py-1 transition dark:border-white/10 dark:bg-white/[0.04] cursor-pointer"
+                          className="wdi-accent-row-hover group flex items-center justify-between gap-1.5 rounded-xl border border-black/5 bg-white/70 px-1.5 py-1 transition dark:border-white/10 dark:bg-white/4 cursor-pointer"
                         >
                           <div className="flex items-center gap-1.5 min-w-0 flex-1">
                             <ContactAvatar
@@ -750,7 +750,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                 </div>
               ) : (
                 <div
-                  className={`mt-1.5 grid ${gridColsClass} max-h-[146px] gap-1.5 overflow-y-auto pr-0.5 content-start`}
+                  className={`mt-1.5 grid ${gridColsClass} max-h-36.5 gap-1.5 overflow-y-auto pr-0.5 content-start`}
                 >
                   {displayedFavorites.map((c) => {
                     const isDragging = draggingId === c.resourceName;
@@ -795,7 +795,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                             ? "wdi-accent-soft z-20 scale-105 border-transparent opacity-85 cursor-grabbing"
                             : isSelected
                             ? "wdi-accent-soft border-transparent cursor-pointer"
-                            : "border-black/5 bg-white/65 hover:bg-white/95 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.1] cursor-grab"
+                            : "border-black/5 bg-white/65 hover:bg-white/95 dark:border-white/10 dark:bg-white/4 dark:hover:bg-white/10 cursor-grab"
                         }`}
                       >
                         <ContactAvatar
@@ -867,7 +867,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                 <button
                   type="button"
                   onClick={() => onContactAction("tel", selectedContact.phone!)}
-                  className="rounded-lg border border-black/10 bg-black/[0.04] px-1.5 py-0.5 text-[8.5px] font-bold transition hover:bg-black/10 dark:border-white/15 dark:bg-white/[0.06] cursor-pointer"
+                  className="rounded-lg border border-black/10 bg-black/4 px-1.5 py-0.5 text-[8.5px] font-bold transition hover:bg-black/10 dark:border-white/15 dark:bg-white/6 cursor-pointer"
                 >
                   Tel
                 </button>
@@ -882,7 +882,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                     window.setTimeout(() => setCopiedContactVal(null), 1400);
                   }}
                   title="Copia numero o email negli appunti"
-                  className="rounded-lg border border-black/10 bg-black/[0.04] px-1.5 py-0.5 text-[8.5px] font-bold transition hover:bg-black/10 dark:border-white/15 dark:bg-white/[0.06] cursor-pointer"
+                  className="rounded-lg border border-black/10 bg-black/4 px-1.5 py-0.5 text-[8.5px] font-bold transition hover:bg-black/10 dark:border-white/15 dark:bg-white/6 cursor-pointer"
                 >
                   {copiedContactVal === selectedContact.resourceName ? "OK!" : "Copia"}
                 </button>
@@ -989,7 +989,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
               </div>
             </div>
           ) : (
-            <div className="mt-1.5 max-h-[178px] flex-1 space-y-1 overflow-y-auto pr-0.5">
+            <div className="mt-1.5 max-h-44.5 flex-1 space-y-1 overflow-y-auto pr-0.5">
               {visibleMessages.map((item) => (
                 <div
                   key={item.id}
@@ -998,7 +998,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                   className={`group flex items-start justify-between gap-1.5 rounded-xl border px-2 py-1.5 transition cursor-pointer ${
                     item.unread
                       ? "wdi-accent-border-strong wdi-accent-soft wdi-accent-soft-hover"
-                      : "wdi-accent-row-hover border-black/5 bg-white/65 dark:border-white/10 dark:bg-white/[0.04]"
+                      : "wdi-accent-row-hover border-black/5 bg-white/65 dark:border-white/10 dark:bg-white/4"
                   }`}
                 >
                   <div className="flex items-start gap-1.5 min-w-0 flex-1">
@@ -1018,13 +1018,13 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                           {item.sender}
                         </span>
                         {item.groupName && (
-                          <span className="truncate max-w-[70px] rounded wdi-accent-chip px-1 py-0.2 text-[7.5px] font-semibold">
+                          <span className="truncate max-w-17.5 rounded wdi-accent-chip px-1 py-0.2 text-[7.5px] font-semibold">
                             {item.groupName}
                           </span>
                         )}
                       </div>
 
-                      <div className="mt-0.5 line-clamp-2 break-words text-[9.5px] leading-snug opacity-80">
+                      <div className="mt-0.5 line-clamp-2 wrap-break-word text-[9.5px] leading-snug opacity-80">
                         {whatsappPrefs.showPreview
                           ? item.message
                           : "Nuovo messaggio (anteprima nascosta)"}

@@ -115,7 +115,7 @@ export const GlassSlider: React.FC<GlassSliderProps> = ({
   };
 
   const trackHeightClass =
-    size === "xs" ? "h-[4px]" : size === "md" ? "h-[7px]" : "h-[5.5px]";
+    size === "xs" ? "h-1" : size === "md" ? "h-[7px]" : "h-[5.5px]";
   const thumbSizeClass =
     size === "xs"
       ? "h-2.5 w-2.5"
@@ -151,7 +151,7 @@ export const GlassSlider: React.FC<GlassSliderProps> = ({
     >
       {/* Track di sfondo con leggero incavo interno */}
       <div
-        className={`relative w-full overflow-hidden rounded-full bg-black/[0.12] shadow-[inset_0_1px_1px_rgba(0,0,0,0.12)] dark:bg-white/[0.14] ${trackHeightClass}`}
+        className={`relative w-full overflow-hidden rounded-full bg-black/12 shadow-[inset_0_1px_1px_rgba(0,0,0,0.12)] dark:bg-white/14 ${trackHeightClass}`}
       >
         {/* Barra riempimento */}
         <div

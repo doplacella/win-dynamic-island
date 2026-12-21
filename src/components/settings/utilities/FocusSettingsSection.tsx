@@ -160,7 +160,7 @@ export const FocusSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
                 key={item.id}
                 className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 ${
                   item.pinned
-                    ? "border-yellow-500/40 bg-yellow-500/[0.06]"
+                    ? "border-yellow-500/40 bg-yellow-500/6"
                     : "border-zinc-200/80 bg-zinc-50/70 dark:border-zinc-800 dark:bg-zinc-950/50"
                 }`}
               >

@@ -83,7 +83,7 @@ export const BatteryExpandedCard: React.FC<BatteryExpandedCardProps> = ({
           <div className="flex items-center">
             <div className="h-4 w-9 overflow-hidden rounded border border-zinc-400/70 p-0.5 dark:border-white/30">
               <div
-                className={`h-full rounded-[2px] transition-all duration-500 ${barColor}`}
+                className={`h-full rounded-xs transition-all duration-500 ${barColor}`}
                 style={{ width: `${Math.min(100, Math.max(4, pct))}%` }}
               />
             </div>

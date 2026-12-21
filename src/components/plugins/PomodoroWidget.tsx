@@ -117,7 +117,7 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
       {activeTaskTitle && (
         <div
           title={activeTaskTitle}
-          className="mt-1.5 truncate rounded-lg bg-white/60 px-2 py-1 text-[9.5px] font-medium opacity-85 dark:bg-white/[0.05]"
+          className="mt-1.5 truncate rounded-lg bg-white/60 px-2 py-1 text-[9.5px] font-medium opacity-85 dark:bg-white/5"
         >
           Focus: <span className="font-semibold">{activeTaskTitle}</span>
         </div>

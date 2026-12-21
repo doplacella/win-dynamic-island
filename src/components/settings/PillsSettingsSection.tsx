@@ -209,7 +209,7 @@ export const PillsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
 
             if (!compactPrefs.enabled || enabledCount === 0) {
               return (
-                <div className="flex items-center justify-center rounded-b-[14px] rounded-t-[2px] bg-zinc-900 px-3 py-1.5 text-[10px] font-bold text-white shadow-sm dark:bg-zinc-800">
+                <div className="flex items-center justify-center rounded-b-[14px] rounded-t-xs bg-zinc-900 px-3 py-1.5 text-[10px] font-bold text-white shadow-sm dark:bg-zinc-800">
                   <span className="h-1.5 w-1.5 rounded-full bg-zinc-400" />
                 </div>
               );
@@ -218,7 +218,7 @@ export const PillsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
             if (compactPrefs.showPrivacyLeds) {
               const { left, right } = partitionUltraSidePills(activePreviewIds, false);
               return (
-                <div className="grid max-w-full grid-cols-[1fr_auto_1fr] items-center gap-1.5 rounded-b-[14px] rounded-t-[2px] bg-zinc-900 px-3 py-1.5 text-[10px] font-bold text-white shadow-sm dark:bg-zinc-800">
+                <div className="grid max-w-full grid-cols-[1fr_auto_1fr] items-center gap-1.5 rounded-b-[14px] rounded-t-xs bg-zinc-900 px-3 py-1.5 text-[10px] font-bold text-white shadow-sm dark:bg-zinc-800">
                   <div className="flex items-center justify-end gap-1.5">
                     {left.map(renderPreviewBadge)}
                   </div>
@@ -237,7 +237,7 @@ export const PillsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
             }
 
             return (
-              <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-b-[14px] rounded-t-[2px] bg-zinc-900 px-3 py-1.5 text-[10px] font-bold text-white shadow-sm dark:bg-zinc-800">
+              <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-b-[14px] rounded-t-xs bg-zinc-900 px-3 py-1.5 text-[10px] font-bold text-white shadow-sm dark:bg-zinc-800">
                 {activePreviewIds.map(renderPreviewBadge)}
               </div>
             );

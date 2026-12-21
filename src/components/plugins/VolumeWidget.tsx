@@ -269,11 +269,11 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
           <div className="mb-1 flex items-center justify-end text-[8.5px] font-bold uppercase tracking-wider opacity-60">
             <span>{sessions.length} app</span>
           </div>
-          <div className="max-h-[96px] space-y-1.5 overflow-y-auto pr-0.5">
+          <div className="max-h-24 space-y-1.5 overflow-y-auto pr-0.5">
             {sessions.map((app) => (
               <div
                 key={`${app.pid}-${app.name}`}
-                className="flex items-center gap-2 rounded-lg bg-white/55 px-2 py-1 dark:bg-white/[0.04]"
+                className="flex items-center gap-2 rounded-lg bg-white/55 px-2 py-1 dark:bg-white/4"
               >
                 <button
                   type="button"

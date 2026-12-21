@@ -208,7 +208,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
               })
             }
             title="Cambia profilo contesto (Lavoro / Personale)"
-            className="flex shrink-0 items-center gap-1 rounded-full bg-black/[0.06] px-2 py-0.5 text-[9.5px] font-bold transition hover:bg-black/10 dark:bg-white/[0.09] dark:hover:bg-white/[0.15] cursor-pointer"
+            className="flex shrink-0 items-center gap-1 rounded-full bg-black/6 px-2 py-0.5 text-[9.5px] font-bold transition hover:bg-black/10 dark:bg-white/9 dark:hover:bg-white/15 cursor-pointer"
           >
             <span
               style={{
@@ -306,7 +306,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
             <button
               type="button"
               onClick={() => onOpenPlugin("calendar")}
-              className="my-auto rounded-lg bg-black/[0.04] px-2 py-2 text-left text-[9.5px] opacity-70 transition hover:opacity-100 dark:bg-white/[0.05] cursor-pointer"
+              className="my-auto rounded-lg bg-black/4 px-2 py-2 text-left text-[9.5px] opacity-70 transition hover:opacity-100 dark:bg-white/5 cursor-pointer"
             >
               Collega Google Calendar per vedere i prossimi impegni.
             </button>
@@ -587,7 +587,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
               onClick={() => onRunSystemAction("settings_focus")}
               title="Apri impostazioni Non disturbare (Windows)"
               aria-label="Apri impostazioni Non disturbare"
-              className="flex h-6.5 w-6.5 items-center justify-center rounded-full bg-black/[0.06] opacity-80 transition hover:bg-black/12 hover:opacity-100 dark:bg-white/[0.08] dark:hover:bg-white/[0.15] cursor-pointer"
+              className="flex h-6.5 w-6.5 items-center justify-center rounded-full bg-black/6 opacity-80 transition hover:bg-black/12 hover:opacity-100 dark:bg-white/8 dark:hover:bg-white/15 cursor-pointer"
             >
               <svg
                 className="h-3.5 w-3.5"
@@ -612,7 +612,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
               className={`flex h-6.5 w-6.5 items-center justify-center rounded-full transition cursor-pointer ${
                 meetings.micMuted
                   ? "bg-rose-500/25 text-rose-600 ring-1 ring-rose-500/40 dark:text-rose-300"
-                  : "bg-black/[0.06] opacity-80 hover:bg-black/12 hover:opacity-100 dark:bg-white/[0.08] dark:hover:bg-white/[0.15]"
+                  : "bg-black/6 opacity-80 hover:bg-black/12 hover:opacity-100 dark:bg-white/8 dark:hover:bg-white/15"
               }`}
             >
               <svg
@@ -637,7 +637,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
               className={`flex h-6.5 w-6.5 items-center justify-center rounded-full transition disabled:opacity-35 cursor-pointer ${
                 quickActions.wifiEnabled
                   ? "wdi-accent-solid shadow-xs"
-                  : "bg-black/[0.06] opacity-80 hover:bg-black/12 hover:opacity-100 dark:bg-white/[0.08] dark:hover:bg-white/[0.15]"
+                  : "bg-black/6 opacity-80 hover:bg-black/12 hover:opacity-100 dark:bg-white/8 dark:hover:bg-white/15"
               }`}
             >
               <svg
@@ -667,7 +667,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
               className={`flex h-6.5 w-6.5 items-center justify-center rounded-full transition disabled:opacity-35 cursor-pointer ${
                 quickActions.bluetoothEnabled
                   ? "wdi-accent-solid shadow-xs"
-                  : "bg-black/[0.06] opacity-80 hover:bg-black/12 hover:opacity-100 dark:bg-white/[0.08] dark:hover:bg-white/[0.15]"
+                  : "bg-black/6 opacity-80 hover:bg-black/12 hover:opacity-100 dark:bg-white/8 dark:hover:bg-white/15"
               }`}
             >
               <svg
@@ -748,7 +748,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
                 onClick={onPomodoroReset}
                 title="Azzera timer"
                 aria-label="Azzera timer Pomodoro"
-                className="flex h-6 w-6 items-center justify-center rounded-full bg-black/[0.06] opacity-75 transition hover:bg-black/12 hover:opacity-100 dark:bg-white/[0.08] dark:hover:bg-white/[0.15] cursor-pointer"
+                className="flex h-6 w-6 items-center justify-center rounded-full bg-black/6 opacity-75 transition hover:bg-black/12 hover:opacity-100 dark:bg-white/8 dark:hover:bg-white/15 cursor-pointer"
               >
                 <svg
                   className="h-3 w-3"

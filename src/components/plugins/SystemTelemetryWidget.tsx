@@ -85,7 +85,7 @@ export const SystemTelemetryExpandedCard: React.FC<
   return (
     <div onClick={(e) => e.stopPropagation()} className="space-y-2">
       {/* Barra schede compatta con metriche live */}
-      <div className="grid grid-cols-3 gap-1 rounded-xl bg-black/[0.06] p-1 dark:bg-white/[0.08]">
+      <div className="grid grid-cols-3 gap-1 rounded-xl bg-black/6 p-1 dark:bg-white/8">
         {tabs.map((tab) => {
           const isSelected = activeTab === tab.id;
           return (

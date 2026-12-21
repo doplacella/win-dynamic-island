@@ -313,7 +313,7 @@ export const SpectrumCanvas: React.FC<SpectrumCanvasProps> = ({
     <canvas
       ref={canvasRef}
       aria-label="Spettro audio in tempo reale"
-      className="block h-[46px] w-full"
+      className="block h-11.5 w-full"
     />
   );
 };

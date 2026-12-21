@@ -587,7 +587,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
                         prev === chapter.id ? "" : chapter.id
                       )
                     }
-                    className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition hover:bg-black/[0.03] dark:hover:bg-white/[0.03] cursor-pointer"
+                    className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition hover:bg-black/3 dark:hover:bg-white/3 cursor-pointer"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">

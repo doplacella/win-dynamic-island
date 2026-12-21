@@ -104,7 +104,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
           </div>
         </div>
       ) : (
-        <div className="mt-1.5 max-h-[168px] flex-1 space-y-1 overflow-y-auto pr-0.5">
+        <div className="mt-1.5 max-h-42 flex-1 space-y-1 overflow-y-auto pr-0.5">
           {filteredItems.map((item) => {
             const isFeedback = feedbackId === item.id;
             const isImage = item.itemType === "image";
@@ -124,7 +124,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                     ? "border-emerald-500/60 bg-emerald-500/15"
                     : item.pinned
                     ? "wdi-accent-border-strong wdi-accent-soft wdi-accent-soft-hover"
-                    : "border-black/5 bg-black/[0.03] wdi-accent-row-hover dark:border-white/10 dark:bg-white/[0.04]"
+                    : "border-black/5 bg-black/3 wdi-accent-row-hover dark:border-white/10 dark:bg-white/4"
                 }`}
               >
                 <div className="min-w-0 flex-1">

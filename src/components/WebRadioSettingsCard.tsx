@@ -461,7 +461,7 @@ export const WebRadioSettingsCard: React.FC<WebRadioSettingsCardProps> = ({
       </div>
 
       {/* Elenco stazioni draggabili (Pointer Events) senza frecce su/giù */}
-      <div ref={listRef} className="max-h-[310px] space-y-1.5 overflow-y-auto pr-1">
+      <div ref={listRef} className="max-h-77.5 space-y-1.5 overflow-y-auto pr-1">
         {displayedStations.map((station) => {
           const isEditing = editingId === station.id;
           const isDragging = draggingStationId === station.id;
@@ -482,7 +482,7 @@ export const WebRadioSettingsCard: React.FC<WebRadioSettingsCardProps> = ({
               }
               className={`rounded-xl border transition ${
                 isDragging
-                  ? "relative z-20 scale-[1.01] bg-white shadow-md dark:bg-zinc-800"
+                  ? "relative z-20 scale-101 bg-white shadow-md dark:bg-zinc-800"
                   : "border-zinc-200/80 bg-zinc-50/70 dark:border-zinc-800 dark:bg-zinc-950/60"
               }`}
             >

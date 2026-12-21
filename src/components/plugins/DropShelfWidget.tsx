@@ -187,7 +187,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
         </div>
       ) : (
         <>
-          <div className="mt-1.5 max-h-[146px] flex-1 space-y-1 overflow-y-auto pr-0.5">
+          <div className="mt-1.5 max-h-36.5 flex-1 space-y-1 overflow-y-auto pr-0.5">
             {shelf.items.map((item) => {
               const badge = shelfBadgeStyle(item);
               return (
@@ -208,7 +208,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
                     onOpenItem(item.filePath);
                   }}
                   title={`${item.filePath}\nTrascina verso Esplora Risorse/Desktop (OLE) o clicca per aprire`}
-                  className="wdi-accent-row-hover group flex select-none items-center justify-between gap-1.5 rounded-xl border border-black/5 bg-white/70 px-2 py-1 transition dark:border-white/10 dark:bg-white/[0.04] cursor-grab active:cursor-grabbing"
+                  className="wdi-accent-row-hover group flex select-none items-center justify-between gap-1.5 rounded-xl border border-black/5 bg-white/70 px-2 py-1 transition dark:border-white/10 dark:bg-white/4 cursor-grab active:cursor-grabbing"
                 >
                   <div className="flex items-center gap-1.5 min-w-0 flex-1">
                     <span
@@ -234,7 +234,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
                         onCopyFilesToClipboard([item.filePath]);
                       }}
                       title="Copia questo file negli appunti (Ctrl+V)"
-                      className="rounded p-1 text-[8.5px] font-semibold opacity-0 transition hover:bg-black/10 group-hover:opacity-80 hover:!opacity-100 dark:hover:bg-white/15 cursor-pointer"
+                      className="rounded p-1 text-[8.5px] font-semibold opacity-0 transition hover:bg-black/10 group-hover:opacity-80 hover:opacity-100! dark:hover:bg-white/15 cursor-pointer"
                     >
                       Copia
                     </button>
@@ -245,7 +245,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
                         onRevealItem(item.filePath);
                       }}
                       title="Mostra in Esplora Risorse"
-                      className="rounded p-1 opacity-0 transition hover:bg-black/10 group-hover:opacity-80 hover:!opacity-100 dark:hover:bg-white/15 cursor-pointer"
+                      className="rounded p-1 opacity-0 transition hover:bg-black/10 group-hover:opacity-80 hover:opacity-100! dark:hover:bg-white/15 cursor-pointer"
                     >
                       <svg
                         className="h-3 w-3"

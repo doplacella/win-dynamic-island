@@ -40,7 +40,7 @@ const HardwareSparkline: React.FC<{
     <svg
       viewBox={`0 0 ${w} ${h}`}
       preserveAspectRatio="none"
-      className="mt-1.5 h-[18px] w-full overflow-visible"
+      className="mt-1.5 h-4.5 w-full overflow-visible"
     >
       <defs>
         <linearGradient id={`hwGrad-${uid}`} x1="0" y1="0" x2="0" y2="1">
@@ -432,7 +432,7 @@ export const SysMonExpandedCard: React.FC<{
                       type="button"
                       onClick={() => setConfirmPid(proc.pid)}
                       title={`Termina ${proc.name}`}
-                      className="shrink-0 rounded px-1 py-0.2 text-[8.5px] font-bold text-rose-600 opacity-0 transition hover:bg-rose-500/15 group-hover:opacity-85 hover:!opacity-100 dark:text-rose-400 cursor-pointer"
+                      className="shrink-0 rounded px-1 py-0.2 text-[8.5px] font-bold text-rose-600 opacity-0 transition hover:bg-rose-500/15 group-hover:opacity-85 hover:opacity-100! dark:text-rose-400 cursor-pointer"
                     >
                       Termina
                     </button>

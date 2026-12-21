@@ -102,13 +102,13 @@ export const AppearanceEffectsTab: React.FC<AppearanceEffectsTabProps> = ({
         </div>
 
         {nativeAcrylicOn && acrylicStatus && !acrylicStatus.supported && (
-          <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.08] px-2.5 py-1.5 text-[10.5px] opacity-90">
+          <div className="rounded-xl border border-amber-500/25 bg-amber-500/8 px-2.5 py-1.5 text-[10.5px] opacity-90">
             Modalità fallback attiva: {acrylicStatus.reason}.
           </div>
         )}
 
         {nativeAcrylicOn && !acrylicOpacityActive && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-500/25 bg-sky-500/[0.08] px-2.5 py-1.5 text-[10.5px]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-500/25 bg-sky-500/8 px-2.5 py-1.5 text-[10.5px]">
             <span className="min-w-0 flex-1 opacity-85">
               {curTransPct < 2
                 ? "Con trasparenza 0%–1% (quasi opaca) il riempimento copre la sfocatura reale: imposta 2%–95% (consigliato 25%–75%) per vederla."

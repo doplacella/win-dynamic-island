@@ -218,7 +218,7 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
             referrerPolicy="no-referrer"
             className="h-full w-full scale-125 object-cover opacity-22 blur-2xl saturate-125 transition-opacity duration-700 dark:opacity-26"
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-white/75 via-white/62 to-white/82 dark:from-zinc-950/76 dark:via-zinc-950/66 dark:to-zinc-950/84" />
+          <div className="absolute inset-0 bg-linear-to-b from-white/75 via-white/62 to-white/82 dark:from-zinc-950/76 dark:via-zinc-950/66 dark:to-zinc-950/84" />
         </div>
       )}
       {hasKaraokeTarget && (
@@ -251,7 +251,7 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
               !activeLyrics.instrumental && (
                 <div
                   title="Sincronizza la diretta radio: −1s / posizione / +1s (oppure clicca la strofa cantata)"
-                  className="flex items-center rounded-md bg-black/[0.05] px-0.5 py-0.2 text-[8px] font-bold tabular-nums dark:bg-white/[0.08]"
+                  className="flex items-center rounded-md bg-black/5 px-0.5 py-0.2 text-[8px] font-bold tabular-nums dark:bg-white/8"
                 >
                   <button
                     type="button"
@@ -285,7 +285,7 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
               !activeLyrics.instrumental && (
                 <div
                   title="Regola anticipo o ritardo del testo rispetto all'audio"
-                  className="flex items-center rounded-md bg-black/[0.05] px-0.5 py-0.2 text-[8px] font-bold tabular-nums dark:bg-white/[0.08]"
+                  className="flex items-center rounded-md bg-black/5 px-0.5 py-0.2 text-[8px] font-bold tabular-nums dark:bg-white/8"
                 >
                   <button
                     type="button"
@@ -330,7 +330,7 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
                 className={`rounded-md px-1.5 py-0.5 text-[8.5px] font-bold transition cursor-pointer ${
                   showManualSearch
                     ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950"
-                    : "bg-black/[0.05] opacity-75 hover:opacity-100 dark:bg-white/[0.08]"
+                    : "bg-black/5 opacity-75 hover:opacity-100 dark:bg-white/8"
                 }`}
               >
                 ✎
@@ -386,7 +386,7 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
             maskImage:
               "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.72) 18%, black 36%, black 64%, rgba(0,0,0,0.72) 82%, transparent 100%)",
           }}
-          className="relative z-10 flex h-[132px] w-full flex-col items-center justify-center overflow-hidden px-1 text-center select-none"
+          className="relative z-10 flex h-33 w-full flex-col items-center justify-center overflow-hidden px-1 text-center select-none"
         >
           {!hasKaraokeTarget ? (
             <span className="text-[10.5px] font-medium text-zinc-600 dark:text-zinc-300">

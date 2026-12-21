@@ -705,18 +705,18 @@ export const WeatherShaderCanvas: React.FC<WeatherShaderCanvasProps> = ({
 
   const fallbackGradientClass =
     condition === "clear" && isDay
-      ? "bg-gradient-to-br from-sky-400/28 via-amber-300/22 to-orange-400/28 dark:from-sky-500/25 dark:via-amber-500/20 dark:to-orange-500/22"
+      ? "bg-linear-to-br from-sky-400/28 via-amber-300/22 to-orange-400/28 dark:from-sky-500/25 dark:via-amber-500/20 dark:to-orange-500/22"
       : condition === "clear" && !isDay
-      ? "bg-gradient-to-br from-indigo-950/80 via-slate-900/75 to-blue-950/80"
+      ? "bg-linear-to-br from-indigo-950/80 via-slate-900/75 to-blue-950/80"
       : condition === "storm"
-      ? "bg-gradient-to-br from-slate-800/55 via-purple-950/45 to-slate-900/60"
+      ? "bg-linear-to-br from-slate-800/55 via-purple-950/45 to-slate-900/60"
       : condition === "rain"
-      ? "bg-gradient-to-br from-slate-500/28 via-sky-700/25 to-blue-900/30"
+      ? "bg-linear-to-br from-slate-500/28 via-sky-700/25 to-blue-900/30"
       : condition === "snow"
-      ? "bg-gradient-to-br from-sky-300/30 via-cyan-200/22 to-indigo-300/28 dark:from-sky-900/45 dark:via-cyan-900/35 dark:to-indigo-950/45"
+      ? "bg-linear-to-br from-sky-300/30 via-cyan-200/22 to-indigo-300/28 dark:from-sky-900/45 dark:via-cyan-900/35 dark:to-indigo-950/45"
       : condition === "partly-cloudy" && isDay
-      ? "bg-gradient-to-br from-sky-400/24 via-slate-300/22 to-amber-300/20 dark:from-sky-900/35 dark:via-slate-800/45 dark:to-amber-900/20"
-      : "bg-gradient-to-br from-slate-400/25 via-zinc-400/20 to-slate-500/28 dark:from-slate-800/55 dark:via-zinc-800/50 dark:to-slate-900/60";
+      ? "bg-linear-to-br from-sky-400/24 via-slate-300/22 to-amber-300/20 dark:from-sky-900/35 dark:via-slate-800/45 dark:to-amber-900/20"
+      : "bg-linear-to-br from-slate-400/25 via-zinc-400/20 to-slate-500/28 dark:from-slate-800/55 dark:via-zinc-800/50 dark:to-slate-900/60";
 
   return (
     <div

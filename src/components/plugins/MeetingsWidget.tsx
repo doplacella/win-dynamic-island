@@ -81,7 +81,7 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
               ? "border-rose-500/35 bg-rose-500/10"
               : meetings.micInUse
               ? "border-amber-500/40 bg-amber-500/12"
-              : "border-black/8 bg-white/65 dark:border-white/10 dark:bg-white/[0.04]"
+              : "border-black/8 bg-white/65 dark:border-white/10 dark:bg-white/4"
           }`}
         >
           <span
@@ -108,7 +108,7 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
           className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 ${
             meetings.cameraInUse
               ? "border-emerald-500/40 bg-emerald-500/12"
-              : "border-black/8 bg-white/65 dark:border-white/10 dark:bg-white/[0.04]"
+              : "border-black/8 bg-white/65 dark:border-white/10 dark:bg-white/4"
           }`}
         >
           <span

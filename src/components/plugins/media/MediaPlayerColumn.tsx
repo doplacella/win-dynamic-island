@@ -146,12 +146,12 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
               } ${
                 isPlayingLive && animationsEnabled
                   ? "wdi-cover-breathe"
-                  : "scale-[1.24]"
+                  : "scale-124"
               }`}
             />
           )}
           {/* Scrim calibrato per mantenere alta leggibilità di titoli e controlli su qualsiasi copertina */}
-          <div className="absolute inset-0 bg-gradient-to-b from-white/74 via-white/58 to-white/80 dark:from-zinc-950/70 dark:via-zinc-950/54 dark:to-zinc-950/78" />
+          <div className="absolute inset-0 bg-linear-to-b from-white/74 via-white/58 to-white/80 dark:from-zinc-950/70 dark:via-zinc-950/54 dark:to-zinc-950/78" />
         </div>
       ) : (
         !showingRadioInLeftCard &&
@@ -190,7 +190,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
               </span>
             </div>
           ) : media?.appName ? (
-            <span className="truncate max-w-[140px] rounded bg-black/[0.05] px-1.5 py-0.2 text-[8px] font-semibold opacity-70 dark:bg-white/[0.08]">
+            <span className="truncate max-w-35 rounded bg-black/5 px-1.5 py-0.2 text-[8px] font-semibold opacity-70 dark:bg-white/8">
               {media.appName}
             </span>
           ) : null}
@@ -211,7 +211,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
               src={media.thumbnail}
               alt={media.album || media.title}
               className={`h-16 w-16 rounded-2xl object-cover shadow-md ring-1 ring-black/10 transition-all duration-300 dark:ring-white/15 ${
-                media.isPlaying ? "scale-100" : "scale-[0.94] opacity-85"
+                media.isPlaying ? "scale-100" : "scale-94 opacity-85"
               }`}
             />
             {media.isPlaying && (
@@ -283,7 +283,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
               durationMs > 0 ? "cursor-pointer" : ""
             }`}
           >
-            <div className="relative h-[3px] w-full rounded-full bg-black/12 transition-[height] duration-150 group-hover:h-[6px] dark:bg-white/15">
+            <div className="relative h-[3px] w-full rounded-full bg-black/12 transition-[height] duration-150 group-hover:h-1.5 dark:bg-white/15">
               <div
                 className="h-full rounded-full transition-[width] duration-150"
                 style={{
@@ -341,7 +341,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
             aria-label={
               showingRadioInLeftCard ? "Stazione precedente" : "Riavvolgi"
             }
-            className={`flex shrink-0 items-center justify-center rounded-full bg-black/[0.05] text-zinc-800 transition hover:bg-black/12 disabled:opacity-30 dark:bg-white/[0.08] dark:text-zinc-100 dark:hover:bg-white/16 cursor-pointer ${
+            className={`flex shrink-0 items-center justify-center rounded-full bg-black/5 text-zinc-800 transition hover:bg-black/12 disabled:opacity-30 dark:bg-white/8 dark:text-zinc-100 dark:hover:bg-white/16 cursor-pointer ${
               showingRadioInLeftCard ? "h-9 w-9" : "h-10 w-10"
             }`}
           >
@@ -391,7 +391,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
                 </svg>
               ) : (
                 <svg
-                  className="h-6 w-6 translate-x-[1px]"
+                  className="h-6 w-6 translate-x-px"
                   fill="currentColor"
                   viewBox="0 0 24 24"
                 >
@@ -404,7 +404,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
               </svg>
             ) : (
               <svg
-                className="h-6 w-6 translate-x-[1px]"
+                className="h-6 w-6 translate-x-px"
                 fill="currentColor"
                 viewBox="0 0 24 24"
               >
@@ -445,7 +445,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
             aria-label={
               showingRadioInLeftCard ? "Stazione successiva" : "Avanti veloce"
             }
-            className={`flex shrink-0 items-center justify-center rounded-full bg-black/[0.05] text-zinc-800 transition hover:bg-black/12 disabled:opacity-30 dark:bg-white/[0.08] dark:text-zinc-100 dark:hover:bg-white/16 cursor-pointer ${
+            className={`flex shrink-0 items-center justify-center rounded-full bg-black/5 text-zinc-800 transition hover:bg-black/12 disabled:opacity-30 dark:bg-white/8 dark:text-zinc-100 dark:hover:bg-white/16 cursor-pointer ${
               showingRadioInLeftCard ? "h-9 w-9" : "h-10 w-10"
             }`}
           >
