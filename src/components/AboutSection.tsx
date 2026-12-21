@@ -82,7 +82,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     summary:
       "Controlla la riproduzione multimediale, visualizza i testi sincronizzati e regola l'audio per singola applicazione.",
     steps: [
-      "Media Control (SMTC) usa un pannello uniforme da 620px con selettore a pillola solo icone (Player | Radio) e apertura automatica sulla sorgente appena avviata: nella vista Player trovi il lettore SMTC (copertina 64px, controlli 48/56/48px, timeline piatta) affiancabile al palco Karaoke sincronizzato; nella vista Radio trovi la griglia delle stazioni italiane (MP3/AAC/OGG/HLS) senza controlli ridondanti: clicca una tile per avviare lo stream e clicca nuovamente la tile attiva per spegnerlo.",
+      "Media Control (SMTC) usa un pannello uniforme da 620px con indicatori inferiori pill-and-dot (Player | Radio) e apertura automatica sulla sorgente appena avviata: nella vista Player trovi il lettore SMTC (copertina 64px, controlli 48/56/48px, timeline piatta) affiancabile al palco Karaoke sincronizzato; nella vista Radio trovi la griglia delle stazioni italiane (MP3/AAC/OGG/HLS) senza controlli ridondanti: clicca una tile per avviare lo stream e clicca nuovamente la tile attiva per spegnerlo.",
       "In Impostazioni → Media Control scegli i lettori SMTC e le opzioni Karaoke; nella sezione dedicata Impostazioni → Radio gestisci stazioni, URL stream, ordine delle tile e icone TVITALIA.",
       "Controlli Volume offre lo spettro audio in tempo reale, il cambio rapido del dispositivo di uscita e lo slider indipendente per ogni applicazione con audio attivo.",
     ],

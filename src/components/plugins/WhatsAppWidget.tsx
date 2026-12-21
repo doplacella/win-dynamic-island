@@ -449,77 +449,22 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
       {/* SEZIONE DI SINISTRA: Contatti preferiti (Google Contacts) + Ricerca + Riordino drag-and-drop */}
       <div className="flex min-w-0 flex-col justify-between rounded-2xl border wdi-accent-card p-2.5">
         <div className="flex min-h-0 flex-1 flex-col">
-          {/* Intestazione */}
-          <div className="flex items-center justify-between gap-1.5">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <svg
-                role="img"
-                aria-label="Contatti preferiti"
-                className="wdi-accent-icon h-3.5 w-3.5 shrink-0"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-              >
-                <title>Contatti preferiti Google</title>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                <circle cx="9" cy="7" r="3.5" />
-                <path strokeLinecap="round" strokeLinejoin="round" d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.5a3.5 3.5 0 0 1 0 7" />
-              </svg>
-              {googleAuthenticated && favorites.length > 0 && (
-                <span className="shrink-0 rounded wdi-accent-chip px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums">
-                  {favorites.length}
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center gap-0.5 shrink-0">
-              {googleAuthenticated && (
-                <button
-                  type="button"
-                  onClick={onRefreshContacts}
-                  title="Sincronizza Google Contacts"
-                  className="rounded-full p-1 opacity-75 transition wdi-accent-row-hover hover:opacity-100 cursor-pointer"
-                >
-                  <svg
-                    className={`h-3 w-3 ${
-                      isRefreshingContacts ? "animate-spin wdi-accent-icon" : ""
-                    }`}
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0 0 19.95 13M18.36 5.64A9 9 0 0 0 4.05 11"
-                    />
-                  </svg>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={onOpenGoogleSettings}
-                title="Impostazioni Contatti & Google"
-                className="rounded-full p-1 opacity-70 transition wdi-accent-row-hover hover:opacity-100 cursor-pointer"
-              >
-                <svg
-                  className="h-3 w-3"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  viewBox="0 0 24 24"
-                >
-                  <circle cx="12" cy="12" r="3" />
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
-                  />
-                </svg>
-              </button>
-            </div>
+          {/* Intestazione minimale */}
+          <div className="flex min-h-5 items-center gap-1.5">
+            <svg
+              role="img"
+              aria-label="Contatti preferiti"
+              className="wdi-accent-icon h-3.5 w-3.5 shrink-0"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+            >
+              <title>Contatti preferiti Google</title>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="3.5" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.5a3.5 3.5 0 0 1 0 7" />
+            </svg>
           </div>
 
           {/* Contenuto: non autenticato / scope mancante / griglia preferiti + ricerca */}

@@ -198,79 +198,8 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="relative flex flex-col gap-2"
+      className="relative flex flex-col gap-1.5"
     >
-      {/* Switcher compatto solo icone: Player | Radio */}
-      <div className="flex items-center justify-center">
-        <div
-          role="tablist"
-          aria-label="Modalità Media"
-          className="inline-flex items-center gap-0.5 rounded-full border border-black/8 bg-black/6 p-0.5 dark:border-white/10 dark:bg-white/6"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeView === "player"}
-            aria-label="Player"
-            title="Player"
-            onClick={() => switchView("player")}
-            className={`flex h-7 w-11 items-center justify-center rounded-full transition cursor-pointer ${
-              activeView === "player"
-                ? "wdi-accent-solid shadow-xs"
-                : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white"
-            }`}
-          >
-            <svg
-              className="h-4 w-4"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M9 18V5l12-2v13"
-              />
-              <circle cx="6" cy="18" r="3" />
-              <circle cx="18" cy="16" r="3" />
-            </svg>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeView === "radio"}
-            aria-label="Radio"
-            title="Radio"
-            onClick={() => switchView("radio")}
-            className={`relative flex h-7 w-11 items-center justify-center rounded-full transition cursor-pointer ${
-              activeView === "radio"
-                ? "wdi-accent-solid shadow-xs"
-                : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white"
-            }`}
-          >
-            <svg
-              className="h-4 w-4"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5M19.1 4.9c3.9 3.9 3.9 10.3 0 14.2M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"
-              />
-              <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
-            </svg>
-            {isRadioLive && activeView !== "radio" && (
-              <span className="absolute right-2 top-1.5 h-1.5 w-1.5 animate-pulse rounded-full bg-rose-500" />
-            )}
-          </button>
-        </div>
-      </div>
-
       {activeView === "radio" ? (
         <WebRadioColumn
           radioStations={radioStations}
@@ -331,6 +260,43 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
           )}
         </div>
       )}
+
+      {/* Indicatori pill-and-dot inferiori: Player | Radio */}
+      <div
+        role="tablist"
+        aria-label="Modalità Media"
+        className="flex items-center justify-center gap-1 pt-0.5"
+      >
+        {(["player", "radio"] as const).map((view) => {
+          const isActive = activeView === view;
+          const isRadioDotLive = view === "radio" && isRadioLive && !isActive;
+          const label = view === "player" ? "Player" : "Radio";
+          return (
+            <button
+              key={view}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              aria-label={label}
+              title={label}
+              onClick={() => switchView(view)}
+              className="flex h-4 items-center justify-center px-0.5 cursor-pointer"
+            >
+              <span
+                className={`block h-1.5 rounded-full ${
+                  animationsEnabled ? "transition-all duration-200 ease-out" : ""
+                } ${
+                  isActive
+                    ? "w-6 wdi-accent-bg"
+                    : isRadioDotLive
+                    ? "w-1.5 animate-pulse bg-rose-500"
+                    : "w-1.5 bg-black/22 hover:bg-black/40 dark:bg-white/28 dark:hover:bg-white/50"
+                }`}
+              />
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 };

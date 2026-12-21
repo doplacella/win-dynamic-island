@@ -619,14 +619,21 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
       ref={rootRef}
       onWheel={handleWheel}
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col px-1.5 pb-1 pt-0.5"
+      className="flex flex-col px-1.5 pb-0 pt-0.5"
     >
-      {/* INTESTAZIONE MINIMALE: titolo, mese/anno, pillola Oggi e icone vista/ricerca */}
-      <div className="mb-3 flex items-center justify-between gap-2">
+      {/* INTESTAZIONE MINIMALE: titolo, pillola Oggi, mese/anno e icone vista/ricerca */}
+      <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <span className="text-[14px] font-bold tracking-tight text-zinc-950 dark:text-white">
             Calendario
           </span>
+          <button
+            type="button"
+            onClick={resetToToday}
+            className="shrink-0 rounded-full bg-black/8 px-2.5 py-0.5 text-[10.5px] font-semibold text-zinc-800 transition hover:bg-black/14 dark:bg-white/10 dark:text-zinc-100 dark:hover:bg-white/16 cursor-pointer"
+          >
+            Oggi
+          </button>
           <span className="relative inline-flex overflow-hidden align-middle">
             <AnimatePresence mode="wait" initial={false} custom={navDirection}>
               <motion.span
@@ -642,13 +649,6 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
               </motion.span>
             </AnimatePresence>
           </span>
-          <button
-            type="button"
-            onClick={resetToToday}
-            className="shrink-0 rounded-full bg-black/8 px-2.5 py-0.5 text-[10.5px] font-semibold text-zinc-800 transition hover:bg-black/14 dark:bg-white/10 dark:text-zinc-100 dark:hover:bg-white/16 cursor-pointer"
-          >
-            Oggi
-          </button>
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
@@ -816,7 +816,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
           {calendarView === "month" ? (
             <div className="flex items-stretch gap-2.5">
               {/* Rail verticale 3 mesi */}
-              <div className="flex w-9 shrink-0 flex-col items-center justify-center gap-3 pt-4">
+              <div className="flex w-9 shrink-0 flex-col items-center justify-center gap-2.5 pt-3">
                 {monthRail.map((m) => (
                   <button
                     key={`${m.label}-${m.num}`}
@@ -861,7 +861,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                   ))}
                 </div>
 
-                <div className="mt-2 min-h-57 overflow-hidden px-0.5 pt-0.5 pb-1.5">
+                <div className="mt-1.5 overflow-hidden px-0.5 pt-0.5 pb-1.5">
                   <AnimatePresence mode="wait" initial={false} custom={navDirection}>
                     <motion.div
                       key={periodKey}
@@ -870,7 +870,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
                       initial="enter"
                       animate="center"
                       exit="exit"
-                      className="grid grid-cols-7 gap-y-2 text-center"
+                      className="grid grid-cols-7 gap-y-1.5 text-center"
                     >
                       {monthDays.map((cell) => {
                         if (!cell.inMonth) {
@@ -1266,7 +1266,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
             )
           ) : displayedEvents.length === 0 ? (
             !showCreateForm && (
-              <div className="flex min-h-36 flex-col items-center justify-center gap-2 px-2 py-4 text-center">
+              <div className="flex min-h-32 flex-col items-center justify-center gap-2 px-2 py-3 text-center">
                 <div className="text-[11px] opacity-60">
                   {isSearching
                     ? "Nessun evento corrisponde alla ricerca."
@@ -1290,7 +1290,7 @@ export const CalendarExpandedCard: React.FC<CalendarExpandedCardProps> = ({
           ) : (
             <div
               className={`${
-                showCreateForm ? "max-h-22" : "max-h-54"
+                showCreateForm ? "max-h-22" : "max-h-46"
               } space-y-2 overflow-y-auto pr-0.5`}
             >
               {displayedEvents.map((ev) => {
