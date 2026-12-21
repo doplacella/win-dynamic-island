@@ -193,6 +193,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const [pinnedPlugin, setPinnedPlugin] = useState<PluginId | null>(
     initialOpenPlugin
   );
+  const pinnedPluginRef = useRef<PluginId | null>(initialOpenPlugin);
+  pinnedPluginRef.current = pinnedPlugin;
   const [liveActivityPlugin, setLiveActivityPlugin] = useState<PluginId | null>(
     null
   );
@@ -276,7 +278,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     );
 
   const activePlugin: PluginId | null =
-    hoveredPlugin ?? pinnedPlugin ?? liveActivityPlugin;
+    pinnedPlugin ?? hoveredPlugin ?? liveActivityPlugin;
 
   const {
     media,
@@ -392,8 +394,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       closeTimerRef.current = null;
     }
     if (isClipboardEnabledRef.current) {
+      setHoveredPlugin(null);
       setPinnedPlugin("clipboard");
-      setHoveredPlugin("clipboard");
     }
   }, []);
   const handleFileToolsDropped = useCallback(() => {
@@ -401,8 +403,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
     }
+    setHoveredPlugin(null);
     setPinnedPlugin("filetools");
-    setHoveredPlugin("filetools");
   }, []);
   const {
     shelf: dropShelf,
@@ -688,6 +690,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         setOverflowOpen(false);
         clearLiveActivityTimer();
         setLiveActivityPlugin(null);
+        setHoveredPlugin(null);
         setPinnedPlugin((prev) => (prev === target ? null : target));
       }
     }).then((fn) => {
@@ -918,9 +921,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     if (dragSessionRef.current?.activated) return;
     if (Date.now() < suppressHoverUntilRef.current) return;
     clearCloseTimer();
+    // Se un pannello è aperto e fissato, il passaggio del mouse sulle altre icone non deve chiuderlo né aprirle
+    if (pinnedPluginRef.current) return;
     clearLiveActivityTimer();
     setLiveActivityPlugin(null);
-    setPinnedPlugin((prev) => (prev && prev !== id ? null : prev));
     setHoveredPlugin(id);
   };
 
@@ -1112,6 +1116,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         refreshQuickActions();
         break;
       default:
+        setHoveredPlugin(null);
         setPinnedPlugin((prev) => (prev === pluginId ? null : pluginId));
         break;
     }
@@ -1623,6 +1628,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       className="relative flex h-screen w-screen items-start justify-center pt-0 m-0"
       onClick={() => {
         suppressHoverUntilRef.current = 0;
+        if (hoveredPlugin) setHoveredPlugin(null);
         if (pinnedPlugin) setPinnedPlugin(null);
         if (liveActivityPlugin) setLiveActivityPlugin(null);
         if (overflowOpen) setOverflowOpen(false);
@@ -1877,6 +1883,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     suppressHoverUntilRef.current = 0;
                     clearLiveActivityTimer();
                     setLiveActivityPlugin(null);
+                    setHoveredPlugin(null);
                     setPinnedPlugin((prev) =>
                       prev === plugin.id ? null : plugin.id
                     );
@@ -2069,6 +2076,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 setOverflowOpen(false);
                 clearLiveActivityTimer();
                 setLiveActivityPlugin(null);
+                setHoveredPlugin(null);
                 setPinnedPlugin(pluginId);
               }}
               iconData={{
@@ -2120,8 +2128,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 onOpenPlugin: (pluginId) => {
                   clearLiveActivityTimer();
                   setLiveActivityPlugin(null);
+                  setHoveredPlugin(null);
                   setPinnedPlugin(pluginId);
-                  setHoveredPlugin(pluginId);
                 },
                 onOpenUrl: openUrl,
                 onOpenSettings: openSettings,
@@ -2233,8 +2241,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 onOpenCalendar: () => {
                   clearLiveActivityTimer();
                   setLiveActivityPlugin(null);
+                  setHoveredPlugin(null);
                   setPinnedPlugin("calendar");
-                  setHoveredPlugin("calendar");
                 },
                 onToggleMicMute: toggleMicMute,
                 onSetMicVolume: setMicVolume,
@@ -2278,8 +2286,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 onOpenFolder: fileTools.openFolder,
                 onSendToShelf: (paths) => {
                   addPathsToDropShelf(paths);
+                  setHoveredPlugin(null);
                   setPinnedPlugin("clipboard");
-                  setHoveredPlugin("clipboard");
                 },
                 onRunResizeCompress: fileTools.runResizeCompress,
                 onRunConvertFormat: fileTools.runConvertFormat,
@@ -2317,13 +2325,13 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 onDeleteFile: deleteScreenshotFile,
                 onSendToShelf: (fp) => {
                   addPathsToDropShelf([fp]);
+                  setHoveredPlugin(null);
                   setPinnedPlugin("clipboard");
-                  setHoveredPlugin("clipboard");
                 },
                 onSendToFileTools: (fp) => {
                   fileTools.loadFilesFromExternal([fp]);
+                  setHoveredPlugin(null);
                   setPinnedPlugin("filetools");
-                  setHoveredPlugin("filetools");
                 },
                 onCopyToClipboard: copyScreenshotToClipboard,
               }}
@@ -2337,8 +2345,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 onClearClipboardHistory: () => clearClipboardHistory(false),
                 onSendClipboardToNotes: (text) => {
                   addNoteItem(text, true);
+                  setHoveredPlugin(null);
                   setPinnedPlugin("notes");
-                  setHoveredPlugin("notes");
                 },
                 onSendClipboardImageToShelf: (fp) => {
                   addPathsToDropShelf([fp]);
@@ -2358,8 +2366,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 onSendToFileTools: (paths) => {
                   if (paths.length > 0) {
                     fileTools.loadFilesFromExternal(paths);
+                    setHoveredPlugin(null);
                     setPinnedPlugin("filetools");
-                    setHoveredPlugin("filetools");
                   }
                 },
               }}
