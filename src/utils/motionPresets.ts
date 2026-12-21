@@ -43,7 +43,7 @@ export const MOTION_PRESETS: MotionPresetMeta[] = [
 
 export function getContainerTransition(
   enabled: boolean,
-  preset: MotionPreset
+  preset: MotionPreset,
 ): Transition {
   if (!enabled) {
     return { duration: 0 };
@@ -125,7 +125,7 @@ export function getPanelSwitchMotionProps(enabled: boolean) {
   }
 
   return {
-    initial: { opacity: 0, y: -4, scale: 0.99 },
+    initial: { opacity: 0, y: -4, scale: 1 },
     animate: { opacity: 1, y: 0, scale: 1 },
     exit: {
       opacity: 0,
@@ -141,7 +141,7 @@ export function getPanelSwitchMotionProps(enabled: boolean) {
 
 export function getUltraMorphTransition(
   enabled: boolean,
-  direction: "collapse" | "expand"
+  direction: "collapse" | "expand",
 ): Transition {
   if (!enabled) {
     return { duration: 0 };
