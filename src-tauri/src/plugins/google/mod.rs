@@ -18,6 +18,7 @@ use auth::{
     token_grants_shared_drives_scope,
 };
 use calendar::fetch_calendar_events;
+use chrono::Utc;
 use contacts::{fetch_google_contacts, set_contacts_error_state};
 use drive::fetch_drive_files;
 use gmail::fetch_gmail_unread_count;
@@ -26,7 +27,6 @@ use models::{
     GmailFetchError, GoogleContactItem, GooglePathsRef, GoogleUserProfile, StoredCalendarFilter,
     StoredDriveFilter, StoredTokens,
 };
-use chrono::Utc;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -65,7 +65,6 @@ pub struct GoogleState {
     contacts_dirty: Arc<AtomicBool>,
     refresh_notify: Arc<Notify>,
 }
-
 
 fn read_tokens_snapshot(tokens: &Arc<Mutex<Option<StoredTokens>>>) -> Option<StoredTokens> {
     tokens.lock().unwrap().clone()
@@ -277,7 +276,8 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                 "Permesso Contatti non concesso nell'accesso Google: premi Ricollega e spunta la casella Contatti."
                     .to_string(),
             );
-        } else if initial_contacts.last_sync_unix == 0 && initial_contacts.contacts_error.is_none() {
+        } else if initial_contacts.last_sync_unix == 0 && initial_contacts.contacts_error.is_none()
+        {
             initial_contacts.has_contacts_access = true;
         }
     }
@@ -302,7 +302,10 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
         if token_grants_drive_scope(t.granted_scopes.as_deref()) {
             None
         } else {
-            Some("Permesso Google Drive non concesso: premi Ricollega spuntando la casella Drive.".to_string())
+            Some(
+                "Permesso Google Drive non concesso: premi Ricollega spuntando la casella Drive."
+                    .to_string(),
+            )
         }
     });
     let initial_shared_drives_error = initial_tokens.as_ref().and_then(|t| {
@@ -430,7 +433,8 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                         let has_shared_drives_scope =
                             token_grants_shared_drives_scope(tok.granted_scopes.as_deref());
                         let cal_filter_snapshot = read_calendar_filter_snapshot(&cal_filter_clone);
-                        let missing_drive_outcome = || DriveFetchOutcome {
+                        let missing_drive_outcome = || {
+                            DriveFetchOutcome {
                             files: Vec::new(),
                             files_ok: true,
                             files_error: Some(
@@ -443,6 +447,7 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                                 "Permesso Google Drive non concesso nell'accesso Google: premi Ricollega spuntando la casella Drive."
                                     .to_string(),
                             ),
+                        }
                         };
                         let (events_res, files_res, gmail_res) = if paused {
                             let ev_opt = if live_cal {
@@ -490,7 +495,12 @@ pub fn init_google(app: &AppHandle) -> GoogleState {
                                         &access_token,
                                         &cal_filter_snapshot,
                                     ),
-                                    fetch_drive_files(&client, &access_token, &filter_snapshot, has_shared_drives_scope)
+                                    fetch_drive_files(
+                                        &client,
+                                        &access_token,
+                                        &filter_snapshot,
+                                        has_shared_drives_scope
+                                    )
                                 )
                             } else {
                                 (

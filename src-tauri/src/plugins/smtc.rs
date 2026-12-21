@@ -17,8 +17,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 use windows::core::PCWSTR;
 use windows::Media::Control::{
-    GlobalSystemMediaTransportControlsSession,
-    GlobalSystemMediaTransportControlsSessionManager,
+    GlobalSystemMediaTransportControlsSession, GlobalSystemMediaTransportControlsSessionManager,
     GlobalSystemMediaTransportControlsSessionMediaProperties,
     GlobalSystemMediaTransportControlsSessionPlaybackStatus,
 };
@@ -111,7 +110,10 @@ pub struct SmtcState {
 }
 
 fn to_wide_null(s: &str) -> Vec<u16> {
-    OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
+    OsStr::new(s)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect()
 }
 
 fn registry_app_path_exists(exe_name: &str) -> bool {
@@ -365,7 +367,9 @@ fn detect_installed_players() -> Vec<(String, String, String)> {
             "deezer",
             "Deezer",
             "Deezer.exe",
-            vec![format!(r"{local_app_data}\Programs\deezer-desktop\Deezer.exe")],
+            vec![format!(
+                r"{local_app_data}\Programs\deezer-desktop\Deezer.exe"
+            )],
         ),
         (
             "potplayer",
@@ -385,7 +389,8 @@ fn detect_installed_players() -> Vec<(String, String, String)> {
     ];
 
     for (id, name, reg_exe, paths) in candidates {
-        let exists = paths.iter().any(|p| Path::new(p).exists()) || registry_app_path_exists(reg_exe);
+        let exists =
+            paths.iter().any(|p| Path::new(p).exists()) || registry_app_path_exists(reg_exe);
         if exists && seen_ids.insert(id.to_string()) {
             found.push((
                 id.to_string(),
@@ -481,9 +486,11 @@ fn rebuild_detected_apps(
 
     let mut list: Vec<DetectedMediaApp> = apps_by_id.into_values().collect();
     list.sort_by(|a, b| {
-        b.is_active_session
-            .cmp(&a.is_active_session)
-            .then_with(|| a.display_name.to_lowercase().cmp(&b.display_name.to_lowercase()))
+        b.is_active_session.cmp(&a.is_active_session).then_with(|| {
+            a.display_name
+                .to_lowercase()
+                .cmp(&b.display_name.to_lowercase())
+        })
     });
     list
 }
@@ -556,7 +563,10 @@ fn pick_allowed_session(
         ) {
             None
         } else {
-            let p = sess.TryGetMediaPropertiesAsync().ok().and_then(|op| op.get().ok());
+            let p = sess
+                .TryGetMediaPropertiesAsync()
+                .ok()
+                .and_then(|op| op.get().ok());
             if let Some(ref mp) = p {
                 let title = mp.Title().map(|s| s.to_string()).unwrap_or_default();
                 let artist = mp.Artist().map(|s| s.to_string()).unwrap_or_default();
@@ -774,8 +784,7 @@ fn read_filtered_session(
     cached_track_key: &mut String,
     cached_thumbnail: &mut Option<String>,
 ) -> Option<MediaPayload> {
-    let (session, app_id, app_name, preloaded_props) =
-        pick_allowed_session(manager, allowed_map)?;
+    let (session, app_id, app_name, preloaded_props) = pick_allowed_session(manager, allowed_map)?;
 
     let playback_info = session.GetPlaybackInfo().ok()?;
     let status = playback_info.PlaybackStatus().ok()?;
@@ -791,7 +800,10 @@ fn read_filtered_session(
 
     let title = props.Title().map(|s| s.to_string()).unwrap_or_default();
     let artist = props.Artist().map(|s| s.to_string()).unwrap_or_default();
-    let album = props.AlbumTitle().map(|s| s.to_string()).unwrap_or_default();
+    let album = props
+        .AlbumTitle()
+        .map(|s| s.to_string())
+        .unwrap_or_default();
 
     if title.is_empty() && artist.is_empty() {
         return None;
@@ -946,13 +958,9 @@ pub fn retry_media_lyrics(
             .filter(|s| !s.is_empty())
             .unwrap_or(&p.artist);
 
-        state.lyrics.retry_track(
-            &track_key,
-            title_q,
-            artist_q,
-            &p.album,
-            p.duration_sec,
-        );
+        state
+            .lyrics
+            .retry_track(&track_key, title_q, artist_q, &p.album, p.duration_sec);
     }
 }
 

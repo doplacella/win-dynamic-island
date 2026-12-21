@@ -395,7 +395,8 @@ pub(super) struct DriveFetchOutcome {
     pub(super) shared_drives_ok: bool,
     pub(super) shared_drives_error: Option<String>,
 }
-pub(super) type CalendarFetchResult = Result<(Vec<CalendarEventItem>, Vec<CalendarListItem>, bool), String>;
+pub(super) type CalendarFetchResult =
+    Result<(Vec<CalendarEventItem>, Vec<CalendarListItem>, bool), String>;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]

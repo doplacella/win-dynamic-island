@@ -107,8 +107,8 @@ fn percent_encode_path(path: &str) -> String {
         .map(|seg| {
             let mut out = String::with_capacity(seg.len());
             for b in seg.bytes() {
-                let unreserved = b.is_ascii_alphanumeric()
-                    || matches!(b, b'-' | b'_' | b'.' | b'~');
+                let unreserved =
+                    b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~');
                 if unreserved {
                     out.push(b as char);
                 } else {
@@ -174,9 +174,8 @@ pub async fn sync_tvitalia_icons(app: AppHandle) -> Result<TvItaliaIconsCache, S
     }
 
     // 2. Scarica l'albero ricorsivo del repository
-    let tree_url = format!(
-        "https://api.github.com/repos/{TVITALIA_REPO}/git/trees/{branch}?recursive=1"
-    );
+    let tree_url =
+        format!("https://api.github.com/repos/{TVITALIA_REPO}/git/trees/{branch}?recursive=1");
     let resp = client
         .get(&tree_url)
         .header("Accept", "application/vnd.github+json")
@@ -187,7 +186,8 @@ pub async fn sync_tvitalia_icons(app: AppHandle) -> Result<TvItaliaIconsCache, S
     if !resp.status().is_success() {
         let status = resp.status();
         let err_msg = if status.as_u16() == 403 || status.as_u16() == 429 {
-            "Limite richieste GitHub API raggiunto temporaneamente. Riprova tra qualche minuto.".to_string()
+            "Limite richieste GitHub API raggiunto temporaneamente. Riprova tra qualche minuto."
+                .to_string()
         } else if status.as_u16() == 404 {
             format!("Repository {TVITALIA_REPO} non trovato o non pubblico (HTTP 404).")
         } else {
@@ -206,16 +206,10 @@ pub async fn sync_tvitalia_icons(app: AppHandle) -> Result<TvItaliaIconsCache, S
         .into_iter()
         .filter(|n| n.node_type == "blob" && is_supported_icon_file(&n.path))
         .map(|n| {
-            let file_name = n
-                .path
-                .rsplit('/')
-                .next()
-                .unwrap_or(&n.path)
-                .to_string();
+            let file_name = n.path.rsplit('/').next().unwrap_or(&n.path).to_string();
             let encoded = percent_encode_path(&n.path);
-            let raw_url = format!(
-                "https://raw.githubusercontent.com/{TVITALIA_REPO}/{branch}/{encoded}"
-            );
+            let raw_url =
+                format!("https://raw.githubusercontent.com/{TVITALIA_REPO}/{branch}/{encoded}");
             TvItaliaIconEntry {
                 name: file_name,
                 path: n.path,
@@ -556,9 +550,8 @@ pub async fn lookup_italian_radio_streams(
         }
     }
 
-    let list = catalog.ok_or_else(|| {
-        format!("Impossibile recuperare i flussi radio italiani ({last_err})")
-    })?;
+    let list = catalog
+        .ok_or_else(|| format!("Impossibile recuperare i flussi radio italiani ({last_err})"))?;
     let mirror = active_mirror.unwrap_or(mirrors[0]);
 
     let mut matches: Vec<RadioStreamMatch> = Vec::new();
@@ -575,7 +568,14 @@ pub async fn lookup_italian_radio_streams(
             .collect();
 
         let mut candidates: Vec<ScoredCandidateUrl> = Vec::new();
-        collect_candidate_urls(&list, &terms, &query.name, 90, &exclude_lower, &mut candidates);
+        collect_candidate_urls(
+            &list,
+            &terms,
+            &query.name,
+            90,
+            &exclude_lower,
+            &mut candidates,
+        );
 
         // Se nel catalogo top-500 mancano flussi diretti (o ce ne sono pochi), cerca miratamente per nome/alias
         if count_unique_urls(&candidates) < 3 {
@@ -620,11 +620,8 @@ pub async fn lookup_italian_radio_streams(
         }
 
         if let Some(first) = deduped.first() {
-            let fallback_urls: Vec<String> = deduped
-                .iter()
-                .skip(1)
-                .map(|c| c.url.clone())
-                .collect();
+            let fallback_urls: Vec<String> =
+                deduped.iter().skip(1).map(|c| c.url.clone()).collect();
             matches.push(RadioStreamMatch {
                 station_id: query.id,
                 name: first.name.clone(),
@@ -773,7 +770,21 @@ fn maybe_soft_title_case(raw: &str) -> String {
             if clean_len <= 3
                 && matches!(
                     word.to_ascii_uppercase().as_str(),
-                    "DJ" | "RMC" | "RDS" | "RTL" | "RAI" | "TV" | "FM" | "UK" | "USA" | "II" | "III" | "IV" | "OK" | "AC" | "DC" | "VIP"
+                    "DJ" | "RMC"
+                        | "RDS"
+                        | "RTL"
+                        | "RAI"
+                        | "TV"
+                        | "FM"
+                        | "UK"
+                        | "USA"
+                        | "II"
+                        | "III"
+                        | "IV"
+                        | "OK"
+                        | "AC"
+                        | "DC"
+                        | "VIP"
                 )
             {
                 return word.to_string();
@@ -966,10 +977,7 @@ pub async fn fetch_radio_now_playing(
 
     let (artist, title) = match found_raw.as_deref() {
         Some(raw) => match parse_radio_artist_and_title(raw, &station_name) {
-            Some((a, t)) => (
-                if a.is_empty() { None } else { Some(a) },
-                Some(t),
-            ),
+            Some((a, t)) => (if a.is_empty() { None } else { Some(a) }, Some(t)),
             None => (None, None),
         },
         None => (None, None),

@@ -174,7 +174,8 @@ pub fn spawn_cursor_hit_tester(
             let rel_y = (cursor.y - origin_y) as f64 / tf.scale_factor;
 
             let rect = *hit_box.lock().unwrap();
-            let is_left_button_down = unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 };
+            let is_left_button_down =
+                unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 };
             let pad_x = if is_left_button_down { 48.0 } else { 6.0 };
             let pad_y = if is_left_button_down { 36.0 } else { 6.0 };
             let effective_h = if is_left_button_down {

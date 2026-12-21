@@ -12,7 +12,8 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, State};
 
-pub(super) const PEOPLE_CONNECTIONS_URL: &str = "https://people.googleapis.com/v1/people/me/connections";
+pub(super) const PEOPLE_CONNECTIONS_URL: &str =
+    "https://people.googleapis.com/v1/people/me/connections";
 
 pub(super) fn format_contact_last_first(
     dnlf: Option<&str>,
@@ -182,7 +183,10 @@ pub(super) async fn fetch_google_contacts(
             .get(PEOPLE_CONNECTIONS_URL)
             .bearer_auth(access_token)
             .query(&[
-                ("personFields", "names,emailAddresses,phoneNumbers,photos,memberships"),
+                (
+                    "personFields",
+                    "names,emailAddresses,phoneNumbers,photos,memberships",
+                ),
                 ("pageSize", "1000"),
                 ("sortOrder", "LAST_NAME_ASCENDING"),
             ]);
@@ -190,10 +194,9 @@ pub(super) async fn fetch_google_contacts(
             req = req.query(&[("pageToken", pt.as_str())]);
         }
 
-        let resp = req
-            .send()
-            .await
-            .map_err(|e| ContactsFetchError::Other(format!("Errore connessione Google Contacts: {e}")))?;
+        let resp = req.send().await.map_err(|e| {
+            ContactsFetchError::Other(format!("Errore connessione Google Contacts: {e}"))
+        })?;
 
         if !resp.status().is_success() {
             let status = resp.status();
@@ -275,10 +278,9 @@ pub(super) async fn fetch_google_contacts(
             )));
         }
 
-        let parsed: PeopleConnectionsResponse = resp
-            .json()
-            .await
-            .map_err(|e| ContactsFetchError::Other(format!("Errore lettura contatti Google: {e}")))?;
+        let parsed: PeopleConnectionsResponse = resp.json().await.map_err(|e| {
+            ContactsFetchError::Other(format!("Errore lettura contatti Google: {e}"))
+        })?;
 
         if let Some(connections) = parsed.connections {
             let connections_len = connections.len();
@@ -371,21 +373,18 @@ pub(super) async fn fetch_google_contacts(
                         continue;
                     };
 
-                let photo_url = person
-                    .photos
-                    .as_ref()
-                    .and_then(|list| {
-                        list.iter().find_map(|p| {
-                            if p.default.unwrap_or(false) {
-                                return None;
-                            }
-                            p.url
-                                .as_deref()
-                                .map(str::trim)
-                                .filter(|u| u.starts_with("https://"))
-                                .map(ToString::to_string)
-                        })
-                    });
+                let photo_url = person.photos.as_ref().and_then(|list| {
+                    list.iter().find_map(|p| {
+                        if p.default.unwrap_or(false) {
+                            return None;
+                        }
+                        p.url
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|u| u.starts_with("https://"))
+                            .map(ToString::to_string)
+                    })
+                });
 
                 let is_starred = person
                     .memberships
@@ -401,7 +400,9 @@ pub(super) async fn fetch_google_contacts(
                                         .unwrap_or(false)
                                         || g.contact_group_resource_name
                                             .as_deref()
-                                            .map(|rn| rn.eq_ignore_ascii_case("contactGroups/starred"))
+                                            .map(|rn| {
+                                                rn.eq_ignore_ascii_case("contactGroups/starred")
+                                            })
                                             .unwrap_or(false)
                                 })
                                 .unwrap_or(false)
@@ -469,7 +470,12 @@ mod tests {
     #[test]
     fn formats_contact_names_last_first_with_fallbacks() {
         assert_eq!(
-            format_contact_last_first(Some("Rossi, Mario"), Some("Mario"), Some("Rossi"), "Mario Rossi"),
+            format_contact_last_first(
+                Some("Rossi, Mario"),
+                Some("Mario"),
+                Some("Rossi"),
+                "Mario Rossi"
+            ),
             "Rossi Mario"
         );
         assert_eq!(

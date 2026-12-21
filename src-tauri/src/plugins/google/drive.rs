@@ -15,11 +15,7 @@ const MAX_SHARED_DRIVE_PAGES: usize = 5;
 
 fn format_drive_api_error(context: &str, status: reqwest::StatusCode, body: &str) -> String {
     let parsed = parse_google_api_error(body);
-    let reason_up = parsed
-        .reason
-        .as_deref()
-        .unwrap_or("")
-        .to_ascii_uppercase();
+    let reason_up = parsed.reason.as_deref().unwrap_or("").to_ascii_uppercase();
     let low = body.to_lowercase();
 
     if status.as_u16() == 401 {
@@ -39,8 +35,7 @@ fn format_drive_api_error(context: &str, status: reqwest::StatusCode, body: &str
             || low.contains("drive api has not been used")
             || low.contains("drive.googleapis.com"))
     {
-        return "Google Drive API non attiva nel progetto Google Cloud configurato."
-            .to_string();
+        return "Google Drive API non attiva nel progetto Google Cloud configurato.".to_string();
     }
 
     match parsed.message {
