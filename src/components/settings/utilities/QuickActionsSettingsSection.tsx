@@ -28,7 +28,7 @@ export const QuickActionsSettingsSection: React.FC<{ ctx: SettingsSectionsContex
         <div>
           <h1 className="text-lg font-bold">Azioni Rapide & Connettività</h1>
           <p className="text-xs opacity-65">
-            Controlla Bluetooth, Wi-Fi, Modalità Aereo, spegnimento display, blocco PC, sospensione, riavvio e svuotamento del Cestino.
+            Controlla Bluetooth, Wi-Fi, Modalità Aereo, spegnimento display, blocco PC, sospensione, riavvio, Terminale e svuotamento del Cestino.
           </p>
         </div>
         <button
@@ -164,6 +164,7 @@ export const QuickActionsSettingsSection: React.FC<{ ctx: SettingsSectionsContex
                 { id: "recycle", label: "Svuota Cestino" },
                 { id: "sleep", label: "Sospendi" },
                 { id: "restart", label: "Riavvia" },
+                { id: "terminal", label: "Terminale" },
                 { id: "settings_sound", label: "Audio PC" },
                 { id: "settings_focus", label: "Non disturbare" },
               ] as const

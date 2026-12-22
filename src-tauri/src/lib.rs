@@ -149,9 +149,78 @@ static WIDGETS_PAUSED: AtomicBool = AtomicBool::new(false);
 static DROP_TO_FILETOOLS: AtomicBool = AtomicBool::new(false);
 
 const WM_ERASEBKGND_MSG: u32 = 0x0014;
+const WM_STYLECHANGING_MSG: u32 = 0x007C;
 const WM_NCPAINT_MSG: u32 = 0x0085;
 const WM_NCACTIVATE_MSG: u32 = 0x0086;
+const WM_DWMCOMPOSITIONCHANGED_MSG: u32 = 0x031E;
+const WM_DWMNCRENDERINGCHANGED_MSG: u32 = 0x031F;
 const WS_EX_FRAME_MASK: u32 = 0x0000_0001 | 0x0000_0100 | 0x0000_0200 | 0x0002_0000;
+
+const DWMWA_NCRENDERING_POLICY: u32 = 2;
+const DWMWA_TRANSITIONS_FORCEDISABLED: u32 = 3;
+const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+const DWMWA_BORDER_COLOR: u32 = 34;
+const DWMNCRP_DISABLED: i32 = 1;
+const DWMWCP_DONOTROUND: i32 = 1;
+const DWMWA_COLOR_NONE: u32 = 0xFFFF_FFFE;
+
+#[repr(C)]
+struct WinStyleStruct {
+    _style_old: u32,
+    style_new: u32,
+}
+
+#[link(name = "dwmapi")]
+extern "system" {
+    fn DwmSetWindowAttribute(
+        hwnd: *mut c_void,
+        dw_attribute: u32,
+        pv_attribute: *const c_void,
+        cb_attribute: u32,
+    ) -> i32;
+}
+
+fn frame_strip_style_mask() -> u32 {
+    (WS_CAPTION
+        | WS_THICKFRAME
+        | WS_MINIMIZEBOX
+        | WS_MAXIMIZEBOX
+        | WS_SYSMENU
+        | WS_BORDER
+        | WS_DLGFRAME)
+        .0
+}
+
+unsafe fn disable_dwm_nc_rendering(hwnd: HWND) {
+    let nc_disabled: i32 = DWMNCRP_DISABLED;
+    let _ = DwmSetWindowAttribute(
+        hwnd.0,
+        DWMWA_NCRENDERING_POLICY,
+        (&nc_disabled as *const i32).cast(),
+        std::mem::size_of::<i32>() as u32,
+    );
+    let no_transitions: i32 = 1;
+    let _ = DwmSetWindowAttribute(
+        hwnd.0,
+        DWMWA_TRANSITIONS_FORCEDISABLED,
+        (&no_transitions as *const i32).cast(),
+        std::mem::size_of::<i32>() as u32,
+    );
+    let no_round: i32 = DWMWCP_DONOTROUND;
+    let _ = DwmSetWindowAttribute(
+        hwnd.0,
+        DWMWA_WINDOW_CORNER_PREFERENCE,
+        (&no_round as *const i32).cast(),
+        std::mem::size_of::<i32>() as u32,
+    );
+    let no_border: u32 = DWMWA_COLOR_NONE;
+    let _ = DwmSetWindowAttribute(
+        hwnd.0,
+        DWMWA_BORDER_COLOR,
+        (&no_border as *const u32).cast(),
+        std::mem::size_of::<u32>() as u32,
+    );
+}
 
 #[tauri::command]
 fn set_active_drop_target(target: String) {
@@ -206,7 +275,24 @@ unsafe extern "system" fn top_dock_wndproc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    if msg == WM_NCCALCSIZE && wparam.0 != 0 {
+    if msg == WM_NCCALCSIZE {
+        return LRESULT(0);
+    }
+
+    // Impedisce a tao/Windows di reintrodurre bit di barra titolo o bordo su GWL_STYLE/GWL_EXSTYLE
+    if msg == WM_STYLECHANGING_MSG {
+        let style_ptr = lparam.0 as *mut WinStyleStruct;
+        if !style_ptr.is_null() {
+            let idx = wparam.0 as i32;
+            if idx == GWL_STYLE.0 {
+                let vis = (*style_ptr).style_new & WS_VISIBLE.0;
+                (*style_ptr).style_new = ((*style_ptr).style_new & !frame_strip_style_mask())
+                    | (WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS).0
+                    | vis;
+            } else if idx == GWL_EXSTYLE.0 {
+                (*style_ptr).style_new &= !WS_EX_FRAME_MASK;
+            }
+        }
         return LRESULT(0);
     }
 
@@ -219,6 +305,12 @@ unsafe extern "system" fn top_dock_wndproc(
     }
     if msg == WM_ERASEBKGND_MSG {
         return LRESULT(1);
+    }
+    if msg == WM_DWMCOMPOSITIONCHANGED_MSG
+        || (msg == WM_DWMNCRENDERINGCHANGED_MSG && wparam.0 != 0)
+    {
+        disable_dwm_nc_rendering(hwnd);
+        return LRESULT(0);
     }
 
     if msg == WM_WINDOWPOSCHANGING && LOCK_ACTIVE.load(Ordering::SeqCst) {
@@ -246,16 +338,8 @@ fn install_top_dock_hook(hwnd_raw: isize) {
     let hwnd = HWND(hwnd_raw as *mut c_void);
     unsafe {
         let current_style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
-        let strip_mask = (WS_CAPTION
-            | WS_THICKFRAME
-            | WS_MINIMIZEBOX
-            | WS_MAXIMIZEBOX
-            | WS_SYSMENU
-            | WS_BORDER
-            | WS_DLGFRAME)
-            .0;
         let current_visible = current_style & WS_VISIBLE.0;
-        let new_style = (current_style & !strip_mask)
+        let new_style = (current_style & !frame_strip_style_mask())
             | (WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS).0
             | current_visible;
 
@@ -279,6 +363,7 @@ fn install_top_dock_hook(hwnd_raw: isize) {
         }
 
         if frame_dirty {
+            disable_dwm_nc_rendering(hwnd);
             let _ = SetWindowPos(
                 hwnd,
                 HWND_TOPMOST,
@@ -1017,6 +1102,8 @@ pub fn run() {
                 .expect("Finestra 'main' non trovata");
 
             let state = app.state::<AppState>();
+            let _ = window.set_decorations(false);
+            let _ = window.set_shadow(false);
             let _ = window.set_zoom(initial_bar_zoom);
             let _ = apply_monitor_layout(&window, &state, preferred_id.as_deref());
 

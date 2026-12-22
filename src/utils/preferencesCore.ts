@@ -220,6 +220,7 @@ export const DEFAULT_QUICKACTIONS_PREFS: QuickActionsPreferences = {
     "recycle",
     "sleep",
     "restart",
+    "terminal",
   ],
 };
 

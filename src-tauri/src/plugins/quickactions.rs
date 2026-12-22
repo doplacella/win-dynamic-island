@@ -495,20 +495,13 @@ pub fn trigger_quick_system_action(action: String) -> Result<(), String> {
                 .map_err(|e| format!("Errore riavvio sistema: {e}"))?;
             Ok(())
         }
-        "settings_network" => {
-            let wide = w!("ms-settings:network");
-            unsafe {
-                windows::Win32::UI::Shell::ShellExecuteW(
-                    None,
-                    w!("open"),
-                    wide,
-                    None,
-                    None,
-                    windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL,
-                );
-            }
-            Ok(())
-        }
+        "terminal" => match Command::new("wt.exe").spawn() {
+            Ok(_) => Ok(()),
+            Err(_) => Command::new("powershell.exe")
+                .spawn()
+                .map(|_| ())
+                .map_err(|e| format!("Impossibile avviare il Terminale: {e}")),
+        },
         "settings_sound" => {
             let wide = w!("ms-settings:sound");
             unsafe {

@@ -381,8 +381,11 @@ export interface DailyForecastItem {
   conditionLabel: string;
 }
 
+export type WeatherLocationSource = "windows" | "ip" | "manual";
+
 export interface WeatherPayload {
   city: string;
+  locationSource?: WeatherLocationSource;
   tempC: number;
   apparentTempC: number;
   minTempC: number;
@@ -659,6 +662,7 @@ export type QuickActionTileId =
   | "recycle"
   | "sleep"
   | "restart"
+  | "terminal"
   | "settings_sound"
   | "settings_focus";
 

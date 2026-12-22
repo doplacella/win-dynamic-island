@@ -10,6 +10,7 @@ const DEFAULT_ENABLED_TILES: QuickActionTileId[] = [
   "recycle",
   "sleep",
   "restart",
+  "terminal",
 ];
 
 interface QuickActionsExpandedCardProps {
@@ -51,16 +52,6 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
       onClick={(e) => e.stopPropagation()}
       className="flex flex-col justify-between rounded-2xl wdi-accent-card border p-2.5"
     >
-      <div className="mb-1.5 flex items-center justify-end">
-        <button
-          type="button"
-          onClick={() => onRunSystemAction("settings_network")}
-          className="text-[8.5px] font-semibold opacity-70 hover:opacity-100 hover:underline cursor-pointer"
-        >
-          Rete Windows ↗
-        </button>
-      </div>
-
       <div className="grid grid-cols-3 gap-1.5">
         {isVisible("bluetooth") && (
           <button
@@ -335,6 +326,34 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
             <div className="mt-1.5">
               <div className="text-[10px] font-bold leading-tight">Riavvia</div>
               <div className="text-[8.5px] opacity-65">Riavvio Windows</div>
+            </div>
+          </button>
+        )}
+
+        {isVisible("terminal") && (
+          <button
+            type="button"
+            onClick={() => onRunSystemAction("terminal")}
+            title="Apri Windows Terminal (fallback PowerShell)"
+            className="flex flex-col items-start justify-between rounded-xl border border-black/8 bg-white/65 p-2 text-left transition wdi-accent-row-hover dark:border-white/10 dark:bg-white/4 cursor-pointer"
+          >
+            <svg
+              className="h-4 w-4 wdi-accent-icon"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+            >
+              <rect x="2" y="4" width="20" height="16" rx="2.5" />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="m7 9 3 3-3 3M13 15h4"
+              />
+            </svg>
+            <div className="mt-1.5">
+              <div className="text-[10px] font-bold leading-tight">Terminale</div>
+              <div className="text-[8.5px] opacity-65">Windows Terminal</div>
             </div>
           </button>
         )}
