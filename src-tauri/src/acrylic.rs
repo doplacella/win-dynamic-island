@@ -732,11 +732,10 @@ mod win {
             return false;
         }
 
-        let Ok(path_geom): windows::core::Result<ID2D1PathGeometry> =
-            pipe.d2d_factory.CreatePathGeometry()
-        else {
+        let Ok(path_geom_1) = pipe.d2d_factory.CreatePathGeometry() else {
             return false;
         };
+        let path_geom: &ID2D1PathGeometry = &path_geom_1;
         let Ok(sink): windows::core::Result<ID2D1GeometrySink> = path_geom.Open() else {
             return false;
         };
@@ -786,7 +785,7 @@ mod win {
             None,
         ) {
             Ok(white_brush) => {
-                dc.FillGeometry(&path_geom, &white_brush, None::<&ID2D1Brush>);
+                dc.FillGeometry(path_geom, &white_brush, None::<&ID2D1Brush>);
                 true
             }
             Err(_) => false,
