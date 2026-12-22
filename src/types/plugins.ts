@@ -189,6 +189,7 @@ export interface WebRadioStation {
   shortCode: string;
   accentHex: string;
   streamUrl: string;
+  fallbackUrls?: string[];
   iconUrl: string | null;
   enabled: boolean;
   aliases: string[];

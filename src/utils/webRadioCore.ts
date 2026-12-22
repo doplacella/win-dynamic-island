@@ -250,19 +250,28 @@ export function mergeWebRadioPrefs(
     if (!s || typeof s.id !== "string" || !s.id || seenIds.has(s.id)) continue;
     seenIds.add(s.id);
     const def = defaultById.get(s.id);
-    merged.push(
-      def
-        ? {
-            ...def,
-            ...s,
-            aliases: def.aliases,
-          }
-        : {
-            ...s,
-            aliases: Array.isArray(s.aliases) ? s.aliases : [],
-            isCustom: true,
-          }
-    );
+    const cleanedFallbacks = Array.isArray(s.fallbackUrls)
+      ? sanitizeFallbackUrls(s.fallbackUrls)
+      : def?.fallbackUrls
+      ? sanitizeFallbackUrls(def.fallbackUrls)
+      : [];
+    const baseEntry: WebRadioStation = def
+      ? {
+          ...def,
+          ...s,
+          aliases: def.aliases,
+        }
+      : {
+          ...s,
+          aliases: Array.isArray(s.aliases) ? s.aliases : [],
+          isCustom: true,
+        };
+    if (cleanedFallbacks.length > 0) {
+      baseEntry.fallbackUrls = cleanedFallbacks;
+    } else {
+      delete baseEntry.fallbackUrls;
+    }
+    merged.push(baseEntry);
   }
   // Aggiungi eventuali nuove stazioni di default non ancora salvate
   for (const def of defaults) {
@@ -429,15 +438,143 @@ export function formatCatalogCacheAge(
  * impostati manualmente (`isCustomStream`). In modalità `onlyMissing` compila solo
  * gli slot con `streamUrl` vuoto.
  */
+export function isLoopbackStreamUrl(url: string): boolean {
+  return /^https?:\/\/(127\.0\.0\.1|localhost|\[\:\:1\])(?:\:|\/|$)/i.test(
+    url.trim()
+  );
+}
+
+export function isHttpsStreamUrl(url: string): boolean {
+  const clean = url.trim();
+  return /^https:\/\//i.test(clean) && !isLoopbackStreamUrl(clean);
+}
+
+export function sanitizeFallbackUrls(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== "string") continue;
+    const clean = entry.trim();
+    if (!clean || isLoopbackStreamUrl(clean)) continue;
+    if (!/^https?:\/\//i.test(clean)) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out;
+}
+
+/**
+ * Filtra rigorosamente i candidati provenienti dalle API Radio-Browser:
+ * mantiene solo URL `https://` non di loopback, deduplicati case-insensitive.
+ */
+export function filterHttpsRadioBrowserUrls(
+  urls: readonly (string | null | undefined)[]
+): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of urls) {
+    if (typeof raw !== "string") continue;
+    const clean = raw.trim();
+    if (!clean || !isHttpsStreamUrl(clean)) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out;
+}
+
+/**
+ * Costruisce la coda deterministica di failover waterfall:
+ * 1. `primaryUrl` (se non vuoto e non escluso)
+ * 2. `staticFallbacks` (`station.fallbackUrls`)
+ * 3. `radioBrowserUrls` (filtrati rigorosamente a solo `https://`)
+ */
+export function buildWaterfallCandidateQueue(
+  primaryUrl: string,
+  staticFallbacks: readonly string[] = [],
+  radioBrowserUrls: readonly string[] = [],
+  excludeUrls: Iterable<string> = []
+): string[] {
+  const excluded = new Set<string>();
+  for (const u of excludeUrls) {
+    const clean = u.trim().toLowerCase();
+    if (clean) excluded.add(clean);
+  }
+
+  const seen = new Set<string>();
+  const queue: string[] = [];
+  const pushUnique = (raw: string) => {
+    const clean = raw.trim();
+    if (!clean || isLoopbackStreamUrl(clean)) return;
+    if (!/^https?:\/\//i.test(clean)) return;
+    const key = clean.toLowerCase();
+    if (excluded.has(key) || seen.has(key)) return;
+    seen.add(key);
+    queue.push(clean);
+  };
+
+  if (primaryUrl) {
+    pushUnique(primaryUrl);
+  }
+  for (const u of sanitizeFallbackUrls(staticFallbacks)) {
+    pushUnique(u);
+  }
+  for (const u of filterHttpsRadioBrowserUrls(radioBrowserUrls)) {
+    pushUnique(u);
+  }
+  return queue;
+}
+
+/**
+ * Accoda in fondo alla coda waterfall solo nuovi URL `https://` da Radio-Browser
+ * non ancora presenti in coda né già tentati.
+ */
+export function enqueueHttpsFallbackUrls(
+  existingQueue: readonly string[],
+  incomingRadioBrowserUrls: readonly (string | null | undefined)[],
+  triedUrls: Iterable<string> = []
+): { nextQueue: string[]; addedCount: number } {
+  const blocked = new Set<string>();
+  const nextQueue: string[] = [];
+  for (const u of existingQueue) {
+    const clean = u.trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (!blocked.has(key)) {
+      blocked.add(key);
+      nextQueue.push(clean);
+    }
+  }
+  for (const u of triedUrls) {
+    const clean = u.trim().toLowerCase();
+    if (clean) blocked.add(clean);
+  }
+
+  let addedCount = 0;
+  for (const candidate of filterHttpsRadioBrowserUrls(incomingRadioBrowserUrls)) {
+    const key = candidate.toLowerCase();
+    if (blocked.has(key)) continue;
+    blocked.add(key);
+    nextQueue.push(candidate);
+    addedCount += 1;
+  }
+  return { nextQueue, addedCount };
+}
+
 export function mergeBackgroundRadioUrls(
   stations: readonly WebRadioStation[],
   matches: ReadonlyArray<{ stationId: string; urlResolved: string }>,
-  onlyMissing: boolean
+  onlyMissing: boolean,
+  httpsOnly = false
 ): { updated: WebRadioStation[]; updatedCount: number; skippedCustomCount: number } {
   const byId = new Map<string, string>();
   for (const m of matches) {
     const clean = (m.urlResolved ?? "").trim();
-    if (m.stationId && clean) {
+    if (m.stationId && clean && (!httpsOnly || isHttpsStreamUrl(clean))) {
       byId.set(m.stationId, clean);
     }
   }

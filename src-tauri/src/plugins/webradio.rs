@@ -58,6 +58,10 @@ impl Default for TvItaliaIconsCache {
     }
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RadioStreamQuery {
@@ -67,6 +71,10 @@ pub struct RadioStreamQuery {
     pub aliases: Vec<String>,
     #[serde(default)]
     pub exclude_urls: Vec<String>,
+    #[serde(default)]
+    pub https_only: bool,
+    #[serde(default = "default_true")]
+    pub allow_live_search: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -498,12 +506,17 @@ fn score_name_against_terms(terms: &[String], target_raw: &str, raw_name: &str) 
     best_name_score
 }
 
+fn is_https_stream_url(url: &str) -> bool {
+    url.trim().to_ascii_lowercase().starts_with("https://")
+}
+
 fn collect_candidate_urls(
     list: &[RadioBrowserStation],
     terms: &[String],
     target_raw: &str,
     min_score: i32,
     exclude_lower: &[String],
+    https_only: bool,
     out: &mut Vec<ScoredCandidateUrl>,
 ) {
     for cand in list {
@@ -547,7 +560,10 @@ fn collect_candidate_urls(
             .url_resolved
             .as_deref()
             .map(str::trim)
-            .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+            .filter(|s| {
+                let low = s.to_ascii_lowercase();
+                low.starts_with("http://") || low.starts_with("https://")
+            })
         {
             raw_urls.push((u.to_string(), 0));
         }
@@ -555,7 +571,10 @@ fn collect_candidate_urls(
             .url
             .as_deref()
             .map(str::trim)
-            .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+            .filter(|s| {
+                let low = s.to_ascii_lowercase();
+                low.starts_with("http://") || low.starts_with("https://")
+            })
             .filter(|s| !raw_urls.iter().any(|(ex, _)| ex.eq_ignore_ascii_case(s)))
         {
             raw_urls.push((u.to_string(), -15));
@@ -563,6 +582,9 @@ fn collect_candidate_urls(
 
         for (stream, url_penalty) in raw_urls {
             if is_legacy_playlist_url(&stream) {
+                continue;
+            }
+            if https_only && !is_https_stream_url(&stream) {
                 continue;
             }
             let low_stream = stream.to_ascii_lowercase();
@@ -933,10 +955,18 @@ pub async fn lookup_italian_radio_streams(
             .collect();
 
         let mut candidates: Vec<ScoredCandidateUrl> = Vec::new();
-        collect_candidate_urls(&list, &terms, &query.name, 90, &exclude_lower, &mut candidates);
+        collect_candidate_urls(
+            &list,
+            &terms,
+            &query.name,
+            90,
+            &exclude_lower,
+            query.https_only,
+            &mut candidates,
+        );
 
         // Se nel catalogo top-500 mancano flussi diretti (o ce ne sono pochi), cerca miratamente per nome/alias
-        if count_unique_urls(&candidates) < 3 {
+        if query.allow_live_search && count_unique_urls(&candidates) < 3 {
             let search_terms = build_targeted_search_terms(&query.name, &query.aliases);
             for term in &search_terms {
                 let extra = query_radio_browser_by_name(&client, mirror, term, true).await;
@@ -946,6 +976,7 @@ pub async fn lookup_italian_radio_streams(
                     &query.name,
                     90,
                     &exclude_lower,
+                    query.https_only,
                     &mut candidates,
                 );
             }
@@ -958,6 +989,7 @@ pub async fn lookup_italian_radio_streams(
                         &query.name,
                         180,
                         &exclude_lower,
+                        query.https_only,
                         &mut candidates,
                     );
                 }
@@ -3429,5 +3461,68 @@ variant/audio.m3u8?q=1
         assert!(is_icy_legacy_error("risposta ICY legacy non standard HTTP"));
         assert!(is_icy_legacy_error("error: invalid HTTP version parsed"));
         assert!(!is_icy_legacy_error("timeout connessione server"));
+    }
+
+    #[test]
+    fn collects_only_https_candidates_when_https_only_is_enabled() {
+        let sample = vec![
+            RadioBrowserStation {
+                name: Some("Radio Test".to_string()),
+                url: Some("http://legacy.example.com/live.mp3".to_string()),
+                url_resolved: Some("http://legacy.example.com/resolved.mp3".to_string()),
+                favicon: None,
+                countrycode: Some("IT".to_string()),
+                codec: Some("MP3".to_string()),
+                bitrate: Some(128),
+                votes: Some(100),
+                clickcount: Some(200),
+                lastcheckok: Some(serde_json::json!(1)),
+                hls: Some(serde_json::json!(0)),
+                tags: None,
+            },
+            RadioBrowserStation {
+                name: Some("Radio Test".to_string()),
+                url: Some("HTTPS://cdn.example.com/alt.mp3".to_string()),
+                url_resolved: Some("https://cdn.example.com/live.mp3".to_string()),
+                favicon: None,
+                countrycode: Some("IT".to_string()),
+                codec: Some("AAC".to_string()),
+                bitrate: Some(128),
+                votes: Some(50),
+                clickcount: Some(100),
+                lastcheckok: Some(serde_json::json!(1)),
+                hls: Some(serde_json::json!(0)),
+                tags: None,
+            },
+        ];
+        let terms = expand_query_norms("Radio Test", &[]);
+
+        let mut https_only_out = Vec::new();
+        collect_candidate_urls(&sample, &terms, "Radio Test", 90, &[], true, &mut https_only_out);
+        assert_eq!(https_only_out.len(), 2);
+        assert!(https_only_out.iter().all(|c| is_https_stream_url(&c.url)));
+
+        let mut all_out = Vec::new();
+        collect_candidate_urls(&sample, &terms, "Radio Test", 90, &[], false, &mut all_out);
+        assert_eq!(all_out.len(), 4);
+    }
+
+    #[test]
+    fn deserializes_radio_stream_query_with_safe_defaults() {
+        let minimal: RadioStreamQuery = serde_json::from_str(
+            r#"{"id":"rds","name":"RDS"}"#,
+        )
+        .unwrap();
+        assert!(!minimal.https_only);
+        assert!(minimal.allow_live_search);
+        assert!(minimal.aliases.is_empty());
+        assert!(minimal.exclude_urls.is_empty());
+
+        let explicit: RadioStreamQuery = serde_json::from_str(
+            r#"{"id":"rds","name":"RDS","httpsOnly":true,"allowLiveSearch":false}"#,
+        )
+        .unwrap();
+        assert!(explicit.https_only);
+        assert!(!explicit.allow_live_search);
     }
 }

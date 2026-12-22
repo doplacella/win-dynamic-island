@@ -13,6 +13,12 @@ const {
   buildStationFromCatalogItem,
   formatCatalogCacheAge,
   mergeBackgroundRadioUrls,
+  isHttpsStreamUrl,
+  isLoopbackStreamUrl,
+  sanitizeFallbackUrls,
+  filterHttpsRadioBrowserUrls,
+  buildWaterfallCandidateQueue,
+  enqueueHttpsFallbackUrls,
 } = require("../.tmp-tests/src/utils/webRadioCore.js");
 
 test("DEFAULT_ITALIAN_RADIOS has unique IDs and valid hex accent colors", () => {
@@ -256,4 +262,119 @@ test("buildStationFromCatalogItem builds custom station with TVITALIA fallback i
   );
   assert.equal(withFavicon.shortCode, "RF");
   assert.equal(withFavicon.iconUrl, "https://rock.example/logo.png");
+});
+
+test("filterHttpsRadioBrowserUrls keeps only non-loopback HTTPS URLs deduplicated case-insensitively", () => {
+  assert.equal(isLoopbackStreamUrl("http://127.0.0.1:41234/stream"), true);
+  assert.equal(isLoopbackStreamUrl("https://localhost/stream"), true);
+  assert.equal(isHttpsStreamUrl("https://cdn.example/live.mp3"), true);
+  assert.equal(isHttpsStreamUrl("HTTPS://cdn.example/live.mp3"), true);
+  assert.equal(isHttpsStreamUrl("http://legacy.example/live.mp3"), false);
+  assert.equal(isHttpsStreamUrl("https://127.0.0.1:8080/live.mp3"), false);
+
+  const filtered = filterHttpsRadioBrowserUrls([
+    "http://legacy.example/a.mp3",
+    " https://cdn.example/a.mp3 ",
+    "https://CDN.EXAMPLE/a.mp3",
+    "https://localhost:3000/loop.mp3",
+    "ftp://other.example/f.mp3",
+    null,
+    undefined,
+    "",
+    "HTTPS://backup.example/b.aac",
+  ]);
+  assert.deepEqual(filtered, [
+    "https://cdn.example/a.mp3",
+    "HTTPS://backup.example/b.aac",
+  ]);
+});
+
+test("buildWaterfallCandidateQueue orders primary, static fallbacks, and HTTPS Radio-Browser URLs", () => {
+  const queue = buildWaterfallCandidateQueue(
+    "https://primary.example/live.mp3",
+    [
+      "https://mirror1.example/live.mp3",
+      "http://mirror-static.example/live.mp3",
+      "https://PRIMARY.EXAMPLE/live.mp3",
+      "http://127.0.0.1:9999/skip",
+    ],
+    [
+      "http://rb-http-only.example/live.mp3",
+      "https://mirror1.example/live.mp3",
+      "https://rb1.example/live.mp3",
+      "https://rb2.example/live.m3u8",
+    ],
+    ["https://rb2.example/live.m3u8"]
+  );
+
+  assert.deepEqual(queue, [
+    "https://primary.example/live.mp3",
+    "https://mirror1.example/live.mp3",
+    "http://mirror-static.example/live.mp3",
+    "https://rb1.example/live.mp3",
+  ]);
+});
+
+test("enqueueHttpsFallbackUrls appends only untried HTTPS URLs without duplicates", () => {
+  const res = enqueueHttpsFallbackUrls(
+    ["https://mirror1.example/live.mp3"],
+    [
+      "http://skip-http.example/live.mp3",
+      "https://mirror1.example/live.mp3",
+      "https://already-tried.example/live.mp3",
+      "https://new-https.example/live.mp3",
+    ],
+    ["https://ALREADY-TRIED.EXAMPLE/live.mp3"]
+  );
+
+  assert.equal(res.addedCount, 1);
+  assert.deepEqual(res.nextQueue, [
+    "https://mirror1.example/live.mp3",
+    "https://new-https.example/live.mp3",
+  ]);
+});
+
+test("mergeWebRadioPrefs preserves fallbackUrls and mergeBackgroundRadioUrls respects httpsOnly", () => {
+  const defaults = [
+    {
+      id: "r-test",
+      name: "Radio Test",
+      shortCode: "RT",
+      accentHex: "#0054a6",
+      streamUrl: "https://main.example/live.mp3",
+      fallbackUrls: ["https://def-mirror.example/live.mp3"],
+      iconUrl: null,
+      enabled: true,
+      aliases: ["radiotest"],
+    },
+  ];
+  const merged = mergeWebRadioPrefs(
+    {
+      volumePercent: 75,
+      stations: [
+        {
+          id: "r-test",
+          name: "Radio Test",
+          shortCode: "RT",
+          accentHex: "#0054a6",
+          streamUrl: "https://main.example/live.mp3",
+          iconUrl: null,
+          enabled: true,
+          aliases: [],
+        },
+      ],
+    },
+    defaults
+  );
+  assert.deepEqual(merged.stations[0].fallbackUrls, ["https://def-mirror.example/live.mp3"]);
+  assert.deepEqual(sanitizeFallbackUrls([" https://a.example/1 ", "http://127.0.0.1/x", "bad"]), [
+    "https://a.example/1",
+  ]);
+
+  const emptyStations = [
+    { ...defaults[0], streamUrl: "" },
+  ];
+  const httpOnlyMatch = [{ stationId: "r-test", urlResolved: "http://plain.example/live.mp3" }];
+  assert.equal(mergeBackgroundRadioUrls(emptyStations, httpOnlyMatch, true, true).updatedCount, 0);
+  assert.equal(mergeBackgroundRadioUrls(emptyStations, httpOnlyMatch, true, false).updatedCount, 1);
 });

@@ -8,12 +8,18 @@ export {
   RADIO_ACCENT_PALETTE,
   applyTvItaliaIconsToStations,
   buildStationFromCatalogItem,
+  buildWaterfallCandidateQueue,
+  enqueueHttpsFallbackUrls,
+  filterHttpsRadioBrowserUrls,
   formatCatalogCacheAge,
+  isHttpsStreamUrl,
+  isLoopbackStreamUrl,
   makeStationShortCode,
   matchTvItaliaIcon,
   mergeBackgroundRadioUrls,
   mergeWebRadioPrefs,
   normalizeStationName,
+  sanitizeFallbackUrls,
 } from "./webRadioCore";
 
 export const WEBRADIO_PREFS_KEY = "wdi_webradio_prefs_v1";
