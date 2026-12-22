@@ -5,9 +5,13 @@ use std::collections::{HashMap, VecDeque};
 use rand::RngCore;
 use std::fmt::Write as _;
 use std::fs;
+use std::io::Read;
 use std::net::IpAddr;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -1453,6 +1457,10 @@ const STREAM_USER_AGENT: &str =
 const PLAIN_STREAM_USER_AGENT: &str =
     "WinDynamicIsland/0.77.2 (https://github.com/doplacella/win-dynamic-island)";
 const MAX_HLS_PLAYLIST_BYTES: usize = 2 * 1024 * 1024;
+const MAX_CURL_HEADER_BYTES: usize = 32 * 1024;
+const CURL_STREAM_CHUNK_BYTES: usize = 16 * 1024;
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 struct ProxyServerState {
     port: u16,
@@ -1570,11 +1578,49 @@ fn normalize_stream_content_type(raw_ct: &str) -> String {
     cleaned.to_string()
 }
 
+fn sniff_audio_content_type(first_chunk: &[u8], raw_ct: &str) -> String {
+    let normalized = normalize_stream_content_type(raw_ct);
+    let low_norm = normalized.to_ascii_lowercase();
+    let is_generic = raw_ct.trim().is_empty()
+        || raw_ct.to_ascii_lowercase().contains("octet-stream");
+
+    // Alcuni server Shoutcast/Icecast etichettano flussi ADTS AAC come audio/mpeg
+    if first_chunk.len() >= 2 && first_chunk[0] == 0xFF && (first_chunk[1] & 0xF6) == 0xF0 {
+        return "audio/aac".to_string();
+    }
+    if first_chunk.starts_with(b"OggS") {
+        return "audio/ogg".to_string();
+    }
+    if first_chunk.starts_with(b"fLaC") {
+        return "audio/flac".to_string();
+    }
+    if is_generic
+        && (first_chunk.starts_with(b"ID3")
+            || (first_chunk.len() >= 2
+                && first_chunk[0] == 0xFF
+                && (first_chunk[1] & 0xE0) == 0xE0
+                && (first_chunk[1] & 0x06) == 0x02))
+    {
+        return "audio/mpeg".to_string();
+    }
+    if low_norm.starts_with("text/plain") && first_chunk.starts_with(b"ID3") {
+        return "audio/mpeg".to_string();
+    }
+    normalized
+}
+
 fn should_retry_stream_status(status: reqwest::StatusCode) -> bool {
     matches!(
         status.as_u16(),
         400 | 401 | 403 | 405 | 406 | 429 | 500 | 502 | 503 | 504
     )
+}
+
+fn is_icy_legacy_error(err_msg: &str) -> bool {
+    let low = err_msg.to_ascii_lowercase();
+    low.contains("icy legacy")
+        || low.contains("invalid http version")
+        || low.contains("invalid status")
 }
 
 fn format_reqwest_stream_error(err: &reqwest::Error) -> String {
@@ -1603,7 +1649,7 @@ async fn open_upstream_stream(
     target_url: &str,
 ) -> Result<reqwest::Response, String> {
     let attempt1 = tokio::time::timeout(
-        Duration::from_secs(6),
+        Duration::from_secs(4),
         client
             .get(target_url)
             .header("Icy-MetaData", "1")
@@ -1619,12 +1665,18 @@ async fn open_upstream_stream(
         Ok(Ok(r)) if !should_retry_stream_status(r.status()) => {
             return Err(format!("HTTP {}", r.status()));
         }
+        Ok(Err(e)) => {
+            let msg = format_reqwest_stream_error(&e);
+            if is_icy_legacy_error(&msg) {
+                return Err(msg);
+            }
+        }
         _ => {}
     }
 
     // Alcuni server rifiutano Icy-MetaData: 1 o resettano la connessione: ritenta senza ICY
     let attempt2 = tokio::time::timeout(
-        Duration::from_secs(5),
+        Duration::from_secs(4),
         client
             .get(target_url)
             .header("Accept", "audio/*,*/*;q=0.8")
@@ -1640,13 +1692,19 @@ async fn open_upstream_stream(
             return Err(format!("HTTP {}", r.status()));
         }
         Ok(Ok(r)) => format!("HTTP {}", r.status()),
-        Ok(Err(e)) => format_reqwest_stream_error(&e),
+        Ok(Err(e)) => {
+            let msg = format_reqwest_stream_error(&e);
+            if is_icy_legacy_error(&msg) {
+                return Err(msg);
+            }
+            msg
+        }
         Err(_) => "timeout connessione server".to_string(),
     };
 
-    // Ultimo tentativo con User-Agent nativo (utile con server Icecast che bloccano Chrome UA)
+    // Ultimo tentativo reqwest con User-Agent nativo (poi si passa al fallback curl.exe Schannel)
     let attempt3 = tokio::time::timeout(
-        Duration::from_secs(5),
+        Duration::from_secs(3),
         client
             .get(target_url)
             .header(reqwest::header::USER_AGENT, PLAIN_STREAM_USER_AGENT)
@@ -1662,6 +1720,510 @@ async fn open_upstream_stream(
         Ok(Ok(r)) => Err(format!("HTTP {}", r.status())),
         Ok(Err(e)) => Err(format_reqwest_stream_error(&e)),
         Err(_) => Err(last_err),
+    }
+}
+
+fn resolve_system_curl_path() -> PathBuf {
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        let candidate = PathBuf::from(root).join("System32").join("curl.exe");
+        if candidate.is_file() {
+            return candidate;
+        }
+    }
+    PathBuf::from("curl.exe")
+}
+
+fn kill_shared_child(child_arc: &Arc<Mutex<Option<Child>>>) {
+    if let Ok(mut guard) = child_arc.lock() {
+        if let Some(mut c) = guard.take() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
+}
+
+struct CurlChildGuard(Arc<Mutex<Option<Child>>>);
+
+impl Drop for CurlChildGuard {
+    fn drop(&mut self) {
+        kill_shared_child(&self.0);
+    }
+}
+
+struct CurlStreamHeaders {
+    status: u16,
+    content_type: String,
+    icy_name: Option<String>,
+    metaint: Option<usize>,
+    final_url: String,
+}
+
+#[derive(Debug, PartialEq)]
+enum CurlHeaderParse {
+    NeedMore,
+    Ready {
+        status: u16,
+        content_type: String,
+        icy_name: Option<String>,
+        metaint: Option<usize>,
+        final_url: String,
+        body_offset: usize,
+    },
+    Error(String),
+}
+
+fn find_header_end(buf: &[u8]) -> Option<(usize, usize)> {
+    let crlf = buf.windows(4).position(|w| w == b"\r\n\r\n").map(|i| (i, 4));
+    let lf = buf.windows(2).position(|w| w == b"\n\n").map(|i| (i, 2));
+    match (crlf, lf) {
+        (Some(a), Some(b)) => Some(if a.0 <= b.0 { a } else { b }),
+        (Some(a), None) => Some(a),
+        (None, Some(b)) => Some(b),
+        (None, None) => None,
+    }
+}
+
+fn has_http_or_icy_prefix(slice: &[u8]) -> bool {
+    if slice.len() < 4 {
+        return false;
+    }
+    slice[..4].eq_ignore_ascii_case(b"HTTP") || slice[..4].eq_ignore_ascii_case(b"ICY ")
+}
+
+fn parse_curl_response_headers(buf: &[u8], initial_url: &str) -> CurlHeaderParse {
+    if buf.len() < 4 {
+        return CurlHeaderParse::NeedMore;
+    }
+    if !has_http_or_icy_prefix(buf) {
+        return CurlHeaderParse::Ready {
+            status: 200,
+            content_type: "audio/mpeg".to_string(),
+            icy_name: None,
+            metaint: None,
+            final_url: initial_url.to_string(),
+            body_offset: 0,
+        };
+    }
+
+    let mut pos = 0usize;
+    let mut current_url = initial_url.to_string();
+
+    loop {
+        if pos >= buf.len() {
+            return CurlHeaderParse::NeedMore;
+        }
+        let remaining = &buf[pos..];
+        if remaining.len() < 4 {
+            return CurlHeaderParse::NeedMore;
+        }
+        if !has_http_or_icy_prefix(remaining) {
+            // Dopo un redirect 3xx il server ha risposto con audio grezzo HTTP/0.9 senza header
+            return CurlHeaderParse::Ready {
+                status: 200,
+                content_type: "audio/mpeg".to_string(),
+                icy_name: None,
+                metaint: None,
+                final_url: current_url,
+                body_offset: pos,
+            };
+        }
+
+        let Some((end, sep_len)) = find_header_end(remaining) else {
+            if buf.len() > MAX_CURL_HEADER_BYTES {
+                return CurlHeaderParse::Error("header risposta troppo grande".to_string());
+            }
+            return CurlHeaderParse::NeedMore;
+        };
+
+        let block = String::from_utf8_lossy(&remaining[..end]);
+        let mut lines = block.lines();
+        let Some(status_line) = lines.next() else {
+            return CurlHeaderParse::Error("risposta HTTP vuota".to_string());
+        };
+        let mut parts = status_line.split_whitespace();
+        let proto = parts.next().unwrap_or("");
+        let code_str = parts.next().unwrap_or("");
+        let is_valid_proto = proto.to_ascii_uppercase().starts_with("HTTP/")
+            || proto.eq_ignore_ascii_case("ICY");
+        let Ok(status) = code_str.parse::<u16>() else {
+            if pos > 0 && !is_valid_proto {
+                return CurlHeaderParse::Ready {
+                    status: 200,
+                    content_type: "audio/mpeg".to_string(),
+                    icy_name: None,
+                    metaint: None,
+                    final_url: current_url,
+                    body_offset: pos,
+                };
+            }
+            return CurlHeaderParse::Error(format!("status non valido: {}", status_line.trim()));
+        };
+
+        let mut content_type = "audio/mpeg".to_string();
+        let mut icy_name: Option<String> = None;
+        let mut metaint: Option<usize> = None;
+        let mut location: Option<String> = None;
+
+        for line in lines {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if let Some((k, v)) = trimmed.split_once(':') {
+                let key = k.trim();
+                let val = v.trim();
+                if key.eq_ignore_ascii_case("content-type") && !val.is_empty() {
+                    content_type = val.to_string();
+                } else if key.eq_ignore_ascii_case("icy-name") && !val.is_empty() {
+                    icy_name = Some(val.to_string());
+                } else if key.eq_ignore_ascii_case("icy-metaint") {
+                    metaint = val.parse::<usize>().ok().filter(|&n| n > 0 && n <= 262_144);
+                } else if key.eq_ignore_ascii_case("location") && !val.is_empty() {
+                    location = Some(val.to_string());
+                }
+            }
+        }
+
+        let next_pos = pos + end + sep_len;
+        if matches!(status, 100 | 102 | 103) {
+            pos = next_pos;
+            continue;
+        }
+        if (300..=399).contains(&status) {
+            if let Some(loc) = location {
+                let next_url = Url::parse(&current_url)
+                    .and_then(|base| base.join(&loc))
+                    .map(|u| u.to_string())
+                    .unwrap_or(loc);
+                if is_blocked_proxy_target(&next_url) {
+                    return CurlHeaderParse::Error(
+                        "redirect verso indirizzo non consentito".to_string(),
+                    );
+                }
+                current_url = next_url;
+                pos = next_pos;
+                continue;
+            }
+            return CurlHeaderParse::Error(format!("HTTP {status} senza header Location"));
+        }
+        if (200..=299).contains(&status) {
+            return CurlHeaderParse::Ready {
+                status,
+                content_type,
+                icy_name,
+                metaint,
+                final_url: current_url,
+                body_offset: next_pos,
+            };
+        }
+
+        return CurlHeaderParse::Error(format!("HTTP {status}"));
+    }
+}
+
+fn read_bounded_stderr(pipe: Option<&mut std::process::ChildStderr>) -> String {
+    let Some(pipe) = pipe else {
+        return String::new();
+    };
+    let mut buf = [0u8; 512];
+    match pipe.read(&mut buf) {
+        Ok(n) if n > 0 => String::from_utf8_lossy(&buf[..n])
+            .lines()
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_string(),
+        _ => String::new(),
+    }
+}
+
+async fn open_curl_stream(
+    target_url: &str,
+) -> Result<(CurlStreamHeaders, Vec<u8>, tokio::sync::mpsc::Receiver<Vec<u8>>, CurlChildGuard), String> {
+    let curl_bin = resolve_system_curl_path();
+    let mut cmd = Command::new(curl_bin);
+    cmd.args([
+        "-sS",
+        "-N",
+        "-i",
+        "-L",
+        "--http0.9",
+        "--proto",
+        "=http,https",
+        "--proto-redir",
+        "=http,https",
+        "--max-redirs",
+        "10",
+        "--connect-timeout",
+        "7",
+        "--speed-limit",
+        "1",
+        "--speed-time",
+        "20",
+        "-H",
+        "Accept: */*",
+        "-A",
+        STREAM_USER_AGENT,
+        "--",
+        target_url,
+    ])
+    .stdin(Stdio::null())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped());
+
+    #[cfg(windows)]
+    {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("curl.exe non disponibile: {e}"))?;
+
+    let mut stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| "Impossibile aprire stdout di curl.exe".to_string())?;
+    let mut stderr_opt = child.stderr.take();
+
+    let child_arc = Arc::new(Mutex::new(Some(child)));
+    let guard = CurlChildGuard(child_arc.clone());
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<Vec<u8>>(8);
+
+    tokio::task::spawn_blocking(move || {
+        let mut buf = vec![0u8; CURL_STREAM_CHUNK_BYTES];
+        loop {
+            match stdout.read(&mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    if tx.blocking_send(buf[..n].to_vec()).is_err() {
+                        break;
+                    }
+                }
+            }
+        }
+        kill_shared_child(&child_arc);
+    });
+
+    let mut head_buf: Vec<u8> = Vec::with_capacity(2048);
+    loop {
+        let next = tokio::time::timeout(Duration::from_secs(9), rx.recv()).await;
+        match next {
+            Ok(Some(chunk)) => {
+                head_buf.extend_from_slice(&chunk);
+                match parse_curl_response_headers(&head_buf, target_url) {
+                    CurlHeaderParse::NeedMore => continue,
+                    CurlHeaderParse::Ready {
+                        status,
+                        content_type,
+                        icy_name,
+                        metaint,
+                        final_url,
+                        body_offset,
+                    } => {
+                        let initial_body = head_buf[body_offset..].to_vec();
+                        drop(stderr_opt);
+                        return Ok((
+                            CurlStreamHeaders {
+                                status,
+                                content_type,
+                                icy_name,
+                                metaint,
+                                final_url,
+                            },
+                            initial_body,
+                            rx,
+                            guard,
+                        ));
+                    }
+                    CurlHeaderParse::Error(msg) => {
+                        drop(guard);
+                        let err_txt = read_bounded_stderr(stderr_opt.as_mut());
+                        if !err_txt.is_empty() {
+                            return Err(format!("{msg} ({err_txt})"));
+                        }
+                        return Err(msg);
+                    }
+                }
+            }
+            Ok(None) => {
+                drop(guard);
+                let err_txt = read_bounded_stderr(stderr_opt.as_mut());
+                return Err(if err_txt.is_empty() {
+                    "risposta vuota da curl.exe".to_string()
+                } else {
+                    err_txt
+                });
+            }
+            Err(_) => {
+                drop(guard);
+                return Err("timeout curl.exe".to_string());
+            }
+        }
+    }
+}
+
+enum UpstreamChunkReader {
+    Reqwest(reqwest::Response),
+    Curl {
+        rx: tokio::sync::mpsc::Receiver<Vec<u8>>,
+        _guard: CurlChildGuard,
+    },
+}
+
+impl UpstreamChunkReader {
+    async fn next_chunk(&mut self, timeout_dur: Duration) -> Option<Vec<u8>> {
+        match self {
+            Self::Reqwest(resp) => match tokio::time::timeout(timeout_dur, resp.chunk()).await {
+                Ok(Ok(Some(bytes))) => Some(bytes.to_vec()),
+                _ => None,
+            },
+            Self::Curl { rx, .. } => match tokio::time::timeout(timeout_dur, rx.recv()).await {
+                Ok(Some(bytes)) => Some(bytes),
+                _ => None,
+            },
+        }
+    }
+}
+
+struct StreamRelayMeta {
+    target_url: String,
+    station_id: String,
+    station_name: String,
+    icy_name: Option<String>,
+    metaint: Option<usize>,
+}
+
+async fn relay_audio_stream(
+    socket: &mut TcpStream,
+    reader: &mut UpstreamChunkReader,
+    first_chunk: Vec<u8>,
+    meta: StreamRelayMeta,
+    app_opt: Option<AppHandle>,
+) {
+    let sid_opt = if meta.station_id.is_empty() {
+        None
+    } else {
+        Some(meta.station_id)
+    };
+
+    if let Some(metaint) = meta.metaint {
+        emit_now_playing(
+            app_opt.as_ref(),
+            &RadioNowPlayingPayload {
+                station_id: sid_opt.clone(),
+                stream_url: meta.target_url.clone(),
+                raw_title: None,
+                title: None,
+                artist: None,
+                supports_icy: true,
+                icy_name: meta.icy_name.clone(),
+            },
+        );
+
+        let mut audio_remaining = metaint;
+        let mut meta_bytes_remaining: Option<usize> = None;
+        let mut meta_buf: Vec<u8> = Vec::new();
+        let mut last_emitted_raw: Option<String> = None;
+        let mut pending_first = Some(first_chunk);
+
+        loop {
+            let chunk = if let Some(c) = pending_first.take() {
+                c
+            } else {
+                match reader.next_chunk(Duration::from_secs(15)).await {
+                    Some(c) => c,
+                    None => break,
+                }
+            };
+
+            let mut offset = 0usize;
+            while offset < chunk.len() {
+                if let Some(rem_meta) = meta_bytes_remaining {
+                    let take = rem_meta.min(chunk.len() - offset);
+                    meta_buf.extend_from_slice(&chunk[offset..offset + take]);
+                    offset += take;
+                    let left = rem_meta - take;
+                    if left == 0 {
+                        let meta_str = decode_icy_bytes(&meta_buf);
+                        meta_buf.clear();
+                        meta_bytes_remaining = None;
+                        audio_remaining = metaint;
+
+                        if let Some(st_title) = extract_icy_stream_title(&meta_str) {
+                            if last_emitted_raw.as_deref() != Some(st_title.as_str()) {
+                                last_emitted_raw = Some(st_title.clone());
+                                let (artist, title) = match parse_radio_artist_and_title(
+                                    &st_title,
+                                    &meta.station_name,
+                                ) {
+                                    Some((a, t)) => (
+                                        if a.is_empty() { None } else { Some(a) },
+                                        Some(t),
+                                    ),
+                                    None => (None, None),
+                                };
+                                emit_now_playing(
+                                    app_opt.as_ref(),
+                                    &RadioNowPlayingPayload {
+                                        station_id: sid_opt.clone(),
+                                        stream_url: meta.target_url.clone(),
+                                        raw_title: Some(st_title),
+                                        title,
+                                        artist,
+                                        supports_icy: true,
+                                        icy_name: meta.icy_name.clone(),
+                                    },
+                                );
+                            }
+                        }
+                    } else {
+                        meta_bytes_remaining = Some(left);
+                    }
+                } else if audio_remaining > 0 {
+                    let take = audio_remaining.min(chunk.len() - offset);
+                    if !write_chunked_bytes(socket, &chunk[offset..offset + take]).await {
+                        return;
+                    }
+                    audio_remaining -= take;
+                    offset += take;
+                } else {
+                    let length_byte = chunk[offset] as usize;
+                    offset += 1;
+                    let meta_len = length_byte * 16;
+                    if meta_len == 0 {
+                        audio_remaining = metaint;
+                    } else {
+                        meta_bytes_remaining = Some(meta_len);
+                        meta_buf.clear();
+                    }
+                }
+            }
+        }
+        write_chunked_end(socket).await;
+    } else {
+        emit_now_playing(
+            app_opt.as_ref(),
+            &RadioNowPlayingPayload {
+                station_id: sid_opt,
+                stream_url: meta.target_url,
+                raw_title: None,
+                title: None,
+                artist: None,
+                supports_icy: false,
+                icy_name: meta.icy_name,
+            },
+        );
+
+        if !write_chunked_bytes(socket, &first_chunk).await {
+            return;
+        }
+        while let Some(chunk) = reader.next_chunk(Duration::from_secs(15)).await {
+            if !write_chunked_bytes(socket, &chunk).await {
+                return;
+            }
+        }
+        write_chunked_end(socket).await;
     }
 }
 
@@ -1878,110 +2440,172 @@ async fn handle_proxy_stream(
     let station_name = extract_query_param(query, "name").unwrap_or_default();
 
     let client = streaming_http_client();
-    let mut resp = match open_upstream_stream(client, &target_url).await {
-        Ok(r) => r,
-        Err(err) => {
-            let msg = format!("Upstream stream error: {err}");
-            write_simple_http_response(
-                socket,
-                "502 Bad Gateway",
-                "text/plain",
-                msg.as_bytes(),
-                "",
-            )
-            .await;
-            return;
-        }
-    };
+    let mut prepared: Option<(
+        String,
+        String,
+        Option<String>,
+        Option<usize>,
+        Vec<u8>,
+        UpstreamChunkReader,
+    )> = None;
+    let mut reqwest_err: Option<String> = None;
 
-    let final_url = resp.url().to_string();
-    let content_type = resp
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "audio/mpeg".to_string());
+    match open_upstream_stream(client, &target_url).await {
+        Ok(resp) => {
+            let final_url = resp.url().to_string();
+            let content_type = resp
+                .headers()
+                .get(reqwest::header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "audio/mpeg".to_string());
 
-    if is_html_content_type(&content_type) {
-        write_simple_http_response(
-            socket,
-            "502 Bad Gateway",
-            "text/plain",
-            b"Upstream returned HTML instead of audio",
-            "",
-        )
-        .await;
-        return;
-    }
+            if is_html_content_type(&content_type) {
+                write_simple_http_response(
+                    socket,
+                    "502 Bad Gateway",
+                    "text/plain",
+                    b"Upstream returned HTML instead of audio",
+                    "",
+                )
+                .await;
+                return;
+            }
 
-    if is_hls_content_type_or_url(&content_type, &final_url) {
-        let hls_proxy_url = build_hls_proxy_url(port, token, &final_url);
-        if let Some(ref app) = app_opt {
-            if !station_id.is_empty() {
-                let _ = app.emit(
-                    "webradio:stream-hls",
-                    &RadioStreamHlsEvent {
-                        station_id,
-                        raw_url: target_url,
-                        final_url,
-                        hls_proxy_url,
-                    },
-                );
+            if is_hls_content_type_or_url(&content_type, &final_url) {
+                let hls_proxy_url = build_hls_proxy_url(port, token, &final_url);
+                if let Some(ref app) = app_opt {
+                    if !station_id.is_empty() {
+                        let _ = app.emit(
+                            "webradio:stream-hls",
+                            &RadioStreamHlsEvent {
+                                station_id,
+                                raw_url: target_url,
+                                final_url,
+                                hls_proxy_url,
+                            },
+                        );
+                    }
+                }
+                write_simple_http_response(
+                    socket,
+                    "415 Unsupported Media Type",
+                    "text/plain",
+                    b"HLS stream detected",
+                    "X-Wdi-Is-Hls: 1\r\n",
+                )
+                .await;
+                return;
+            }
+
+            let icy_name = resp
+                .headers()
+                .get("icy-name")
+                .and_then(|v| v.to_str().ok())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            let metaint_opt = resp
+                .headers()
+                .get("icy-metaint")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| s.trim().parse::<usize>().ok())
+                .filter(|&n| n > 0 && n <= 262_144);
+
+            if method == "HEAD" {
+                let safe_ct = normalize_stream_content_type(&content_type);
+                write_simple_http_response(socket, "200 OK", &safe_ct, b"", "Accept-Ranges: none\r\n").await;
+                return;
+            }
+
+            let mut reader = UpstreamChunkReader::Reqwest(resp);
+            if let Some(first_chunk) = reader.next_chunk(Duration::from_secs(6)).await {
+                prepared = Some((final_url, content_type, icy_name, metaint_opt, first_chunk, reader));
+            } else {
+                reqwest_err = Some("flussi chiusi prima dell'audio".to_string());
             }
         }
-        write_simple_http_response(
-            socket,
-            "415 Unsupported Media Type",
-            "text/plain",
-            b"HLS stream detected",
-            "X-Wdi-Is-Hls: 1\r\n",
-        )
-        .await;
-        return;
-    }
-
-    let icy_name = resp
-        .headers()
-        .get("icy-name")
-        .and_then(|v| v.to_str().ok())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
-
-    let metaint_opt = resp
-        .headers()
-        .get("icy-metaint")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.trim().parse::<usize>().ok())
-        .filter(|&n| n > 0 && n <= 262_144);
-
-    let safe_ct = normalize_stream_content_type(&content_type);
-    if method == "HEAD" {
-        write_simple_http_response(
-            socket,
-            "200 OK",
-            &safe_ct,
-            b"",
-            "Accept-Ranges: none\r\n",
-        )
-        .await;
-        return;
-    }
-
-    // Leggi in anticipo il primo chunk per intercettare manifest HLS (#EXTM3U) privi di estensione .m3u8
-    let first_chunk = match tokio::time::timeout(Duration::from_secs(8), resp.chunk()).await {
-        Ok(Ok(Some(c))) => c,
-        _ => {
-            write_simple_http_response(
-                socket,
-                "502 Bad Gateway",
-                "text/plain",
-                b"Upstream stream ended before sending audio",
-                "",
-            )
-            .await;
-            return;
+        Err(err) => {
+            reqwest_err = Some(err);
         }
+    }
+
+    // Fallback automatico tramite curl.exe nativo (Schannel TLS + --http0.9 per ICY 200 OK + zero Referer/Icy-MetaData)
+    if prepared.is_none() && !matches!(reqwest_err.as_deref(), Some("HTTP 404" | "HTTP 410")) {
+        match open_curl_stream(&target_url).await {
+            Ok((headers, initial_body, rx, guard)) => {
+                if is_html_content_type(&headers.content_type) {
+                    write_simple_http_response(
+                        socket,
+                        "502 Bad Gateway",
+                        "text/plain",
+                        b"Upstream returned HTML instead of audio",
+                        "",
+                    )
+                    .await;
+                    return;
+                }
+                if is_hls_content_type_or_url(&headers.content_type, &headers.final_url) {
+                    let hls_proxy_url = build_hls_proxy_url(port, token, &headers.final_url);
+                    if let Some(ref app) = app_opt {
+                        if !station_id.is_empty() {
+                            let _ = app.emit(
+                                "webradio:stream-hls",
+                                &RadioStreamHlsEvent {
+                                    station_id,
+                                    raw_url: target_url,
+                                    final_url: headers.final_url,
+                                    hls_proxy_url,
+                                },
+                            );
+                        }
+                    }
+                    write_simple_http_response(
+                        socket,
+                        "415 Unsupported Media Type",
+                        "text/plain",
+                        b"HLS stream detected",
+                        "X-Wdi-Is-Hls: 1\r\n",
+                    )
+                    .await;
+                    return;
+                }
+                if method == "HEAD" {
+                    let safe_ct = normalize_stream_content_type(&headers.content_type);
+                    write_simple_http_response(socket, "200 OK", &safe_ct, b"", "Accept-Ranges: none\r\n").await;
+                    return;
+                }
+
+                let mut reader = UpstreamChunkReader::Curl { rx, _guard: guard };
+                let first_opt = if !initial_body.is_empty() {
+                    Some(initial_body)
+                } else {
+                    reader.next_chunk(Duration::from_secs(7)).await
+                };
+                if let Some(first_chunk) = first_opt {
+                    prepared = Some((
+                        headers.final_url,
+                        headers.content_type,
+                        headers.icy_name,
+                        headers.metaint,
+                        first_chunk,
+                        reader,
+                    ));
+                } else {
+                    reqwest_err = Some(format!("{} | curl: nessun dato audio", reqwest_err.as_deref().unwrap_or("errore")));
+                }
+            }
+            Err(curl_err) => {
+                reqwest_err = Some(format!("{} | curl: {curl_err}", reqwest_err.as_deref().unwrap_or("errore")));
+            }
+        }
+    }
+
+    let Some((final_url, content_type, icy_name, metaint_opt, first_chunk, mut reader)) = prepared
+    else {
+        let msg = format!("Upstream stream error: {}", reqwest_err.unwrap_or_else(|| "flusso non disponibile".to_string()));
+        write_simple_http_response(socket, "502 Bad Gateway", "text/plain", msg.as_bytes(), "").await;
+        return;
     };
 
     if metaint_opt.is_none() && looks_like_hls_manifest(&first_chunk) {
@@ -2010,6 +2634,7 @@ async fn handle_proxy_stream(
         return;
     }
 
+    let safe_ct = sniff_audio_content_type(&first_chunk, &content_type);
     let head = format!(
         "HTTP/1.1 200 OK\r\n\
 Content-Type: {safe_ct}\r\n\
@@ -2025,130 +2650,20 @@ Connection: close\r\n\r\n"
         return;
     }
 
-    let sid_opt = if station_id.is_empty() {
-        None
-    } else {
-        Some(station_id)
-    };
-
-    if let Some(metaint) = metaint_opt {
-        emit_now_playing(
-            app_opt.as_ref(),
-            &RadioNowPlayingPayload {
-                station_id: sid_opt.clone(),
-                stream_url: target_url.clone(),
-                raw_title: None,
-                title: None,
-                artist: None,
-                supports_icy: true,
-                icy_name: icy_name.clone(),
-            },
-        );
-
-        let mut audio_remaining = metaint;
-        let mut meta_bytes_remaining: Option<usize> = None;
-        let mut meta_buf: Vec<u8> = Vec::new();
-        let mut last_emitted_raw: Option<String> = None;
-        let mut pending_first = Some(first_chunk);
-
-        loop {
-            let chunk = if let Some(c) = pending_first.take() {
-                c
-            } else {
-                match tokio::time::timeout(Duration::from_secs(15), resp.chunk()).await {
-                    Ok(Ok(Some(c))) => c,
-                    _ => break,
-                }
-            };
-
-            let mut offset = 0usize;
-            while offset < chunk.len() {
-                if let Some(rem_meta) = meta_bytes_remaining {
-                    let take = rem_meta.min(chunk.len() - offset);
-                    meta_buf.extend_from_slice(&chunk[offset..offset + take]);
-                    offset += take;
-                    let left = rem_meta - take;
-                    if left == 0 {
-                        let meta_str = decode_icy_bytes(&meta_buf);
-                        meta_buf.clear();
-                        meta_bytes_remaining = None;
-                        audio_remaining = metaint;
-
-                        if let Some(st_title) = extract_icy_stream_title(&meta_str) {
-                            if last_emitted_raw.as_deref() != Some(st_title.as_str()) {
-                                last_emitted_raw = Some(st_title.clone());
-                                let (artist, title) =
-                                    match parse_radio_artist_and_title(&st_title, &station_name) {
-                                        Some((a, t)) => (
-                                            if a.is_empty() { None } else { Some(a) },
-                                            Some(t),
-                                        ),
-                                        None => (None, None),
-                                    };
-                                emit_now_playing(
-                                    app_opt.as_ref(),
-                                    &RadioNowPlayingPayload {
-                                        station_id: sid_opt.clone(),
-                                        stream_url: target_url.clone(),
-                                        raw_title: Some(st_title),
-                                        title,
-                                        artist,
-                                        supports_icy: true,
-                                        icy_name: icy_name.clone(),
-                                    },
-                                );
-                            }
-                        }
-                    } else {
-                        meta_bytes_remaining = Some(left);
-                    }
-                } else if audio_remaining > 0 {
-                    let take = audio_remaining.min(chunk.len() - offset);
-                    if !write_chunked_bytes(socket, &chunk[offset..offset + take]).await {
-                        return;
-                    }
-                    audio_remaining -= take;
-                    offset += take;
-                } else {
-                    let length_byte = chunk[offset] as usize;
-                    offset += 1;
-                    let meta_len = length_byte * 16;
-                    if meta_len == 0 {
-                        audio_remaining = metaint;
-                    } else {
-                        meta_bytes_remaining = Some(meta_len);
-                        meta_buf.clear();
-                    }
-                }
-            }
-        }
-        write_chunked_end(socket).await;
-    } else {
-        emit_now_playing(
-            app_opt.as_ref(),
-            &RadioNowPlayingPayload {
-                station_id: sid_opt,
-                stream_url: target_url,
-                raw_title: None,
-                title: None,
-                artist: None,
-                supports_icy: false,
-                icy_name,
-            },
-        );
-
-        if !write_chunked_bytes(socket, &first_chunk).await {
-            return;
-        }
-        while let Ok(Ok(Some(chunk))) =
-            tokio::time::timeout(Duration::from_secs(15), resp.chunk()).await
-        {
-            if !write_chunked_bytes(socket, &chunk).await {
-                return;
-            }
-        }
-        write_chunked_end(socket).await;
-    }
+    relay_audio_stream(
+        socket,
+        &mut reader,
+        first_chunk,
+        StreamRelayMeta {
+            target_url,
+            station_id,
+            station_name,
+            icy_name,
+            metaint: metaint_opt,
+        },
+        app_opt,
+    )
+    .await;
 }
 
 async fn handle_proxy_hls(
@@ -2497,14 +3012,40 @@ pub async fn probe_radio_stream(stream_url: String) -> RadioStreamProbeResult {
                 },
             }
         }
-        Err(err) => RadioStreamProbeResult {
-            ok: false,
-            status: None,
-            content_type: None,
-            final_url: None,
-            is_hls: false,
-            error: Some(err),
-        },
+        Err(err) => {
+            if !matches!(err.as_str(), "HTTP 404" | "HTTP 410") {
+                if let Ok((headers, initial_body, _rx, _guard)) = open_curl_stream(clean_url).await {
+                    let is_html = is_html_content_type(&headers.content_type);
+                    let is_hls = is_hls_content_type_or_url(&headers.content_type, &headers.final_url)
+                        || (headers.metaint.is_none() && looks_like_hls_manifest(&initial_body));
+                    let sniffed_ct = if initial_body.is_empty() {
+                        normalize_stream_content_type(&headers.content_type)
+                    } else {
+                        sniff_audio_content_type(&initial_body, &headers.content_type)
+                    };
+                    return RadioStreamProbeResult {
+                        ok: !is_html,
+                        status: Some(headers.status),
+                        content_type: Some(sniffed_ct),
+                        final_url: Some(headers.final_url),
+                        is_hls,
+                        error: if is_html {
+                            Some("risposta HTML invece di audio".to_string())
+                        } else {
+                            None
+                        },
+                    };
+                }
+            }
+            RadioStreamProbeResult {
+                ok: false,
+                status: None,
+                content_type: None,
+                final_url: None,
+                is_hls: false,
+                error: Some(err),
+            }
+        }
     }
 }
 
@@ -2779,5 +3320,98 @@ variant/audio.m3u8?q=1
         assert_eq!(global_search.len(), 1);
         assert_eq!(global_search[0].name, "BBC Radio 1");
         assert!(global_search[0].is_hls);
+    }
+
+    #[test]
+    fn sniffs_real_audio_mime_from_magic_bytes() {
+        assert_eq!(
+            sniff_audio_content_type(&[0xFF, 0xF1, 0x50, 0x80], "audio/mpeg"),
+            "audio/aac"
+        );
+        assert_eq!(
+            sniff_audio_content_type(&[0xFF, 0xF9, 0x4C, 0x40], "application/octet-stream"),
+            "audio/aac"
+        );
+        assert_eq!(
+            sniff_audio_content_type(b"OggS\x00\x02", "application/octet-stream"),
+            "audio/ogg"
+        );
+        assert_eq!(
+            sniff_audio_content_type(b"fLaC\x00\x00", "application/octet-stream"),
+            "audio/flac"
+        );
+        assert_eq!(
+            sniff_audio_content_type(b"ID3\x04\x00", "application/octet-stream"),
+            "audio/mpeg"
+        );
+        assert_eq!(
+            sniff_audio_content_type(&[0xFF, 0xFB, 0x90, 0x64], "application/octet-stream"),
+            "audio/mpeg"
+        );
+    }
+
+    #[test]
+    fn parses_curl_http_redirect_icy_and_raw_headers() {
+        let icy_buf = b"ICY 200 OK\r\nicy-name:Virgin Radio\r\ncontent-type:audio/aacp\r\nicy-metaint:16000\r\n\r\n\xFF\xF1";
+        match parse_curl_response_headers(icy_buf, "https://icy.unitedradio.it/um1026.mp3") {
+            CurlHeaderParse::Ready {
+                status,
+                content_type,
+                icy_name,
+                metaint,
+                final_url,
+                body_offset,
+            } => {
+                assert_eq!(status, 200);
+                assert_eq!(content_type, "audio/aacp");
+                assert_eq!(icy_name.as_deref(), Some("Virgin Radio"));
+                assert_eq!(metaint, Some(16000));
+                assert_eq!(final_url, "https://icy.unitedradio.it/um1026.mp3");
+                assert_eq!(&icy_buf[body_offset..], b"\xFF\xF1");
+            }
+            other => panic!("Expected Ready, got {other:?}"),
+        }
+
+        let redir_buf = b"HTTP/1.1 302 Found\r\nLocation: https://cdn.example.com/live.mp3\r\n\r\nHTTP/2 200\r\ncontent-type: audio/mpeg\r\n\r\nID3";
+        match parse_curl_response_headers(redir_buf, "https://origin.example.com/start.mp3") {
+            CurlHeaderParse::Ready {
+                status,
+                content_type,
+                final_url,
+                body_offset,
+                ..
+            } => {
+                assert_eq!(status, 200);
+                assert_eq!(content_type, "audio/mpeg");
+                assert_eq!(final_url, "https://cdn.example.com/live.mp3");
+                assert_eq!(&redir_buf[body_offset..], b"ID3");
+            }
+            other => panic!("Expected Ready, got {other:?}"),
+        }
+
+        let raw_buf = b"ID3\x04\x00\x00\x00";
+        assert!(matches!(
+            parse_curl_response_headers(raw_buf, "https://example.com/raw"),
+            CurlHeaderParse::Ready { status: 200, body_offset: 0, .. }
+        ));
+
+        let err_buf = b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n";
+        assert_eq!(
+            parse_curl_response_headers(err_buf, "https://example.com/no"),
+            CurlHeaderParse::Error("HTTP 403".to_string())
+        );
+
+        let partial = b"HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\n";
+        assert_eq!(
+            parse_curl_response_headers(partial, "https://example.com/p"),
+            CurlHeaderParse::NeedMore
+        );
+    }
+
+    #[test]
+    fn recognizes_icy_legacy_reqwest_errors() {
+        assert!(is_icy_legacy_error("risposta ICY legacy non standard HTTP"));
+        assert!(is_icy_legacy_error("error: invalid HTTP version parsed"));
+        assert!(!is_icy_legacy_error("timeout connessione server"));
     }
 }

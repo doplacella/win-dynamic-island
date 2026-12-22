@@ -632,7 +632,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
   const ensureAudioElement = useCallback(() => {
     if (audioRef.current) return audioRef.current;
     const audio = new Audio();
-    audio.preload = "none";
+    audio.preload = "auto";
     audio.volume = 1.0;
 
     audio.addEventListener("playing", () => {
@@ -785,7 +785,6 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       destroyHls();
       audio.pause();
       audio.removeAttribute("src");
-      audio.load();
       audio.volume = 1.0;
 
       connectTimerRef.current = window.setTimeout(() => {
@@ -897,7 +896,6 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       activePlaybackUrlRef.current = "";
       audio.pause();
       audio.removeAttribute("src");
-      audio.load();
       audio.volume = 1.0;
 
       const knownRedirect = hlsRedirectUrlsRef.current.get(lowUrl);
@@ -930,10 +928,10 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
             return;
           }
           if (!lastFailureDetailRef.current) {
-            lastFailureDetailRef.current = "timeout diretto dopo 10s";
+            lastFailureDetailRef.current = "timeout diretto dopo 8s";
           }
           onAttemptFailureRef.current(streamUrl, seq);
-        }, 10_000);
+        }, 8_000);
 
         audio.src = streamUrl;
         audio.play().catch((err: unknown) => {
@@ -985,10 +983,10 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
             return;
           }
           if (!lastFailureDetailRef.current) {
-            lastFailureDetailRef.current = "timeout proxy dopo 22s";
+            lastFailureDetailRef.current = "timeout proxy dopo 24s";
           }
           onAttemptFailureRef.current(streamUrl, seq);
-        }, 22_000);
+        }, 24_000);
 
         audio.src = playbackUrl;
         audio.play().catch((err: unknown) => {
