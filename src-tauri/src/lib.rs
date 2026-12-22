@@ -116,7 +116,11 @@ use tauri::{
 use tray::setup_system_tray;
 use acrylic::{get_notch_acrylic_status, shutdown_notch_backdrop, sync_backdrop_window_transform, update_notch_backdrop_geometry};
 use vibrancy::{apply_settings_vibrancy_on_window, is_system_dark_mode, set_settings_window_vibrancy};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::core::w;
+use windows::Win32::Foundation::{
+    CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE, HWND, LPARAM, LRESULT, WPARAM,
+};
+use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CallWindowProcW, DefWindowProcW, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos,
     GWLP_WNDPROC, GWL_EXSTYLE, GWL_STYLE, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
@@ -864,8 +868,41 @@ fn quit_app(app: AppHandle) {
     exit_application(&app);
 }
 
+struct SingleInstanceGuard(isize);
+
+impl Drop for SingleInstanceGuard {
+    fn drop(&mut self) {
+        if self.0 != 0 {
+            unsafe {
+                let _ = CloseHandle(HANDLE(self.0 as *mut c_void));
+            }
+        }
+    }
+}
+
+/// Impedisce l'avvio di istanze duplicate sovrapposte di `win-dynamic-island.exe`.
+fn acquire_single_instance_guard() -> Option<SingleInstanceGuard> {
+    unsafe {
+        match CreateMutexW(None, false, w!("Local\\WinDynamicIsland_SingleInstance_v1")) {
+            Ok(handle) => {
+                if GetLastError() == ERROR_ALREADY_EXISTS {
+                    let _ = CloseHandle(handle);
+                    None
+                } else {
+                    Some(SingleInstanceGuard(handle.0 as isize))
+                }
+            }
+            Err(_) => Some(SingleInstanceGuard(0)),
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let Some(_single_instance_guard) = acquire_single_instance_guard() else {
+        eprintln!("[WDI] Un'altra istanza di Win Dynamic Island è già in esecuzione.");
+        return;
+    };
     let initial_hit_box: SharedHitBox = Arc::new(Mutex::new(LogicalRect {
         x: (CANVAS_WIDTH_LOGICAL - 460.0) / 2.0,
         y: 0.0,
