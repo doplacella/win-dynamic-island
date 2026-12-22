@@ -4,29 +4,38 @@ use std::f32::consts::PI;
 use std::ffi::{c_void, OsStr};
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 
 static SPECTRUM_CONSUMERS: AtomicU32 = AtomicU32::new(0);
+static VOLUME_LIVE_IN_ULTRA: AtomicBool = AtomicBool::new(true);
+
+pub fn set_volume_live_in_ultra(enabled: bool) {
+    VOLUME_LIVE_IN_ULTRA.store(enabled, Ordering::SeqCst);
+}
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, State};
 use windows::core::{Interface, GUID, HRESULT, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, MAX_PATH};
 use windows::Win32::Media::Audio::Endpoints::{IAudioEndpointVolume, IAudioMeterInformation};
 use windows::Win32::Media::Audio::{
-    eCommunications, eConsole, eMultimedia, eRender, AudioSessionStateExpired, ERole,
+    eCommunications, eConsole, eMultimedia, eRender, AudioSessionStateExpired,
     IAudioCaptureClient, IAudioClient, IAudioSessionControl, IAudioSessionControl2,
-    IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator,
-    AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, DEVICE_STATE_ACTIVE, WAVEFORMATEX,
+    IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator, ISimpleAudioVolume,
+    MMDeviceEnumerator, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK,
+    DEVICE_STATE_ACTIVE, ERole, WAVEFORMATEX,
 };
-use windows::Win32::System::Com::StructuredStorage::{PropVariantClear, PropVariantToStringAlloc};
+use windows::Win32::System::Com::StructuredStorage::{
+    PropVariantClear, PropVariantToStringAlloc,
+};
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL,
     COINIT_MULTITHREADED, STGM_READ,
 };
 use windows::Win32::System::Threading::{
-    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Shell::PropertiesSystem::PROPERTYKEY;
 
@@ -123,8 +132,8 @@ unsafe fn set_system_default_audio_device(device_id: &str) -> Result<(), String>
 
 // 16 frequenze centrali spaziate logaritmicamente dai sub-bassi (55 Hz) agli acuti (11 kHz)
 const BAND_FREQS_HZ: [f32; BAND_COUNT] = [
-    55.0, 80.0, 115.0, 165.0, 235.0, 330.0, 470.0, 660.0, 930.0, 1300.0, 1850.0, 2600.0, 3650.0,
-    5150.0, 7300.0, 10500.0,
+    55.0, 80.0, 115.0, 165.0, 235.0, 330.0, 470.0, 660.0, 930.0, 1300.0, 1850.0, 2600.0,
+    3650.0, 5150.0, 7300.0, 10500.0,
 ];
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -194,7 +203,8 @@ unsafe fn get_or_create_enumerator(
     if let Some(ref e) = cached {
         return Ok(e.clone());
     }
-    let created: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+    let created: IMMDeviceEnumerator =
+        CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
     *cached = Some(created.clone());
     Ok(created)
 }
@@ -213,7 +223,8 @@ unsafe fn get_default_endpoint_volume_cached(
 }
 
 unsafe fn get_default_meter_info() -> windows::core::Result<IAudioMeterInformation> {
-    let enumerator: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+    let enumerator: IMMDeviceEnumerator =
+        CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
     let device = enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia)?;
     device.Activate(CLSCTX_ALL, None)
 }
@@ -248,9 +259,7 @@ unsafe fn read_device_friendly_name(device: &IMMDevice) -> String {
     "Dispositivo Audio".to_string()
 }
 
-unsafe fn enumerate_output_devices(
-    enumerator: &IMMDeviceEnumerator,
-) -> (String, String, Vec<AudioOutputDevice>) {
+unsafe fn enumerate_output_devices(enumerator: &IMMDeviceEnumerator) -> (String, String, Vec<AudioOutputDevice>) {
     let default_id = enumerator
         .GetDefaultAudioEndpoint(eRender, eMultimedia)
         .ok()
@@ -348,8 +357,7 @@ unsafe fn enumerate_app_sessions(default_device: &IMMDevice) -> Vec<AppAudioSess
     let mut grouped: HashMap<(u32, String), AppAudioSessionItem> = HashMap::new();
 
     for i in 0..count {
-        let Ok(ctrl): windows::core::Result<IAudioSessionControl> = session_enum.GetSession(i)
-        else {
+        let Ok(ctrl): windows::core::Result<IAudioSessionControl> = session_enum.GetSession(i) else {
             continue;
         };
         if ctrl.GetState().ok() == Some(AudioSessionStateExpired) {
@@ -494,8 +502,9 @@ unsafe fn toggle_session_mute_for_pid(target_pid: u32) {
         };
         if pid == target_pid {
             if let Ok(simple_vol) = ctrl.cast::<ISimpleAudioVolume>() {
-                let next_m = target_mute
-                    .unwrap_or_else(|| !simple_vol.GetMute().map(|b| b.as_bool()).unwrap_or(false));
+                let next_m = target_mute.unwrap_or_else(|| {
+                    !simple_vol.GetMute().map(|b| b.as_bool()).unwrap_or(false)
+                });
                 target_mute = Some(next_m);
                 let _ = simple_vol.SetMute(next_m, std::ptr::null());
             }
@@ -507,12 +516,7 @@ unsafe fn read_volume_payload(
     cached_enum: &mut Option<IMMDeviceEnumerator>,
     refresh_devices: bool,
     refresh_sessions: bool,
-    cached_heavy: &mut (
-        String,
-        String,
-        Vec<AudioOutputDevice>,
-        Vec<AppAudioSessionItem>,
-    ),
+    cached_heavy: &mut (String, String, Vec<AudioOutputDevice>, Vec<AppAudioSessionItem>),
 ) -> Option<VolumePayload> {
     let enumerator = get_or_create_enumerator(cached_enum).ok()?;
     let device = match enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia) {
@@ -531,11 +535,7 @@ unsafe fn read_volume_payload(
     };
 
     let scalar = endpoint.GetMasterVolumeLevelScalar().ok()?;
-    let muted = endpoint
-        .GetMute()
-        .ok()
-        .map(|b| b.as_bool())
-        .unwrap_or(false);
+    let muted = endpoint.GetMute().ok().map(|b| b.as_bool()).unwrap_or(false);
     let percent = (scalar.clamp(0.0, 1.0) * 100.0).round() as u32;
 
     if refresh_devices {
@@ -577,7 +577,8 @@ impl Drop for LoopbackCapture {
 }
 
 unsafe fn open_loopback_capture() -> windows::core::Result<LoopbackCapture> {
-    let enumerator: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+    let enumerator: IMMDeviceEnumerator =
+        CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
     let device = enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia)?;
     let audio_client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
 
@@ -789,21 +790,14 @@ pub fn init_volume(app: AppHandle) -> VolumeState {
         let mut last_vol_poll = Instant::now() - Duration::from_secs(5);
         let mut last_devices_poll = Instant::now() - Duration::from_secs(60);
         let mut last_sessions_poll = Instant::now() - Duration::from_secs(10);
-        let mut cached_heavy: (
-            String,
-            String,
-            Vec<AudioOutputDevice>,
-            Vec<AppAudioSessionItem>,
-        ) = (
-            String::new(),
-            "Altoparlanti".to_string(),
-            Vec::new(),
-            Vec::new(),
-        );
+        let mut cached_heavy: (String, String, Vec<AudioOutputDevice>, Vec<AppAudioSessionItem>) =
+            (String::new(), "Altoparlanti".to_string(), Vec::new(), Vec::new());
         let mut phase_acc = 0.0f32;
 
         loop {
-            if crate::is_widgets_paused() {
+            let paused = crate::is_widgets_paused();
+            let live_in_ultra = VOLUME_LIVE_IN_ULTRA.load(Ordering::SeqCst);
+            if paused && !live_in_ultra {
                 if loopback.is_some() {
                     loopback = None;
                 }
@@ -821,7 +815,7 @@ pub fn init_volume(app: AppHandle) -> VolumeState {
                 continue;
             }
 
-            let want_spectrum = SPECTRUM_CONSUMERS.load(Ordering::SeqCst) > 0;
+            let want_spectrum = !paused && SPECTRUM_CONSUMERS.load(Ordering::SeqCst) > 0;
             let wait_timeout = if want_spectrum {
                 Duration::from_millis(42)
             } else {
@@ -887,8 +881,8 @@ pub fn init_volume(app: AppHandle) -> VolumeState {
                 if refresh_devices {
                     last_devices_poll = Instant::now();
                 }
-                let refresh_sessions =
-                    want_spectrum && last_sessions_poll.elapsed() >= Duration::from_millis(2500);
+                let refresh_sessions = want_spectrum
+                    && last_sessions_poll.elapsed() >= Duration::from_millis(2500);
                 if refresh_sessions {
                     last_sessions_poll = Instant::now();
                 }

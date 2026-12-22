@@ -173,7 +173,7 @@ export const ContactsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }>
                 Formato nome contatti
               </div>
               <div className="text-[11px] opacity-60">
-                Scegli come elencare e ordinare i contatti Google nella rubrica e nei tile.
+                Scegli come elencare, cercare e ordinare i contatti Google nella rubrica (i tile mostrano sempre Cognome Nome).
               </div>
             </div>
             <div className="grid grid-cols-2 gap-1.5">

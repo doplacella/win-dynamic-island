@@ -42,6 +42,7 @@ import {
   UltraSlotRefFn,
   normalizeWheelDeltaY,
 } from "./constants";
+import { SystemHudStrip, type SystemHudEvent } from "./SystemHudStrip";
 import {
   UltraBatteryPill,
   UltraGooglePills,
@@ -63,6 +64,7 @@ export const UltraCompactPill: React.FC<{
   pomodoro: PomodoroState;
   radioName: string | null;
   radioPlaying: boolean;
+  systemHud?: SystemHudEvent | null;
   morphFromBar: UltraMorphGeometry | null;
   expandTargetWidth: number;
   externalExpandSeq: number;
@@ -83,6 +85,7 @@ export const UltraCompactPill: React.FC<{
   pomodoro,
   radioName,
   radioPlaying,
+  systemHud = null,
   morphFromBar,
   expandTargetWidth,
   externalExpandSeq,
@@ -989,6 +992,13 @@ export const UltraCompactPill: React.FC<{
             </div>
           </motion.div>
         </div>
+        {systemHud && !isExiting && (
+          <SystemHudStrip
+            hud={systemHud}
+            variant="overlay"
+            animationsEnabled={appearancePrefs.animationsEnabled}
+          />
+        )}
       </motion.div>
     </div>
   );

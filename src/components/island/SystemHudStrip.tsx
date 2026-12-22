@@ -97,10 +97,10 @@ const HudGlyph: React.FC<{ hud: SystemHudEvent }> = ({ hud }) => {
 
 export const SystemHudStrip: React.FC<{
   hud: SystemHudEvent;
-  variant: "notch" | "overlay";
+  variant?: "notch" | "overlay";
   animationsEnabled: boolean;
   setExpandedInnerEl?: (el: HTMLDivElement | null) => void;
-}> = ({ hud, variant, animationsEnabled, setExpandedInnerEl }) => {
+}> = ({ hud, variant = "overlay", animationsEnabled, setExpandedInnerEl }) => {
   const hasBar =
     typeof hud.valuePercent === "number" && Number.isFinite(hud.valuePercent);
   const clampedPct = hasBar
@@ -148,17 +148,18 @@ export const SystemHudStrip: React.FC<{
         key={hud.id}
         role="status"
         aria-live="polite"
-        initial={animationsEnabled ? { opacity: 0, y: -6, scale: 0.96 } : false}
+        style={{ top: "calc(100% + 10px)" }}
+        initial={animationsEnabled ? { opacity: 0, y: -4, scale: 0.96 } : false}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={
           animationsEnabled
             ? { duration: 0.16, ease: [0.22, 1, 0.36, 1] }
             : { duration: 0 }
         }
-        className="pointer-events-none absolute left-1/2 top-9.5 z-40 flex max-w-72 -translate-x-1/2 items-center gap-2 rounded-full border border-black/10 bg-white/92 px-3 py-1 text-[10.5px] font-semibold text-zinc-900 shadow-lg backdrop-blur-md dark:border-white/15 dark:bg-zinc-900/92 dark:text-zinc-100"
+        className="pointer-events-none absolute left-1/2 z-40 flex w-max max-w-72 -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-black/10 bg-white/92 px-3 py-1 text-[10.5px] font-semibold text-zinc-900 shadow-lg backdrop-blur-md dark:border-white/15 dark:bg-zinc-900/92 dark:text-zinc-100"
       >
         <HudGlyph hud={hud} />
-        <span className="truncate">{hud.label}</span>
+        <span className="min-w-0 truncate">{hud.label}</span>
         {hasBar && (
           <div className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-black/12 dark:bg-white/15">
             <div

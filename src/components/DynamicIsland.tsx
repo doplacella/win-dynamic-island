@@ -161,6 +161,14 @@ interface ActiveWorkspaceProps {
   onPomodoroReset: () => void;
   onPomodoroSwitchPhase: (phase: PomodoroState["phase"]) => void;
   webRadio: ReturnType<typeof useWebRadio>;
+  volumeState: ReturnType<typeof useVolume>;
+  systemHud: SystemHudEvent | null;
+  triggerSystemHud: (
+    payload: Omit<SystemHudEvent, "id">,
+    durationMs?: number
+  ) => void;
+  volumeHudSuppressedRef: React.MutableRefObject<boolean>;
+  collapsingHudSuppressedRef: React.MutableRefObject<boolean>;
   initialOpenPlugin: PluginId | null;
   initialTelemetryTab?: TelemetryTab | null;
   onConsumedInitialPlugin: () => void;
@@ -185,6 +193,11 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   onPomodoroReset,
   onPomodoroSwitchPhase,
   webRadio,
+  volumeState,
+  systemHud,
+  triggerSystemHud,
+  volumeHudSuppressedRef,
+  collapsingHudSuppressedRef,
   initialOpenPlugin,
   initialTelemetryTab = null,
   onConsumedInitialPlugin,
@@ -205,9 +218,6 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const [liveActivityPlugin, setLiveActivityPlugin] = useState<PluginId | null>(
     null
   );
-  const [systemHud, setSystemHud] = useState<SystemHudEvent | null>(null);
-  const systemHudTimerRef = useRef<number | null>(null);
-  const systemHudSeqRef = useRef<number>(0);
   const [draggingPluginId, setDraggingPluginId] = useState<PluginId | null>(
     null
   );
@@ -342,7 +352,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     selectOutputDevice,
     setAppVolumePercent,
     toggleAppMute,
-  } = useVolume();
+  } = volumeState;
 
   const { weather, setCity, refresh } = useWeather(weatherPrefs.city);
   const {
@@ -570,6 +580,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const beginSmoothCollapseToUltra = useCallback(() => {
     if (isCollapsingRef.current) return;
     isCollapsingRef.current = true;
+    collapsingHudSuppressedRef.current = true;
     resetWheelSqueeze(false);
     if (enterMorphTimerRef.current !== null) {
       window.clearTimeout(enterMorphTimerRef.current);
@@ -648,70 +659,20 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       if (wheelTransformResetTimerRef.current !== null) {
         window.clearTimeout(wheelTransformResetTimerRef.current);
       }
-      if (systemHudTimerRef.current !== null) {
-        window.clearTimeout(systemHudTimerRef.current);
-      }
     };
   }, []);
 
-  const triggerSystemHud = useCallback(
-    (payload: Omit<SystemHudEvent, "id">, durationMs = 1750) => {
-      if (isCollapsingRef.current) return;
-      if (systemHudTimerRef.current !== null) {
-        window.clearTimeout(systemHudTimerRef.current);
-        systemHudTimerRef.current = null;
-      }
-      const nextId = ++systemHudSeqRef.current;
-      setSystemHud({ id: nextId, ...payload });
-      systemHudTimerRef.current = window.setTimeout(() => {
-        setSystemHud((cur) => (cur && cur.id === nextId ? null : cur));
-        systemHudTimerRef.current = null;
-      }, durationMs);
-    },
-    []
-  );
   handleLanFileReceivedRef.current = (fileName: string) => {
     triggerSystemHud({ kind: "lanShare", label: `Ricevuto: ${fileName}` }, 2600);
   };
 
-  // HUD volume, mute e cambio dispositivo audio (es. collegamento cuffie)
-  const prevVolumeHudRef = useRef<{
-    percent: number;
-    muted: boolean;
-    deviceId: string;
-  } | null>(null);
+  // Mantiene sincronizzati i flag di soppressione HUD letti dal componente radice
   useEffect(() => {
-    if (!volume) return;
-    const prev = prevVolumeHudRef.current;
-    prevVolumeHudRef.current = {
-      percent: volume.volumePercent,
-      muted: volume.isMuted,
-      deviceId: volume.activeDeviceId,
+    return () => {
+      volumeHudSuppressedRef.current = false;
+      collapsingHudSuppressedRef.current = false;
     };
-    if (!prev) return;
-    if (activePlugin === "volume") return;
-
-    if (prev.deviceId && volume.activeDeviceId && prev.deviceId !== volume.activeDeviceId) {
-      const devName = volume.activeDeviceName?.trim() || "Uscita audio";
-      triggerSystemHud({ kind: "audioDevice", label: devName }, 2200);
-    } else if (prev.muted !== volume.isMuted) {
-      triggerSystemHud(
-        volume.isMuted
-          ? { kind: "mute", label: "Audio", valuePercent: 0 }
-          : { kind: "volume", label: "Audio", valuePercent: volume.volumePercent },
-        1650
-      );
-    } else if (prev.percent !== volume.volumePercent) {
-      triggerSystemHud(
-        {
-          kind: volume.isMuted || volume.volumePercent === 0 ? "mute" : "volume",
-          label: "Volume",
-          valuePercent: volume.volumePercent,
-        },
-        1550
-      );
-    }
-  }, [volume, activePlugin, triggerSystemHud]);
+  }, [volumeHudSuppressedRef, collapsingHudSuppressedRef]);
 
   // HUD luminosità e collegamento/scollegamento alimentazione elettrica
   const prevBatteryHudRef = useRef<{
@@ -807,22 +768,6 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     return () => window.clearInterval(timer);
   }, [clipboardPrefs.autoClearSensitiveMinutes, clipboard.items, deleteClipboardItem]);
 
-  // HUD stato Bloc Maiusc (evento emesso dal thread hotkeys.rs già attivo)
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    listen<boolean>("system:caps-lock", (event) => {
-      const capsOn = Boolean(event.payload);
-      triggerSystemHud(
-        { kind: "capslock", label: "Bloc Maiusc", active: capsOn },
-        1400
-      );
-    }).then((fn) => {
-      unlisten = fn;
-    });
-    return () => {
-      if (unlisten) unlisten();
-    };
-  }, [triggerSystemHud]);
 
   const triggerLiveActivity = useCallback(
     (pluginId: PluginId) => {
@@ -1355,8 +1300,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     : [];
   const isOverflowDrawerVisible =
     hasOverflowIcons && overflowOpen && !activePlugin;
-  const isHudStripVisible =
-    Boolean(systemHud) && !activePlugin && !isOverflowDrawerVisible;
+  volumeHudSuppressedRef.current = activePlugin === "volume";
+  collapsingHudSuppressedRef.current = isCollapsingToUltra;
 
   useEffect(() => {
     const measureInner = () => {
@@ -1369,12 +1314,12 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           reportBarWidthRef.current(Math.max(96, w));
         }
       }
-      if ((activePlugin || isOverflowDrawerVisible || isHudStripVisible) && expandedInnerEl) {
+      if ((activePlugin || isOverflowDrawerVisible) && expandedInnerEl) {
         const h = Math.ceil(expandedInnerEl.offsetHeight);
         if (h > 0) {
           setContentHeight((prev) => (prev !== h ? h : prev));
         }
-      } else if (!activePlugin && !isOverflowDrawerVisible && !isHudStripVisible) {
+      } else if (!activePlugin && !isOverflowDrawerVisible) {
         setContentHeight((prev) => (prev === 0 ? prev : 0));
       }
     };
@@ -1385,7 +1330,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     if (expandedInnerEl) ro.observe(expandedInnerEl);
 
     return () => ro.disconnect();
-  }, [activePlugin, isOverflowDrawerVisible, isHudStripVisible, expandedInnerEl, plugins]);
+  }, [activePlugin, isOverflowDrawerVisible, expandedInnerEl, plugins]);
 
   useEffect(() => {
     if (activePlugin === "calendar" && google.authenticated) {
@@ -1450,7 +1395,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     : collapsedWidth;
   const targetHeight = isCollapsingToUltra
     ? ULTRA_COMPACT_HEIGHT
-    : (activePlugin || isOverflowDrawerVisible || isHudStripVisible) && contentHeight > 0
+    : (activePlugin || isOverflowDrawerVisible) && contentHeight > 0
     ? COLLAPSED_HEIGHT + contentHeight
     : COLLAPSED_HEIGHT;
 
@@ -1697,7 +1642,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", handleResize);
     };
-  }, [targetWidth, targetHeight, activePlugin, isHudStripVisible, nativeAcrylicVisible, viewportWidth, appearancePrefs.barZoom]);
+  }, [targetWidth, targetHeight, activePlugin, nativeAcrylicVisible, viewportWidth, appearancePrefs.barZoom]);
 
   const todayIsoStr = (() => {
     const d = new Date();
@@ -2315,13 +2260,16 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           )}
         </div>
 
-        {systemHud && (activePlugin || isOverflowDrawerVisible) && (
-          <SystemHudStrip
-            hud={systemHud}
-            variant="overlay"
-            animationsEnabled={appearancePrefs.animationsEnabled}
-          />
-        )}
+        {systemHud &&
+          activePlugin !== "volume" &&
+          !isCollapsingToUltra &&
+          !isEnteringFromUltra && (
+            <SystemHudStrip
+              hud={systemHud}
+              variant="overlay"
+              animationsEnabled={appearancePrefs.animationsEnabled}
+            />
+          )}
 
         {/* CONTENUTO DEL PLUGIN ESPANSO SINCRONIZZATO ALL'APERTURA DELLA LINGUETTA */}
         <div
@@ -2330,14 +2278,6 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           }}
           className="w-full overflow-hidden rounded-b-[28px]"
         >
-          {isHudStripVisible && systemHud && (
-            <SystemHudStrip
-              hud={systemHud}
-              variant="notch"
-              animationsEnabled={appearancePrefs.animationsEnabled}
-              setExpandedInnerEl={setExpandedInnerEl}
-            />
-          )}
           {isOverflowDrawerVisible && (
             <IslandOverflowDrawer
               overflowBarPlugins={overflowBarPlugins}
@@ -2827,10 +2767,99 @@ export const DynamicIsland: React.FC<{
     loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS)
   );
 
-  // Timer Pomodoro e Web Radio sollevati qui così restano attivi anche chiudendo la tendina o in modalità Ultra-compatta
+  // Timer Pomodoro, Web Radio, Volume e HUD sollevati qui così restano attivi anche in modalità Ultra-compatta
   const { pomodoro, toggleRunning, resetTimer, switchPhase } =
     usePomodoro(pomodoroPrefs);
   const webRadio = useWebRadio({ enableAudio: true });
+  const volumeState = useVolume();
+  const { volume } = volumeState;
+  const [systemHud, setSystemHud] = useState<SystemHudEvent | null>(null);
+  const systemHudTimerRef = useRef<number | null>(null);
+  const systemHudSeqRef = useRef<number>(0);
+  const volumeHudSuppressedRef = useRef<boolean>(false);
+  const collapsingHudSuppressedRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    return () => {
+      if (systemHudTimerRef.current !== null) {
+        window.clearTimeout(systemHudTimerRef.current);
+        systemHudTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const triggerSystemHud = useCallback(
+    (payload: Omit<SystemHudEvent, "id">, durationMs = 1750) => {
+      if (collapsingHudSuppressedRef.current) return;
+      if (systemHudTimerRef.current !== null) {
+        window.clearTimeout(systemHudTimerRef.current);
+        systemHudTimerRef.current = null;
+      }
+      const nextId = ++systemHudSeqRef.current;
+      setSystemHud({ id: nextId, ...payload });
+      systemHudTimerRef.current = window.setTimeout(() => {
+        setSystemHud((cur) => (cur && cur.id === nextId ? null : cur));
+        systemHudTimerRef.current = null;
+      }, durationMs);
+    },
+    []
+  );
+
+  // HUD volume, mute e cambio dispositivo audio (attivo anche in modalità Ultra-compatta)
+  const prevVolumeHudRef = useRef<{
+    percent: number;
+    muted: boolean;
+    deviceId: string;
+  } | null>(null);
+  useEffect(() => {
+    if (!volume) return;
+    const prev = prevVolumeHudRef.current;
+    prevVolumeHudRef.current = {
+      percent: volume.volumePercent,
+      muted: volume.isMuted,
+      deviceId: volume.activeDeviceId,
+    };
+    if (!prev) return;
+    if (volumeHudSuppressedRef.current) return;
+
+    if (prev.deviceId && volume.activeDeviceId && prev.deviceId !== volume.activeDeviceId) {
+      const devName = volume.activeDeviceName?.trim() || "Uscita audio";
+      triggerSystemHud({ kind: "audioDevice", label: devName }, 2200);
+    } else if (prev.muted !== volume.isMuted) {
+      triggerSystemHud(
+        volume.isMuted
+          ? { kind: "mute", label: "Audio", valuePercent: 0 }
+          : { kind: "volume", label: "Audio", valuePercent: volume.volumePercent },
+        1650
+      );
+    } else if (prev.percent !== volume.volumePercent) {
+      triggerSystemHud(
+        {
+          kind: volume.isMuted || volume.volumePercent === 0 ? "mute" : "volume",
+          label: "Volume",
+          valuePercent: volume.volumePercent,
+        },
+        1550
+      );
+    }
+  }, [volume, triggerSystemHud]);
+
+  // HUD stato Bloc Maiusc (evento emesso dal thread hotkeys.rs, attivo anche in Ultra-compatta)
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    listen<boolean>("system:caps-lock", (event) => {
+      const capsOn = Boolean(event.payload);
+      triggerSystemHud(
+        { kind: "capslock", label: "Bloc Maiusc", active: capsOn },
+        1400
+      );
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [triggerSystemHud]);
 
   // Comunica al backend quali listener ultra-leggeri mantenere attivi in modalità Ultra-compatta
   useEffect(() => {
@@ -2847,6 +2876,7 @@ export const DynamicIsland: React.FC<{
         calendar: Boolean(compactPrefs.enabled && compactPrefs.showCalendarEvent),
         whatsapp: Boolean(compactPrefs.enabled && compactPrefs.showWhatsApp),
         battery: Boolean(compactPrefs.enabled && compactPrefs.showBattery),
+        volume: true,
       },
     }).catch(() => {});
   }, [
@@ -3046,6 +3076,7 @@ export const DynamicIsland: React.FC<{
             : webRadio.activeStation?.name ?? null
         }
         radioPlaying={webRadio.isPlaying || webRadio.isBuffering}
+        systemHud={systemHud}
         morphFromBar={morphFromBarRef.current}
         expandTargetWidth={lastBarWidthRef.current}
         externalExpandSeq={externalExpandSeq}
@@ -3070,6 +3101,11 @@ export const DynamicIsland: React.FC<{
       onPomodoroReset={resetTimer}
       onPomodoroSwitchPhase={switchPhase}
       webRadio={webRadio}
+      volumeState={volumeState}
+      systemHud={systemHud}
+      triggerSystemHud={triggerSystemHud}
+      volumeHudSuppressedRef={volumeHudSuppressedRef}
+      collapsingHudSuppressedRef={collapsingHudSuppressedRef}
       initialOpenPlugin={pendingPluginAfterWake}
       initialTelemetryTab={pendingTelemetryTabAfterWake}
       onConsumedInitialPlugin={handleConsumedInitialPlugin}

@@ -88,8 +88,8 @@ use plugins::sysmon::{
 };
 use plugins::volume::{
     get_volume_spectrum, get_volume_state, init_volume, set_app_audio_volume,
-    set_audio_output_device, set_volume_level, set_volume_spectrum_active, toggle_app_audio_mute,
-    toggle_volume_mute,
+    set_audio_output_device, set_volume_level, set_volume_live_in_ultra,
+    set_volume_spectrum_active, toggle_app_audio_mute, toggle_volume_mute,
 };
 use plugins::weather::{get_weather_state, init_weather, refresh_weather, set_weather_city};
 use plugins::webradio::{
@@ -167,6 +167,8 @@ struct UltraCompactLivePillsConfig {
     whatsapp: bool,
     #[serde(default)]
     battery: bool,
+    #[serde(default = "default_true")]
+    volume: bool,
 }
 
 #[tauri::command]
@@ -176,6 +178,7 @@ fn set_ultra_compact_live_pills(config: UltraCompactLivePillsConfig) {
     set_google_live_in_ultra(config.gmail, config.calendar);
     set_whatsapp_live_in_ultra(config.whatsapp);
     set_battery_live_in_ultra(config.battery);
+    set_volume_live_in_ultra(config.volume);
 }
 
 pub fn is_widgets_paused() -> bool {

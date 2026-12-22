@@ -56,9 +56,15 @@ function formatContactName(
 ): string {
   if (nameFormat === "lastFirst") {
     const dnlf = c.displayNameLastFirst?.trim();
-    if (dnlf) return dnlf;
     const fam = c.familyName?.trim() ?? "";
     const giv = c.givenName?.trim() ?? "";
+    if (dnlf) {
+      if (fam && dnlf.startsWith(`${fam},`)) {
+        const rest = dnlf.slice(fam.length + 1).trim();
+        if (rest) return `${fam} ${rest}`;
+      }
+      return dnlf;
+    }
     if (fam || giv) {
       return [fam, giv].filter(Boolean).join(" ");
     }
@@ -449,24 +455,6 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
       {/* SEZIONE DI SINISTRA: Contatti preferiti (Google Contacts) + Ricerca + Riordino drag-and-drop */}
       <div className="flex min-w-0 flex-col justify-between rounded-2xl border wdi-accent-card p-2.5">
         <div className="flex min-h-0 flex-1 flex-col">
-          {/* Intestazione minimale */}
-          <div className="flex min-h-5 items-center gap-1.5">
-            <svg
-              role="img"
-              aria-label="Contatti preferiti"
-              className="wdi-accent-icon h-3.5 w-3.5 shrink-0"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-            >
-              <title>Contatti preferiti Google</title>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-              <circle cx="9" cy="7" r="3.5" />
-              <path strokeLinecap="round" strokeLinejoin="round" d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.5a3.5 3.5 0 0 1 0 7" />
-            </svg>
-          </div>
-
           {/* Contenuto: non autenticato / scope mancante / griglia preferiti + ricerca */}
           {!googleAuthenticated ? (
             <div className="my-auto flex flex-col items-center justify-center rounded-xl border border-dashed wdi-accent-dashed px-3 py-4 text-center">
@@ -502,7 +490,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
           ) : (
             <>
               {/* Barra ricerca altri contatti */}
-              <div className="relative mt-1.5">
+              <div className="relative">
                 <svg
                   className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 opacity-65"
                   fill="none"
@@ -700,8 +688,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                   {displayedFavorites.map((c) => {
                     const isDragging = draggingId === c.resourceName;
                     const isSelected = selectedContactId === c.resourceName;
-                    const fullLabel = formatContactName(c, nameFormat);
-                    const tileLabel = compactContactLabel(c, nameFormat);
+                    const tileLabel = formatContactName(c, "lastFirst");
                     return (
                       <div
                         key={c.resourceName}
@@ -732,7 +719,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                               }
                             : undefined
                         }
-                        title={`${fullLabel}${
+                        title={`${tileLabel}${
                           c.phone ? `\nTel: ${c.phone}` : ""
                         }${c.email ? `\nEmail: ${c.email}` : ""}\nTrascina per riordinare`}
                         className={`group relative flex min-w-0 select-none flex-col items-center justify-center rounded-xl border px-1 py-1.5 text-center transition ${
@@ -744,7 +731,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                         }`}
                       >
                         <ContactAvatar
-                          name={fullLabel}
+                          name={tileLabel}
                           photoUrl={c.photoUrl}
                           showPhoto={contactsPrefs.showPhotos}
                           sizeClass={
@@ -758,7 +745,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                               : "text-[10px]"
                           }
                         />
-                        <span className="mt-1 w-full truncate text-[8.5px] font-semibold leading-tight">
+                        <span className="mt-1 line-clamp-2 w-full wrap-break-word text-[8.5px] font-semibold leading-tight">
                           {tileLabel}
                         </span>
                       </div>
