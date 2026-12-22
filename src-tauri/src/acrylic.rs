@@ -320,7 +320,6 @@ mod win {
     use std::ffi::c_void;
     use std::sync::{mpsc, Mutex, OnceLock};
     use tauri::AppHandle;
-    use windows::core as windows_core;
     use windows::core::{implement, w, Interface};
     use windows::Foundation::Numerics::Vector2;
     use windows::Graphics::{IGeometrySource2D, IGeometrySource2D_Impl};
