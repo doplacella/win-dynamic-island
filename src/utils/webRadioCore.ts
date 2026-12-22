@@ -380,3 +380,127 @@ export function applyTvItaliaIconsToStations(
   });
   return { updated, matchedCount };
 }
+
+
+export const RADIO_ACCENT_PALETTE: readonly string[] = [
+  "#0054a6",
+  "#e11d48",
+  "#dc2626",
+  "#ea580c",
+  "#d97706",
+  "#16a34a",
+  "#0d9488",
+  "#0284c7",
+  "#4f46e5",
+  "#7c3aed",
+  "#db2777",
+];
+
+export function makeStationShortCode(name: string): string {
+  const words = name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length >= 2) {
+    return (words[0][0] + words[1][0]).toUpperCase();
+  }
+  return name.trim().slice(0, 3).toUpperCase() || "RAD";
+}
+
+export function formatCatalogCacheAge(
+  updatedAtUnix: number,
+  nowUnix: number = Math.floor(Date.now() / 1000)
+): string {
+  if (!Number.isFinite(updatedAtUnix) || updatedAtUnix <= 0) {
+    return "mai";
+  }
+  const diffSec = Math.max(0, Math.floor(nowUnix - updatedAtUnix));
+  if (diffSec < 60) return "adesso";
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins} min fa`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 48) return `${hours} h fa`;
+  const days = Math.floor(hours / 24);
+  return `${days} g fa`;
+}
+
+/**
+ * Unisce gli URL risolti dalla directory Radio-Browser preservando sempre gli URL
+ * impostati manualmente (`isCustomStream`). In modalità `onlyMissing` compila solo
+ * gli slot con `streamUrl` vuoto.
+ */
+export function mergeBackgroundRadioUrls(
+  stations: readonly WebRadioStation[],
+  matches: ReadonlyArray<{ stationId: string; urlResolved: string }>,
+  onlyMissing: boolean
+): { updated: WebRadioStation[]; updatedCount: number; skippedCustomCount: number } {
+  const byId = new Map<string, string>();
+  for (const m of matches) {
+    const clean = (m.urlResolved ?? "").trim();
+    if (m.stationId && clean) {
+      byId.set(m.stationId, clean);
+    }
+  }
+
+  let updatedCount = 0;
+  let skippedCustomCount = 0;
+  const updated = stations.map((st) => {
+    const resolved = byId.get(st.id);
+    if (!resolved) return st;
+
+    const currentUrl = st.streamUrl.trim();
+    if (onlyMissing && currentUrl) {
+      return st;
+    }
+    if (!onlyMissing && currentUrl && st.isCustomStream) {
+      if (resolved !== currentUrl) {
+        skippedCustomCount += 1;
+      }
+      return st;
+    }
+    if (resolved !== currentUrl) {
+      updatedCount += 1;
+      return { ...st, streamUrl: resolved };
+    }
+    return st;
+  });
+
+  return { updated, updatedCount, skippedCustomCount };
+}
+
+export function buildStationFromCatalogItem(
+  item: { name: string; streamUrl: string; favicon: string | null },
+  existingCount: number,
+  tvItaliaIcons: TvItaliaIconEntry[] = [],
+  nowStamp: number = Date.now()
+): WebRadioStation {
+  const cleanName = item.name.trim() || "Nuova Radio";
+  const slug =
+    cleanName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 28) || "radio";
+  const id = `rb-${slug}-${Math.max(0, Math.floor(nowStamp)).toString(36)}`;
+  const accentHex =
+    RADIO_ACCENT_PALETTE[Math.max(0, existingCount) % RADIO_ACCENT_PALETTE.length];
+  const aliasNorm = normalizeStationName(cleanName);
+
+  const station: WebRadioStation = {
+    id,
+    name: cleanName,
+    shortCode: makeStationShortCode(cleanName),
+    accentHex,
+    streamUrl: item.streamUrl.trim(),
+    iconUrl: item.favicon && item.favicon.trim() ? item.favicon.trim() : null,
+    enabled: true,
+    aliases: aliasNorm ? [aliasNorm] : [],
+    isCustom: true,
+    isCustomStream: false,
+  };
+
+  if (!station.iconUrl && tvItaliaIcons.length > 0) {
+    station.iconUrl = matchTvItaliaIcon(station, tvItaliaIcons);
+  }
+  return station;
+}

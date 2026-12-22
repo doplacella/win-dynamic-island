@@ -193,6 +193,7 @@ export interface WebRadioStation {
   enabled: boolean;
   aliases: string[];
   isCustom?: boolean;
+  isCustomStream?: boolean;
 }
 
 export interface WebRadioPreferences {
@@ -221,6 +222,32 @@ export interface RadioStreamMatch {
   fallbackUrls?: string[];
   codec: string;
   bitrate: number;
+}
+
+export interface RadioBrowserCatalogCacheInfo {
+  updatedAtUnix: number;
+  mirror: string;
+  stationCount: number;
+  isFresh: boolean;
+  ttlHours: number;
+}
+
+export interface RadioBrowserCatalogItem {
+  name: string;
+  streamUrl: string;
+  codec: string;
+  bitrate: number;
+  isHls: boolean;
+  countryCode: string;
+  favicon: string | null;
+  tags: string;
+  votes: number;
+}
+
+export interface RadioBrowserSearchPayload {
+  cache: RadioBrowserCatalogCacheInfo;
+  items: RadioBrowserCatalogItem[];
+  usedLiveQuery: boolean;
 }
 
 export interface RadioNowPlayingPayload {

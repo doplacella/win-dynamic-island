@@ -1,8 +1,8 @@
 use super::lyrics::{fetch_lyrics_once, LyricsPayload};
 use chrono::Utc;
-use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
+use rand::RngCore;
 use std::fmt::Write as _;
 use std::fs;
 use std::net::IpAddr;
@@ -16,6 +16,13 @@ use url::Url;
 
 const TVITALIA_REPO: &str = "maginetweb-arch/TVITALIA";
 const CACHE_FILENAME: &str = "tvitalia_icons_cache.json";
+const RADIOBROWSER_CACHE_FILENAME: &str = "radiobrowser_catalog_cache.json";
+const RADIOBROWSER_CACHE_TTL_SECS: i64 = 48 * 60 * 60;
+const RADIO_BROWSER_MIRRORS: &[&str] = &[
+    "https://de1.api.radio-browser.info",
+    "https://nl1.api.radio-browser.info",
+    "https://at1.api.radio-browser.info",
+];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -86,7 +93,7 @@ struct GitHubTreeResponse {
     tree: Vec<GitHubTreeNode>,
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 struct RadioBrowserStation {
     name: Option<String>,
     url_resolved: Option<String>,
@@ -97,6 +104,52 @@ struct RadioBrowserStation {
     votes: Option<i64>,
     lastcheckok: Option<serde_json::Value>,
     clickcount: Option<i64>,
+    #[serde(default)]
+    countrycode: Option<String>,
+    #[serde(default)]
+    favicon: Option<String>,
+    #[serde(default)]
+    tags: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct RadioBrowserCatalogCache {
+    updated_at_unix: i64,
+    mirror: String,
+    stations: Vec<RadioBrowserStation>,
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct RadioBrowserCatalogCacheInfo {
+    pub updated_at_unix: i64,
+    pub mirror: String,
+    pub station_count: usize,
+    pub is_fresh: bool,
+    pub ttl_hours: u32,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RadioBrowserCatalogItem {
+    pub name: String,
+    pub stream_url: String,
+    pub codec: String,
+    pub bitrate: u32,
+    pub is_hls: bool,
+    pub country_code: String,
+    pub favicon: Option<String>,
+    pub tags: String,
+    pub votes: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RadioBrowserSearchPayload {
+    pub cache: RadioBrowserCatalogCacheInfo,
+    pub items: Vec<RadioBrowserCatalogItem>,
+    pub used_live_query: bool,
 }
 
 fn cache_file_path(app: &AppHandle) -> PathBuf {
@@ -108,17 +161,59 @@ fn cache_file_path(app: &AppHandle) -> PathBuf {
     dir.join(CACHE_FILENAME)
 }
 
+fn radiobrowser_cache_path(app: &AppHandle) -> PathBuf {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .unwrap_or_else(|_| std::env::temp_dir());
+    let _ = fs::create_dir_all(&dir);
+    dir.join(RADIOBROWSER_CACHE_FILENAME)
+}
+
+fn is_catalog_cache_fresh(updated_at_unix: i64, now_unix: i64, ttl_secs: i64) -> bool {
+    updated_at_unix > 0 && ttl_secs > 0 && now_unix.saturating_sub(updated_at_unix) < ttl_secs
+}
+
+fn build_catalog_cache_info(
+    cache: &RadioBrowserCatalogCache,
+    now_unix: i64,
+) -> RadioBrowserCatalogCacheInfo {
+    RadioBrowserCatalogCacheInfo {
+        updated_at_unix: cache.updated_at_unix,
+        mirror: cache.mirror.clone(),
+        station_count: cache.stations.len(),
+        is_fresh: !cache.stations.is_empty()
+            && is_catalog_cache_fresh(cache.updated_at_unix, now_unix, RADIOBROWSER_CACHE_TTL_SECS),
+        ttl_hours: (RADIOBROWSER_CACHE_TTL_SECS / 3600) as u32,
+    }
+}
+
+fn load_radiobrowser_cache(app: &AppHandle) -> RadioBrowserCatalogCache {
+    let path = radiobrowser_cache_path(app);
+    fs::read_to_string(&path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<RadioBrowserCatalogCache>(&raw).ok())
+        .unwrap_or_default()
+}
+
+fn save_radiobrowser_cache(app: &AppHandle, cache: &RadioBrowserCatalogCache) {
+    let path = radiobrowser_cache_path(app);
+    if let Ok(json) = serde_json::to_string(cache) {
+        let _ = fs::write(path, json);
+    }
+}
+
 fn percent_encode_path(path: &str) -> String {
     path.split('/')
         .map(|seg| {
             let mut out = String::with_capacity(seg.len());
             for b in seg.bytes() {
-                let unreserved =
-                    b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~');
+                let unreserved = b.is_ascii_alphanumeric()
+                    || matches!(b, b'-' | b'_' | b'.' | b'~');
                 if unreserved {
                     out.push(b as char);
                 } else {
-                    out.push_str(&format!("%{b:02X}"));
+                    let _ = write!(out, "%{b:02X}");
                 }
             }
             out
@@ -180,8 +275,9 @@ pub async fn sync_tvitalia_icons(app: AppHandle) -> Result<TvItaliaIconsCache, S
     }
 
     // 2. Scarica l'albero ricorsivo del repository
-    let tree_url =
-        format!("https://api.github.com/repos/{TVITALIA_REPO}/git/trees/{branch}?recursive=1");
+    let tree_url = format!(
+        "https://api.github.com/repos/{TVITALIA_REPO}/git/trees/{branch}?recursive=1"
+    );
     let resp = client
         .get(&tree_url)
         .header("Accept", "application/vnd.github+json")
@@ -192,8 +288,7 @@ pub async fn sync_tvitalia_icons(app: AppHandle) -> Result<TvItaliaIconsCache, S
     if !resp.status().is_success() {
         let status = resp.status();
         let err_msg = if status.as_u16() == 403 || status.as_u16() == 429 {
-            "Limite richieste GitHub API raggiunto temporaneamente. Riprova tra qualche minuto."
-                .to_string()
+            "Limite richieste GitHub API raggiunto temporaneamente. Riprova tra qualche minuto.".to_string()
         } else if status.as_u16() == 404 {
             format!("Repository {TVITALIA_REPO} non trovato o non pubblico (HTTP 404).")
         } else {
@@ -212,10 +307,16 @@ pub async fn sync_tvitalia_icons(app: AppHandle) -> Result<TvItaliaIconsCache, S
         .into_iter()
         .filter(|n| n.node_type == "blob" && is_supported_icon_file(&n.path))
         .map(|n| {
-            let file_name = n.path.rsplit('/').next().unwrap_or(&n.path).to_string();
+            let file_name = n
+                .path
+                .rsplit('/')
+                .next()
+                .unwrap_or(&n.path)
+                .to_string();
             let encoded = percent_encode_path(&n.path);
-            let raw_url =
-                format!("https://raw.githubusercontent.com/{TVITALIA_REPO}/{branch}/{encoded}");
+            let raw_url = format!(
+                "https://raw.githubusercontent.com/{TVITALIA_REPO}/{branch}/{encoded}"
+            );
             TvItaliaIconEntry {
                 name: file_name,
                 path: n.path,
@@ -525,26 +626,197 @@ fn count_unique_urls(candidates: &[ScoredCandidateUrl]) -> usize {
     seen.len()
 }
 
-#[tauri::command]
-pub async fn lookup_italian_radio_streams(
-    stations: Vec<RadioStreamQuery>,
-) -> Result<Vec<RadioStreamMatch>, String> {
-    if stations.is_empty() {
-        return Ok(Vec::new());
+fn sanitize_catalog_favicon(raw: Option<&str>) -> Option<String> {
+    let trimmed = raw?.trim();
+    if trimmed.is_empty() || trimmed.len() > 512 {
+        return None;
+    }
+    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+        return None;
+    }
+    if is_blocked_proxy_target(trimmed) {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+fn pick_station_stream_url(station: &RadioBrowserStation) -> Option<String> {
+    for raw in [station.url_resolved.as_deref(), station.url.as_deref()] {
+        let Some(candidate) = raw.map(str::trim) else {
+            continue;
+        };
+        if !(candidate.starts_with("http://") || candidate.starts_with("https://")) {
+            continue;
+        }
+        if is_legacy_playlist_url(candidate) || is_blocked_proxy_target(candidate) {
+            continue;
+        }
+        return Some(candidate.to_string());
+    }
+    None
+}
+
+fn to_catalog_item(station: &RadioBrowserStation) -> Option<RadioBrowserCatalogItem> {
+    let name = station.name.as_deref()?.trim();
+    if name.is_empty() {
+        return None;
+    }
+    let stream_url = pick_station_stream_url(station)?;
+    let codec = station
+        .codec
+        .as_deref()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_uppercase();
+    let bitrate = station.bitrate.unwrap_or(0);
+    let is_hls = is_hls_stream(&station.hls, &stream_url);
+    let country_code = station
+        .countrycode
+        .as_deref()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_uppercase();
+    let tags = station
+        .tags
+        .as_deref()
+        .unwrap_or("")
+        .split(',')
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .take(3)
+        .collect::<Vec<_>>()
+        .join(" · ");
+
+    Some(RadioBrowserCatalogItem {
+        name: name.to_string(),
+        stream_url,
+        codec,
+        bitrate,
+        is_hls,
+        country_code,
+        favicon: sanitize_catalog_favicon(station.favicon.as_deref()),
+        tags,
+        votes: station.votes.unwrap_or(0).max(0),
+    })
+}
+
+fn filter_and_rank_catalog_items(
+    raw_list: &[RadioBrowserStation],
+    query: &str,
+    italy_only: bool,
+    limit: usize,
+) -> Vec<RadioBrowserCatalogItem> {
+    let trimmed_q = query.trim();
+    let low_q = trimmed_q.to_ascii_lowercase();
+    let expanded_norms = if trimmed_q.is_empty() {
+        Vec::new()
+    } else {
+        expand_query_norms(trimmed_q, &[])
+    };
+
+    let mut scored: Vec<(i32, RadioBrowserCatalogItem)> = Vec::new();
+    for raw in raw_list {
+        if italy_only {
+            let cc = raw.countrycode.as_deref().unwrap_or("").trim();
+            if !cc.is_empty() && !cc.eq_ignore_ascii_case("IT") {
+                continue;
+            }
+        }
+        let Some(item) = to_catalog_item(raw) else {
+            continue;
+        };
+
+        let mut score = 0i32;
+        if !low_q.is_empty() {
+            let name_norm = normalize_match_token(&item.name);
+            let name_low = item.name.to_ascii_lowercase();
+            let tags_low = item.tags.to_ascii_lowercase();
+            if name_low == low_q || (!expanded_norms.is_empty() && expanded_norms.iter().any(|t| *t == name_norm)) {
+                score += 320;
+            } else if name_low.starts_with(&low_q) {
+                score += 220;
+            } else if name_low.contains(&low_q)
+                || (!expanded_norms.is_empty() && expanded_norms.iter().any(|t| t.len() >= 2 && name_norm.contains(t)))
+            {
+                score += 150;
+            } else if tags_low.contains(&low_q) {
+                score += 80;
+            } else {
+                continue;
+            }
+        }
+
+        match parse_optional_bool_flag(&raw.lastcheckok) {
+            Some(true) => score += 45,
+            Some(false) => score -= 90,
+            None => {}
+        }
+        if item.codec.contains("MP3") {
+            score += 20;
+        } else if item.codec.contains("AAC") {
+            score += 16;
+        } else if item.codec.contains("OGG") {
+            score += 10;
+        }
+        if !item.is_hls {
+            score += 12;
+        }
+        if item.stream_url.starts_with("https://") {
+            score += 12;
+        }
+        score += ((item.votes.clamp(0, 1000)) / 20) as i32;
+
+        scored.push((score, item));
     }
 
-    let client = build_http_client(12);
-    let mirrors = [
-        "https://de1.api.radio-browser.info",
-        "https://nl1.api.radio-browser.info",
-        "https://at1.api.radio-browser.info",
-    ];
+    scored.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| b.1.votes.cmp(&a.1.votes))
+            .then_with(|| a.1.name.to_ascii_lowercase().cmp(&b.1.name.to_ascii_lowercase()))
+    });
 
-    let mut active_mirror: Option<&str> = None;
-    let mut catalog: Option<Vec<RadioBrowserStation>> = None;
+    let mut seen_urls: Vec<String> = Vec::new();
+    let mut out: Vec<RadioBrowserCatalogItem> = Vec::new();
+    for (_, item) in scored {
+        let low_url = item.stream_url.to_ascii_lowercase();
+        if seen_urls.iter().any(|u| u == &low_url) {
+            continue;
+        }
+        seen_urls.push(low_url);
+        out.push(item);
+        if out.len() >= limit {
+            break;
+        }
+    }
+    out
+}
+
+fn resolve_active_mirror(preferred: &str) -> &'static str {
+    RADIO_BROWSER_MIRRORS
+        .iter()
+        .copied()
+        .find(|m| *m == preferred)
+        .unwrap_or(RADIO_BROWSER_MIRRORS[0])
+}
+
+async fn fetch_italian_catalog_with_cache(
+    app: &AppHandle,
+    client: &reqwest::Client,
+    force_refresh: bool,
+) -> Result<(RadioBrowserCatalogCache, &'static str), String> {
+    let now_unix = Utc::now().timestamp();
+    let cached = load_radiobrowser_cache(app);
+
+    if !force_refresh
+        && !cached.stations.is_empty()
+        && is_catalog_cache_fresh(cached.updated_at_unix, now_unix, RADIOBROWSER_CACHE_TTL_SECS)
+    {
+        let mirror = resolve_active_mirror(&cached.mirror);
+        return Ok((cached, mirror));
+    }
+
     let mut last_err = String::new();
-
-    for mirror in mirrors {
+    for mirror in RADIO_BROWSER_MIRRORS {
         let url = format!(
             "{mirror}/json/stations/search?countrycode=IT&hidebroken=true&order=votes&reverse=true&limit=500"
         );
@@ -552,9 +824,13 @@ pub async fn lookup_italian_radio_streams(
             Ok(resp) if resp.status().is_success() => {
                 match resp.json::<Vec<RadioBrowserStation>>().await {
                     Ok(list) if !list.is_empty() => {
-                        active_mirror = Some(mirror);
-                        catalog = Some(list);
-                        break;
+                        let fresh = RadioBrowserCatalogCache {
+                            updated_at_unix: now_unix,
+                            mirror: (*mirror).to_string(),
+                            stations: list,
+                        };
+                        save_radiobrowser_cache(app, &fresh);
+                        return Ok((fresh, *mirror));
                     }
                     Ok(_) => last_err = "Elenco vuoto ricevuto da Radio Browser.".to_string(),
                     Err(e) => last_err = format!("Errore parsing Radio Browser: {e}"),
@@ -565,9 +841,77 @@ pub async fn lookup_italian_radio_streams(
         }
     }
 
-    let list = catalog
-        .ok_or_else(|| format!("Impossibile recuperare i flussi radio italiani ({last_err})"))?;
-    let mirror = active_mirror.unwrap_or(mirrors[0]);
+    // Se la rete fallisce ma abbiamo una cache scaduta non vuota, usala come fallback resiliente
+    if !cached.stations.is_empty() {
+        let mirror = resolve_active_mirror(&cached.mirror);
+        return Ok((cached, mirror));
+    }
+
+    Err(format!(
+        "Impossibile recuperare i flussi radio italiani ({last_err})"
+    ))
+}
+
+#[tauri::command]
+pub fn get_radiobrowser_catalog_cache(app: AppHandle) -> RadioBrowserCatalogCacheInfo {
+    let cached = load_radiobrowser_cache(&app);
+    build_catalog_cache_info(&cached, Utc::now().timestamp())
+}
+
+#[tauri::command]
+pub async fn search_radio_browser_catalog(
+    app: AppHandle,
+    query: String,
+    italy_only: Option<bool>,
+    force_refresh: Option<bool>,
+    limit: Option<usize>,
+) -> Result<RadioBrowserSearchPayload, String> {
+    let client = build_http_client(12);
+    let only_it = italy_only.unwrap_or(true);
+    let max_items = limit.unwrap_or(24).clamp(1, 50);
+    let clean_query = query.trim().to_string();
+
+    let (cache_data, active_mirror) =
+        fetch_italian_catalog_with_cache(&app, &client, force_refresh.unwrap_or(false)).await?;
+    let cache_info = build_catalog_cache_info(&cache_data, Utc::now().timestamp());
+
+    let mut combined: Vec<RadioBrowserStation> = cache_data.stations.clone();
+    let mut items = filter_and_rank_catalog_items(&combined, &clean_query, only_it, max_items);
+    let mut used_live_query = false;
+
+    let should_query_live =
+        clean_query.len() >= 2 && (!only_it || items.len() < 8);
+    if should_query_live {
+        used_live_query = true;
+        let search_terms = build_targeted_search_terms(&clean_query, &[]);
+        for term in &search_terms {
+            let live_hits = query_radio_browser_by_name(&client, active_mirror, term, only_it).await;
+            combined.extend(live_hits);
+        }
+        items = filter_and_rank_catalog_items(&combined, &clean_query, only_it, max_items);
+    }
+
+    Ok(RadioBrowserSearchPayload {
+        cache: cache_info,
+        items,
+        used_live_query,
+    })
+}
+
+#[tauri::command]
+pub async fn lookup_italian_radio_streams(
+    app: AppHandle,
+    stations: Vec<RadioStreamQuery>,
+    force_refresh: Option<bool>,
+) -> Result<Vec<RadioStreamMatch>, String> {
+    if stations.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let client = build_http_client(12);
+    let (cache_data, mirror) =
+        fetch_italian_catalog_with_cache(&app, &client, force_refresh.unwrap_or(false)).await?;
+    let list = cache_data.stations;
 
     let mut matches: Vec<RadioStreamMatch> = Vec::new();
     for query in stations {
@@ -583,14 +927,7 @@ pub async fn lookup_italian_radio_streams(
             .collect();
 
         let mut candidates: Vec<ScoredCandidateUrl> = Vec::new();
-        collect_candidate_urls(
-            &list,
-            &terms,
-            &query.name,
-            90,
-            &exclude_lower,
-            &mut candidates,
-        );
+        collect_candidate_urls(&list, &terms, &query.name, 90, &exclude_lower, &mut candidates);
 
         // Se nel catalogo top-500 mancano flussi diretti (o ce ne sono pochi), cerca miratamente per nome/alias
         if count_unique_urls(&candidates) < 3 {
@@ -635,8 +972,11 @@ pub async fn lookup_italian_radio_streams(
         }
 
         if let Some(first) = deduped.first() {
-            let fallback_urls: Vec<String> =
-                deduped.iter().skip(1).map(|c| c.url.clone()).collect();
+            let fallback_urls: Vec<String> = deduped
+                .iter()
+                .skip(1)
+                .map(|c| c.url.clone())
+                .collect();
             matches.push(RadioStreamMatch {
                 station_id: query.id,
                 name: first.name.clone(),
@@ -814,21 +1154,7 @@ fn maybe_soft_title_case(raw: &str) -> String {
             if clean_len <= 3
                 && matches!(
                     word.to_ascii_uppercase().as_str(),
-                    "DJ" | "RMC"
-                        | "RDS"
-                        | "RTL"
-                        | "RAI"
-                        | "TV"
-                        | "FM"
-                        | "UK"
-                        | "USA"
-                        | "II"
-                        | "III"
-                        | "IV"
-                        | "OK"
-                        | "AC"
-                        | "DC"
-                        | "VIP"
+                    "DJ" | "RMC" | "RDS" | "RTL" | "RAI" | "TV" | "FM" | "UK" | "USA" | "II" | "III" | "IV" | "OK" | "AC" | "DC" | "VIP"
                 )
             {
                 return word.to_string();
@@ -1050,7 +1376,10 @@ pub async fn fetch_radio_now_playing(
 
     let (artist, title) = match found_raw.as_deref() {
         Some(raw) => match parse_radio_artist_and_title(raw, &station_name) {
-            Some((a, t)) => (if a.is_empty() { None } else { Some(a) }, Some(t)),
+            Some((a, t)) => (
+                if a.is_empty() { None } else { Some(a) },
+                Some(t),
+            ),
             None => (None, None),
         },
         None => (None, None),
@@ -1111,6 +1440,7 @@ pub async fn fetch_radio_lyrics(
 
     fetched
 }
+
 
 // ---------------------------------------------------------------------------
 // Proxy locale loopback (127.0.0.1:0) per flussi Web Radio + metadati ICY live
@@ -1182,10 +1512,7 @@ fn is_blocked_proxy_target(raw_url: &str) -> bool {
     if host_low == "localhost" || host_low.ends_with(".localhost") || host_low == "0.0.0.0" {
         return true;
     }
-    if let Ok(ip) = host
-        .trim_matches(|c| c == '[' || c == ']')
-        .parse::<IpAddr>()
-    {
+    if let Ok(ip) = host.trim_matches(|c| c == '[' || c == ']').parse::<IpAddr>() {
         return match ip {
             IpAddr::V4(v4) => {
                 v4.is_loopback() || v4.is_private() || v4.is_link_local() || v4.is_unspecified()
@@ -1538,13 +1865,11 @@ async fn handle_proxy_stream(
     app_opt: Option<AppHandle>,
 ) {
     let Some(target_url) = extract_query_param(query, "url") else {
-        write_simple_http_response(socket, "400 Bad Request", "text/plain", b"Missing url", "")
-            .await;
+        write_simple_http_response(socket, "400 Bad Request", "text/plain", b"Missing url", "").await;
         return;
     };
     if is_blocked_proxy_target(&target_url) {
-        write_simple_http_response(socket, "403 Forbidden", "text/plain", b"Blocked target", "")
-            .await;
+        write_simple_http_response(socket, "403 Forbidden", "text/plain", b"Blocked target", "").await;
         return;
     }
     let station_id = extract_query_param(query, "sid").unwrap_or_default();
@@ -1555,8 +1880,14 @@ async fn handle_proxy_stream(
         Ok(r) => r,
         Err(err) => {
             let msg = format!("Upstream stream error: {err}");
-            write_simple_http_response(socket, "502 Bad Gateway", "text/plain", msg.as_bytes(), "")
-                .await;
+            write_simple_http_response(
+                socket,
+                "502 Bad Gateway",
+                "text/plain",
+                msg.as_bytes(),
+                "",
+            )
+            .await;
             return;
         }
     };
@@ -1624,8 +1955,14 @@ async fn handle_proxy_stream(
 
     let safe_ct = normalize_stream_content_type(&content_type);
     if method == "HEAD" {
-        write_simple_http_response(socket, "200 OK", &safe_ct, b"", "Accept-Ranges: none\r\n")
-            .await;
+        write_simple_http_response(
+            socket,
+            "200 OK",
+            &safe_ct,
+            b"",
+            "Accept-Ranges: none\r\n",
+        )
+        .await;
         return;
     }
 
@@ -1740,9 +2077,10 @@ Connection: close\r\n\r\n"
                                 last_emitted_raw = Some(st_title.clone());
                                 let (artist, title) =
                                     match parse_radio_artist_and_title(&st_title, &station_name) {
-                                        Some((a, t)) => {
-                                            (if a.is_empty() { None } else { Some(a) }, Some(t))
-                                        }
+                                        Some((a, t)) => (
+                                            if a.is_empty() { None } else { Some(a) },
+                                            Some(t),
+                                        ),
                                         None => (None, None),
                                     };
                                 emit_now_playing(
@@ -1820,13 +2158,11 @@ async fn handle_proxy_hls(
     token: &str,
 ) {
     let Some(target_url) = extract_query_param(query, "url") else {
-        write_simple_http_response(socket, "400 Bad Request", "text/plain", b"Missing url", "")
-            .await;
+        write_simple_http_response(socket, "400 Bad Request", "text/plain", b"Missing url", "").await;
         return;
     };
     if is_blocked_proxy_target(&target_url) {
-        write_simple_http_response(socket, "403 Forbidden", "text/plain", b"Blocked target", "")
-            .await;
+        write_simple_http_response(socket, "403 Forbidden", "text/plain", b"Blocked target", "").await;
         return;
     }
 
@@ -1843,8 +2179,7 @@ async fn handle_proxy_hls(
         Ok(Ok(r)) => r,
         Ok(Err(e)) => {
             let msg = format!("Upstream HLS error: {}", format_reqwest_stream_error(&e));
-            write_simple_http_response(socket, "502 Bad Gateway", "text/plain", msg.as_bytes(), "")
-                .await;
+            write_simple_http_response(socket, "502 Bad Gateway", "text/plain", msg.as_bytes(), "").await;
             return;
         }
         Err(_) => {
@@ -1863,8 +2198,7 @@ async fn handle_proxy_hls(
     let status = resp.status();
     if !status.is_success() {
         let msg = format!("Upstream HTTP {status}");
-        write_simple_http_response(socket, "502 Bad Gateway", "text/plain", msg.as_bytes(), "")
-            .await;
+        write_simple_http_response(socket, "502 Bad Gateway", "text/plain", msg.as_bytes(), "").await;
         return;
     }
 
@@ -1935,14 +2269,7 @@ async fn handle_proxy_hls(
     let first_chunk = match tokio::time::timeout(Duration::from_secs(12), resp.chunk()).await {
         Ok(Ok(Some(c))) => c,
         _ => {
-            write_simple_http_response(
-                socket,
-                "502 Bad Gateway",
-                "text/plain",
-                b"Empty HLS response",
-                "",
-            )
-            .await;
+            write_simple_http_response(socket, "502 Bad Gateway", "text/plain", b"Empty HLS response", "").await;
             return;
         }
     };
@@ -2030,10 +2357,7 @@ async fn ensure_proxy_server(app: &AppHandle) -> Result<(u16, String), String> {
             }
             return Ok((state.port, state.token.clone()));
         }
-        return res
-            .as_ref()
-            .map(|s| (s.port, s.token.clone()))
-            .map_err(Clone::clone);
+        return res.as_ref().map(|s| (s.port, s.token.clone())).map_err(Clone::clone);
     }
 
     let listener = TcpListener::bind(("127.0.0.1", 0))
@@ -2066,25 +2390,11 @@ async fn ensure_proxy_server(app: &AppHandle) -> Result<(u16, String), String> {
                             return;
                         };
                         if req_head.method == "OPTIONS" {
-                            write_simple_http_response(
-                                &mut socket,
-                                "204 No Content",
-                                "text/plain",
-                                b"",
-                                "",
-                            )
-                            .await;
+                            write_simple_http_response(&mut socket, "204 No Content", "text/plain", b"", "").await;
                             return;
                         }
                         if req_head.method != "GET" && req_head.method != "HEAD" {
-                            write_simple_http_response(
-                                &mut socket,
-                                "405 Method Not Allowed",
-                                "text/plain",
-                                b"",
-                                "",
-                            )
-                            .await;
+                            write_simple_http_response(&mut socket, "405 Method Not Allowed", "text/plain", b"", "").await;
                             return;
                         }
 
@@ -2098,29 +2408,14 @@ async fn ensure_proxy_server(app: &AppHandle) -> Result<(u16, String), String> {
                         };
                         let provided_tok = extract_query_param(query, "tok").unwrap_or_default();
                         if provided_tok != srv.token {
-                            write_simple_http_response(
-                                &mut socket,
-                                "403 Forbidden",
-                                "text/plain",
-                                b"Bad token",
-                                "",
-                            )
-                            .await;
+                            write_simple_http_response(&mut socket, "403 Forbidden", "text/plain", b"Bad token", "").await;
                             return;
                         }
                         let app_opt = srv.app.lock().ok().and_then(|g| g.clone());
 
                         match path {
                             "/stream" => {
-                                handle_proxy_stream(
-                                    &mut socket,
-                                    &req_head.method,
-                                    query,
-                                    srv.port,
-                                    &srv.token,
-                                    app_opt,
-                                )
-                                .await;
+                                handle_proxy_stream(&mut socket, &req_head.method, query, srv.port, &srv.token, app_opt).await;
                             }
                             "/hls" => {
                                 handle_proxy_hls(
@@ -2134,14 +2429,7 @@ async fn ensure_proxy_server(app: &AppHandle) -> Result<(u16, String), String> {
                                 .await;
                             }
                             _ => {
-                                write_simple_http_response(
-                                    &mut socket,
-                                    "404 Not Found",
-                                    "text/plain",
-                                    b"Not found",
-                                    "",
-                                )
-                                .await;
+                                write_simple_http_response(&mut socket, "404 Not Found", "text/plain", b"Not found", "").await;
                             }
                         }
                     });
@@ -2255,26 +2543,15 @@ mod tests {
         assert!(!is_legacy_playlist_url("https://example.com/live.m3u8"));
         assert!(!is_legacy_playlist_url("https://example.com/radio.mp3"));
 
-        assert!(is_hls_stream(
-            &None,
-            "https://example.com/live/master.m3u8?a=1"
-        ));
-        assert!(is_hls_stream(
-            &Some(serde_json::json!(1)),
-            "https://example.com/live"
-        ));
-        assert!(!is_hls_stream(
-            &Some(serde_json::json!(0)),
-            "https://example.com/radio.mp3"
-        ));
+        assert!(is_hls_stream(&None, "https://example.com/live/master.m3u8?a=1"));
+        assert!(is_hls_stream(&Some(serde_json::json!(1)), "https://example.com/live"));
+        assert!(!is_hls_stream(&Some(serde_json::json!(0)), "https://example.com/radio.mp3"));
     }
 
     #[test]
     fn extracts_icy_titles_with_apostrophes_entities_and_double_quotes() {
         assert_eq!(
-            extract_icy_stream_title(
-                "StreamTitle='L&apos;estate sta finendo - Righeira';StreamUrl='';"
-            ),
+            extract_icy_stream_title("StreamTitle='L&apos;estate sta finendo - Righeira';StreamUrl='';"),
             Some("L'estate sta finendo - Righeira".to_string())
         );
         assert_eq!(
@@ -2322,12 +2599,7 @@ mod tests {
 seg_001.ts
 variant/audio.m3u8?q=1
 ";
-        let out = rewrite_hls_playlist(
-            playlist,
-            "https://cdn.example.com/live/master.m3u8",
-            41234,
-            "abc",
-        );
+        let out = rewrite_hls_playlist(playlist, "https://cdn.example.com/live/master.m3u8", 41234, "abc");
         assert!(out.contains("http://127.0.0.1:41234/hls?tok=abc&url=https%3A%2F%2Fcdn.example.com%2Flive%2Fkeys%2Fenc.key"));
         assert!(out.contains("http://127.0.0.1:41234/hls?tok=abc&url=https%3A%2F%2Fcdn.example.com%2Flive%2Fseg_001.ts"));
         assert!(out.contains("http://127.0.0.1:41234/hls?tok=abc&url=https%3A%2F%2Fcdn.example.com%2Flive%2Fvariant%2Faudio.m3u8%3Fq%3D1"));
@@ -2339,12 +2611,8 @@ variant/audio.m3u8?q=1
         assert!(is_blocked_proxy_target("http://localhost/test.mp3"));
         assert!(is_blocked_proxy_target("http://192.168.1.5/stream"));
         assert!(is_blocked_proxy_target("file:///C:/Windows/win.ini"));
-        assert!(!is_blocked_proxy_target(
-            "https://icestreaming.rai.it/1.mp3"
-        ));
-        assert!(!is_blocked_proxy_target(
-            "http://icy.unitedradio.it/Radio105.mp3"
-        ));
+        assert!(!is_blocked_proxy_target("https://icestreaming.rai.it/1.mp3"));
+        assert!(!is_blocked_proxy_target("http://icy.unitedradio.it/Radio105.mp3"));
     }
 
     #[test]
@@ -2358,13 +2626,8 @@ variant/audio.m3u8?q=1
 
         let terms = expand_query_norms("Radio m20", &["m2o".to_string()]);
         assert!(terms.iter().any(|t| t == "m2o"));
-        assert!(
-            score_name_against_terms(&["rairadio1".to_string()], "RAI Radio 1", "RAI Radio 1")
-                > 200
-        );
-        assert!(
-            score_name_against_terms(&["rairadio1".to_string()], "RAI Radio 1", "Radio 1") < 200
-        );
+        assert!(score_name_against_terms(&["rairadio1".to_string()], "RAI Radio 1", "RAI Radio 1") > 200);
+        assert!(score_name_against_terms(&["rairadio1".to_string()], "RAI Radio 1", "Radio 1") < 200);
     }
 
     #[test]
@@ -2378,10 +2641,7 @@ variant/audio.m3u8?q=1
             normalize_stream_content_type("application/octet-stream"),
             "audio/mpeg"
         );
-        assert_eq!(
-            normalize_stream_content_type("audio/mpeg\r\nX: y"),
-            "audio/mpeg"
-        );
+        assert_eq!(normalize_stream_content_type("audio/mpeg\r\nX: y"), "audio/mpeg");
         assert_eq!(normalize_stream_content_type("audio/ogg"), "audio/ogg");
         assert!(is_html_content_type("text/html; charset=utf-8"));
         assert!(!is_html_content_type("audio/mpeg"));
@@ -2420,10 +2680,102 @@ variant/audio.m3u8?q=1
     fn skips_proxy_retries_only_for_permanent_not_found_statuses() {
         assert!(should_retry_stream_status(reqwest::StatusCode::FORBIDDEN));
         assert!(should_retry_stream_status(reqwest::StatusCode::BAD_REQUEST));
-        assert!(should_retry_stream_status(
-            reqwest::StatusCode::NOT_ACCEPTABLE
-        ));
+        assert!(should_retry_stream_status(reqwest::StatusCode::NOT_ACCEPTABLE));
         assert!(!should_retry_stream_status(reqwest::StatusCode::NOT_FOUND));
         assert!(!should_retry_stream_status(reqwest::StatusCode::GONE));
+    }
+
+    #[test]
+    fn validates_radiobrowser_catalog_cache_freshness_ttl() {
+        let ttl = 48 * 3600;
+        assert!(!is_catalog_cache_fresh(0, 10_000, ttl));
+        assert!(is_catalog_cache_fresh(10_000, 10_000 + 3600, ttl));
+        assert!(is_catalog_cache_fresh(10_000, 10_000 + ttl - 1, ttl));
+        assert!(!is_catalog_cache_fresh(10_000, 10_000 + ttl, ttl));
+        assert!(!is_catalog_cache_fresh(10_000, 10_000 + ttl + 500, ttl));
+    }
+
+    #[test]
+    fn sanitizes_catalog_favicons_and_rejects_local_or_invalid_urls() {
+        assert_eq!(
+            sanitize_catalog_favicon(Some(" https://cdn.example.com/logo.png ")),
+            Some("https://cdn.example.com/logo.png".to_string())
+        );
+        assert_eq!(sanitize_catalog_favicon(Some("http://127.0.0.1/a.png")), None);
+        assert_eq!(sanitize_catalog_favicon(Some("javascript:alert(1)")), None);
+        assert_eq!(sanitize_catalog_favicon(Some("   ")), None);
+        assert_eq!(sanitize_catalog_favicon(None), None);
+    }
+
+    #[test]
+    fn converts_catalog_station_and_skips_legacy_playlists() {
+        let legacy = RadioBrowserStation {
+            name: Some("Old PLS".to_string()),
+            url_resolved: Some("https://example.com/listen.pls".to_string()),
+            url: None,
+            ..Default::default()
+        };
+        assert!(to_catalog_item(&legacy).is_none());
+
+        let ok = RadioBrowserStation {
+            name: Some("Radio Rock".to_string()),
+            url_resolved: Some("https://stream.example.com/rock.mp3".to_string()),
+            codec: Some("mp3".to_string()),
+            bitrate: Some(128),
+            countrycode: Some("it".to_string()),
+            favicon: Some("https://cdn.example.com/rock.png".to_string()),
+            tags: Some("rock, classic, italy, extra".to_string()),
+            votes: Some(42),
+            ..Default::default()
+        };
+        let item = to_catalog_item(&ok).unwrap();
+        assert_eq!(item.name, "Radio Rock");
+        assert_eq!(item.codec, "MP3");
+        assert_eq!(item.bitrate, 128);
+        assert_eq!(item.country_code, "IT");
+        assert_eq!(item.tags, "rock · classic · italy");
+        assert!(!item.is_hls);
+    }
+
+    #[test]
+    fn filters_ranks_and_deduplicates_catalog_search_results() {
+        let list = vec![
+            RadioBrowserStation {
+                name: Some("Radio Deejay".to_string()),
+                url_resolved: Some("https://stream.example.com/dj.mp3".to_string()),
+                codec: Some("MP3".to_string()),
+                bitrate: Some(128),
+                countrycode: Some("IT".to_string()),
+                votes: Some(500),
+                lastcheckok: Some(serde_json::json!(1)),
+                ..Default::default()
+            },
+            RadioBrowserStation {
+                name: Some("Radio Deejay Backup".to_string()),
+                url_resolved: Some("https://stream.example.com/dj.mp3".to_string()), // dup URL
+                codec: Some("MP3".to_string()),
+                countrycode: Some("IT".to_string()),
+                votes: Some(10),
+                ..Default::default()
+            },
+            RadioBrowserStation {
+                name: Some("BBC Radio 1".to_string()),
+                url_resolved: Some("https://stream.example.com/bbc1.m3u8".to_string()),
+                codec: Some("AAC".to_string()),
+                countrycode: Some("GB".to_string()),
+                votes: Some(900),
+                lastcheckok: Some(serde_json::json!(1)),
+                ..Default::default()
+            },
+        ];
+
+        let it_only = filter_and_rank_catalog_items(&list, "", true, 10);
+        assert_eq!(it_only.len(), 1);
+        assert_eq!(it_only[0].name, "Radio Deejay");
+
+        let global_search = filter_and_rank_catalog_items(&list, "bbc", false, 10);
+        assert_eq!(global_search.len(), 1);
+        assert_eq!(global_search[0].name, "BBC Radio 1");
+        assert!(global_search[0].is_hls);
     }
 }

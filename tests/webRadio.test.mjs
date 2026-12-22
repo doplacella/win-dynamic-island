@@ -10,6 +10,9 @@ const {
   mergeWebRadioPrefs,
   matchTvItaliaIcon,
   applyTvItaliaIconsToStations,
+  buildStationFromCatalogItem,
+  formatCatalogCacheAge,
+  mergeBackgroundRadioUrls,
 } = require("../.tmp-tests/src/utils/webRadioCore.js");
 
 test("DEFAULT_ITALIAN_RADIOS has unique IDs and valid hex accent colors", () => {
@@ -190,4 +193,67 @@ test("applyTvItaliaIconsToStations respects overwriteExisting and counts matched
   assert.equal(overwrite.updated[0].iconUrl, "https://new.example/rtl.svg");
   assert.equal(overwrite.updated[1].iconUrl, "https://new.example/rds.svg");
   assert.equal(overwrite.updated[2].iconUrl, null);
+});
+
+
+test("mergeBackgroundRadioUrls fills empty URLs and protects manual custom streams", () => {
+  const stations = [
+    { ...DEFAULT_ITALIAN_RADIOS.find((s) => s.id === "radio-deejay"), streamUrl: "" },
+    { ...DEFAULT_ITALIAN_RADIOS.find((s) => s.id === "virgin-radio"), streamUrl: "https://custom.example/virgin.mp3", isCustomStream: true },
+    { ...DEFAULT_ITALIAN_RADIOS.find((s) => s.id === "r101"), streamUrl: "https://old.example/r101.mp3", isCustomStream: false },
+  ];
+  const matches = [
+    { stationId: "radio-deejay", urlResolved: "https://new.example/dj.mp3" },
+    { stationId: "virgin-radio", urlResolved: "https://dir.example/virgin.mp3" },
+    { stationId: "r101", urlResolved: "https://dir.example/r101.mp3" },
+  ];
+
+  const bgOnly = mergeBackgroundRadioUrls(stations, matches, true);
+  assert.equal(bgOnly.updatedCount, 1);
+  assert.equal(bgOnly.skippedCustomCount, 0);
+  assert.equal(bgOnly.updated[0].streamUrl, "https://new.example/dj.mp3");
+  assert.equal(bgOnly.updated[1].streamUrl, "https://custom.example/virgin.mp3");
+  assert.equal(bgOnly.updated[2].streamUrl, "https://old.example/r101.mp3");
+
+  const manualRefresh = mergeBackgroundRadioUrls(stations, matches, false);
+  assert.equal(manualRefresh.updatedCount, 2);
+  assert.equal(manualRefresh.skippedCustomCount, 1);
+  assert.equal(manualRefresh.updated[0].streamUrl, "https://new.example/dj.mp3");
+  assert.equal(manualRefresh.updated[1].streamUrl, "https://custom.example/virgin.mp3");
+  assert.equal(manualRefresh.updated[2].streamUrl, "https://dir.example/r101.mp3");
+});
+
+test("formatCatalogCacheAge formats Italian relative cache ages cleanly", () => {
+  const now = 1_000_000;
+  assert.equal(formatCatalogCacheAge(0, now), "mai");
+  assert.equal(formatCatalogCacheAge(now - 20, now), "adesso");
+  assert.equal(formatCatalogCacheAge(now - 12 * 60, now), "12 min fa");
+  assert.equal(formatCatalogCacheAge(now - 5 * 3600, now), "5 h fa");
+  assert.equal(formatCatalogCacheAge(now - 72 * 3600, now), "3 g fa");
+});
+
+test("buildStationFromCatalogItem builds custom station with TVITALIA fallback icon", () => {
+  const icons = [
+    { name: "rds.svg", path: "radio/rds.svg", url: "https://tvitalia.example/rds.svg" },
+  ];
+  const created = buildStationFromCatalogItem(
+    { name: "RDS", streamUrl: "https://icstream.rds.radio/rds", favicon: null },
+    3,
+    icons,
+    123456
+  );
+  assert.ok(created.id.startsWith("rb-rds-"));
+  assert.equal(created.isCustom, true);
+  assert.equal(created.isCustomStream, false);
+  assert.equal(created.enabled, true);
+  assert.equal(created.iconUrl, "https://tvitalia.example/rds.svg");
+
+  const withFavicon = buildStationFromCatalogItem(
+    { name: "Rock FM", streamUrl: "https://rock.example/live.mp3", favicon: "https://rock.example/logo.png" },
+    0,
+    icons,
+    123456
+  );
+  assert.equal(withFavicon.shortCode, "RF");
+  assert.equal(withFavicon.iconUrl, "https://rock.example/logo.png");
 });

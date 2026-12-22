@@ -5,8 +5,13 @@ import { DEFAULT_WEBRADIO_PREFS, mergeWebRadioPrefs } from "./webRadioCore";
 export {
   DEFAULT_ITALIAN_RADIOS,
   DEFAULT_WEBRADIO_PREFS,
+  RADIO_ACCENT_PALETTE,
   applyTvItaliaIconsToStations,
+  buildStationFromCatalogItem,
+  formatCatalogCacheAge,
+  makeStationShortCode,
   matchTvItaliaIcon,
+  mergeBackgroundRadioUrls,
   mergeWebRadioPrefs,
   normalizeStationName,
 } from "./webRadioCore";

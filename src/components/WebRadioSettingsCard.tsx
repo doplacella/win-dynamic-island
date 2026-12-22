@@ -1,44 +1,32 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { WebRadioStation } from "../types/plugins";
 import { useWebRadio } from "../hooks/useWebRadio";
+import {
+  RADIO_ACCENT_PALETTE,
+  formatCatalogCacheAge,
+  makeStationShortCode,
+  normalizeStationName,
+} from "../utils/webRadio";
 import { StationIcon } from "./StationIcon";
 import { ToggleSwitch } from "./settings/shared";
-
-const ACCENT_PALETTE = [
-  "#0054a6",
-  "#e11d48",
-  "#dc2626",
-  "#ea580c",
-  "#d97706",
-  "#16a34a",
-  "#0d9488",
-  "#0284c7",
-  "#4f46e5",
-  "#7c3aed",
-  "#db2777",
-];
-
-function makeShortCode(name: string): string {
-  const words = name
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-  if (words.length >= 2) {
-    return (words[0][0] + words[1][0]).toUpperCase();
-  }
-  return name.trim().slice(0, 3).toUpperCase() || "RAD";
-}
 
 export const WebRadioSettingsCard: React.FC = () => {
   const {
     prefs,
     commitPrefs,
     iconsCache,
+    catalogCache,
+    catalogResults,
+    isSearchingCatalog,
+    catalogError,
     isSyncingIcons,
     isRefreshingStreams,
     syncMessage,
     syncIconsFromTvItalia,
     refreshStreamsFromDirectory,
+    searchCatalog,
+    addStationFromCatalog,
+    applyCatalogUrlToStation,
   } = useWebRadio({ enableAudio: false });
 
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -50,6 +38,10 @@ export const WebRadioSettingsCard: React.FC = () => {
   const [newName, setNewName] = useState("");
   const [newStreamUrl, setNewStreamUrl] = useState("");
   const [newIconUrl, setNewIconUrl] = useState("");
+
+  const [showCatalogExplorer, setShowCatalogExplorer] = useState(false);
+  const [catalogQuery, setCatalogQuery] = useState("");
+  const [catalogItalyOnly, setCatalogItalyOnly] = useState(true);
 
   // Stato e riferimenti per riordino stazioni tramite Pointer Events (compatibile WebView2)
   const [draggingStationId, setDraggingStationId] = useState<string | null>(null);
@@ -238,20 +230,35 @@ export const WebRadioSettingsCard: React.FC = () => {
   };
 
   const saveEditor = (id: string) => {
+    const trimmedStream = editStreamDraft.trim();
     commitPrefs({
       ...prefs,
-      stations: prefs.stations.map((s) =>
-        s.id === id
-          ? {
-              ...s,
-              streamUrl: editStreamDraft.trim(),
-              iconUrl: editIconDraft.trim() || null,
-            }
-          : s
-      ),
+      stations: prefs.stations.map((s) => {
+        if (s.id !== id) return s;
+        const streamChanged = trimmedStream !== s.streamUrl.trim();
+        return {
+          ...s,
+          streamUrl: trimmedStream,
+          iconUrl: editIconDraft.trim() || null,
+          isCustomStream: !trimmedStream
+            ? false
+            : streamChanged
+            ? true
+            : s.isCustomStream,
+        };
+      }),
     });
     setEditingId(null);
   };
+
+  // Ricerca con debounce nel catalogo Radio-Browser quando il pannello Esplora è aperto
+  useEffect(() => {
+    if (!showCatalogExplorer) return;
+    const timer = window.setTimeout(() => {
+      void searchCatalog(catalogQuery, catalogItalyOnly, false);
+    }, catalogQuery.trim() ? 320 : 0);
+    return () => window.clearTimeout(timer);
+  }, [showCatalogExplorer, catalogQuery, catalogItalyOnly, searchCatalog]);
 
   const handleAddStation = (e: React.FormEvent) => {
     e.preventDefault();
@@ -264,18 +271,20 @@ export const WebRadioSettingsCard: React.FC = () => {
         .replace(/^-|-$/g, "") || "radio";
     const id = `custom-${slug}-${Date.now().toString(36)}`;
     const color =
-      ACCENT_PALETTE[prefs.stations.length % ACCENT_PALETTE.length];
+      RADIO_ACCENT_PALETTE[prefs.stations.length % RADIO_ACCENT_PALETTE.length];
+    const cleanUrl = newStreamUrl.trim();
 
     const created: WebRadioStation = {
       id,
       name: cleanName,
-      shortCode: makeShortCode(cleanName),
+      shortCode: makeStationShortCode(cleanName),
       accentHex: color,
-      streamUrl: newStreamUrl.trim(),
+      streamUrl: cleanUrl,
       iconUrl: newIconUrl.trim() || null,
       enabled: true,
       aliases: [cleanName.toLowerCase().replace(/[^a-z0-9]/g, "")],
       isCustom: true,
+      isCustomStream: Boolean(cleanUrl),
     };
 
     commitPrefs({
@@ -335,7 +344,7 @@ export const WebRadioSettingsCard: React.FC = () => {
           <button
             type="button"
             disabled={isRefreshingStreams}
-            onClick={() => refreshStreamsFromDirectory(false)}
+            onClick={() => refreshStreamsFromDirectory(false, true)}
             className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-500/20 disabled:opacity-45 dark:text-rose-300 cursor-pointer"
           >
             {isRefreshingStreams
@@ -345,7 +354,26 @@ export const WebRadioSettingsCard: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setShowAddForm((v) => !v)}
+            onClick={() => {
+              setShowCatalogExplorer((v) => !v);
+              setShowAddForm(false);
+            }}
+            aria-pressed={showCatalogExplorer}
+            className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
+              showCatalogExplorer
+                ? "border-sky-500 bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                : "border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800"
+            }`}
+          >
+            {showCatalogExplorer ? "Chiudi catalogo" : "Esplora catalogo"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setShowAddForm((v) => !v);
+              setShowCatalogExplorer(false);
+            }}
             className="rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-[11px] font-semibold transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 cursor-pointer"
           >
             {showAddForm ? "Annulla" : "+ Aggiungi"}
@@ -364,9 +392,166 @@ export const WebRadioSettingsCard: React.FC = () => {
         </div>
       )}
 
-      {iconsCache && iconsCache.icons.length > 0 && !syncMessage && (
-        <div className="text-[10.5px] opacity-60">
-          Cache locale TVITALIA: {iconsCache.icons.length} icone indicizzate ({iconsCache.branch}).
+      {!syncMessage && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10.5px] opacity-60">
+          {iconsCache && iconsCache.icons.length > 0 && (
+            <span>
+              Cache TVITALIA: {iconsCache.icons.length} icone ({iconsCache.branch}).
+            </span>
+          )}
+          {catalogCache && catalogCache.stationCount > 0 && (
+            <span>
+              Cache Radio-Browser: {catalogCache.stationCount} stazioni ·{" "}
+              {formatCatalogCacheAge(catalogCache.updatedAtUnix)}
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Esplora / Cerca nel catalogo pubblico Radio-Browser (cache 48h) */}
+      {showCatalogExplorer && (
+        <div className="space-y-2.5 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-950">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-[11px] font-bold">
+              Catalogo Radio-Browser (cache locale {catalogCache?.ttlHours ?? 48}h)
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setCatalogItalyOnly((v) => !v)}
+                aria-pressed={catalogItalyOnly}
+                className={`rounded-lg border px-2 py-0.5 text-[10px] font-bold transition cursor-pointer ${
+                  catalogItalyOnly
+                    ? "border-sky-500 bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                    : "border-zinc-300 bg-white opacity-75 hover:opacity-100 dark:border-zinc-700 dark:bg-zinc-900"
+                }`}
+              >
+                {catalogItalyOnly ? "Solo IT" : "Tutte"}
+              </button>
+              <button
+                type="button"
+                disabled={isSearchingCatalog}
+                onClick={() => void searchCatalog(catalogQuery, catalogItalyOnly, true)}
+                className="rounded-lg border border-zinc-300 bg-white px-2 py-0.5 text-[10px] font-semibold transition hover:bg-zinc-100 disabled:opacity-45 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                {isSearchingCatalog ? "Cerco..." : "Aggiorna cache"}
+              </button>
+            </div>
+          </div>
+
+          <input
+            type="text"
+            value={catalogQuery}
+            onChange={(e) => setCatalogQuery(e.target.value)}
+            placeholder={
+              catalogItalyOnly
+                ? "Cerca radio italiana per nome o genere (es. rock, jazz, deejay)..."
+                : "Cerca radio internazionale (es. BBC, FIP, jazz)..."
+            }
+            className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-sky-500 dark:border-zinc-700 dark:bg-zinc-900"
+          />
+
+          {catalogError && (
+            <div className="rounded-lg bg-rose-500/12 px-2.5 py-1.5 text-[10.5px] font-medium text-rose-700 dark:text-rose-300">
+              {catalogError}
+            </div>
+          )}
+
+          {isSearchingCatalog && catalogResults.length === 0 ? (
+            <div className="py-4 text-center text-[11px] opacity-60">
+              Ricerca in Radio-Browser...
+            </div>
+          ) : catalogResults.length === 0 ? (
+            <div className="py-4 text-center text-[11px] opacity-60">
+              Nessuna stazione trovata per questa ricerca.
+            </div>
+          ) : (
+            <div className="max-h-60 space-y-1.5 overflow-y-auto pr-0.5">
+              {catalogResults.map((item) => {
+                const lowUrl = item.streamUrl.trim().toLowerCase();
+                const normName = normalizeStationName(item.name);
+                const exactMatch = prefs.stations.find(
+                  (s) => s.streamUrl.trim().toLowerCase() === lowUrl
+                );
+                const emptyNameMatch = !exactMatch
+                  ? prefs.stations.find(
+                      (s) =>
+                        !s.streamUrl.trim() &&
+                        normalizeStationName(s.name) === normName
+                    )
+                  : undefined;
+
+                return (
+                  <div
+                    key={item.streamUrl}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-zinc-200/80 bg-white px-2.5 py-1.5 dark:border-zinc-800 dark:bg-zinc-900"
+                  >
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-md bg-zinc-100 text-[9px] font-bold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                        {item.favicon ? (
+                          <img
+                            src={item.favicon}
+                            alt=""
+                            loading="lazy"
+                            className="h-6 w-6 object-contain"
+                          />
+                        ) : (
+                          makeStationShortCode(item.name)
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[11.5px] font-semibold leading-tight">
+                          {item.name}
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[9px] opacity-65">
+                          {item.codec && (
+                            <span className="rounded bg-zinc-200/80 px-1 font-bold dark:bg-zinc-800">
+                              {item.codec}
+                            </span>
+                          )}
+                          {item.bitrate > 0 && <span>{item.bitrate} kbps</span>}
+                          {item.isHls && (
+                            <span className="rounded bg-sky-500/15 px-1 font-bold text-sky-700 dark:text-sky-300">
+                              HLS
+                            </span>
+                          )}
+                          {item.countryCode && <span>{item.countryCode}</span>}
+                          {item.tags && (
+                            <span className="truncate max-w-44">{item.tags}</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {exactMatch ? (
+                      <span className="shrink-0 rounded-lg bg-emerald-500/15 px-2 py-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                        Presente
+                      </span>
+                    ) : emptyNameMatch ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          applyCatalogUrlToStation(emptyNameMatch.id, item)
+                        }
+                        className="shrink-0 rounded-lg border border-sky-500/40 bg-sky-500/12 px-2 py-1 text-[10px] font-bold text-sky-700 transition hover:bg-sky-500/20 dark:text-sky-300 cursor-pointer"
+                      >
+                        Usa URL
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => addStationFromCatalog(item)}
+                        style={{ backgroundColor: "var(--wdi-accent)" }}
+                        className="shrink-0 rounded-lg px-2 py-1 text-[10px] font-bold text-white transition hover:opacity-90 cursor-pointer"
+                      >
+                        + Aggiungi
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -515,6 +700,14 @@ export const WebRadioSettingsCard: React.FC = () => {
                       {station.isCustom && (
                         <span className="rounded bg-violet-500/15 px-1 py-0.2 text-[8.5px] font-bold text-violet-700 dark:text-violet-300">
                           Custom
+                        </span>
+                      )}
+                      {!station.isCustom && station.isCustomStream && hasStream && (
+                        <span
+                          title="URL stream modificato manualmente (protetto dal refresh automatico)"
+                          className="rounded bg-sky-500/15 px-1 py-0.2 text-[8.5px] font-bold text-sky-700 dark:text-sky-300"
+                        >
+                          Manuale
                         </span>
                       )}
                     </div>

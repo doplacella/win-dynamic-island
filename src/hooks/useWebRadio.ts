@@ -5,6 +5,9 @@ import { listen } from "@tauri-apps/api/event";
 import { isHlsStreamUrl } from "../components/plugins/media/mediaUtils";
 import {
   LyricsPayload,
+  RadioBrowserCatalogCacheInfo,
+  RadioBrowserCatalogItem,
+  RadioBrowserSearchPayload,
   RadioNowPlayingPayload,
   RadioStreamMatch,
   TvItaliaIconsCache,
@@ -13,7 +16,9 @@ import {
 } from "../types/plugins";
 import {
   applyTvItaliaIconsToStations,
+  buildStationFromCatalogItem,
   loadWebRadioPrefs,
+  mergeBackgroundRadioUrls,
   saveWebRadioPrefs,
   WEBRADIO_PREFS_KEY,
 } from "../utils/webRadio";
@@ -105,6 +110,10 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
 
   const [prefs, setPrefs] = useState<WebRadioPreferences>(loadWebRadioPrefs);
   const [iconsCache, setIconsCache] = useState<TvItaliaIconsCache | null>(null);
+  const [catalogCache, setCatalogCache] = useState<RadioBrowserCatalogCacheInfo | null>(null);
+  const [catalogResults, setCatalogResults] = useState<RadioBrowserCatalogItem[]>([]);
+  const [isSearchingCatalog, setIsSearchingCatalog] = useState(false);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
   const [activeStationId, setActiveStationId] = useState<string | null>(null);
   const [activeStreamUrl, setActiveStreamUrl] = useState<string>("");
   const [isPlaying, setIsPlaying] = useState(false);
@@ -125,6 +134,8 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
   const didAutoSyncIconsRef = useRef(false);
+  const didBgPrefetchRef = useRef(false);
+  const prefetchedFallbacksRef = useRef<Map<string, string[]>>(new Map());
   const attemptTokenRef = useRef(0);
   const playbackSeqRef = useRef(0);
   const failureHandledSeqRef = useRef(0);
@@ -320,6 +331,79 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       })
       .catch(() => {});
   }, [commitPrefs]);
+
+  // Carica SOLO i metadati della cache locale Radio-Browser (nessuna chiamata di rete)
+  useEffect(() => {
+    invoke<RadioBrowserCatalogCacheInfo>("get_radiobrowser_catalog_cache")
+      .then(setCatalogCache)
+      .catch(() => {});
+  }, []);
+
+  // Pre-caricamento silenzioso in background (una sola volta, differito di 4s)
+  // Compila SOLO gli URL vuoti senza sovrascrivere stazioni già configurate né URL manuali
+  useEffect(() => {
+    if (!enableAudio || didBgPrefetchRef.current) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      if (cancelled || didBgPrefetchRef.current) return;
+      didBgPrefetchRef.current = true;
+      try {
+        const cacheInfo = await invoke<RadioBrowserCatalogCacheInfo>(
+          "get_radiobrowser_catalog_cache"
+        );
+        if (cancelled) return;
+        setCatalogCache(cacheInfo);
+
+        const currentStations = prefsRef.current.stations;
+        const missingStations = currentStations.filter((s) => !s.streamUrl.trim());
+        const needPrefetch = missingStations.length > 0 || !cacheInfo.isFresh;
+        if (!needPrefetch) return;
+
+        const targets = currentStations
+          .filter((s) => !s.streamUrl.trim() || s.enabled)
+          .map((s) => ({ id: s.id, name: s.name, aliases: s.aliases ?? [] }));
+        if (targets.length === 0) return;
+
+        const matches = await invoke<RadioStreamMatch[]>(
+          "lookup_italian_radio_streams",
+          { stations: targets, forceRefresh: false }
+        );
+        if (cancelled) return;
+
+        for (const m of matches) {
+          const allUrls = [m.urlResolved, ...(m.fallbackUrls ?? [])]
+            .map((u) => u.trim())
+            .filter(Boolean);
+          if (allUrls.length > 0) {
+            prefetchedFallbacksRef.current.set(m.stationId, allUrls);
+          }
+        }
+
+        const { updated, updatedCount } = mergeBackgroundRadioUrls(
+          prefsRef.current.stations,
+          matches,
+          true
+        );
+        if (updatedCount > 0) {
+          commitPrefsRef.current({ ...prefsRef.current, stations: updated });
+        }
+
+        const freshInfo = await invoke<RadioBrowserCatalogCacheInfo>(
+          "get_radiobrowser_catalog_cache"
+        );
+        if (!cancelled) {
+          setCatalogCache(freshInfo);
+        }
+      } catch {
+        // Offline o mirror non raggiungibile: nessun banner d'errore in background
+      }
+    }, 4_000);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [enableAudio]);
 
   // Pulizia audio alla chiusura del componente radice
   useEffect(() => {
@@ -569,7 +653,9 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
         const curStation = prefsRef.current.stations.find((s) => s.id === activeId);
         if (curStation && curStation.streamUrl.trim() !== workingUrl) {
           const nextStations = prefsRef.current.stations.map((s) =>
-            s.id === activeId ? { ...s, streamUrl: workingUrl } : s
+            s.id === activeId
+              ? { ...s, streamUrl: workingUrl, isCustomStream: false }
+              : s
           );
           commitPrefsRef.current({ ...prefsRef.current, stations: nextStations });
         }
@@ -940,6 +1026,14 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
         );
         if (token !== attemptTokenRef.current) return;
         const found = matches.find((m) => m.stationId === station.id);
+        if (found) {
+          const allFound = [found.urlResolved, ...(found.fallbackUrls ?? [])]
+            .map((u) => u.trim())
+            .filter(Boolean);
+          if (allFound.length > 0) {
+            prefetchedFallbacksRef.current.set(station.id, allFound);
+          }
+        }
         const candidates = found
           ? [found.urlResolved, ...(found.fallbackUrls ?? [])]
               .map((u) => u.trim())
@@ -1107,6 +1201,10 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
         return;
       }
 
+      const cachedFallbacks = prefetchedFallbacksRef.current.get(station.id) ?? [];
+      pendingUrlsRef.current = cachedFallbacks.filter(
+        (u) => u.trim().toLowerCase() !== savedUrl.toLowerCase()
+      );
       startCandidateOnAudio(station.id, savedUrl, token, false);
     },
     [
@@ -1235,7 +1333,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
   }, [iconsCache, syncIconsFromTvItalia]);
 
   const refreshStreamsFromDirectory = useCallback(
-    async (onlyMissing = false) => {
+    async (onlyMissing = false, forceRefresh = true) => {
       const targets = prefsRef.current.stations
         .filter((s) => !onlyMissing || !s.streamUrl.trim())
         .map((s) => ({ id: s.id, name: s.name, aliases: s.aliases ?? [] }));
@@ -1249,27 +1347,102 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       try {
         const matches = await invoke<RadioStreamMatch[]>(
           "lookup_italian_radio_streams",
-          { stations: targets }
+          { stations: targets, forceRefresh }
         );
-        const byId = new Map(matches.map((m) => [m.stationId, m.urlResolved]));
-        let updatedCount = 0;
-        const nextStations = prefsRef.current.stations.map((st) => {
-          const url = byId.get(st.id);
-          if (url && url !== st.streamUrl) {
-            updatedCount += 1;
-            return { ...st, streamUrl: url };
+        for (const m of matches) {
+          const allUrls = [m.urlResolved, ...(m.fallbackUrls ?? [])]
+            .map((u) => u.trim())
+            .filter(Boolean);
+          if (allUrls.length > 0) {
+            prefetchedFallbacksRef.current.set(m.stationId, allUrls);
           }
-          return st;
-        });
-        commitPrefs({ ...prefsRef.current, stations: nextStations });
+        }
+        const { updated, updatedCount, skippedCustomCount } =
+          mergeBackgroundRadioUrls(
+            prefsRef.current.stations,
+            matches,
+            onlyMissing
+          );
+        if (updatedCount > 0) {
+          commitPrefs({ ...prefsRef.current, stations: updated });
+        }
+        invoke<RadioBrowserCatalogCacheInfo>("get_radiobrowser_catalog_cache")
+          .then(setCatalogCache)
+          .catch(() => {});
+
+        const customNote =
+          skippedCustomCount > 0
+            ? ` · ${skippedCustomCount} URL manuali protetti`
+            : "";
         setSyncMessage(
-          `Aggiornati ${updatedCount} flussi diretti su ${targets.length} stazioni verificate.`
+          `Aggiornati ${updatedCount} flussi diretti su ${targets.length} stazioni verificate${customNote}.`
         );
       } catch (err) {
         setSyncMessage(String(err));
       } finally {
         setIsRefreshingStreams(false);
       }
+    },
+    [commitPrefs]
+  );
+
+  const searchCatalog = useCallback(
+    async (query: string, italyOnly = true, forceRefresh = false) => {
+      setIsSearchingCatalog(true);
+      setCatalogError(null);
+      try {
+        const payload = await invoke<RadioBrowserSearchPayload>(
+          "search_radio_browser_catalog",
+          {
+            query: query.trim(),
+            italyOnly,
+            forceRefresh,
+            limit: 24,
+          }
+        );
+        setCatalogCache(payload.cache);
+        setCatalogResults(payload.items);
+      } catch (err) {
+        setCatalogError(String(err));
+      } finally {
+        setIsSearchingCatalog(false);
+      }
+    },
+    []
+  );
+
+  const addStationFromCatalog = useCallback(
+    (item: RadioBrowserCatalogItem) => {
+      const current = prefsRef.current;
+      const created = buildStationFromCatalogItem(
+        item,
+        current.stations.length,
+        iconsCache?.icons ?? []
+      );
+      commitPrefs({
+        ...current,
+        stations: [created, ...current.stations],
+      });
+      setSyncMessage(`Aggiunta "${created.name}" dal catalogo Radio-Browser.`);
+    },
+    [commitPrefs, iconsCache]
+  );
+
+  const applyCatalogUrlToStation = useCallback(
+    (stationId: string, item: RadioBrowserCatalogItem) => {
+      const current = prefsRef.current;
+      const nextStations = current.stations.map((s) =>
+        s.id === stationId
+          ? {
+              ...s,
+              streamUrl: item.streamUrl.trim(),
+              iconUrl: s.iconUrl || item.favicon || null,
+              isCustomStream: false,
+            }
+          : s
+      );
+      commitPrefs({ ...current, stations: nextStations });
+      setSyncMessage(`Flusso aggiornato per "${item.name}".`);
     },
     [commitPrefs]
   );
@@ -1379,6 +1552,10 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     prefs,
     commitPrefs,
     iconsCache,
+    catalogCache,
+    catalogResults,
+    isSearchingCatalog,
+    catalogError,
     enabledStations,
     activeStation,
     activeStationId,
@@ -1403,5 +1580,8 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     syncIconsFromTvItalia,
     autoSyncIconsIfNeeded,
     refreshStreamsFromDirectory,
+    searchCatalog,
+    addStationFromCatalog,
+    applyCatalogUrlToStation,
   };
 }
