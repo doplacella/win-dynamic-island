@@ -33,15 +33,15 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
 
   if (radioStations.length === 0) {
     return (
-      <div className="wdi-accent-card flex min-h-30 items-center justify-center rounded-2xl border px-4 py-6 text-center text-xs opacity-70">
+      <div className="wdi-accent-card flex h-full items-center justify-center rounded-2xl border px-4 py-6 text-center text-xs opacity-70">
         Nessuna stazione abilitata. Configurale da Impostazioni → Radio.
       </div>
     );
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <div className="grid max-h-56 grid-cols-3 gap-2 overflow-y-auto pr-0.5">
+    <div className="flex h-full min-h-0 min-w-0 flex-col gap-1.5">
+      <div className="grid min-h-0 flex-1 content-start grid-cols-3 gap-1.5 overflow-y-auto p-0.5 pr-1">
         {radioStations.map((st) => {
           const isSelected = radioActiveStation?.id === st.id;
           const isLive = isSelected && radioIsPlaying;
@@ -90,7 +90,7 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
                     }
                   : undefined
               }
-              className={`group relative flex min-h-14 min-w-0 items-center gap-2.5 rounded-2xl border px-3 py-2 text-left transition cursor-pointer ${
+              className={`group relative flex h-12 min-w-0 items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left transition cursor-pointer ${
                 isActive
                   ? "text-zinc-950 dark:text-white"
                   : isSelected
@@ -100,17 +100,17 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
             >
               <StationIcon
                 station={st}
-                sizeClass="h-9 w-9"
-                textClass="text-[9.5px]"
+                sizeClass="h-8 w-8"
+                textClass="text-[9px]"
               />
 
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[11.5px] font-bold leading-tight">
+                <div className="truncate text-[11px] font-bold leading-tight">
                   {st.name}
                 </div>
                 {subtitle && (
                   <div
-                    className={`mt-0.5 truncate text-[9.5px] font-medium leading-tight ${
+                    className={`mt-0.5 truncate text-[8.5px] font-medium leading-tight ${
                       isActive ? "opacity-90" : "opacity-55"
                     }`}
                   >
@@ -146,7 +146,7 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
       {radioError && (
         <div
           title={radioError}
-          className="line-clamp-2 wrap-break-word rounded-xl border border-rose-500/25 bg-rose-500/10 px-2.5 py-1 text-[10px] font-medium leading-snug text-rose-700 dark:text-rose-300"
+          className="shrink-0 line-clamp-2 wrap-break-word rounded-xl border border-rose-500/25 bg-rose-500/10 px-2.5 py-1 text-[10px] font-medium leading-snug text-rose-700 dark:text-rose-300"
         >
           {radioError}
         </div>

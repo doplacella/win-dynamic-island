@@ -206,7 +206,7 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
     : media?.thumbnail || null;
 
   return (
-    <div className="wdi-accent-card relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-2.5">
+    <div className="wdi-accent-card relative flex h-full min-h-0 min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-2.5">
       {dynamicMediaBackground && ambientCover && (
         <div
           aria-hidden="true"
@@ -386,7 +386,7 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
             maskImage:
               "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.72) 18%, black 36%, black 64%, rgba(0,0,0,0.72) 82%, transparent 100%)",
           }}
-          className="relative z-10 flex h-33 w-full flex-col items-center justify-center overflow-hidden px-1 text-center select-none"
+          className="relative z-10 flex min-h-0 w-full flex-1 flex-col items-center justify-center overflow-hidden px-1 text-center select-none"
         >
           {!hasKaraokeTarget ? (
             <span className="text-[10.5px] font-medium text-zinc-600 dark:text-zinc-300">

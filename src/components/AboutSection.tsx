@@ -82,7 +82,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     summary:
       "Controlla la riproduzione multimediale, visualizza i testi sincronizzati e regola l'audio per singola applicazione.",
     steps: [
-      "Media Control (SMTC) usa un pannello uniforme da 620px con indicatori inferiori pill-and-dot (Player | Radio) e apertura automatica sulla sorgente appena avviata: nella vista Player trovi il lettore SMTC (copertina 64px, controlli 48/56/48px, timeline piatta) affiancabile al palco Karaoke sincronizzato; nella vista Radio trovi la griglia delle stazioni italiane (MP3/AAC/OGG/HLS) senza controlli ridondanti: clicca una tile per avviare lo stream e clicca nuovamente la tile attiva per spegnerlo.",
+      "Media Control (SMTC) usa un pannello uniforme da 620px ad altezza fissa (216px) con indicatori inferiori pill-and-dot (Player | Radio, commutabili con clic o rotellina del mouse) e apertura automatica sulla sorgente appena avviata: nella vista Player trovi il lettore SMTC (copertina 64px, controlli 48/56/48px, timeline piatta) affiancabile al palco Karaoke sincronizzato; nella vista Radio trovi la griglia delle stazioni italiane (MP3/AAC/OGG/HLS) senza controlli ridondanti: clicca una tile per avviare lo stream e clicca nuovamente la tile attiva per spegnerlo.",
       "In Impostazioni → Media Control scegli i lettori SMTC e le opzioni Karaoke; nella sezione dedicata Impostazioni → Radio gestisci stazioni, URL manuali protetti, esplorazione catalogo Radio-Browser (cache locale 48h con pre-caricamento silenzioso degli URL vuoti), ordine delle tile e icone TVITALIA.",
       "Controlli Volume offre lo spettro audio in tempo reale, il cambio rapido del dispositivo di uscita e lo slider indipendente per ogni applicazione con audio attivo.",
     ],
@@ -127,7 +127,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
       "Griglia a icone dei contatti preferiti Google con ricerca e ordinamento drag-and-drop a sinistra, notifiche WhatsApp a destra.",
     steps: [
       "Usa il pulsante globale Google in alto a sinistra nelle Impostazioni per accedere con il permesso Contatti (verifica che la 'Google People API' sia attiva nel progetto Google Cloud).",
-      "Nella sezione sinistra trovi i contatti preferiti di Google in griglia (fino a 10.000 contatti con avviso se il limite viene raggiunto; predefinito: Cognome Nome, commutabile in Nome Cognome nelle Impostazioni): trascinali per cambiare ordine, cercane altri dalla barra superiore e premi ☆ per fissarli nella griglia.",
+      "Nella sezione sinistra trovi i contatti preferiti di Google in griglia (fino a 10.000 contatti con avviso se il limite viene raggiunto; i tile mostrano sempre Cognome Nome, mentre rubrica e ordinamento sono configurabili nelle Impostazioni): trascinali per cambiare ordine, cercane altri dalla barra superiore e premi ☆ per fissarli nella griglia.",
       "Fai clic su un contatto per aprire azioni rapide (WhatsApp, Email o Tel); la sezione destra mostra in tempo reale le notifiche WhatsApp ricevute su Windows.",
     ],
     targetSection: "whatsapp",

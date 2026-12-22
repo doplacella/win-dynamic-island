@@ -8,12 +8,15 @@ import {
   RadioNowPlayingPayload,
   WebRadioStation,
 } from "../../types/plugins";
+import { normalizeWheelDeltaY } from "../island/constants";
 import { MediaPlayerColumn } from "./media/MediaPlayerColumn";
 import { KaraokeStageColumn } from "./media/KaraokeStageColumn";
 import { WebRadioColumn } from "./media/WebRadioColumn";
 
 type MediaViewMode = "player" | "radio";
 const LAST_MEDIA_VIEW_KEY = "wdi_media_last_view_v1";
+const MEDIA_VIEW_WHEEL_THRESHOLD = 20;
+const MEDIA_VIEW_WHEEL_COOLDOWN_MS = 300;
 
 interface MediaCompactProps {
   media: MediaPayload | null;
@@ -154,12 +157,61 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
     }
   }, [isRadioLive, isMediaLive]);
 
+  const wheelAccumRef = useRef<number>(0);
+  const wheelCooldownUntilRef = useRef<number>(0);
+  const wheelResetTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (wheelResetTimerRef.current !== null) {
+        window.clearTimeout(wheelResetTimerRef.current);
+      }
+    };
+  }, []);
+
   const switchView = (next: MediaViewMode) => {
     setActiveView(next);
     try {
       localStorage.setItem(LAST_MEDIA_VIEW_KEY, next);
     } catch {
       // Ignora errori storage in ambienti ristretti
+    }
+  };
+
+  const handlePillWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    const scale = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 360 : 1;
+    const dx = e.deltaX * scale;
+    const dy = normalizeWheelDeltaY(e);
+    const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
+    if (delta === 0) return;
+
+    e.stopPropagation();
+
+    const nowMs = Date.now();
+    if (nowMs < wheelCooldownUntilRef.current) {
+      return;
+    }
+
+    if (
+      (wheelAccumRef.current > 0 && delta < 0) ||
+      (wheelAccumRef.current < 0 && delta > 0)
+    ) {
+      wheelAccumRef.current = 0;
+    }
+
+    wheelAccumRef.current += delta;
+    if (wheelResetTimerRef.current !== null) {
+      window.clearTimeout(wheelResetTimerRef.current);
+    }
+    wheelResetTimerRef.current = window.setTimeout(() => {
+      wheelAccumRef.current = 0;
+      wheelResetTimerRef.current = null;
+    }, 160);
+
+    if (Math.abs(wheelAccumRef.current) >= MEDIA_VIEW_WHEEL_THRESHOLD) {
+      wheelAccumRef.current = 0;
+      wheelCooldownUntilRef.current = nowMs + MEDIA_VIEW_WHEEL_COOLDOWN_MS;
+      switchView(activeView === "player" ? "radio" : "player");
     }
   };
 
@@ -200,23 +252,24 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
       onClick={(e) => e.stopPropagation()}
       className="relative flex flex-col gap-1.5"
     >
-      {activeView === "radio" ? (
-        <WebRadioColumn
-          radioStations={radioStations}
-          radioActiveStation={radioActiveStation}
-          radioIsPlaying={radioIsPlaying}
-          radioIsBuffering={radioIsBuffering}
-          radioError={radioError}
-          radioNowPlaying={radioNowPlaying}
-          onSelectRadioStation={onSelectRadioStation}
-          onStopRadio={onStopRadio}
-        />
-      ) : (
-        <div
-          className={`grid items-stretch gap-2.5 ${
-            showLyrics ? "grid-cols-2" : "grid-cols-1"
-          }`}
-        >
+      <div className="h-54 min-h-0 w-full">
+        {activeView === "radio" ? (
+          <WebRadioColumn
+            radioStations={radioStations}
+            radioActiveStation={radioActiveStation}
+            radioIsPlaying={radioIsPlaying}
+            radioIsBuffering={radioIsBuffering}
+            radioError={radioError}
+            radioNowPlaying={radioNowPlaying}
+            onSelectRadioStation={onSelectRadioStation}
+            onStopRadio={onStopRadio}
+          />
+        ) : (
+          <div
+            className={`grid h-full min-h-0 items-stretch gap-2.5 ${
+              showLyrics ? "grid-cols-2" : "grid-cols-1"
+            }`}
+          >
           <MediaPlayerColumn
             media={media}
             leftCardTitle={leftCardTitle}
@@ -258,14 +311,17 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
               activeRetryHandler={onRetryLyrics}
             />
           )}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
 
-      {/* Indicatori pill-and-dot inferiori: Player | Radio */}
+      {/* Indicatori pill-and-dot inferiori: Player | Radio (clic o rotellina mouse) */}
       <div
         role="tablist"
         aria-label="Modalità Media"
-        className="flex items-center justify-center gap-1 pt-0.5"
+        title="Scorri con la rotellina o clicca per cambiare sezione (Player / Radio)"
+        onWheel={handlePillWheel}
+        className="mx-auto flex w-fit items-center justify-center gap-1 px-3 pt-0.5"
       >
         {(["player", "radio"] as const).map((view) => {
           const isActive = activeView === view;

@@ -68,7 +68,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
   const isPlayingLive = Boolean(media?.isPlaying);
 
   return (
-    <div className="wdi-accent-card relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-2.5">
+    <div className="wdi-accent-card relative flex h-full min-h-0 min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-2.5">
       {dynamicMediaBackground ? (
         <div
           aria-hidden="true"
@@ -163,7 +163,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
       </div>
 
       {/* Barra di avanzamento SMTC */}
-      <div className="relative z-10 my-2">
+      <div className="relative z-10 my-1.5">
         <div
           onClick={handleTimelineClick}
           title={durationMs > 0 ? "Clicca per spostarti nel brano" : undefined}
