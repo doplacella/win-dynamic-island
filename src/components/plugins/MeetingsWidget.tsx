@@ -36,8 +36,20 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
 
   const [mirrorOpen, setMirrorOpen] = useState(false);
   const [mirrorError, setMirrorError] = useState<string | null>(null);
+  const [mirrorAspect, setMirrorAspect] = useState<number>(16 / 9);
+  const [mirrorResolution, setMirrorResolution] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+
+  const applyVideoMetrics = (width: number, height: number) => {
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+      return;
+    }
+    const rawRatio = width / height;
+    const clampedRatio = Math.min(16 / 9, Math.max(4 / 3, rawRatio));
+    setMirrorAspect(clampedRatio);
+    setMirrorResolution(`${Math.round(width)}×${Math.round(height)}`);
+  };
 
   useEffect(() => {
     if (!mirrorOpen) {
@@ -50,11 +62,14 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
       if (videoRef.current) {
         videoRef.current.srcObject = null;
       }
+      setMirrorAspect(16 / 9);
+      setMirrorResolution(null);
       return;
     }
 
     let cancelled = false;
     setMirrorError(null);
+    setMirrorResolution(null);
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setMirrorError("Anteprima webcam non disponibile in questo ambiente.");
@@ -63,7 +78,7 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
 
     navigator.mediaDevices
       .getUserMedia({
-        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 360 } },
+        video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       })
       .then((stream) => {
@@ -72,6 +87,13 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
           return;
         }
         streamRef.current = stream;
+        const videoTrack = stream.getVideoTracks()[0];
+        if (videoTrack && typeof videoTrack.getSettings === "function") {
+          const settings = videoTrack.getSettings();
+          if (settings.width && settings.height) {
+            applyVideoMetrics(settings.width, settings.height);
+          }
+        }
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
         }
@@ -99,6 +121,10 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
       }
     };
   }, [mirrorOpen]);
+
+  const mirrorMaxHeightCss = upcomingMeetEvent
+    ? "clamp(128px, calc(100vh - 295px), 248px)"
+    : "clamp(128px, calc(100vh - 275px), 268px)";
 
   return (
     <div
@@ -165,9 +191,9 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
       </div>
 
       {mirrorOpen && (
-        <div className="relative mb-1.5 overflow-hidden rounded-xl border border-black/10 bg-zinc-950 dark:border-white/15">
+        <div className="relative mb-1.5 flex items-center justify-center overflow-hidden rounded-xl border border-black/10 bg-zinc-950 dark:border-white/15">
           {mirrorError ? (
-            <div className="flex h-24 items-center justify-center px-3 text-center text-[10px] font-medium text-rose-300">
+            <div className="flex h-36 w-full items-center justify-center px-3 text-center text-[10px] font-medium text-rose-300">
               {mirrorError}
             </div>
           ) : (
@@ -176,11 +202,30 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
               autoPlay
               playsInline
               muted
-              className="block h-32 w-full -scale-x-100 object-cover"
+              onLoadedMetadata={(e) => {
+                applyVideoMetrics(
+                  e.currentTarget.videoWidth,
+                  e.currentTarget.videoHeight
+                );
+              }}
+              onResize={(e) => {
+                applyVideoMetrics(
+                  e.currentTarget.videoWidth,
+                  e.currentTarget.videoHeight
+                );
+              }}
+              style={{
+                aspectRatio: String(mirrorAspect),
+                height: mirrorMaxHeightCss,
+                width: "auto",
+                maxWidth: "100%",
+              }}
+              className="block -scale-x-100 object-cover"
             />
           )}
           <span className="pointer-events-none absolute left-2 top-1.5 rounded bg-black/55 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-white/90">
             Specchio pre-call
+            {mirrorResolution ? ` · ${mirrorResolution}` : ""}
           </span>
         </div>
       )}

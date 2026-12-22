@@ -119,7 +119,7 @@ use vibrancy::{apply_settings_vibrancy_on_window, is_system_dark_mode, set_setti
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
     CallWindowProcW, DefWindowProcW, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos,
-    GWLP_WNDPROC, GWL_STYLE, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+    GWLP_WNDPROC, GWL_EXSTYLE, GWL_STYLE, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
     SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS, WM_NCCALCSIZE, WM_WINDOWPOSCHANGING, WNDPROC,
     WS_BORDER, WS_CAPTION, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_DLGFRAME, WS_MAXIMIZEBOX,
     WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME, WS_VISIBLE,
@@ -147,6 +147,11 @@ static LOCKED_Y: AtomicI32 = AtomicI32::new(0);
 static PREV_WNDPROC: AtomicIsize = AtomicIsize::new(0);
 static WIDGETS_PAUSED: AtomicBool = AtomicBool::new(false);
 static DROP_TO_FILETOOLS: AtomicBool = AtomicBool::new(false);
+
+const WM_ERASEBKGND_MSG: u32 = 0x0014;
+const WM_NCPAINT_MSG: u32 = 0x0085;
+const WM_NCACTIVATE_MSG: u32 = 0x0086;
+const WS_EX_FRAME_MASK: u32 = 0x0000_0001 | 0x0000_0100 | 0x0000_0200 | 0x0002_0000;
 
 #[tauri::command]
 fn set_active_drop_target(target: String) {
@@ -205,6 +210,17 @@ unsafe extern "system" fn top_dock_wndproc(
         return LRESULT(0);
     }
 
+    // Impedisce a Win32/DWM di ridisegnare una barra del titolo grigia o cancellare lo sfondo trasparente
+    if msg == WM_NCACTIVATE_MSG {
+        return LRESULT(1);
+    }
+    if msg == WM_NCPAINT_MSG {
+        return LRESULT(0);
+    }
+    if msg == WM_ERASEBKGND_MSG {
+        return LRESULT(1);
+    }
+
     if msg == WM_WINDOWPOSCHANGING && LOCK_ACTIVE.load(Ordering::SeqCst) {
         let wp = lparam.0 as *mut WINDOWPOS;
         if !wp.is_null() {
@@ -238,24 +254,41 @@ fn install_top_dock_hook(hwnd_raw: isize) {
             | WS_BORDER
             | WS_DLGFRAME)
             .0;
+        let current_visible = current_style & WS_VISIBLE.0;
         let new_style = (current_style & !strip_mask)
-            | (WS_POPUP | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS).0;
-        SetWindowLongPtrW(hwnd, GWL_STYLE, new_style as isize);
+            | (WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS).0
+            | current_visible;
+
+        let current_ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+        let new_ex = current_ex & !WS_EX_FRAME_MASK;
+
+        let mut frame_dirty = false;
+        if new_style != current_style {
+            SetWindowLongPtrW(hwnd, GWL_STYLE, new_style as isize);
+            frame_dirty = true;
+        }
+        if new_ex != current_ex {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new_ex as isize);
+            frame_dirty = true;
+        }
 
         if PREV_WNDPROC.load(Ordering::SeqCst) == 0 {
             let prev = SetWindowLongPtrW(hwnd, GWLP_WNDPROC, top_dock_wndproc as *const () as isize);
             PREV_WNDPROC.store(prev, Ordering::SeqCst);
+            frame_dirty = true;
         }
 
-        let _ = SetWindowPos(
-            hwnd,
-            HWND_TOPMOST,
-            0,
-            0,
-            0,
-            0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
-        );
+        if frame_dirty {
+            let _ = SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
+        }
     }
 }
 
@@ -456,7 +489,7 @@ fn apply_monitor_layout(
                 win_y_px,
                 canvas_width_px,
                 canvas_height_px,
-                SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                SWP_NOACTIVATE,
             );
         }
     }
