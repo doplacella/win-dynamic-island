@@ -123,7 +123,7 @@ export function inferLauncherLabelFromPath(rawPath: string): string {
       // Fallback sul percorso grezzo
     }
   }
-  const parts = trimmed.split(/[\/]+/).filter(Boolean);
+  const parts = trimmed.split(/[\\/]+/).filter(Boolean);
   const last = parts[parts.length - 1] ?? trimmed;
   const stem = last.replace(/\.(exe|lnk|bat|cmd|url|msc)$/i, "").trim();
   return stem || last || "App";
