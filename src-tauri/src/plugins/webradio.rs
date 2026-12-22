@@ -731,12 +731,14 @@ fn filter_and_rank_catalog_items(
             let name_norm = normalize_match_token(&item.name);
             let name_low = item.name.to_ascii_lowercase();
             let tags_low = item.tags.to_ascii_lowercase();
-            if name_low == low_q || (!expanded_norms.is_empty() && expanded_norms.iter().any(|t| *t == name_norm)) {
+            if name_low == low_q || expanded_norms.contains(&name_norm) {
                 score += 320;
             } else if name_low.starts_with(&low_q) {
                 score += 220;
             } else if name_low.contains(&low_q)
-                || (!expanded_norms.is_empty() && expanded_norms.iter().any(|t| t.len() >= 2 && name_norm.contains(t)))
+                || expanded_norms
+                    .iter()
+                    .any(|t| t.len() >= 2 && name_norm.contains(t))
             {
                 score += 150;
             } else if tags_low.contains(&low_q) {
@@ -779,7 +781,7 @@ fn filter_and_rank_catalog_items(
     let mut out: Vec<RadioBrowserCatalogItem> = Vec::new();
     for (_, item) in scored {
         let low_url = item.stream_url.to_ascii_lowercase();
-        if seen_urls.iter().any(|u| u == &low_url) {
+        if seen_urls.contains(&low_url) {
             continue;
         }
         seen_urls.push(low_url);
