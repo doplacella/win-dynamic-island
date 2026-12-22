@@ -120,7 +120,8 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
     CallWindowProcW, DefWindowProcW, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos,
     GWLP_WNDPROC, GWL_EXSTYLE, GWL_STYLE, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS, WM_NCCALCSIZE, WM_WINDOWPOSCHANGING, WNDPROC,
+    SWP_NOCOPYBITS, SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS, WM_NCCALCSIZE, WM_WINDOWPOSCHANGING,
+    WNDPROC,
     WS_BORDER, WS_CAPTION, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_DLGFRAME, WS_MAXIMIZEBOX,
     WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME, WS_VISIBLE,
 };
@@ -150,11 +151,18 @@ static DROP_TO_FILETOOLS: AtomicBool = AtomicBool::new(false);
 
 const WM_ERASEBKGND_MSG: u32 = 0x0014;
 const WM_STYLECHANGING_MSG: u32 = 0x007C;
+const WM_NCHITTEST_MSG: u32 = 0x0084;
 const WM_NCPAINT_MSG: u32 = 0x0085;
 const WM_NCACTIVATE_MSG: u32 = 0x0086;
+const WM_NCUAHDRAWCAPTION_MSG: u32 = 0x00AE;
+const WM_NCUAHDRAWFRAME_MSG: u32 = 0x00AF;
 const WM_DWMCOMPOSITIONCHANGED_MSG: u32 = 0x031E;
 const WM_DWMNCRENDERINGCHANGED_MSG: u32 = 0x031F;
-const WS_EX_FRAME_MASK: u32 = 0x0000_0001 | 0x0000_0100 | 0x0000_0200 | 0x0002_0000;
+const HTCLIENT_VAL: isize = 1;
+const WS_EX_TOOLWINDOW_BIT: u32 = 0x0000_0080;
+const WS_EX_APPWINDOW_BIT: u32 = 0x0004_0000;
+const WS_EX_FRAME_MASK: u32 =
+    0x0000_0001 | 0x0000_0100 | 0x0000_0200 | 0x0002_0000 | WS_EX_APPWINDOW_BIT;
 
 const DWMWA_NCRENDERING_POLICY: u32 = 2;
 const DWMWA_TRANSITIONS_FORCEDISABLED: u32 = 3;
@@ -290,18 +298,22 @@ unsafe extern "system" fn top_dock_wndproc(
                     | (WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS).0
                     | vis;
             } else if idx == GWL_EXSTYLE.0 {
-                (*style_ptr).style_new &= !WS_EX_FRAME_MASK;
+                (*style_ptr).style_new =
+                    ((*style_ptr).style_new & !WS_EX_FRAME_MASK) | WS_EX_TOOLWINDOW_BIT;
             }
         }
         return LRESULT(0);
     }
 
-    // Impedisce a Win32/DWM di ridisegnare una barra del titolo grigia o cancellare lo sfondo trasparente
+    // Blocca messaggi non-client e UxTheme (inclusi 0x00AE/0x00AF che aggirano WM_NCPAINT)
     if msg == WM_NCACTIVATE_MSG {
         return LRESULT(1);
     }
-    if msg == WM_NCPAINT_MSG {
+    if msg == WM_NCPAINT_MSG || msg == WM_NCUAHDRAWCAPTION_MSG || msg == WM_NCUAHDRAWFRAME_MSG {
         return LRESULT(0);
+    }
+    if msg == WM_NCHITTEST_MSG {
+        return LRESULT(HTCLIENT_VAL);
     }
     if msg == WM_ERASEBKGND_MSG {
         return LRESULT(1);
@@ -344,7 +356,7 @@ fn install_top_dock_hook(hwnd_raw: isize) {
             | current_visible;
 
         let current_ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
-        let new_ex = current_ex & !WS_EX_FRAME_MASK;
+        let new_ex = (current_ex & !WS_EX_FRAME_MASK) | WS_EX_TOOLWINDOW_BIT;
 
         let mut frame_dirty = false;
         if new_style != current_style {
@@ -371,7 +383,12 @@ fn install_top_dock_hook(hwnd_raw: isize) {
                 0,
                 0,
                 0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                SWP_NOMOVE
+                    | SWP_NOSIZE
+                    | SWP_NOZORDER
+                    | SWP_NOACTIVATE
+                    | SWP_FRAMECHANGED
+                    | SWP_NOCOPYBITS,
             );
         }
     }
@@ -1102,10 +1119,10 @@ pub fn run() {
                 .expect("Finestra 'main' non trovata");
 
             let state = app.state::<AppState>();
-            let _ = window.set_decorations(false);
-            let _ = window.set_shadow(false);
             let _ = window.set_zoom(initial_bar_zoom);
             let _ = apply_monitor_layout(&window, &state, preferred_id.as_deref());
+            // Azzerato dopo l'hook WNDPROC e prima di show() così nessun percorso Win32 può disegnare il titolo
+            let _ = window.set_title("");
 
             spawn_cursor_hit_tester(
                 window.clone(),
