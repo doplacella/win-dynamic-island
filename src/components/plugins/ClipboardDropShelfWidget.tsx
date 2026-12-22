@@ -3,6 +3,7 @@ import {
   ClipboardPreferences,
   ClipboardStatePayload,
   DropShelfStatePayload,
+  LanShareStatusPayload,
 } from "../../types/plugins";
 import { ClipboardExpandedCard } from "./ClipboardWidget";
 import { DropShelfExpandedCard } from "./DropShelfWidget";
@@ -30,6 +31,12 @@ interface ClipboardDropShelfExpandedCardProps {
   onCopyFilesToClipboard: (filePaths: string[] | null) => void;
   onCreateZipArchive: () => void;
   onSendToFileTools?: (filePaths: string[]) => void;
+  lanShareStatus?: LanShareStatusPayload;
+  lanShareBusy?: boolean;
+  lanShareError?: string | null;
+  lanShareRemainingSec?: number;
+  onStartLanShare?: (durationMinutes: number) => void;
+  onStopLanShare?: () => void;
 }
 
 export const ClipboardDropShelfExpandedCard: React.FC<
@@ -57,6 +64,12 @@ export const ClipboardDropShelfExpandedCard: React.FC<
   onCopyFilesToClipboard,
   onCreateZipArchive,
   onSendToFileTools,
+  lanShareStatus,
+  lanShareBusy,
+  lanShareError,
+  lanShareRemainingSec,
+  onStartLanShare,
+  onStopLanShare,
 }) => {
   return (
     <div
@@ -91,6 +104,12 @@ export const ClipboardDropShelfExpandedCard: React.FC<
         onCopyFilesToClipboard={onCopyFilesToClipboard}
         onCreateZipArchive={onCreateZipArchive}
         onSendToFileTools={onSendToFileTools}
+        lanShareStatus={lanShareStatus}
+        lanShareBusy={lanShareBusy}
+        lanShareError={lanShareError}
+        lanShareRemainingSec={lanShareRemainingSec}
+        onStartLanShare={onStartLanShare}
+        onStopLanShare={onStopLanShare}
       />
     </div>
   );

@@ -4,6 +4,7 @@ pub mod clipboard;
 pub mod dropshelf;
 pub mod filetools;
 pub mod google;
+pub mod lan_share;
 pub mod launcher;
 pub mod lyrics;
 pub mod meetings;

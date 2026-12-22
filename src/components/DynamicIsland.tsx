@@ -115,6 +115,7 @@ import { useGoogleWorkspace } from "../hooks/useGoogleWorkspace";
 import { useGoogleContacts } from "../hooks/useGoogleContacts";
 import { useRecentFiles } from "../hooks/useRecentFiles";
 import { useDropShelf } from "../hooks/useDropShelf";
+import { useLanShare } from "../hooks/useLanShare";
 import { useFileTools } from "../hooks/useFileTools";
 import { useScreenshots } from "../hooks/useScreenshots";
 import { useClipboard } from "../hooks/useClipboard";
@@ -459,6 +460,17 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     deleteItem: deleteClipboardItem,
     clearHistory: clearClipboardHistory,
   } = useClipboard();
+  const handleLanFileReceivedRef = useRef<(fileName: string) => void>(() => {});
+  const {
+    lanShareStatus,
+    lanShareBusy,
+    lanShareError,
+    lanShareRemainingSec,
+    startLanShare,
+    stopLanShare,
+  } = useLanShare({
+    onFileReceived: (fileName) => handleLanFileReceivedRef.current(fileName),
+  });
 
   const notchRef = useRef<HTMLDivElement>(null);
   const iconsRowRef = useRef<HTMLDivElement>(null);
@@ -658,6 +670,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     },
     []
   );
+  handleLanFileReceivedRef.current = (fileName: string) => {
+    triggerSystemHud({ kind: "lanShare", label: `Ricevuto: ${fileName}` }, 2600);
+  };
 
   // HUD volume, mute e cambio dispositivo audio (es. collegamento cuffie)
   const prevVolumeHudRef = useRef<{
@@ -2654,6 +2669,12 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     setPinnedPlugin("filetools");
                   }
                 },
+                lanShareStatus,
+                lanShareBusy,
+                lanShareError,
+                lanShareRemainingSec,
+                onStartLanShare: startLanShare,
+                onStopLanShare: stopLanShare,
               }}
               notesProps={{
                 notes,

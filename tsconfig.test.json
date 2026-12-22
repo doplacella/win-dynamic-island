@@ -19,6 +19,7 @@
     "src/utils/preferencesCore.ts",
     "src/utils/dashboardCore.ts",
     "src/utils/clipboardCore.ts",
+    "src/utils/qrCodeCore.ts",
     "src/components/plugins/media/mediaUtils.ts"
   ]
 }

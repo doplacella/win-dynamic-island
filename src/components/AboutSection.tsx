@@ -141,7 +141,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
       "Incolla testi copiati a sinistra, parcheggia file trascinati a destra e gestisci gli screenshot in un colpo d'occhio.",
     steps: [
       "Appunti & Area di Appoggio unisce due sezioni simmetriche in un'unica icona (Ctrl + Shift + V): Cronologia Appunti a sinistra (listener nativo AddClipboardFormatListener, filtri Tutti/Testo/Link/Img/OTP-Key, mascheramento automatico di OTP/token/chiavi/password/carte con tasto mostra/nascondi, miniature CF_DIB, fissaggio, incolla rapido e →Mensola) e Area di Appoggio File a destra.",
-      "Trascina file o cartelle verso il bordo superiore dello schermo per parcheggiarli automaticamente: poi copiali insieme ('Copia (N)'), comprimili in .zip sul Desktop o inviali a Strumenti File.",
+      "Trascina file o cartelle verso il bordo superiore dello schermo per parcheggiarli automaticamente: poi copiali insieme ('Copia (N)'), comprimili in .zip sul Desktop, inviali a Strumenti File o condividili/ricevi dal telefono sulla stessa Wi-Fi tramite il pulsante QR (sessione locale temporanea con token).",
       "Screenshot divide il pannello in due sezioni simmetriche (tasti ←/→/Canc): Cover-Flow 3D con Copia, Apri, Testo OCR offline (Windows.Media.Ocr), → Mensola, → Strumenti ed Elimina a sinistra e tile rapidi a destra.",
     ],
     targetSection: "clipboard",

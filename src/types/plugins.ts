@@ -766,6 +766,19 @@ export interface DropShelfPreferences {
   clearOnExit?: boolean;
 }
 
+export interface LanShareStatusPayload {
+  active: boolean;
+  url: string | null;
+  localIp: string | null;
+  port: number | null;
+  tokenPreview: string | null;
+  expiresAtUnix: number | null;
+  receivedCount: number;
+  sentCount: number;
+  sharedFileCount: number;
+  lastEvent: string | null;
+}
+
 export interface MeetingsStatePayload {
   micInUse: boolean;
   micApps: string[];

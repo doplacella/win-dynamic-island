@@ -1,6 +1,18 @@
-import React, { useRef } from "react";
-import { DropShelfItem, DropShelfStatePayload } from "../../types/plugins";
+import React, { useMemo, useRef, useState } from "react";
+import {
+  DropShelfItem,
+  DropShelfStatePayload,
+  LanShareStatusPayload,
+} from "../../types/plugins";
 import { beginPointerNativeDrag } from "../../utils/nativeDrag";
+import { buildQrSvgPath, encodeQrMatrix } from "../../utils/qrCodeCore";
+
+function formatCountdown(secs: number): string {
+  const safe = Math.max(0, Math.floor(secs));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
 
 function shelfBadgeStyle(item: DropShelfItem): { label: string; color: string } {
   const shortExt = item.extension.slice(0, 4) || "FILE";
@@ -68,6 +80,12 @@ interface DropShelfExpandedCardProps {
   onCopyFilesToClipboard: (filePaths: string[] | null) => void;
   onCreateZipArchive: () => void;
   onSendToFileTools?: (filePaths: string[]) => void;
+  lanShareStatus?: LanShareStatusPayload;
+  lanShareBusy?: boolean;
+  lanShareError?: string | null;
+  lanShareRemainingSec?: number;
+  onStartLanShare?: (durationMinutes: number) => void;
+  onStopLanShare?: () => void;
 }
 
 export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
@@ -84,9 +102,36 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
   onCopyFilesToClipboard,
   onCreateZipArchive,
   onSendToFileTools,
+  lanShareStatus,
+  lanShareBusy = false,
+  lanShareError = null,
+  lanShareRemainingSec = 0,
+  onStartLanShare,
+  onStopLanShare,
 }) => {
   const count = shelf.items.length;
   const suppressClickRef = useRef(false);
+  const [showQrView, setShowQrView] = useState(false);
+  const [durationMins, setDurationMins] = useState<5 | 10 | 30>(10);
+  const [urlCopied, setUrlCopied] = useState(false);
+
+  const lanActive = Boolean(lanShareStatus?.active && lanShareStatus?.url);
+  const qrData = useMemo(() => {
+    if (!lanShareStatus?.active || !lanShareStatus?.url) return null;
+    try {
+      return buildQrSvgPath(encodeQrMatrix(lanShareStatus.url), 3);
+    } catch {
+      return null;
+    }
+  }, [lanShareStatus?.active, lanShareStatus?.url]);
+
+  const handleCopyLanUrl = () => {
+    const u = lanShareStatus?.url;
+    if (!u) return;
+    navigator.clipboard?.writeText(u).catch(() => {});
+    setUrlCopied(true);
+    window.setTimeout(() => setUrlCopied(false), 1600);
+  };
 
   return (
     <div
@@ -119,16 +164,55 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={onPickFiles}
-            className="rounded-lg wdi-accent-chip wdi-accent-chip-hover px-2 py-0.5 text-[9.5px] font-bold transition disabled:opacity-40 cursor-pointer"
-          >
-            + Aggiungi
-          </button>
+          {onStartLanShare && (
+            <button
+              type="button"
+              onClick={() => setShowQrView((v) => !v)}
+              aria-pressed={showQrView}
+              title={
+                lanActive
+                  ? "Condivisione Wi-Fi attiva · mostra o nascondi il QR"
+                  : "Condividi o ricevi file dal telefono via Wi-Fi / QR"
+              }
+              className={`relative flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[9px] font-bold transition cursor-pointer ${
+                showQrView
+                  ? "wdi-accent-solid shadow-2xs"
+                  : lanActive
+                  ? "bg-emerald-500/18 text-emerald-700 hover:bg-emerald-500/28 dark:text-emerald-300"
+                  : "bg-black/6 opacity-80 hover:bg-black/12 hover:opacity-100 dark:bg-white/10 dark:hover:bg-white/16"
+              }`}
+            >
+              <svg
+                className="h-3 w-3 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+              >
+                <rect x="3" y="3" width="7" height="7" rx="1" />
+                <rect x="14" y="3" width="7" height="7" rx="1" />
+                <rect x="3" y="14" width="7" height="7" rx="1" />
+                <path strokeLinecap="round" d="M14 14h3v3h-3zM20 14v3M14 20h7" />
+              </svg>
+              <span>{showQrView ? "← File" : "QR"}</span>
+              {lanActive && !showQrView && (
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+              )}
+            </button>
+          )}
 
-          {count > 0 && (
+          {!showQrView && (
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={onPickFiles}
+              className="rounded-lg wdi-accent-chip wdi-accent-chip-hover px-2 py-0.5 text-[9.5px] font-bold transition disabled:opacity-40 cursor-pointer"
+            >
+              + Aggiungi
+            </button>
+          )}
+
+          {!showQrView && count > 0 && (
             <button
               type="button"
               onClick={onClearShelf}
@@ -153,8 +237,126 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
         </div>
       )}
 
-      {/* Zona Drop o Elenco File Parcheggiati */}
-      {count === 0 ? (
+      {/* Vista inline Condivisione Wi-Fi / QR locale */}
+      {showQrView && onStartLanShare ? (
+        <div className="my-1.5 flex flex-1 flex-col justify-between gap-2 rounded-xl border border-black/8 bg-white/60 p-2.5 dark:border-white/10 dark:bg-white/4">
+          {lanShareError && (
+            <div className="rounded-lg bg-rose-500/15 px-2 py-1 text-[9px] font-medium text-rose-600 dark:text-rose-300">
+              {lanShareError}
+            </div>
+          )}
+
+          {lanActive && lanShareStatus?.url ? (
+            <div className="flex flex-1 items-center gap-2.5">
+              <div className="flex shrink-0 items-center justify-center rounded-xl bg-white p-1.5 shadow-sm ring-1 ring-black/10">
+                {qrData ? (
+                  <svg
+                    role="img"
+                    aria-label="Codice QR condivisione Wi-Fi"
+                    viewBox={`0 0 ${qrData.size} ${qrData.size}`}
+                    shapeRendering="crispEdges"
+                    className="h-24 w-24"
+                  >
+                    <rect width={qrData.size} height={qrData.size} fill="#ffffff" />
+                    <path d={qrData.path} fill="#09090b" />
+                  </svg>
+                ) : (
+                  <div className="flex h-24 w-24 items-center justify-center text-[8.5px] text-zinc-500">
+                    QR non disp.
+                  </div>
+                )}
+              </div>
+
+              <div className="flex min-w-0 flex-1 flex-col justify-between gap-1.5">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/18 px-1.5 py-0.5 text-[8px] font-bold text-emerald-700 dark:text-emerald-300">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                    Wi-Fi attiva
+                  </span>
+                  <span className="text-[9px] font-bold tabular-nums opacity-75">
+                    {formatCountdown(lanShareRemainingSec)}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1 rounded-lg border border-black/10 bg-white/90 px-1.5 py-1 dark:border-white/12 dark:bg-zinc-900">
+                  <span
+                    title={lanShareStatus.url}
+                    className="min-w-0 flex-1 truncate font-mono text-[8px]"
+                  >
+                    {lanShareStatus.url}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyLanUrl}
+                    className="shrink-0 rounded bg-black/8 px-1.5 py-0.5 text-[8px] font-bold hover:bg-black/15 dark:bg-white/12 dark:hover:bg-white/20 cursor-pointer"
+                  >
+                    {urlCopied ? "OK" : "Copia"}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 text-[8.5px] opacity-75 tabular-nums">
+                  <span>{count} condivisi</span>
+                  <span>·</span>
+                  <span>{lanShareStatus.receivedCount} ricevuti</span>
+                  <span>·</span>
+                  <span>{lanShareStatus.sentCount} inviati</span>
+                </div>
+
+                {lanShareStatus.lastEvent && (
+                  <div className="truncate text-[8px] font-semibold text-emerald-700 dark:text-emerald-300">
+                    {lanShareStatus.lastEvent}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={lanShareBusy}
+                  onClick={() => onStopLanShare?.()}
+                  className="w-full rounded-lg bg-rose-500/15 py-1 text-[9.5px] font-bold text-rose-600 transition hover:bg-rose-500/25 disabled:opacity-45 dark:text-rose-300 cursor-pointer"
+                >
+                  {lanShareBusy ? "Chiusura..." : "Termina sessione"}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 py-1 text-center">
+              <div className="text-[10.5px] font-bold">
+                Scambio file Telefono ↔ PC
+              </div>
+              <div className="max-w-60 text-[8.5px] leading-snug opacity-70">
+                Apre un link locale temporaneo con QR sulla tua rete Wi-Fi per inviare file alla mensola o scaricarli sul telefono.
+              </div>
+              <div className="flex items-center gap-1">
+                {([5, 10, 30] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setDurationMins(m)}
+                    className={`rounded-md px-2 py-0.5 text-[8.5px] font-bold transition cursor-pointer ${
+                      durationMins === m
+                        ? "wdi-accent-solid shadow-2xs"
+                        : "bg-black/6 opacity-75 hover:opacity-100 dark:bg-white/10"
+                    }`}
+                  >
+                    {m} min
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                disabled={lanShareBusy}
+                onClick={() => onStartLanShare(durationMins)}
+                className="wdi-accent-solid mt-0.5 rounded-xl px-3.5 py-1.5 text-[9.5px] font-bold shadow-xs transition disabled:opacity-45 cursor-pointer"
+              >
+                {lanShareBusy ? "Avvio server..." : "Avvia & genera QR"}
+              </button>
+              <div className="text-[7.5px] opacity-55">
+                Solo LAN · scadenza automatica · senza cloud
+              </div>
+            </div>
+          )}
+        </div>
+      ) : count === 0 ? (
         <div
           onClick={onPickFiles}
           className={`my-1.5 flex flex-1 flex-col items-center justify-center rounded-xl border-2 border-dashed px-2.5 py-4 text-center transition cursor-pointer ${
