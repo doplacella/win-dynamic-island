@@ -152,9 +152,15 @@ static LOCKED_Y: AtomicI32 = AtomicI32::new(0);
 static PREV_WNDPROC: AtomicIsize = AtomicIsize::new(0);
 static WIDGETS_PAUSED: AtomicBool = AtomicBool::new(false);
 static DROP_TO_FILETOOLS: AtomicBool = AtomicBool::new(false);
+static ALLOW_UNCLIP_CLEAR: AtomicBool = AtomicBool::new(false);
 
+const WM_PAINT_MSG: u32 = 0x000F;
 const WM_ERASEBKGND_MSG: u32 = 0x0014;
+const WM_SHOWWINDOW_MSG: u32 = 0x0018;
 const WM_STYLECHANGING_MSG: u32 = 0x007C;
+const DCX_WINDOW_FLAG: u32 = 0x0000_0001;
+const DCX_CACHE_FLAG: u32 = 0x0000_0002;
+const ROP_BLACKNESS: u32 = 0x0000_0042;
 const WM_NCHITTEST_MSG: u32 = 0x0084;
 const WM_NCPAINT_MSG: u32 = 0x0085;
 const WM_NCACTIVATE_MSG: u32 = 0x0086;
@@ -182,6 +188,32 @@ struct WinStyleStruct {
     style_new: u32,
 }
 
+#[repr(C)]
+struct DwmMargins {
+    cx_left_width: i32,
+    cx_right_width: i32,
+    cy_top_height: i32,
+    cy_bottom_height: i32,
+}
+
+#[repr(C)]
+struct WinRect {
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+}
+
+#[repr(C)]
+struct PaintStruct {
+    hdc: *mut c_void,
+    _f_erase: i32,
+    rc_paint: WinRect,
+    _f_restore: i32,
+    _f_inc_update: i32,
+    _rgb_reserved: [u8; 32],
+}
+
 #[link(name = "dwmapi")]
 extern "system" {
     fn DwmSetWindowAttribute(
@@ -190,6 +222,24 @@ extern "system" {
         pv_attribute: *const c_void,
         cb_attribute: u32,
     ) -> i32;
+    fn DwmExtendFrameIntoClientArea(hwnd: *mut c_void, p_mar_inset: *const DwmMargins) -> i32;
+}
+
+#[link(name = "user32")]
+extern "system" {
+    fn GetDC(hwnd: *mut c_void) -> *mut c_void;
+    fn GetDCEx(hwnd: *mut c_void, hrgn_clip: *mut c_void, flags: u32) -> *mut c_void;
+    fn ReleaseDC(hwnd: *mut c_void, hdc: *mut c_void) -> i32;
+    fn BeginPaint(hwnd: *mut c_void, lp_paint: *mut PaintStruct) -> *mut c_void;
+    fn EndPaint(hwnd: *mut c_void, lp_paint: *const PaintStruct) -> i32;
+    fn GetWindowRect(hwnd: *mut c_void, lp_rect: *mut WinRect) -> i32;
+    fn GetClientRect(hwnd: *mut c_void, lp_rect: *mut WinRect) -> i32;
+}
+
+#[link(name = "gdi32")]
+extern "system" {
+    fn PatBlt(hdc: *mut c_void, x: i32, y: i32, w: i32, h: i32, rop: u32) -> i32;
+    fn GdiFlush() -> i32;
 }
 
 fn frame_strip_style_mask() -> u32 {
@@ -232,6 +282,68 @@ unsafe fn disable_dwm_nc_rendering(hwnd: HWND) {
         (&no_border as *const u32).cast(),
         std::mem::size_of::<u32>() as u32,
     );
+    // Garantisce che alpha=0 (0x00000000 scritto da PatBlt BLACKNESS) sia trasparente sotto DWM
+    let glass_margins = DwmMargins {
+        cx_left_width: -1,
+        cx_right_width: -1,
+        cy_top_height: -1,
+        cy_bottom_height: -1,
+    };
+    let _ = DwmExtendFrameIntoClientArea(hwnd.0, &glass_margins);
+}
+
+/// Azzera l'intero bitmap di ridirezione GDI fisico di `Tauri Window` (es. `2160×1260` a DPI 225%)
+/// rimuovendo la banda bianca `SM_CYCAPTION` lasciata da Win32 sotto `WRY_WEBVIEW`.
+unsafe fn clear_main_redirection_bitmap(hwnd: HWND, min_w: i32, min_h: i32) {
+    let mut rc = WinRect {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    let (w, h) = if GetWindowRect(hwnd.0, &mut rc) != 0 {
+        (
+            (rc.right - rc.left).max(min_w).max(0),
+            (rc.bottom - rc.top).max(min_h).max(0),
+        )
+    } else {
+        (min_w.max(0), min_h.max(0))
+    };
+    if w <= 0 || h <= 0 {
+        return;
+    }
+
+    let orig_style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
+    let had_clip_children = (orig_style & WS_CLIPCHILDREN.0) != 0;
+    if had_clip_children {
+        ALLOW_UNCLIP_CLEAR.store(true, Ordering::SeqCst);
+        let _ = SetWindowLongPtrW(
+            hwnd,
+            GWL_STYLE,
+            (orig_style & !WS_CLIPCHILDREN.0) as isize,
+        );
+    }
+
+    let win_dc = GetDCEx(
+        hwnd.0,
+        std::ptr::null_mut(),
+        DCX_WINDOW_FLAG | DCX_CACHE_FLAG,
+    );
+    if !win_dc.is_null() {
+        let _ = PatBlt(win_dc, 0, 0, w, h, ROP_BLACKNESS);
+        let _ = ReleaseDC(hwnd.0, win_dc);
+    }
+    let cli_dc = GetDC(hwnd.0);
+    if !cli_dc.is_null() {
+        let _ = PatBlt(cli_dc, 0, 0, w, h, ROP_BLACKNESS);
+        let _ = ReleaseDC(hwnd.0, cli_dc);
+    }
+    let _ = GdiFlush();
+
+    if had_clip_children {
+        let _ = SetWindowLongPtrW(hwnd, GWL_STYLE, orig_style as isize);
+        ALLOW_UNCLIP_CLEAR.store(false, Ordering::SeqCst);
+    }
 }
 
 #[tauri::command]
@@ -298,9 +410,13 @@ unsafe extern "system" fn top_dock_wndproc(
             let idx = wparam.0 as i32;
             if idx == GWL_STYLE.0 {
                 let vis = (*style_ptr).style_new & WS_VISIBLE.0;
-                (*style_ptr).style_new = ((*style_ptr).style_new & !frame_strip_style_mask())
-                    | (WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS).0
-                    | vis;
+                let base_flags = if ALLOW_UNCLIP_CLEAR.load(Ordering::SeqCst) {
+                    (WS_POPUP | WS_CLIPSIBLINGS).0
+                } else {
+                    (WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS).0
+                };
+                (*style_ptr).style_new =
+                    ((*style_ptr).style_new & !frame_strip_style_mask()) | base_flags | vis;
             } else if idx == GWL_EXSTYLE.0 {
                 (*style_ptr).style_new =
                     ((*style_ptr).style_new & !WS_EX_FRAME_MASK) | WS_EX_TOOLWINDOW_BIT;
@@ -320,12 +436,53 @@ unsafe extern "system" fn top_dock_wndproc(
         return LRESULT(HTCLIENT_VAL);
     }
     if msg == WM_ERASEBKGND_MSG {
+        if wparam.0 != 0 {
+            let mut rc = WinRect {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            };
+            if GetClientRect(hwnd.0, &mut rc) != 0 {
+                let w = (rc.right - rc.left).max(0);
+                let h = (rc.bottom - rc.top).max(0);
+                if w > 0 && h > 0 {
+                    let _ = PatBlt(wparam.0 as *mut c_void, 0, 0, w, h, ROP_BLACKNESS);
+                }
+            }
+        }
         return LRESULT(1);
+    }
+    if msg == WM_PAINT_MSG {
+        let mut ps = PaintStruct {
+            hdc: std::ptr::null_mut(),
+            _f_erase: 0,
+            rc_paint: WinRect {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            },
+            _f_restore: 0,
+            _f_inc_update: 0,
+            _rgb_reserved: [0; 32],
+        };
+        let hdc = BeginPaint(hwnd.0, &mut ps);
+        if !hdc.is_null() {
+            let w = (ps.rc_paint.right - ps.rc_paint.left).max(0);
+            let h = (ps.rc_paint.bottom - ps.rc_paint.top).max(0);
+            if w > 0 && h > 0 {
+                let _ = PatBlt(hdc, ps.rc_paint.left, ps.rc_paint.top, w, h, ROP_BLACKNESS);
+            }
+        }
+        let _ = EndPaint(hwnd.0, &ps);
+        return LRESULT(0);
     }
     if msg == WM_DWMCOMPOSITIONCHANGED_MSG
         || (msg == WM_DWMNCRENDERINGCHANGED_MSG && wparam.0 != 0)
     {
         disable_dwm_nc_rendering(hwnd);
+        clear_main_redirection_bitmap(hwnd, 0, 0);
         return LRESULT(0);
     }
 
@@ -339,12 +496,19 @@ unsafe extern "system" fn top_dock_wndproc(
     }
 
     let prev = PREV_WNDPROC.load(Ordering::SeqCst);
-    if prev != 0 {
+    let result = if prev != 0 {
         let proc: WNDPROC = std::mem::transmute(prev);
         CallWindowProcW(proc, hwnd, msg, wparam, lparam)
     } else {
         DefWindowProcW(hwnd, msg, wparam, lparam)
+    };
+
+    if msg == WM_SHOWWINDOW_MSG && wparam.0 != 0 {
+        disable_dwm_nc_rendering(hwnd);
+        clear_main_redirection_bitmap(hwnd, 0, 0);
     }
+
+    result
 }
 
 fn install_top_dock_hook(hwnd_raw: isize) {
@@ -394,6 +558,7 @@ fn install_top_dock_hook(hwnd_raw: isize) {
                     | SWP_FRAMECHANGED
                     | SWP_NOCOPYBITS,
             );
+            clear_main_redirection_bitmap(hwnd, 0, 0);
         }
     }
 }
@@ -588,8 +753,9 @@ fn apply_monitor_layout(
 
     if hwnd_raw != 0 {
         unsafe {
+            let main_hwnd = HWND(hwnd_raw as *mut c_void);
             let _ = SetWindowPos(
-                HWND(hwnd_raw as *mut c_void),
+                main_hwnd,
                 HWND_TOPMOST,
                 win_x_px,
                 win_y_px,
@@ -597,6 +763,8 @@ fn apply_monitor_layout(
                 canvas_height_px,
                 SWP_NOACTIVATE,
             );
+            disable_dwm_nc_rendering(main_hwnd);
+            clear_main_redirection_bitmap(main_hwnd, canvas_width_px, canvas_height_px);
         }
     }
 
