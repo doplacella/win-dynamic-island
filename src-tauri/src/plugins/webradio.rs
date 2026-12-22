@@ -2086,6 +2086,15 @@ impl UpstreamChunkReader {
     }
 }
 
+struct PreparedUpstreamStream {
+    final_url: String,
+    content_type: String,
+    icy_name: Option<String>,
+    metaint: Option<usize>,
+    first_chunk: Vec<u8>,
+    reader: UpstreamChunkReader,
+}
+
 struct StreamRelayMeta {
     target_url: String,
     station_id: String,
@@ -2440,14 +2449,7 @@ async fn handle_proxy_stream(
     let station_name = extract_query_param(query, "name").unwrap_or_default();
 
     let client = streaming_http_client();
-    let mut prepared: Option<(
-        String,
-        String,
-        Option<String>,
-        Option<usize>,
-        Vec<u8>,
-        UpstreamChunkReader,
-    )> = None;
+    let mut prepared: Option<PreparedUpstreamStream> = None;
     let mut reqwest_err: Option<String> = None;
 
     match open_upstream_stream(client, &target_url).await {
@@ -2520,7 +2522,14 @@ async fn handle_proxy_stream(
 
             let mut reader = UpstreamChunkReader::Reqwest(resp);
             if let Some(first_chunk) = reader.next_chunk(Duration::from_secs(6)).await {
-                prepared = Some((final_url, content_type, icy_name, metaint_opt, first_chunk, reader));
+                prepared = Some(PreparedUpstreamStream {
+                    final_url,
+                    content_type,
+                    icy_name,
+                    metaint: metaint_opt,
+                    first_chunk,
+                    reader,
+                });
             } else {
                 reqwest_err = Some("flussi chiusi prima dell'audio".to_string());
             }
@@ -2583,14 +2592,14 @@ async fn handle_proxy_stream(
                     reader.next_chunk(Duration::from_secs(7)).await
                 };
                 if let Some(first_chunk) = first_opt {
-                    prepared = Some((
-                        headers.final_url,
-                        headers.content_type,
-                        headers.icy_name,
-                        headers.metaint,
+                    prepared = Some(PreparedUpstreamStream {
+                        final_url: headers.final_url,
+                        content_type: headers.content_type,
+                        icy_name: headers.icy_name,
+                        metaint: headers.metaint,
                         first_chunk,
                         reader,
-                    ));
+                    });
                 } else {
                     reqwest_err = Some(format!("{} | curl: nessun dato audio", reqwest_err.as_deref().unwrap_or("errore")));
                 }
@@ -2601,7 +2610,14 @@ async fn handle_proxy_stream(
         }
     }
 
-    let Some((final_url, content_type, icy_name, metaint_opt, first_chunk, mut reader)) = prepared
+    let Some(PreparedUpstreamStream {
+        final_url,
+        content_type,
+        icy_name,
+        metaint: metaint_opt,
+        first_chunk,
+        mut reader,
+    }) = prepared
     else {
         let msg = format!("Upstream stream error: {}", reqwest_err.unwrap_or_else(|| "flusso non disponibile".to_string()));
         write_simple_http_response(socket, "502 Bad Gateway", "text/plain", msg.as_bytes(), "").await;
