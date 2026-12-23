@@ -502,14 +502,11 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const notchRimPathRef = useRef<SVGPathElement>(null);
   const notchSpotlightRafRef = useRef<number | null>(null);
   const activeEarRRef = useRef<number>(EAR_RADIUS);
-<<<<<<< HEAD
   const backdropDomRef = useRef<NotchBackdropDomHandle | null>(null);
   const expandedClipRef = useRef<HTMLDivElement>(null);
   const lastLiveGeomRef = useRef<NotchBackdropDomGeom | null>(null);
   const isAnimatingGeomRef = useRef<boolean>(false);
   const syncLiveFrameRef = useRef<((forceCommitState?: boolean) => boolean) | null>(null);
-=======
->>>>>>> 312b722519911670505d99fa3a36ab593f438811
   const prevActivePluginRef = useRef<PluginId | null>(initialOpenPlugin);
   const switchedWhileOpenRef = useRef<boolean>(false);
   const prevCollapsedWidthRef = useRef<number>(420);
@@ -1625,7 +1622,6 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         : 1
     )
   );
-<<<<<<< HEAD
 
   syncLiveFrameRef.current = (forceCommitState = false): boolean => {
     const el = notchRef.current;
@@ -1759,8 +1755,6 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       )}px`;
     }
   });
-=======
->>>>>>> 312b722519911670505d99fa3a36ab593f438811
 
   useEffect(() => {
     let rafId = 0;
@@ -1774,96 +1768,11 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       if (vwNow > 0) {
         setViewportWidth((prev) => (Math.abs(prev - vwNow) > 0.5 ? vwNow : prev));
       }
-<<<<<<< HEAD
       const settled = syncLiveFrameRef.current?.(false) ?? false;
       if (settled) {
         framesAtTarget += 1;
       } else {
         framesAtTarget = 0;
-=======
-      if (notchRef.current) {
-        const rect = notchRef.current.getBoundingClientRect();
-        if (rect.height > 0 && rect.width > 0) {
-          // Arrotonda a pixel interi per stabilizzare curve S-Curve, icone centrate e clip Acrylic
-          const roundedH = Math.round(rect.height);
-          const roundedInnerW = Math.round(rect.width);
-          setLiveHeight((prev) =>
-            Math.abs(prev - roundedH) >= 1 ? roundedH : prev
-          );
-          setLiveWidth((prev) =>
-            Math.abs(prev - roundedInnerW) >= 1 ? roundedInnerW : prev
-          );
-
-          const curEarR = interpolateNotchWingWidth(roundedH);
-          const curBotR = roundedH > COLLAPSED_HEIGHT ? BOTTOM_RADIUS : 0;
-          const nextX = Math.round(rect.left - curEarR);
-          const nextW = Math.round(roundedInnerW + curEarR * 2);
-          const prevB = lastSentBoundsRef.current;
-
-          if (
-            Math.abs(prevB.x - nextX) >= 1 ||
-            Math.abs(prevB.width - nextW) >= 1 ||
-            Math.abs(prevB.height - roundedH) >= 1
-          ) {
-            lastSentBoundsRef.current = {
-              x: nextX,
-              width: nextW,
-              height: roundedH,
-            };
-            invoke("update_interactive_bounds", {
-              rect: {
-                x: nextX,
-                y: 0,
-                width: nextW,
-                height: roundedH,
-              },
-            }).catch(() => {});
-          }
-
-          const prevA = lastSentBackdropRef.current;
-          if (
-            prevA.visible !== nativeAcrylicVisible ||
-            (nativeAcrylicVisible &&
-              (Math.abs(prevA.x - nextX) >= 1 ||
-                Math.abs(prevA.width - nextW) >= 1 ||
-                Math.abs(prevA.height - roundedH) >= 1 ||
-                Math.abs(prevA.ear - curEarR) >= 0.5 ||
-                Math.abs(prevA.bot - curBotR) >= 0.5 ||
-                Math.abs(prevA.opacity - currentFillOpacity) >= 0.01))
-          ) {
-            lastSentBackdropRef.current = {
-              x: nextX,
-              width: nextW,
-              height: roundedH,
-              ear: curEarR,
-              bot: curBotR,
-              opacity: currentFillOpacity,
-              visible: nativeAcrylicVisible,
-            };
-            invoke("update_notch_backdrop_geometry", {
-              geom: {
-                x: nextX,
-                y: 0,
-                width: nextW,
-                height: roundedH,
-                earRadius: curEarR,
-                bottomRadius: curBotR,
-                opacity: currentFillOpacity,
-                visible: nativeAcrylicVisible,
-              },
-            }).catch(() => {});
-          }
-
-          if (
-            Math.abs(rect.height - targetHeight) < 0.5 &&
-            Math.abs(rect.width - targetWidth) < 0.5
-          ) {
-            framesAtTarget += 1;
-          } else {
-            framesAtTarget = 0;
-          }
-        }
->>>>>>> 312b722519911670505d99fa3a36ab593f438811
       }
 
       // Ferma il loop rAF una volta raggiunta la quota finale a riposo
@@ -2145,10 +2054,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           activePlugin={activePlugin}
           isOverflowDrawerVisible={isOverflowDrawerVisible}
           suppressCaustic={isBarWidthResizing}
-<<<<<<< HEAD
           domHandleRef={backdropDomRef}
-=======
->>>>>>> 312b722519911670505d99fa3a36ab593f438811
           notchSpotlightRef={notchSpotlightRef}
           notchRimGradRef={notchRimGradRef}
           notchRimPathRef={notchRimPathRef}
