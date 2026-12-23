@@ -153,21 +153,34 @@ static PREV_WNDPROC: AtomicIsize = AtomicIsize::new(0);
 static WIDGETS_PAUSED: AtomicBool = AtomicBool::new(false);
 static DROP_TO_FILETOOLS: AtomicBool = AtomicBool::new(false);
 static ALLOW_UNCLIP_CLEAR: AtomicBool = AtomicBool::new(false);
+static IN_FRAME_GUARD: AtomicBool = AtomicBool::new(false);
+static CLEAR_RETRY_REMAINING: AtomicI32 = AtomicI32::new(0);
 
+const WM_DESTROY_MSG: u32 = 0x0002;
 const WM_PAINT_MSG: u32 = 0x000F;
 const WM_ERASEBKGND_MSG: u32 = 0x0014;
+const WM_SYSCOLORCHANGE_MSG: u32 = 0x0015;
 const WM_SHOWWINDOW_MSG: u32 = 0x0018;
+const WM_SETTINGCHANGE_MSG: u32 = 0x001A;
+const WM_WINDOWPOSCHANGED_MSG: u32 = 0x0047;
 const WM_STYLECHANGING_MSG: u32 = 0x007C;
+const WM_DISPLAYCHANGE_MSG: u32 = 0x007E;
 const DCX_WINDOW_FLAG: u32 = 0x0000_0001;
 const DCX_CACHE_FLAG: u32 = 0x0000_0002;
 const ROP_BLACKNESS: u32 = 0x0000_0042;
 const WM_NCHITTEST_MSG: u32 = 0x0084;
 const WM_NCPAINT_MSG: u32 = 0x0085;
 const WM_NCACTIVATE_MSG: u32 = 0x0086;
+const WM_SYNCPAINT_MSG: u32 = 0x0088;
 const WM_NCUAHDRAWCAPTION_MSG: u32 = 0x00AE;
 const WM_NCUAHDRAWFRAME_MSG: u32 = 0x00AF;
+const WM_TIMER_MSG: u32 = 0x0113;
+const WM_DPICHANGED_MSG: u32 = 0x02E0;
+const WM_THEMECHANGED_MSG: u32 = 0x031A;
 const WM_DWMCOMPOSITIONCHANGED_MSG: u32 = 0x031E;
 const WM_DWMNCRENDERINGCHANGED_MSG: u32 = 0x031F;
+const WM_DWMCOLORIZATIONCOLORCHANGED_MSG: u32 = 0x0320;
+const THEME_CLEAR_TIMER_ID: usize = 0x5744_4901;
 const HTCLIENT_VAL: isize = 1;
 const WS_EX_TOOLWINDOW_BIT: u32 = 0x0000_0080;
 const WS_EX_APPWINDOW_BIT: u32 = 0x0004_0000;
@@ -234,6 +247,13 @@ extern "system" {
     fn EndPaint(hwnd: *mut c_void, lp_paint: *const PaintStruct) -> i32;
     fn GetWindowRect(hwnd: *mut c_void, lp_rect: *mut WinRect) -> i32;
     fn GetClientRect(hwnd: *mut c_void, lp_rect: *mut WinRect) -> i32;
+    fn SetTimer(
+        hwnd: *mut c_void,
+        n_id_event: usize,
+        u_elapse: u32,
+        lp_timer_func: *const c_void,
+    ) -> usize;
+    fn KillTimer(hwnd: *mut c_void, u_id_event: usize) -> i32;
 }
 
 #[link(name = "gdi32")]
@@ -346,6 +366,42 @@ unsafe fn clear_main_redirection_bitmap(hwnd: HWND, min_w: i32, min_h: i32) {
     }
 }
 
+fn is_dwm_immediate_msg(msg: u32) -> bool {
+    msg == WM_DWMCOMPOSITIONCHANGED_MSG || msg == WM_DWMNCRENDERINGCHANGED_MSG
+}
+
+fn is_theme_or_frame_refresh_msg(msg: u32) -> bool {
+    matches!(
+        msg,
+        WM_SYSCOLORCHANGE_MSG
+            | WM_SETTINGCHANGE_MSG
+            | WM_DISPLAYCHANGE_MSG
+            | WM_DPICHANGED_MSG
+            | WM_THEMECHANGED_MSG
+            | WM_DWMCOLORIZATIONCOLORCHANGED_MSG
+    )
+}
+
+unsafe fn enforce_frameless_and_clear(hwnd: HWND, min_w: i32, min_h: i32) {
+    if hwnd.0.is_null() {
+        return;
+    }
+    if IN_FRAME_GUARD.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    disable_dwm_nc_rendering(hwnd);
+    clear_main_redirection_bitmap(hwnd, min_w, min_h);
+    IN_FRAME_GUARD.store(false, Ordering::SeqCst);
+}
+
+unsafe fn schedule_deferred_frame_clear(hwnd: HWND) {
+    if hwnd.0.is_null() {
+        return;
+    }
+    CLEAR_RETRY_REMAINING.store(1, Ordering::SeqCst);
+    let _ = SetTimer(hwnd.0, THEME_CLEAR_TIMER_ID, 50, std::ptr::null());
+}
+
 #[tauri::command]
 fn set_active_drop_target(target: String) {
     DROP_TO_FILETOOLS.store(target == "filetools", Ordering::SeqCst);
@@ -399,6 +455,21 @@ unsafe extern "system" fn top_dock_wndproc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    if msg == WM_DESTROY_MSG {
+        let _ = KillTimer(hwnd.0, THEME_CLEAR_TIMER_ID);
+    }
+
+    if msg == WM_TIMER_MSG && wparam.0 == THEME_CLEAR_TIMER_ID {
+        enforce_frameless_and_clear(hwnd, 0, 0);
+        if CLEAR_RETRY_REMAINING.load(Ordering::SeqCst) > 0 {
+            CLEAR_RETRY_REMAINING.store(0, Ordering::SeqCst);
+            let _ = SetTimer(hwnd.0, THEME_CLEAR_TIMER_ID, 200, std::ptr::null());
+        } else {
+            let _ = KillTimer(hwnd.0, THEME_CLEAR_TIMER_ID);
+        }
+        return LRESULT(0);
+    }
+
     if msg == WM_NCCALCSIZE {
         return LRESULT(0);
     }
@@ -430,6 +501,10 @@ unsafe extern "system" fn top_dock_wndproc(
         return LRESULT(1);
     }
     if msg == WM_NCPAINT_MSG || msg == WM_NCUAHDRAWCAPTION_MSG || msg == WM_NCUAHDRAWFRAME_MSG {
+        return LRESULT(0);
+    }
+    if msg == WM_SYNCPAINT_MSG {
+        enforce_frameless_and_clear(hwnd, 0, 0);
         return LRESULT(0);
     }
     if msg == WM_NCHITTEST_MSG {
@@ -468,21 +543,25 @@ unsafe extern "system" fn top_dock_wndproc(
             _rgb_reserved: [0; 32],
         };
         let hdc = BeginPaint(hwnd.0, &mut ps);
+        let mut painted = false;
         if !hdc.is_null() {
             let w = (ps.rc_paint.right - ps.rc_paint.left).max(0);
             let h = (ps.rc_paint.bottom - ps.rc_paint.top).max(0);
             if w > 0 && h > 0 {
                 let _ = PatBlt(hdc, ps.rc_paint.left, ps.rc_paint.top, w, h, ROP_BLACKNESS);
+                painted = true;
             }
         }
         let _ = EndPaint(hwnd.0, &ps);
+        if painted && !IN_FRAME_GUARD.swap(true, Ordering::SeqCst) {
+            clear_main_redirection_bitmap(hwnd, 0, 0);
+            IN_FRAME_GUARD.store(false, Ordering::SeqCst);
+        }
         return LRESULT(0);
     }
-    if msg == WM_DWMCOMPOSITIONCHANGED_MSG
-        || (msg == WM_DWMNCRENDERINGCHANGED_MSG && wparam.0 != 0)
-    {
-        disable_dwm_nc_rendering(hwnd);
-        clear_main_redirection_bitmap(hwnd, 0, 0);
+    if is_dwm_immediate_msg(msg) {
+        enforce_frameless_and_clear(hwnd, 0, 0);
+        schedule_deferred_frame_clear(hwnd);
         return LRESULT(0);
     }
 
@@ -503,9 +582,16 @@ unsafe extern "system" fn top_dock_wndproc(
         DefWindowProcW(hwnd, msg, wparam, lparam)
     };
 
-    if msg == WM_SHOWWINDOW_MSG && wparam.0 != 0 {
-        disable_dwm_nc_rendering(hwnd);
-        clear_main_redirection_bitmap(hwnd, 0, 0);
+    let frame_changed_pos = msg == WM_WINDOWPOSCHANGED_MSG && {
+        let wp = lparam.0 as *const WINDOWPOS;
+        !wp.is_null() && ((*wp).flags.0 & SWP_FRAMECHANGED.0) != 0
+    };
+    if (msg == WM_SHOWWINDOW_MSG && wparam.0 != 0)
+        || is_theme_or_frame_refresh_msg(msg)
+        || frame_changed_pos
+    {
+        enforce_frameless_and_clear(hwnd, 0, 0);
+        schedule_deferred_frame_clear(hwnd);
     }
 
     result
@@ -558,7 +644,8 @@ fn install_top_dock_hook(hwnd_raw: isize) {
                     | SWP_FRAMECHANGED
                     | SWP_NOCOPYBITS,
             );
-            clear_main_redirection_bitmap(hwnd, 0, 0);
+            enforce_frameless_and_clear(hwnd, 0, 0);
+            schedule_deferred_frame_clear(hwnd);
         }
     }
 }
@@ -763,8 +850,8 @@ fn apply_monitor_layout(
                 canvas_height_px,
                 SWP_NOACTIVATE,
             );
-            disable_dwm_nc_rendering(main_hwnd);
-            clear_main_redirection_bitmap(main_hwnd, canvas_width_px, canvas_height_px);
+            enforce_frameless_and_clear(main_hwnd, canvas_width_px, canvas_height_px);
+            schedule_deferred_frame_clear(main_hwnd);
         }
     }
 
@@ -1349,6 +1436,17 @@ pub fn run() {
                     let _ = apply_monitor_layout(&webview, &state, preferred.as_deref());
                 }
             }
+            WindowEvent::ThemeChanged(_) if window.label() == "main" => {
+                if let Ok(handle) = window.window_handle() {
+                    if let RawWindowHandle::Win32(win32_handle) = handle.as_raw() {
+                        let hwnd = HWND(win32_handle.hwnd.get() as *mut c_void);
+                        unsafe {
+                            enforce_frameless_and_clear(hwnd, 0, 0);
+                            schedule_deferred_frame_clear(hwnd);
+                        }
+                    }
+                }
+            }
             WindowEvent::DragDrop(drag_event) if window.label() == "main" => {
                 let app = window.app_handle();
                 let to_filetools = DROP_TO_FILETOOLS.load(Ordering::SeqCst);
@@ -1414,5 +1512,21 @@ mod tests {
         assert_eq!(clamp_bar_zoom(2.4), 1.5);
         assert_eq!(clamp_bar_zoom(1.154), 1.15);
         assert_eq!(clamp_bar_zoom(1.25), 1.25);
+    }
+
+    #[test]
+    fn classifies_theme_and_dwm_refresh_messages_accurately() {
+        use super::{is_dwm_immediate_msg, is_theme_or_frame_refresh_msg};
+
+        assert!(is_dwm_immediate_msg(0x031E));
+        assert!(is_dwm_immediate_msg(0x031F));
+        assert!(!is_dwm_immediate_msg(0x031A));
+
+        for msg in [0x0015, 0x001A, 0x007E, 0x02E0, 0x031A, 0x0320] {
+            assert!(is_theme_or_frame_refresh_msg(msg), "expected refresh msg 0x{msg:X}");
+        }
+        assert!(!is_theme_or_frame_refresh_msg(0x000F));
+        assert!(!is_theme_or_frame_refresh_msg(0x0084));
+        assert!(!is_theme_or_frame_refresh_msg(0x0113));
     }
 }
