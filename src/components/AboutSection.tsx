@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
+import { AppBrandIcon } from "./AppBrandIcon";
 
 const AUTHOR_STORAGE_KEY = "wdi_about_author_meta_v1";
 
@@ -96,28 +97,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
       <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div
-              style={{
-                backgroundColor: "var(--wdi-accent-soft)",
-                color: "var(--wdi-accent)",
-              }}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-current/20 shadow-xs"
-            >
-              <svg
-                className="h-6 w-6"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-              >
-                <rect x="3" y="4" width="18" height="6" rx="3" />
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M7 15h10M9 19h6"
-                />
-              </svg>
-            </div>
+            <AppBrandIcon className="h-11 w-11 shrink-0" />
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-sm font-extrabold tracking-tight">

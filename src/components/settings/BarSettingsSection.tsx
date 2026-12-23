@@ -7,7 +7,6 @@ export const BarSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = ({
     activeSection,
     plugins,
     activeWidgetsCount,
-    togglePlugin,
     enableAllPlugins,
     resetPluginOrder,
     draggingTileId,
@@ -29,7 +28,7 @@ export const BarSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = ({
               <div>
                 <h1 className="text-lg font-bold">Barra & Monitor</h1>
                 <p className="text-xs opacity-65">
-                  Scegli quali icone mostrare, il loro ordine nella barra e lo schermo su cui ancorare la linguetta.
+                  Riordina le icone nella barra e scegli lo schermo su cui ancorare la linguetta. Per attivare o disattivare i widget usa le levette nel menu laterale.
                 </p>
               </div>
               <span className="shrink-0 rounded-full wdi-accent-chip px-2.5 py-1 text-[11px] font-bold">
@@ -42,10 +41,10 @@ export const BarSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = ({
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
-                    Ordine e Visibilità Icone
+                    Ordine Icone
                   </h2>
                   <p className="text-[11px] opacity-60">
-                    Trascina le voci per riordinare le icone nella barra e usa l'interruttore a destra per attivarle o nasconderle.
+                    Trascina le tile per cambiare l'ordine delle icone nella barra principale. Attiva o disattiva ciascun widget dalla barra laterale sinistra.
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -68,7 +67,7 @@ export const BarSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
                 {plugins.map((plugin) => {
                   const isDragging = draggingTileId === plugin.id;
                   return (
@@ -135,26 +134,12 @@ export const BarSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = ({
                       </div>
 
                       <span
-                        className={`min-w-0 flex-1 truncate text-[11.5px] font-semibold leading-tight transition ${
+                        className={`min-w-0 flex-1 truncate text-[12px] font-semibold leading-tight transition ${
                           plugin.enabled ? "opacity-95" : "opacity-45"
                         }`}
                       >
                         {plugin.label}
                       </span>
-
-                      <button
-                        type="button"
-                        onClick={() => togglePlugin(plugin.id)}
-                        title={
-                          plugin.enabled
-                            ? "Disattiva icona nella barra"
-                            : "Attiva icona nella barra"
-                        }
-                        aria-label={`Attiva o disattiva ${plugin.label}`}
-                        className="flex shrink-0 items-center cursor-pointer"
-                      >
-                        <ToggleSwitch size="sm" checked={plugin.enabled} />
-                      </button>
                     </div>
                   );
                 })}

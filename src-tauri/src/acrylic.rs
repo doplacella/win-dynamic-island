@@ -14,6 +14,27 @@ fn compute_blur_sigma_px(scale_factor: f64) -> f32 {
     (14.0 * s).clamp(8.0, 40.0)
 }
 
+/// Normalizza l'opacità richiesta dal frontend in `[0.0, 1.0]` (`None` → `1.0` retrocompatibile).
+#[cfg(any(windows, test))]
+fn compute_backdrop_visual_opacity(opacity: Option<f64>) -> f32 {
+    match opacity {
+        Some(v) if v.is_finite() => v.clamp(0.0, 1.0) as f32,
+        _ => 1.0,
+    }
+}
+
+/// Scala il raggio GaussianBlur GPU in base a DPI e opacità quantizzata (passi da 5%):
+/// evita ricreazioni continue del brush durante il trascinamento dello slider ma rende
+/// la riduzione della sfocatura graduale anche sui driver meno sensibili a `Visual::SetOpacity`.
+#[cfg(any(windows, test))]
+fn compute_effective_blur_sigma_px(scale_factor: f64, opacity: Option<f64>) -> f32 {
+    let base = compute_blur_sigma_px(scale_factor);
+    let op = compute_backdrop_visual_opacity(opacity);
+    let q_op = (op * 20.0).round() / 20.0;
+    let factor = (0.10 + 0.90 * q_op).clamp(0.10, 1.0);
+    (base * factor).max(1.0)
+}
+
 #[derive(Debug, Clone, Copy, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NotchBackdropGeometry {
@@ -23,6 +44,8 @@ pub struct NotchBackdropGeometry {
     pub height: f64,
     pub ear_radius: f64,
     pub bottom_radius: f64,
+    #[serde(default)]
+    pub opacity: Option<f64>,
     pub visible: bool,
 }
 
@@ -324,9 +347,9 @@ fn build_notch_polygon_local_fpoints(
 #[cfg(windows)]
 mod win {
     use super::{
-        build_notch_polygon_local_fpoints, compute_blur_sigma_px, compute_tight_backdrop_rect,
-        update_status, BackdropPixelRect, CanvasBoundsPx, NotchAcrylicStatus,
-        NotchBackdropGeometry,
+        build_notch_polygon_local_fpoints, compute_backdrop_visual_opacity,
+        compute_effective_blur_sigma_px, compute_tight_backdrop_rect, update_status,
+        BackdropPixelRect, CanvasBoundsPx, NotchAcrylicStatus, NotchBackdropGeometry,
     };
     use std::ffi::c_void;
     use std::sync::{mpsc, Mutex, OnceLock};
@@ -532,6 +555,7 @@ mod win {
         compositor: &Compositor,
         backdrop_brush: &CompositionBackdropBrush,
         scale_factor: f64,
+        opacity: Option<f64>,
     ) -> Result<(CompositionEffectBrush, f32), String> {
         let param_name = HSTRING::from("Backdrop");
         let source_param = CompositionEffectSourceParameter::Create(&param_name)
@@ -539,7 +563,7 @@ mod win {
         let source: IGraphicsEffectSource = source_param
             .cast()
             .map_err(|e| format!("Cast IGraphicsEffectSource fallito: {e}"))?;
-        let sigma = compute_blur_sigma_px(scale_factor);
+        let sigma = compute_effective_blur_sigma_px(scale_factor, opacity);
         let effect: IGraphicsEffect = GaussianBlurEffect {
             blur_amount: sigma,
             source,
@@ -604,6 +628,7 @@ mod win {
         _effect_brush: Option<CompositionEffectBrush>,
         blur_sigma_px: f32,
         blur_active: bool,
+        last_visual_opacity: f32,
         visual_w: i32,
         visual_h: i32,
     }
@@ -712,7 +737,7 @@ mod win {
             Option<CompositionEffectBrush>,
             f32,
             bool,
-        ) = match create_gaussian_blur_brush(&compositor, &backdrop_brush, scale_factor) {
+        ) = match create_gaussian_blur_brush(&compositor, &backdrop_brush, scale_factor, None) {
             Ok((eff_brush, sigma)) => match eff_brush.cast::<CompositionBrush>() {
                 Ok(casted) => (casted, Some(eff_brush), sigma, true),
                 Err(_) => {
@@ -793,19 +818,27 @@ mod win {
             _effect_brush: effect_brush_opt,
             blur_sigma_px,
             blur_active,
+            last_visual_opacity: 1.0,
             visual_w: safe_w,
             visual_h: safe_h,
         })
     }
 
-    fn refresh_blur_brush_for_scale(pipe: &mut CompositionPipeline, scale_factor: f64) {
-        let next_sigma = compute_blur_sigma_px(scale_factor);
-        if pipe.blur_active && (pipe.blur_sigma_px - next_sigma).abs() < 0.25 {
+    fn refresh_blur_brush(
+        pipe: &mut CompositionPipeline,
+        scale_factor: f64,
+        opacity: Option<f64>,
+    ) {
+        let next_sigma = compute_effective_blur_sigma_px(scale_factor, opacity);
+        if pipe.blur_active && (pipe.blur_sigma_px - next_sigma).abs() < 0.35 {
             return;
         }
-        if let Ok((eff_brush, sigma)) =
-            create_gaussian_blur_brush(&pipe.compositor, &pipe.backdrop_brush, scale_factor)
-        {
+        if let Ok((eff_brush, sigma)) = create_gaussian_blur_brush(
+            &pipe.compositor,
+            &pipe.backdrop_brush,
+            scale_factor,
+            opacity,
+        ) {
             if let Ok(casted) = eff_brush.cast::<CompositionBrush>() {
                 if pipe.blur_visual.SetBrush(&casted).is_ok() {
                     pipe._effect_brush = Some(eff_brush);
@@ -937,6 +970,16 @@ mod win {
             return false;
         };
 
+        let visual_op = compute_backdrop_visual_opacity(g.opacity);
+        if visual_op <= 0.01 {
+            if st.shown {
+                let _ = ShowWindow(hwnd, SW_HIDE);
+                st.shown = false;
+                st.last_rect = None;
+            }
+            return false;
+        }
+
         let need_move =
             force_zorder || st.last_rect != Some(rect) || st.last_main_hwnd != tf.main_hwnd_raw;
         let is_growing = st
@@ -972,6 +1015,12 @@ mod win {
                 st.last_rect = Some(rect);
                 st.last_main_hwnd = tf.main_hwnd_raw;
             }
+        }
+
+        refresh_blur_brush(pipe, tf.scale_factor, g.opacity);
+        if (pipe.last_visual_opacity - visual_op).abs() >= 0.005 {
+            let _ = pipe.blur_visual.SetOpacity(visual_op);
+            pipe.last_visual_opacity = visual_op;
         }
 
         if !st.shown {
@@ -1153,7 +1202,11 @@ mod win {
                             BackdropMsg::Transform(t) => {
                                 if (cur_tf.scale_factor - t.scale_factor).abs() > 0.001 {
                                     sync_st.last_clip_key = None;
-                                    refresh_blur_brush_for_scale(&mut pipe, t.scale_factor);
+                                    refresh_blur_brush(
+                                        &mut pipe,
+                                        t.scale_factor,
+                                        cur_geom.and_then(|g| g.opacity),
+                                    );
                                 }
                                 cur_tf = t;
                                 force_zorder = true;
@@ -1362,6 +1415,7 @@ mod tests {
             height: 36.0,
             ear_radius: 16.0,
             bottom_radius: 20.0,
+            opacity: None,
             visible: false,
         };
         assert_eq!(compute_tight_backdrop_rect(&hidden, canvas, 1.0), None);
@@ -1393,6 +1447,7 @@ mod tests {
             height: 36.0,
             ear_radius: 16.0,
             bottom_radius: 20.0,
+            opacity: Some(0.5),
             visible: true,
         };
         assert_eq!(
@@ -1412,6 +1467,7 @@ mod tests {
             height: 700.0,
             ear_radius: 16.0,
             bottom_radius: 20.0,
+            opacity: Some(0.25),
             visible: true,
         };
         assert_eq!(
@@ -1465,5 +1521,31 @@ mod tests {
         assert!((compute_blur_sigma_px(2.25) - 31.5).abs() < 0.01);
         assert!((compute_blur_sigma_px(4.0) - 40.0).abs() < 0.01);
         assert!((compute_blur_sigma_px(f64::NAN) - 14.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn scales_backdrop_opacity_and_blur_sigma_gradually() {
+        assert!((compute_backdrop_visual_opacity(None) - 1.0).abs() < 0.001);
+        assert!((compute_backdrop_visual_opacity(Some(f64::NAN)) - 1.0).abs() < 0.001);
+        assert!((compute_backdrop_visual_opacity(Some(-0.4)) - 0.0).abs() < 0.001);
+        assert!((compute_backdrop_visual_opacity(Some(0.25)) - 0.25).abs() < 0.001);
+        assert!((compute_backdrop_visual_opacity(Some(0.5)) - 0.5).abs() < 0.001);
+        assert!((compute_backdrop_visual_opacity(Some(0.75)) - 0.75).abs() < 0.001);
+        assert!((compute_backdrop_visual_opacity(Some(1.8)) - 1.0).abs() < 0.001);
+
+        let full = compute_effective_blur_sigma_px(1.0, Some(1.0));
+        let mid = compute_effective_blur_sigma_px(1.0, Some(0.5));
+        let low = compute_effective_blur_sigma_px(1.0, Some(0.25));
+        let min_s = compute_effective_blur_sigma_px(1.0, Some(0.0));
+        assert!(full > mid && mid > low && low > min_s);
+        assert!((full - 14.0).abs() < 0.01);
+        assert!(min_s >= 1.0);
+        // Quantizzazione a passi da 0.05: valori vicini ricadono nello stesso bucket
+        assert!(
+            (compute_effective_blur_sigma_px(1.5, Some(0.51))
+                - compute_effective_blur_sigma_px(1.5, Some(0.49)))
+            .abs()
+                < 0.01
+        );
     }
 }

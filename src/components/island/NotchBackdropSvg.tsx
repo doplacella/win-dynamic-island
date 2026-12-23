@@ -21,6 +21,7 @@ interface NotchBackdropSvgProps {
   isEnteringFromUltra: boolean;
   activePlugin: PluginId | null;
   isOverflowDrawerVisible: boolean;
+  suppressCaustic?: boolean;
   notchSpotlightRef: React.RefObject<SVGCircleElement | null>;
   notchRimGradRef?: React.RefObject<SVGRadialGradientElement | null>;
   notchRimPathRef?: React.RefObject<SVGPathElement | null>;
@@ -42,6 +43,7 @@ export const NotchBackdropSvg: React.FC<NotchBackdropSvgProps> = ({
   isEnteringFromUltra,
   activePlugin,
   isOverflowDrawerVisible,
+  suppressCaustic = false,
   notchSpotlightRef,
   notchRimGradRef,
   notchRimPathRef,
@@ -52,6 +54,7 @@ export const NotchBackdropSvg: React.FC<NotchBackdropSvgProps> = ({
   const useCausticDisp =
     isLiquid &&
     glassOn &&
+    !suppressCaustic &&
     (appearancePrefs.liquidMorph ?? true) &&
     appearancePrefs.animationsEnabled;
   const causticKey = isEnteringFromUltra
@@ -65,7 +68,13 @@ export const NotchBackdropSvg: React.FC<NotchBackdropSvgProps> = ({
   return (
     <div
       aria-hidden="true"
-      style={{ left: -activeEarR, top: 0, width: svgW, height: svgH }}
+      style={{
+        left: "50%",
+        transform: "translateX(-50%)",
+        top: 0,
+        width: svgW,
+        height: svgH,
+      }}
       className="pointer-events-none absolute -z-10 overflow-visible"
     >
       {/* Livello base isolato con drop-shadow: i movimenti del mouse sull'overlay non invalidano l'ombra */}
@@ -128,7 +137,6 @@ export const NotchBackdropSvg: React.FC<NotchBackdropSvgProps> = ({
           d={notchFillPath}
           fill={surfaceVisuals.fillColor}
           fillOpacity={surfaceVisuals.fillOpacity}
-          className="transition-colors duration-200"
         />
       </svg>
 
@@ -291,6 +299,7 @@ export const NotchBackdropSvg: React.FC<NotchBackdropSvgProps> = ({
             />
             {(appearancePrefs.liquidMorph ?? true) &&
               appearancePrefs.animationsEnabled &&
+              !suppressCaustic &&
               (activePlugin || isOverflowDrawerVisible || isEnteringFromUltra) && (
                 <g filter={useCausticDisp ? "url(#wdi-liquid-caustic-disp)" : undefined}>
                   <rect

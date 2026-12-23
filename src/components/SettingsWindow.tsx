@@ -97,6 +97,7 @@ import { useClipboard } from "../hooks/useClipboard";
 import { useNetwork } from "../hooks/useNetwork";
 import { useNotes } from "../hooks/useNotes";
 import { AboutSection } from "./AboutSection";
+import { AppBrandIcon } from "./AppBrandIcon";
 import { GuideSection } from "./GuideSection";
 import {
   GoogleBrandIcon,
@@ -1111,12 +1112,10 @@ export const SettingsWindow: React.FC = () => {
         <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
           {/* Intestazione App */}
           <div className="mb-2.5 flex items-center gap-2.5 px-2 pt-1">
-            <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-zinc-900 text-white shadow-sm dark:bg-zinc-800">
-              <span className="h-2.5 w-2.5 rounded-full bg-white" />
-            </div>
+            <AppBrandIcon className="h-8 w-8 shrink-0" />
             <div>
               <div className="text-xs font-bold leading-tight">Dynamic Island</div>
-              <div className="text-[10.5px] opacity-60">Impostazioni</div>
+              <div className="text-[11px] opacity-60">Impostazioni</div>
             </div>
           </div>
 

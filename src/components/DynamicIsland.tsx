@@ -500,6 +500,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const activeEarRRef = useRef<number>(EAR_RADIUS);
   const prevActivePluginRef = useRef<PluginId | null>(initialOpenPlugin);
   const switchedWhileOpenRef = useRef<boolean>(false);
+  const prevCollapsedWidthRef = useRef<number>(420);
+  const [isBarWidthResizing, setIsBarWidthResizing] = useState<boolean>(false);
+  const barWidthResizeTimerRef = useRef<number | null>(null);
   const iconButtonRefs = useRef<Partial<Record<PluginId, HTMLButtonElement | null>>>({});
   const pluginsRef = useRef<PluginConfig[]>(plugins);
   pluginsRef.current = plugins;
@@ -859,6 +862,14 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       setPinnedPlugin((cur) =>
         cur && !nextPlugins.some((p) => p.id === cur && p.enabled) ? null : cur
       );
+      setIsBarWidthResizing(true);
+      if (barWidthResizeTimerRef.current !== null) {
+        window.clearTimeout(barWidthResizeTimerRef.current);
+      }
+      barWidthResizeTimerRef.current = window.setTimeout(() => {
+        barWidthResizeTimerRef.current = null;
+        setIsBarWidthResizing(false);
+      }, 280);
       setLiveActivityPrefs(
         loadSavedJson(LIVE_ACTIVITY_PREFS_KEY, DEFAULT_LIVE_ACTIVITY_PREFS)
       );
@@ -1370,6 +1381,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         window.cancelAnimationFrame(notchSpotlightRafRef.current);
         notchSpotlightRafRef.current = null;
       }
+      if (barWidthResizeTimerRef.current !== null) {
+        window.clearTimeout(barWidthResizeTimerRef.current);
+        barWidthResizeTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -1426,6 +1441,22 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
 
   // Larghezza adattiva: da chiusa occupa solo la riga icone reale, espandendosi orizzontalmente solo quando serve
   const collapsedWidth = Math.max(96, iconsRowWidth);
+
+  useEffect(() => {
+    const prevW = prevCollapsedWidthRef.current;
+    prevCollapsedWidthRef.current = collapsedWidth;
+    if (prevW === collapsedWidth) return;
+    if (isCollapsingToUltra || isEnteringFromUltra) return;
+    if (activePlugin) return;
+    setIsBarWidthResizing(true);
+    if (barWidthResizeTimerRef.current !== null) {
+      window.clearTimeout(barWidthResizeTimerRef.current);
+    }
+    barWidthResizeTimerRef.current = window.setTimeout(() => {
+      barWidthResizeTimerRef.current = null;
+      setIsBarWidthResizing(false);
+    }, 240);
+  }, [collapsedWidth, activePlugin, isCollapsingToUltra, isEnteringFromUltra]);
   const safeCollapseW = Math.max(74, Math.min(720, collapseTargetWidth));
   const targetWidth = isCollapsingToUltra
     ? safeCollapseW
@@ -1743,6 +1774,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     ? getUltraMorphTransition(appearancePrefs.animationsEnabled, "collapse")
     : isEnteringFromUltra
     ? getUltraMorphTransition(appearancePrefs.animationsEnabled, "expand")
+    : isBarWidthResizing && !activePlugin
+    ? appearancePrefs.animationsEnabled
+      ? ({ duration: 0.18, ease: [0.22, 1, 0.36, 1] } as const)
+      : ({ duration: 0 } as const)
     : isSwitchingOpenPanels
     ? appearancePrefs.animationsEnabled
       ? ({ type: "spring", stiffness: 520, damping: 44, mass: 0.7 } as const)
@@ -1945,6 +1980,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           isEnteringFromUltra={isEnteringFromUltra}
           activePlugin={activePlugin}
           isOverflowDrawerVisible={isOverflowDrawerVisible}
+          suppressCaustic={isBarWidthResizing}
           notchSpotlightRef={notchSpotlightRef}
           notchRimGradRef={notchRimGradRef}
           notchRimPathRef={notchRimPathRef}

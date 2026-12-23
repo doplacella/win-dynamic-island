@@ -150,11 +150,21 @@ export const UltraCompactPill: React.FC<{
     height: number;
     ear: number;
     bot: number;
+    opacity: number;
     visible: boolean;
-  }>({ x: -1, width: -1, height: -1, ear: -1, bot: -1, visible: false });
+  }>({ x: -1, width: -1, height: -1, ear: -1, bot: -1, opacity: -1, visible: false });
   const ultraAcrylicVisible = Boolean(
     (appearancePrefs.nativeAcrylic ?? true) &&
       isNativeAcrylicOpacityActive(appearancePrefs.barOpacity)
+  );
+  const currentFillOpacity = Math.min(
+    1,
+    Math.max(
+      0,
+      Number.isFinite(appearancePrefs.barOpacity)
+        ? Math.round(appearancePrefs.barOpacity) / 100
+        : 1
+    )
   );
 
   const resetWheelStretch = useCallback((animated: boolean) => {
@@ -474,7 +484,8 @@ export const UltraCompactPill: React.FC<{
                 Math.abs(prevA.width - nextW) >= 0.5 ||
                 Math.abs(prevA.height - roundedH) >= 0.5 ||
                 Math.abs(prevA.ear - curEar) >= 0.25 ||
-                Math.abs(prevA.bot - curBot) >= 0.25))
+                Math.abs(prevA.bot - curBot) >= 0.25 ||
+                Math.abs(prevA.opacity - currentFillOpacity) >= 0.01))
           ) {
             lastUltraBackdropRef.current = {
               x: nextX,
@@ -482,6 +493,7 @@ export const UltraCompactPill: React.FC<{
               height: roundedH,
               ear: curEar,
               bot: curBot,
+              opacity: currentFillOpacity,
               visible: ultraAcrylicVisible,
             };
             invoke("update_notch_backdrop_geometry", {
@@ -492,6 +504,7 @@ export const UltraCompactPill: React.FC<{
                 height: roundedH,
                 earRadius: curEar,
                 bottomRadius: curBot,
+                opacity: currentFillOpacity,
                 visible: ultraAcrylicVisible,
               },
             }).catch(() => {});
@@ -526,7 +539,7 @@ export const UltraCompactPill: React.FC<{
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", handleResize);
     };
-  }, [targetPillW, targetPillH, ultraAcrylicVisible, appearancePrefs.barZoom]);
+  }, [targetPillW, targetPillH, ultraAcrylicVisible, currentFillOpacity, appearancePrefs.barZoom]);
 
   const surfaceVisuals = resolveSurfaceVisuals(
     appearancePrefs.surfaceTheme,
@@ -539,8 +552,11 @@ export const UltraCompactPill: React.FC<{
     surfaceVisuals.fillOpacity,
     "ultra"
   );
-  const isHighTransparency =
-    opacityToTransparencyPercent(appearancePrefs.barOpacity) >= 50;
+  const barTransparencyPct = opacityToTransparencyPercent(
+    appearancePrefs.barOpacity
+  );
+  const isMidTransparency = barTransparencyPct >= 20 && barTransparencyPct < 50;
+  const isHighTransparency = barTransparencyPct >= 50;
   const ultraIconVis = useMemo(
     () =>
       resolveIconVisibility(
@@ -601,11 +617,11 @@ export const UltraCompactPill: React.FC<{
           const cy = (e.clientY - rect.top).toFixed(1);
           circle.setAttribute("cx", cx);
           circle.setAttribute("cy", cy);
-          circle.setAttribute("opacity", "1");
+          circle.setAttribute("opacity", "0.42");
           if (ultraRimGradRef.current && ultraRimPathRef.current) {
             ultraRimGradRef.current.setAttribute("cx", cx);
             ultraRimGradRef.current.setAttribute("cy", cy);
-            ultraRimPathRef.current.setAttribute("opacity", "1");
+            ultraRimPathRef.current.setAttribute("opacity", "0.35");
           }
         }}
         onPointerLeave={() => {
@@ -656,20 +672,30 @@ export const UltraCompactPill: React.FC<{
           beginSmoothExpandToNormal();
         }}
         title="Modalità Ultra-compatta attiva · Clicca, tasto destro o scorri giù per riaprire la barra"
-        style={{ transformOrigin: "top center" }}
+        style={
+          {
+            "--wdi-bar-fill-opacity": String(surfaceVisuals.fillOpacity),
+            transformOrigin: "top center",
+          } as React.CSSProperties
+        }
         className={`group relative z-30 flex items-center justify-center overflow-visible cursor-pointer ${
           surfaceVisuals.isDarkSurface
             ? "dark wdi-surface-dark text-zinc-50"
             : "wdi-surface-light text-zinc-900"
-        } ${isHighTransparency ? "wdi-surface-high-transparency" : ""} ${
-          surfaceVisuals.isLiquidGlass ? "wdi-surface-liquid" : ""
-        }`}
+        } ${isMidTransparency ? "wdi-surface-mid-transparency" : ""} ${
+          isHighTransparency ? "wdi-surface-high-transparency" : ""
+        } ${surfaceVisuals.isLiquidGlass ? "wdi-surface-liquid" : ""}`}
       >
         <svg
           width={svgW}
           height={pillH}
           viewBox={`0 0 ${svgW} ${pillH}`}
-          style={{ left: -ear, top: 0, filter: ultraShadowFilter }}
+          style={{
+            left: "50%",
+            transform: "translateX(-50%)",
+            top: 0,
+            filter: ultraShadowFilter,
+          }}
           className="pointer-events-none absolute -z-10 overflow-visible"
         >
           <defs>
@@ -800,7 +826,14 @@ export const UltraCompactPill: React.FC<{
           />
           {(appearancePrefs.glassEffects ?? true) && surfaceVisuals.fillOpacity > 0.04 && (
             <g clipPath="url(#wdi-ultra-clip)">
-              <rect x="0" y="0" width={svgW} height={pillH} fill="url(#wdi-ultra-sheen)" />
+              <rect
+                x="0"
+                y="0"
+                width={svgW}
+                height={pillH}
+                fill="url(#wdi-ultra-sheen)"
+                opacity={surfaceVisuals.fillOpacity}
+              />
               {surfaceVisuals.isLiquidGlass && (
                 <>
                   <rect
@@ -844,11 +877,10 @@ export const UltraCompactPill: React.FC<{
             <path
               d={strokeD}
               fill="none"
-              strokeWidth="1.9"
+              strokeWidth="1.5"
               stroke="url(#wdi-ultra-liquid-stroke)"
-              strokeOpacity={surfaceVisuals.strokeOpacity * (surfaceVisuals.isDarkSurface ? 0.16 : 0.22)}
+              strokeOpacity={surfaceVisuals.strokeOpacity * (surfaceVisuals.isDarkSurface ? 0.14 : 0.2)}
               strokeLinecap="round"
-              className="transition-colors duration-200"
             />
           )}
           <path
@@ -862,14 +894,13 @@ export const UltraCompactPill: React.FC<{
             }
             strokeOpacity={surfaceVisuals.isDarkSurface ? surfaceVisuals.strokeOpacity * 0.78 : surfaceVisuals.strokeOpacity}
             strokeLinecap="round"
-            className="transition-colors duration-200"
           />
           {surfaceVisuals.isLiquidGlass && (appearancePrefs.glassEffects ?? true) && (
             <path
               ref={ultraRimPathRef}
               d={strokeD}
               fill="none"
-              strokeWidth="1.85"
+              strokeWidth="1"
               stroke="url(#wdi-ultra-liquid-edge-spot)"
               strokeLinecap="round"
               opacity="0"
@@ -889,7 +920,13 @@ export const UltraCompactPill: React.FC<{
             animate={
               isExiting
                 ? { opacity: 0, scale: 0.9, y: 2, filter: "blur(1.5px)" }
-                : { opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }
+                : {
+                    opacity: 1,
+                    scale: 1,
+                    y: 0,
+                    filter: "blur(0px)",
+                    transitionEnd: { filter: "none", transform: "none" },
+                  }
             }
             transition={
               !appearancePrefs.animationsEnabled
