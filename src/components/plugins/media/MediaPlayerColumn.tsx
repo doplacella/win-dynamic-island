@@ -149,7 +149,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
         {isRadioMode && radioStation ? (
           <div className="flex min-w-0 items-center gap-1.5">
             <span
-              className={`flex shrink-0 items-center gap-1 rounded px-1.5 py-0.2 text-[8px] font-bold uppercase tracking-wider ${
+              className={`flex shrink-0 items-center gap-1 rounded px-1.5 py-0.2 text-[10px] font-bold uppercase tracking-wider ${
                 radioIsPlaying
                   ? "bg-rose-500/18 text-rose-700 dark:text-rose-300"
                   : radioIsBuffering
@@ -180,17 +180,17 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
               onClick={onStopRadio}
               title="Ferma e chiudi Web Radio"
               aria-label="Ferma Web Radio"
-              className="rounded bg-black/6 px-1.5 py-0.2 text-[8px] font-bold opacity-75 transition hover:bg-rose-500/18 hover:text-rose-600 hover:opacity-100 dark:bg-white/10 dark:hover:text-rose-300 cursor-pointer"
+              className="rounded bg-black/6 px-1.5 py-0.2 text-[10px] font-bold opacity-75 transition hover:bg-rose-500/18 hover:text-rose-600 hover:opacity-100 dark:bg-white/10 dark:hover:text-rose-300 cursor-pointer"
             >
               Stop
             </button>
           )}
           {isRadioMode ? (
-            <span className="max-w-35 truncate rounded bg-black/5 px-1.5 py-0.2 text-[8px] font-semibold opacity-70 dark:bg-white/8">
+            <span className="max-w-35 truncate rounded bg-black/5 px-1.5 py-0.2 text-[10px] font-semibold opacity-70 dark:bg-white/8">
               Web Radio
             </span>
           ) : media?.appName ? (
-            <span className="max-w-35 truncate rounded bg-black/5 px-1.5 py-0.2 text-[8px] font-semibold opacity-70 dark:bg-white/8">
+            <span className="max-w-35 truncate rounded bg-black/5 px-1.5 py-0.2 text-[10px] font-semibold opacity-70 dark:bg-white/8">
               {media.appName}
             </span>
           ) : null}
@@ -239,7 +239,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
         <div className="min-w-0 flex-1">
           <div
             title={leftCardTitle}
-            className="truncate text-[13.5px] font-bold leading-tight text-zinc-950 dark:text-white"
+            className="truncate text-[14px] font-bold leading-tight text-zinc-950 dark:text-white"
           >
             {leftCardTitle}
           </div>
@@ -258,7 +258,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
           {radioError ? (
             <div
               title={radioError}
-              className="line-clamp-2 wrap-break-word rounded-md bg-rose-500/14 px-2 py-0.5 text-[9px] font-semibold leading-snug text-rose-700 dark:text-rose-300"
+              className="line-clamp-2 wrap-break-word rounded-md bg-rose-500/14 px-2 py-0.5 text-[10px] font-semibold leading-snug text-rose-700 dark:text-rose-300"
             >
               {radioError}
             </div>
@@ -277,7 +277,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
                   />
                 </div>
               </div>
-              <div className="mt-0.5 flex items-center justify-between text-[9.5px] font-medium tabular-nums text-zinc-600 dark:text-zinc-300">
+              <div className="mt-0.5 flex items-center justify-between text-[10px] font-medium tabular-nums text-zinc-600 dark:text-zinc-300">
                 <span className={radioIsPlaying ? "font-bold text-rose-600 dark:text-rose-400" : ""}>
                   {radioIsPlaying ? "LIVE" : radioIsBuffering ? "Buffer…" : "Pausa"}
                 </span>
@@ -317,7 +317,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
             </div>
           </div>
 
-          <div className="mt-0.5 flex items-center justify-between text-[9.5px] font-medium tabular-nums text-zinc-600 dark:text-zinc-300">
+          <div className="mt-0.5 flex items-center justify-between text-[10px] font-medium tabular-nums text-zinc-600 dark:text-zinc-300">
             <span>{media ? formatTime(elapsedSec) : "0:00"}</span>
             <span>
               {media && durationMs > 0 ? `-${formatTime(remainingSec)}` : "-0:00"}

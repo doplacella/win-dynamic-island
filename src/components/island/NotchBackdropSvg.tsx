@@ -253,7 +253,14 @@ export const NotchBackdropSvg: React.FC<NotchBackdropSvgProps> = ({
         </defs>
         {glassOn && surfaceVisuals.fillOpacity > 0.04 && (
           <g clipPath="url(#wdi-notch-clip)">
-            <rect x="0" y="0" width={svgW} height={svgH} fill="url(#wdi-notch-sheen)" />
+            <rect
+              x="0"
+              y="0"
+              width={svgW}
+              height={svgH}
+              fill="url(#wdi-notch-sheen)"
+              opacity={surfaceVisuals.fillOpacity}
+            />
             {isLiquid && (
               <>
                 <rect
@@ -314,7 +321,7 @@ export const NotchBackdropSvg: React.FC<NotchBackdropSvgProps> = ({
             fill="none"
             strokeWidth={isLiquid ? "1.1" : "0.9"}
             stroke="url(#wdi-notch-rim-grad)"
-            strokeOpacity={isLiquid ? Math.max(0.38, surfaceVisuals.fillOpacity * 0.78) : surfaceVisuals.fillOpacity * 0.85}
+            strokeOpacity={isLiquid ? surfaceVisuals.fillOpacity * 0.78 : surfaceVisuals.fillOpacity * 0.85}
           />
         </g>
         {isLiquid && surfaceVisuals.liquidOuterRimColor && (

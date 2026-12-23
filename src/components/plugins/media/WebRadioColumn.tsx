@@ -112,7 +112,7 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
                 </div>
                 {subtitle && (
                   <div
-                    className={`mt-0.5 truncate text-[8.5px] font-medium leading-tight ${
+                    className={`mt-0.5 truncate text-[10px] font-medium leading-tight ${
                       isActive ? "opacity-90" : "opacity-55"
                     }`}
                   >

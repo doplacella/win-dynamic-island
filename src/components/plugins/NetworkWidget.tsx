@@ -98,7 +98,7 @@ export const NetworkExpandedCard: React.FC<NetworkExpandedCardProps> = ({
       <div className="flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5">
           <span
-            className={`rounded px-1.5 py-0.2 text-[8.5px] font-bold ${
+            className={`rounded px-1.5 py-0.2 text-[10px] font-bold ${
               connected
                 ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
                 : "bg-rose-500/20 text-rose-600 dark:text-rose-300"
@@ -108,7 +108,7 @@ export const NetworkExpandedCard: React.FC<NetworkExpandedCardProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 text-[9.5px] font-bold tabular-nums">
+        <div className="flex items-center gap-1.5 text-[10px] font-bold tabular-nums">
           {network?.pingMs !== null && network?.pingMs !== undefined ? (
             <span
               className={
@@ -130,7 +130,7 @@ export const NetworkExpandedCard: React.FC<NetworkExpandedCardProps> = ({
       {/* Velocità Download & Upload con Sparkline Live (borderless) */}
       <div className="mt-2.5 grid grid-cols-2 gap-4">
         <div className="min-w-0">
-          <div className="flex items-center gap-1 text-[9.5px] font-medium opacity-65">
+          <div className="flex items-center gap-1 text-[10px] font-medium opacity-65">
             <span className="font-bold text-emerald-500">↓</span>
             <span>Download</span>
           </div>
@@ -147,7 +147,7 @@ export const NetworkExpandedCard: React.FC<NetworkExpandedCardProps> = ({
         </div>
 
         <div className="min-w-0 border-l wdi-accent-divider pl-4">
-          <div className="flex items-center gap-1 text-[9.5px] font-medium opacity-65">
+          <div className="flex items-center gap-1 text-[10px] font-medium opacity-65">
             <span className="wdi-accent-text font-bold">↑</span>
             <span>Upload</span>
           </div>
@@ -165,7 +165,7 @@ export const NetworkExpandedCard: React.FC<NetworkExpandedCardProps> = ({
       </div>
 
       {/* Nome scheda di rete e IP locale */}
-      <div className="mt-1.5 flex items-center justify-between gap-2 text-[9px] opacity-75">
+      <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] opacity-75">
         <span className="truncate">
           {network ? network.adapterName : "Rilevamento interfaccia..."}
         </span>
@@ -178,7 +178,7 @@ export const NetworkExpandedCard: React.FC<NetworkExpandedCardProps> = ({
 
       {/* Totali sessione */}
       {prefs.showSessionTotals && network && (
-        <div className="mt-1 flex items-center justify-between border-t wdi-accent-divider pt-1 text-[9px] tabular-nums opacity-75">
+        <div className="mt-1 flex items-center justify-between border-t wdi-accent-divider pt-1 text-[10px] tabular-nums opacity-75">
           <span>
             Sessione: ↓{formatBytesTotal(network.sessionDownloadBytes)} · ↑
             {formatBytesTotal(network.sessionUploadBytes)}

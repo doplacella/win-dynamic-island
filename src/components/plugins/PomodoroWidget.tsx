@@ -16,7 +16,7 @@ export const PomodoroCompact: React.FC<{ pomodoro: PomodoroState }> = ({
   }
 
   return (
-    <div className="flex items-center gap-1 text-[10.5px] font-semibold tabular-nums">
+    <div className="flex items-center gap-1 text-[11px] font-semibold tabular-nums">
       <span
         className={`inline-block h-1.5 w-1.5 rounded-full ${
           pomodoro.isRunning
@@ -59,16 +59,16 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
       className="flex h-full min-w-0 flex-col justify-between pl-3"
     >
       <div className="flex items-center justify-between gap-1.5">
-        <span className="text-[8.5px] font-bold uppercase tracking-wider opacity-55">
+        <span className="text-[10px] font-bold uppercase tracking-wider opacity-55">
           Timer Pomodoro
         </span>
-        <span className="text-[9px] font-semibold tabular-nums opacity-65">
+        <span className="text-[10px] font-semibold tabular-nums opacity-65">
           {pomodoro.completedSessions} cicli
         </span>
       </div>
 
       {/* Tab compatti fase */}
-      <div className="mt-1 flex items-center gap-0.5 rounded-lg bg-black/5 p-0.5 text-[9px] font-semibold dark:bg-white/10">
+      <div className="mt-1 flex items-center gap-0.5 rounded-lg bg-black/5 p-0.5 text-[10px] font-semibold dark:bg-white/10">
         {(
           [
             { id: "focus", label: `${prefs.focusMinutes}m` },
@@ -123,7 +123,7 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
       {activeTaskTitle && (
         <div
           title={activeTaskTitle}
-          className="mt-1.5 truncate rounded-lg bg-black/4 px-2 py-1 text-[9.5px] font-medium opacity-85 dark:bg-white/5"
+          className="mt-1.5 truncate rounded-lg bg-black/4 px-2 py-1 text-[10px] font-medium opacity-85 dark:bg-white/5"
         >
           Focus: <span className="font-semibold">{activeTaskTitle}</span>
         </div>

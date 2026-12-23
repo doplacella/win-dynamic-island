@@ -19,9 +19,9 @@ const ActiveKaraokeLineContent: React.FC<{
 }> = ({ line, effectivePosMs, highlightMode, fontSize }) => {
   const sizeClass =
     fontSize === "lg"
-      ? "text-[15.5px] tracking-[-0.01em]"
+      ? "text-[16px] tracking-[-0.01em]"
       : fontSize === "sm"
-      ? "text-[12.5px] tracking-[-0.005em]"
+      ? "text-[13px] tracking-[-0.005em]"
       : "text-[14px] tracking-[-0.01em]";
 
   if (line.words && line.words.length > 0 && highlightMode === "fill") {
@@ -38,7 +38,6 @@ const ActiveKaraokeLineContent: React.FC<{
                 isSung
                   ? {
                       color: "var(--wdi-accent)",
-                      textShadow: "0 0 12px var(--wdi-accent-soft)",
                     }
                   : undefined
               }
@@ -81,7 +80,6 @@ const ActiveKaraokeLineContent: React.FC<{
 
   return (
     <span
-      style={{ textShadow: "0 0 14px var(--wdi-accent-soft)" }}
       className={`inline-block font-extrabold leading-snug text-zinc-950 dark:text-white ${sizeClass}`}
     >
       {line.text}
@@ -196,9 +194,9 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
 
   const sideFontSizeClass =
     karaokeFontSize === "lg"
-      ? "text-[10.5px]"
+      ? "text-[11px]"
       : karaokeFontSize === "sm"
-      ? "text-[9px]"
+      ? "text-[10px]"
       : "text-[10px]";
 
   const ambientCover = showingRadioInLeftCard
@@ -225,19 +223,19 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
       <div className="relative z-10 mb-1 flex items-center justify-between gap-1">
         <div className="flex min-w-0 items-center gap-1.5">
           {activeLyrics.lines.length > 0 && (
-            <span className="text-[8px] font-bold uppercase tracking-[0.14em] opacity-45">
+            <span className="text-[10px] font-semibold uppercase tracking-wider opacity-75">
               LYRICS
             </span>
           )}
           {activeLyrics.status === "synced" && !activeLyrics.instrumental && (
-            <span className="rounded bg-emerald-500/20 px-1 py-0.2 text-[7.5px] font-extrabold text-emerald-700 dark:text-emerald-300">
+            <span className="rounded bg-emerald-500/20 px-1 py-0.2 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
               SYNC
             </span>
           )}
           {activeLyrics.status === "plain" && (
             <span
               title="Testo non temporizzato: scorrimento stimato sulla durata del brano"
-              className="rounded bg-amber-500/20 px-1 py-0.2 text-[7.5px] font-extrabold text-amber-700 dark:text-amber-300"
+              className="rounded bg-amber-500/20 px-1 py-0.2 text-[10px] font-bold text-amber-700 dark:text-amber-300"
             >
               TESTO
             </span>
@@ -251,7 +249,7 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
               !activeLyrics.instrumental && (
                 <div
                   title="Sincronizza la diretta radio: −1s / posizione / +1s (oppure clicca la strofa cantata)"
-                  className="flex items-center rounded-md bg-black/5 px-0.5 py-0.2 text-[8px] font-bold tabular-nums dark:bg-white/8"
+                  className="flex items-center rounded-md bg-black/5 px-0.5 py-0.2 text-[10px] font-bold tabular-nums dark:bg-white/8"
                 >
                   <button
                     type="button"
@@ -285,7 +283,7 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
               !activeLyrics.instrumental && (
                 <div
                   title="Regola anticipo o ritardo del testo rispetto all'audio"
-                  className="flex items-center rounded-md bg-black/5 px-0.5 py-0.2 text-[8px] font-bold tabular-nums dark:bg-white/8"
+                  className="flex items-center rounded-md bg-black/5 px-0.5 py-0.2 text-[10px] font-bold tabular-nums dark:bg-white/8"
                 >
                   <button
                     type="button"
@@ -327,7 +325,7 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
                 type="button"
                 onClick={handleOpenManualSearch}
                 title="Cerca manualmente titolo/artista o ricarica il testo"
-                className={`rounded-md px-1.5 py-0.5 text-[8.5px] font-bold transition cursor-pointer ${
+                className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold transition cursor-pointer ${
                   showManualSearch
                     ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-950"
                     : "bg-black/5 opacity-75 hover:opacity-100 dark:bg-white/8"
@@ -345,7 +343,7 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
           onSubmit={handleSubmitManualSearch}
           className="relative z-10 my-auto space-y-1.5 rounded-xl border border-black/10 bg-white/80 p-2 dark:border-white/15 dark:bg-zinc-900/90"
         >
-          <div className="text-[9px] font-bold opacity-70">
+          <div className="text-[10px] font-bold opacity-70">
             Cerca testo su LRCLIB
           </div>
           <input
@@ -366,13 +364,13 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
             <button
               type="button"
               onClick={() => setShowManualSearch(false)}
-              className="rounded-md px-2 py-0.5 text-[9px] opacity-70 hover:opacity-100 cursor-pointer"
+              className="rounded-md px-2 py-0.5 text-[10px] opacity-70 hover:opacity-100 cursor-pointer"
             >
               Chiudi
             </button>
             <button
               type="submit"
-              className="wdi-accent-solid rounded-md px-2.5 py-0.5 text-[9px] font-bold cursor-pointer"
+              className="wdi-accent-solid rounded-md px-2.5 py-0.5 text-[10px] font-bold cursor-pointer"
             >
               Cerca
             </button>
@@ -389,7 +387,7 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
           className="relative z-10 flex min-h-0 w-full flex-1 flex-col items-center justify-center overflow-hidden px-1 text-center select-none"
         >
           {!hasKaraokeTarget ? (
-            <span className="text-[10.5px] font-medium text-zinc-600 dark:text-zinc-300">
+            <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300">
               Avvia un brano per il Karaoke
             </span>
           ) : activeLyrics.status === "loading" ||
@@ -420,7 +418,7 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
                   <span className="text-[10px] font-bold text-rose-600 dark:text-rose-300">
                     ♪ {radioActiveStation?.name}
                   </span>
-                  <span className="text-[9.5px] font-medium text-zinc-600 dark:text-zinc-300">
+                  <span className="text-[10px] font-medium text-zinc-600 dark:text-zinc-300">
                     {radioIsBuffering
                       ? "Connessione allo stream..."
                       : radioNowPlaying && !radioNowPlaying.supportsIcy
@@ -443,7 +441,7 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
                     backgroundColor: "var(--wdi-accent-soft)",
                     color: "var(--wdi-accent)",
                   }}
-                  className="rounded-lg px-2 py-0.5 text-[9px] font-bold transition hover:opacity-85 cursor-pointer"
+                  className="rounded-lg px-2 py-0.5 text-[10px] font-bold transition hover:opacity-85 cursor-pointer"
                 >
                   Cerca manualmente
                 </button>
@@ -454,7 +452,7 @@ export const KaraokeStageColumn: React.FC<KaraokeStageColumnProps> = ({
               {isInstrumentalBreak && (
                 <div
                   style={{ color: "var(--wdi-accent)" }}
-                  className="mb-0.5 flex items-center gap-1.5 text-[9px] font-extrabold tracking-widest"
+                  className="mb-0.5 flex items-center gap-1.5 text-[10px] font-bold tracking-widest"
                 >
                   <span>♪</span>
                   <span>• • •</span>

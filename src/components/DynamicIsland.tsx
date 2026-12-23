@@ -570,6 +570,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                   height: lastSentBackdropRef.current.height,
                   earRadius: lastSentBackdropRef.current.ear,
                   bottomRadius: lastSentBackdropRef.current.bot,
+                  opacity: Math.max(0, lastSentBackdropRef.current.opacity),
                   visible: true,
                 },
               }).catch(() => {});
@@ -1565,11 +1566,21 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     height: number;
     ear: number;
     bot: number;
+    opacity: number;
     visible: boolean;
-  }>({ x: -1, width: -1, height: -1, ear: -1, bot: -1, visible: false });
+  }>({ x: -1, width: -1, height: -1, ear: -1, bot: -1, opacity: -1, visible: false });
   const nativeAcrylicVisible = Boolean(
     (appearancePrefs.nativeAcrylic ?? true) &&
       isNativeAcrylicOpacityActive(appearancePrefs.barOpacity)
+  );
+  const currentFillOpacity = Math.min(
+    1,
+    Math.max(
+      0,
+      Number.isFinite(appearancePrefs.barOpacity)
+        ? Math.round(appearancePrefs.barOpacity) / 100
+        : 1
+    )
   );
 
   useEffect(() => {
@@ -1630,7 +1641,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 Math.abs(prevA.width - nextW) >= 1 ||
                 Math.abs(prevA.height - roundedH) >= 1 ||
                 Math.abs(prevA.ear - curEarR) >= 0.5 ||
-                Math.abs(prevA.bot - curBotR) >= 0.5))
+                Math.abs(prevA.bot - curBotR) >= 0.5 ||
+                Math.abs(prevA.opacity - currentFillOpacity) >= 0.01))
           ) {
             lastSentBackdropRef.current = {
               x: nextX,
@@ -1638,6 +1650,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
               height: roundedH,
               ear: curEarR,
               bot: curBotR,
+              opacity: currentFillOpacity,
               visible: nativeAcrylicVisible,
             };
             invoke("update_notch_backdrop_geometry", {
@@ -1648,6 +1661,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 height: roundedH,
                 earRadius: curEarR,
                 bottomRadius: curBotR,
+                opacity: currentFillOpacity,
                 visible: nativeAcrylicVisible,
               },
             }).catch(() => {});
@@ -1683,7 +1697,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", handleResize);
     };
-  }, [targetWidth, targetHeight, activePlugin, nativeAcrylicVisible, viewportWidth, appearancePrefs.barZoom]);
+  }, [targetWidth, targetHeight, activePlugin, nativeAcrylicVisible, currentFillOpacity, viewportWidth, appearancePrefs.barZoom]);
 
   const todayIsoStr = (() => {
     const d = new Date();
@@ -1780,8 +1794,11 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     surfaceVisuals.fillOpacity,
     "main"
   );
-  const isHighTransparency =
-    opacityToTransparencyPercent(appearancePrefs.barOpacity) >= 50;
+  const barTransparencyPct = opacityToTransparencyPercent(
+    appearancePrefs.barOpacity
+  );
+  const isMidTransparency = barTransparencyPct >= 20 && barTransparencyPct < 50;
+  const isHighTransparency = barTransparencyPct >= 50;
   const iconVisibility = useMemo(
     () =>
       resolveIconVisibility(
@@ -1840,6 +1857,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         }
         style={
           {
+            "--wdi-bar-fill-opacity": String(surfaceVisuals.fillOpacity),
             "--wdi-scroll-track": notchScrollVars.track,
             "--wdi-scroll-track-border": notchScrollVars.trackBorder,
             "--wdi-scroll-thumb": notchScrollVars.thumb,
@@ -1907,9 +1925,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           surfaceVisuals.isDarkSurface
             ? "dark wdi-surface-dark text-zinc-50"
             : "wdi-surface-light text-zinc-900"
-        } ${isHighTransparency ? "wdi-surface-high-transparency" : ""} ${
-          surfaceVisuals.isLiquidGlass ? "wdi-surface-liquid" : ""
-        }`}
+        } ${isMidTransparency ? "wdi-surface-mid-transparency" : ""} ${
+          isHighTransparency ? "wdi-surface-high-transparency" : ""
+        } ${surfaceVisuals.isLiquidGlass ? "wdi-surface-liquid" : ""}`}
       >
         <NotchBackdropSvg
           svgW={svgW}
@@ -2007,6 +2025,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                       height: Math.round(sRect.height * 2) / 2,
                       earRadius: activeEarR,
                       bottomRadius: activeBotR,
+                      opacity: currentFillOpacity,
                       visible: true,
                     },
                   }).catch(() => {});
@@ -2259,7 +2278,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 />
               </svg>
               {gmailUnreadCount > 0 && (
-                <span className="absolute -top-1 -right-1.5 flex h-[13px] min-w-[13px] items-center justify-center rounded-full bg-rose-500 px-[2.5px] text-[7px] font-extrabold leading-none text-white ring-1 ring-white/85 dark:ring-zinc-900">
+                <span className="absolute -top-1 -right-1.5 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white ring-1 ring-white/85 dark:ring-zinc-900">
                   {gmailBadgeLabel}
                 </span>
               )}

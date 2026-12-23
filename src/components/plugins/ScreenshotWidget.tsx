@@ -105,7 +105,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
             <div className="text-[11px] font-semibold opacity-80">
               Nessuno screenshot salvato
             </div>
-            <div className="mt-0.5 text-[9.5px] opacity-60">
+            <div className="mt-0.5 text-[10px] opacity-60">
               Premi Cattura o Win + Shift + S per iniziare la raccolta.
             </div>
           </div>
@@ -128,7 +128,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
                     onClick={() => stepCover(-1)}
                     title="Screenshot precedente"
                     aria-label="Screenshot precedente"
-                    className="absolute left-1.5 z-30 flex h-6.5 w-6.5 items-center justify-center rounded-full bg-black/55 text-xs font-bold text-white shadow backdrop-blur-sm transition hover:bg-black/80 cursor-pointer"
+                    className="absolute left-1.5 z-30 flex h-6.5 w-6.5 items-center justify-center rounded-full bg-black/68 text-xs font-bold text-white shadow transition hover:bg-black/80 cursor-pointer"
                   >
                     ‹
                   </button>
@@ -137,7 +137,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
                     onClick={() => stepCover(1)}
                     title="Screenshot successivo"
                     aria-label="Screenshot successivo"
-                    className="absolute right-1.5 z-30 flex h-6.5 w-6.5 items-center justify-center rounded-full bg-black/55 text-xs font-bold text-white shadow backdrop-blur-sm transition hover:bg-black/80 cursor-pointer"
+                    className="absolute right-1.5 z-30 flex h-6.5 w-6.5 items-center justify-center rounded-full bg-black/68 text-xs font-bold text-white shadow transition hover:bg-black/80 cursor-pointer"
                   >
                     ›
                   </button>
@@ -234,7 +234,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
                     <div className="truncate text-[10px] font-semibold leading-tight">
                       {currentItem.fileName}
                     </div>
-                    <div className="text-[8.5px] tabular-nums opacity-60">
+                    <div className="text-[10px] tabular-nums opacity-60">
                       {currentItem.timeLabel} · {currentItem.width}×{currentItem.height}
                     </div>
                   </div>
@@ -245,7 +245,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
                         disabled={ocrBusy}
                         onClick={() => onExtractText(currentItem.filePath)}
                         title="Estrai testo offline (Windows OCR) e copia negli appunti"
-                        className="rounded-lg bg-emerald-500/15 px-1.5 py-0.5 text-[8.5px] font-bold text-emerald-700 transition hover:bg-emerald-500/25 disabled:opacity-50 dark:text-emerald-300 cursor-pointer"
+                        className="rounded-lg bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 transition hover:bg-emerald-500/25 disabled:opacity-50 dark:text-emerald-300 cursor-pointer"
                       >
                         {ocrBusy ? "OCR…" : "OCR"}
                       </button>
@@ -255,7 +255,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
                       onClick={() =>
                         onCopyToClipboard(currentItem.id, currentItem.filePath)
                       }
-                      className={`rounded-lg px-2 py-0.5 text-[9px] font-bold transition cursor-pointer ${
+                      className={`rounded-lg px-2 py-0.5 text-[10px] font-bold transition cursor-pointer ${
                         copiedId === currentItem.id
                           ? "bg-emerald-500 text-white"
                           : "wdi-accent-chip wdi-accent-chip-hover"
@@ -266,7 +266,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenFile(currentItem.filePath)}
-                      className="rounded-lg bg-black/6 px-2 py-0.5 text-[9px] font-semibold opacity-85 transition hover:bg-black/12 hover:opacity-100 dark:bg-white/10 dark:hover:bg-white/16 cursor-pointer"
+                      className="rounded-lg bg-black/6 px-2 py-0.5 text-[10px] font-semibold opacity-85 transition hover:bg-black/12 hover:opacity-100 dark:bg-white/10 dark:hover:bg-white/16 cursor-pointer"
                     >
                       Apri
                     </button>
@@ -280,7 +280,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
                           }}
                           title="Clicca di nuovo per eliminare definitivamente"
                           aria-label="Conferma eliminazione screenshot"
-                          className="rounded-lg bg-rose-500 px-1.5 py-0.5 text-[8.5px] font-bold text-white transition hover:bg-rose-600 cursor-pointer"
+                          className="rounded-lg bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white transition hover:bg-rose-600 cursor-pointer"
                         >
                           OK?
                         </button>
@@ -290,7 +290,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
                           onClick={() => setConfirmDeletePath(currentItem.filePath)}
                           title="Elimina screenshot (o tasto Canc)"
                           aria-label="Elimina screenshot"
-                          className="rounded-lg bg-rose-500/12 px-1.5 py-0.5 text-[9px] font-bold text-rose-600 transition hover:bg-rose-500/25 dark:text-rose-400 cursor-pointer"
+                          className="rounded-lg bg-rose-500/12 px-1.5 py-0.5 text-[10px] font-bold text-rose-600 transition hover:bg-rose-500/25 dark:text-rose-400 cursor-pointer"
                         >
                           X
                         </button>
@@ -301,7 +301,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
                 {ocrFeedback && (
                   <div
                     role="status"
-                    className="truncate rounded-md bg-black/5 px-1.5 py-0.5 text-[8px] font-semibold opacity-85 dark:bg-white/10"
+                    className="truncate rounded-md bg-black/5 px-1.5 py-0.5 text-[10px] font-semibold opacity-85 dark:bg-white/10"
                     title={ocrFeedback}
                   >
                     {ocrFeedback}
@@ -342,7 +342,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
               <div className="text-[11px] font-bold leading-tight wdi-accent-text">
                 Cattura
               </div>
-              <div className="mt-0.5 text-[9px] leading-tight opacity-65">
+              <div className="mt-0.5 text-[10px] leading-tight opacity-65">
                 Win + Shift + S
               </div>
             </div>
@@ -370,7 +370,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
               </svg>
             </div>
             <div className="text-[10px] font-bold leading-tight">Cartella</div>
-            <div className="mt-0.5 text-[8.5px] leading-tight opacity-60">
+            <div className="mt-0.5 text-[10px] leading-tight opacity-60">
               Apri percorso
             </div>
           </button>
@@ -397,7 +397,7 @@ export const ScreenshotExpandedCard: React.FC<ScreenshotExpandedCardProps> = ({
               </svg>
             </div>
             <div className="text-[10px] font-bold leading-tight">Aggiorna</div>
-            <div className="mt-0.5 text-[8.5px] leading-tight opacity-60">
+            <div className="mt-0.5 text-[10px] leading-tight opacity-60">
               Ricarica
             </div>
           </button>

@@ -197,7 +197,14 @@ export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
           </defs>
           {(appearance.glassEffects ?? true) && prevVis.fillOpacity > 0.04 && (
             <g clipPath="url(#wdi-prev-clip)">
-              <rect x="0" y="0" width={sW} height={pH} fill="url(#wdi-prev-sheen)" />
+              <rect
+                x="0"
+                y="0"
+                width={sW}
+                height={pH}
+                fill="url(#wdi-prev-sheen)"
+                opacity={prevVis.fillOpacity}
+              />
               {prevVis.isLiquidGlass && (
                 <>
                   <rect

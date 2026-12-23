@@ -245,7 +245,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
                 <rect x="3" y="4" width="18" height="12" rx="2" />
                 <path strokeLinecap="round" d="M2 20h20" />
               </svg>
-              <span className="rounded wdi-accent-chip px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums">
+              <span className="rounded wdi-accent-chip px-1.5 py-0.2 text-[10px] font-bold tabular-nums">
                 {visibleLocalFiles.length}
               </span>
             </div>
@@ -291,22 +291,22 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span
-                        className={`shrink-0 rounded px-1 py-0.2 text-[7.5px] font-bold ${badge.color}`}
+                        className={`shrink-0 rounded px-1 py-0.2 text-[10px] font-bold ${badge.color}`}
                       >
                         {badge.label}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-[10.5px] font-medium leading-tight wdi-group-hover-accent-text">
+                        <div className="truncate text-[11px] font-medium leading-tight wdi-group-hover-accent-text">
                           {file.name}
                         </div>
-                        <div className="truncate text-[8.5px] opacity-70">
+                        <div className="truncate text-[10px] opacity-70">
                           {file.folderName}
                         </div>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
-                      <span className="text-[8.5px] tabular-nums opacity-60">
+                      <span className="text-[10px] tabular-nums opacity-60">
                         {file.modifiedLabel}
                       </span>
                       {onAddToShelf && (
@@ -317,7 +317,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
                             onAddToShelf(file.filePath);
                           }}
                           title="Aggiungi alla mensola Appunti & Area di Appoggio"
-                          className="rounded px-1 py-0.2 text-[8px] font-bold wdi-accent-text wdi-accent-soft-hover opacity-0 transition group-hover:opacity-90 hover:opacity-100! cursor-pointer"
+                          className="rounded px-1 py-0.2 text-[10px] font-bold wdi-accent-text wdi-accent-soft-hover opacity-0 transition group-hover:opacity-90 hover:opacity-100! cursor-pointer"
                         >
                           +
                         </button>
@@ -376,14 +376,14 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
                 />
               </svg>
               {google.authenticated && (
-                <span className="rounded wdi-accent-chip px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums">
+                <span className="rounded wdi-accent-chip px-1.5 py-0.2 text-[10px] font-bold tabular-nums">
                   {visibleDriveFiles.length}
                 </span>
               )}
               {google.authenticated && hasAnySharedEnabled && (
                 <span
                   title="Drive condivisi attivi"
-                  className="truncate max-w-23 rounded wdi-accent-chip px-1.5 py-0.2 text-[8px] font-semibold"
+                  className="truncate max-w-23 rounded wdi-accent-chip px-1.5 py-0.2 text-[10px] font-semibold"
                 >
                   {sharedHeaderTag}
                 </span>
@@ -418,7 +418,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
                 type="button"
                 onClick={onOpenDriveSettings}
                 title="Configura Google Drive nelle impostazioni"
-                className="wdi-accent-text text-[8.5px] font-semibold opacity-80 hover:opacity-100 cursor-pointer"
+                className="wdi-accent-text text-[10px] font-semibold opacity-80 hover:opacity-100 cursor-pointer"
               >
                 Configura
               </button>
@@ -438,7 +438,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
                     : onOpenDriveSettings
                 }
                 disabled={google.authInProgress}
-                className="rounded-lg wdi-accent-solid px-2 py-0.5 text-[9.5px] font-semibold shadow-xs transition disabled:opacity-50 cursor-pointer"
+                className="rounded-lg wdi-accent-solid px-2 py-0.5 text-[10px] font-semibold shadow-xs transition disabled:opacity-50 cursor-pointer"
               >
                 {google.authInProgress
                   ? "Browser..."
@@ -477,17 +477,17 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
                   >
                     <div className="flex items-center gap-1.5 min-w-0 flex-1">
                       <span
-                        className={`shrink-0 rounded px-1 py-0.2 text-[7.5px] font-bold ${badge.color}`}
+                        className={`shrink-0 rounded px-1 py-0.2 text-[10px] font-bold ${badge.color}`}
                       >
                         {badge.label}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-[10.5px] font-medium leading-tight wdi-group-hover-accent-text">
+                        <div className="truncate text-[11px] font-medium leading-tight wdi-group-hover-accent-text">
                           {file.name}
                         </div>
-                        <div className="flex items-center gap-1 truncate text-[8.5px] opacity-65">
+                        <div className="flex items-center gap-1 truncate text-[10px] opacity-65">
                           {sharedLabel && (
-                            <span className="shrink-0 rounded wdi-accent-chip px-1 text-[7.5px] font-bold">
+                            <span className="shrink-0 rounded wdi-accent-chip px-1 text-[10px] font-bold">
                               {sharedLabel}
                             </span>
                           )}
@@ -498,7 +498,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
                       </div>
                     </div>
 
-                    <span className="shrink-0 text-[8.5px] tabular-nums opacity-60">
+                    <span className="shrink-0 text-[10px] tabular-nums opacity-60">
                       {file.modifiedLabel}
                     </span>
                   </div>

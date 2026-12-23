@@ -5,23 +5,46 @@
 .wdi-surface-light {
   color-scheme: light;
   color: #09090b;
+  --wdi-fg-primary: #09090b;
+  --wdi-fg-secondary: #27272a;
+  --wdi-fg-muted: #52525b;
 }
 
 .wdi-surface-dark {
   color-scheme: dark;
   color: #fafafa;
+  --wdi-fg-primary: #fafafa;
+  --wdi-fg-secondary: #e4e4e7;
+  --wdi-fg-muted: #a1a1aa;
 }
 
-/* Mantiene nitidi i testi secondari quando la trasparenza della barra è media o alta (>= 50%) */
-.wdi-surface-high-transparency :is(.opacity-50, .opacity-55, .opacity-60, .opacity-65):not(.pointer-events-none):not(img):not(button:disabled) {
-  opacity: 0.88 !important;
+/* Contrasto leggibile costante su barra e pannelli a qualsiasi trasparenza (0%–100%) */
+:is(.wdi-surface-light, .wdi-surface-dark) :is(.opacity-50, .opacity-55, .opacity-60, .opacity-65):not(.pointer-events-none):not(img):not(svg):not(button:disabled):not(:hover) {
+  opacity: 0.78;
 }
 
-.wdi-surface-high-transparency .opacity-70:not(.pointer-events-none):not(img):not(button:disabled) {
-  opacity: 0.92 !important;
+:is(.wdi-surface-light, .wdi-surface-dark) .opacity-70:not(.pointer-events-none):not(img):not(svg):not(button:disabled):not(:hover) {
+  opacity: 0.85;
+}
+
+.wdi-surface-mid-transparency :is(.opacity-50, .opacity-55, .opacity-60, .opacity-65):not(.pointer-events-none):not(img):not(svg):not(button:disabled):not(:hover) {
+  opacity: 0.84;
+}
+
+.wdi-surface-mid-transparency .opacity-70:not(.pointer-events-none):not(img):not(svg):not(button:disabled):not(:hover) {
+  opacity: 0.9;
+}
+
+.wdi-surface-high-transparency :is(.opacity-50, .opacity-55, .opacity-60, .opacity-65):not(.pointer-events-none):not(img):not(svg):not(button:disabled):not(:hover) {
+  opacity: 0.9 !important;
+}
+
+.wdi-surface-high-transparency .opacity-70:not(.pointer-events-none):not(img):not(svg):not(button:disabled):not(:hover) {
+  opacity: 0.94 !important;
 }
 
 :root {
+  --wdi-bar-fill-opacity: 1;
   --wdi-accent: #0ea5e9;
   --wdi-accent-soft: rgba(14, 165, 233, 0.16);
   --wdi-accent-strong: #0284c7;
@@ -113,10 +136,13 @@
   background: transparent;
 }
 
+html,
+body {
+  font-family: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
 html.compact-typo body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
 }
 
 @keyframes wdi-eq-bar {
@@ -213,7 +239,6 @@ html.window-main #root {
   padding: 0 !important;
   overflow: hidden;
   user-select: none;
-  -webkit-font-smoothing: antialiased;
 }
 
 html.window-settings,
@@ -227,7 +252,6 @@ html.window-settings #root {
   width: 100%;
   overflow: hidden;
   user-select: none;
-  -webkit-font-smoothing: antialiased;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -533,38 +557,38 @@ html.dark .wdi-bar-icons .wdi-bar-divider,
 
 /* Tema "Vetro Liquido" (Livello 1): capsule traslucide, menisco e bordo speculare */
 .wdi-surface-liquid.wdi-surface-dark .wdi-accent-card {
-  background-color: rgba(15, 23, 42, 0.42);
+  background-color: rgba(15, 23, 42, calc(0.08 + var(--wdi-bar-fill-opacity, 1) * 0.36));
   border-color: rgba(224, 242, 254, 0.22);
-  backdrop-filter: blur(18px) saturate(185%);
-  -webkit-backdrop-filter: blur(18px) saturate(185%);
+  backdrop-filter: blur(calc(4px + var(--wdi-bar-fill-opacity, 1) * 14px)) saturate(175%);
+  -webkit-backdrop-filter: blur(calc(4px + var(--wdi-bar-fill-opacity, 1) * 14px)) saturate(175%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
     inset 0 -1px 0 rgba(129, 140, 248, 0.14),
     0 6px 20px rgba(0, 0, 0, 0.22);
 }
 
 .wdi-surface-liquid.wdi-surface-light .wdi-accent-card {
-  background-color: rgba(255, 255, 255, 0.52);
+  background-color: rgba(255, 255, 255, calc(0.12 + var(--wdi-bar-fill-opacity, 1) * 0.44));
   border-color: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(18px) saturate(185%);
-  -webkit-backdrop-filter: blur(18px) saturate(185%);
+  backdrop-filter: blur(calc(4px + var(--wdi-bar-fill-opacity, 1) * 14px)) saturate(175%);
+  -webkit-backdrop-filter: blur(calc(4px + var(--wdi-bar-fill-opacity, 1) * 14px)) saturate(175%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
     inset 0 -1px 0 rgba(14, 165, 233, 0.14),
     0 4px 16px rgba(15, 23, 42, 0.08);
 }
 
 .wdi-surface-liquid.wdi-surface-dark div.rounded-xl.border:not(.border-dashed):not(.wdi-accent-card):not(.wdi-accent-soft):not(.overflow-hidden):not([class*="bg-amber-"]):not([class*="bg-rose-"]):not([class*="bg-emerald-"]):not([class*="bg-indigo-"]):not([class*="bg-blue-"]):not([class*="border-amber-"]):not([class*="border-rose-"]):not([class*="border-emerald-"]):not([class*="border-indigo-"]):not([class*="border-blue-"]) {
-  background-color: rgba(15, 23, 42, 0.42);
+  background-color: rgba(15, 23, 42, calc(0.08 + var(--wdi-bar-fill-opacity, 1) * 0.36));
   border-color: rgba(224, 242, 254, 0.18);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
 .wdi-surface-liquid.wdi-surface-light div.rounded-xl.border:not(.border-dashed):not(.wdi-accent-card):not(.wdi-accent-soft):not(.overflow-hidden):not([class*="bg-amber-"]):not([class*="bg-rose-"]):not([class*="bg-emerald-"]):not([class*="bg-indigo-"]):not([class*="bg-blue-"]):not([class*="border-amber-"]):not([class*="border-rose-"]):not([class*="border-emerald-"]):not([class*="border-indigo-"]):not([class*="border-blue-"]) {
-  background-color: rgba(255, 255, 255, 0.62);
+  background-color: rgba(255, 255, 255, calc(0.14 + var(--wdi-bar-fill-opacity, 1) * 0.48));
   border-color: rgba(255, 255, 255, 0.92);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
     0 1px 3px rgba(15, 23, 42, 0.06);
 }
 
