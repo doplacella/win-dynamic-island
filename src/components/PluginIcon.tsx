@@ -73,7 +73,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -105,7 +105,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -126,7 +126,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -154,7 +154,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -199,7 +199,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
         <div className="relative flex items-center justify-center">
           {muted ? (
             <svg
-              className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+              className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
               fill="none"
               stroke="currentColor"
               strokeWidth="1.75"
@@ -213,7 +213,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             </svg>
           ) : low ? (
             <svg
-              className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+              className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
               fill="none"
               stroke="currentColor"
               strokeWidth="1.75"
@@ -227,7 +227,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             </svg>
           ) : (
             <svg
-              className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+              className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
               fill="none"
               stroke="currentColor"
               strokeWidth="1.75"
@@ -257,7 +257,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -303,7 +303,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -327,7 +327,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -350,7 +350,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -374,7 +374,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -404,7 +404,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -444,7 +444,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -486,7 +486,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             condition={cond}
             isDay={isDay}
             style="meteocons"
-            className="wdi-no-stroke-scale h-4.5 w-4.5 transition-transform duration-200 group-hover:scale-105"
+            className="wdi-no-stroke-scale h-5 w-5"
           />
         );
       }
@@ -501,7 +501,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
           isDay={isDay}
           style="classic"
           monoInherit
-          className={`h-4 w-4 transition-colors duration-200 ${classicColorClass}`}
+          className={`h-5 w-5 transition-colors duration-200 ${classicColorClass}`}
         />
       );
     }
@@ -517,7 +517,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -561,7 +561,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"

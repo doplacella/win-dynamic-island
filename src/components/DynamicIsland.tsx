@@ -1900,7 +1900,13 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
             animate={
               isCollapsingToUltra
                 ? { opacity: 0, scale: 0.88, y: -3, filter: "blur(2px)" }
-                : { opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }
+                : {
+                    opacity: 1,
+                    scale: 1,
+                    y: 0,
+                    filter: "blur(0px)",
+                    transitionEnd: { filter: "none", transform: "none" },
+                  }
             }
             transition={
               !appearancePrefs.animationsEnabled
@@ -2052,8 +2058,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                       isDraggingThis
                         ? "wdi-chip-active bg-black/15 shadow-md ring-1 ring-current/40 cursor-grabbing transition-none dark:bg-white/20"
                         : isActive
-                        ? "wdi-chip-active transition-transform duration-150 cursor-pointer scale-105"
-                        : "transition-transform duration-150 cursor-pointer hover:bg-black/6 dark:hover:bg-white/10"
+                        ? "wdi-chip-active transition-colors duration-150 cursor-pointer"
+                        : "transition-colors duration-150 cursor-pointer hover:bg-black/6 dark:hover:bg-white/10"
                     }`}
                 >
                   {!isDraggingThis && isActive && (
@@ -2116,7 +2122,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 setPinnedPlugin(null);
                 setOverflowOpen((v) => !v);
               }}
-              className={`wdi-icon-chip flex h-7 w-7 items-center justify-center rounded-full text-xs font-extrabold transition cursor-pointer ${
+              className={`wdi-icon-chip flex h-7 w-7 items-center justify-center rounded-full text-sm font-extrabold transition cursor-pointer ${
                 isOverflowDrawerVisible
                   ? "wdi-chip-active bg-black/12 dark:bg-white/18"
                   : "text-zinc-900 hover:bg-black/10 dark:text-white dark:hover:bg-white/15"
@@ -2127,7 +2133,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           )}
 
           {/* Separatore verticale */}
-          <div className="wdi-bar-divider mx-0.5 h-4 w-px" />
+          <div className="wdi-bar-divider mx-0.5 h-4.5 w-px" />
 
           {/* Icona Modalità riposo Ultra-compatta (spegne i widget per risparmiare memoria) */}
           <button
@@ -2146,10 +2152,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           >
             <span className="wdi-icon-glyph flex items-center justify-center">
               <svg
-                className="wdi-group-hover-accent h-4 w-4 transition-colors duration-200"
+                className="wdi-group-hover-accent h-5 w-5 transition-colors duration-200"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="2"
+                strokeWidth="1.75"
                 viewBox="0 0 24 24"
               >
                 <path
@@ -2194,10 +2200,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           >
             <span className="wdi-icon-glyph relative flex items-center justify-center">
               <svg
-                className="wdi-group-hover-accent h-4 w-4 transition-colors duration-200"
+                className="wdi-group-hover-accent h-5 w-5 transition-colors duration-200"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="1.85"
+                strokeWidth="1.75"
                 viewBox="0 0 24 24"
               >
                 <rect x="2.5" y="4.5" width="19" height="15" rx="2.5" />
@@ -2208,7 +2214,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 />
               </svg>
               {gmailUnreadCount > 0 && (
-                <span className="absolute -top-1.5 -right-2 flex h-[13px] min-w-[13px] items-center justify-center rounded-full bg-rose-500 px-[2.5px] text-[7px] font-extrabold leading-none text-white ring-1 ring-white/85 dark:ring-zinc-900">
+                <span className="absolute -top-1 -right-1.5 flex h-[13px] min-w-[13px] items-center justify-center rounded-full bg-rose-500 px-[2.5px] text-[7px] font-extrabold leading-none text-white ring-1 ring-white/85 dark:ring-zinc-900">
                   {gmailBadgeLabel}
                 </span>
               )}
@@ -2232,10 +2238,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           >
             <span className="wdi-icon-glyph flex items-center justify-center">
               <svg
-                className="wdi-group-hover-accent h-4 w-4 transition-all duration-300 group-hover:rotate-45"
+                className="wdi-group-hover-accent h-5 w-5 transition-all duration-300 group-hover:rotate-45"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="2"
+                strokeWidth="1.75"
                 viewBox="0 0 24 24"
               >
                 <circle cx="12" cy="12" r="3" />

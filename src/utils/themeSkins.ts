@@ -492,11 +492,11 @@ export function resolveIconVisibility(
   const duotoneFillOpacity =
     boost >= 0.2 ? Number((0.18 + ((boost - 0.2) / 0.8) * 0.22).toFixed(3)) : undefined;
 
-  const primaryAlpha = Number((boost * (isLightForeground ? 0.88 : 0.92)).toFixed(3));
-  const haloAlpha = Number((boost * (isLightForeground ? 0.56 : 0.62)).toFixed(3));
+  const primaryAlpha = Number((boost * (isLightForeground ? 0.72 : 0.78)).toFixed(3));
+  const haloAlpha = Number((boost * (isLightForeground ? 0.34 : 0.38)).toFixed(3));
   const dropShadow = isLightForeground
-    ? `drop-shadow(0 1px 2px rgba(0, 0, 0, ${primaryAlpha})) drop-shadow(0 0 6px rgba(0, 0, 0, ${haloAlpha}))`
-    : `drop-shadow(0 1px 2px rgba(255, 255, 255, ${primaryAlpha})) drop-shadow(0 0 6px rgba(255, 255, 255, ${haloAlpha}))`;
+    ? `drop-shadow(0 1px 1px rgba(0, 0, 0, ${primaryAlpha})) drop-shadow(0 0 2.5px rgba(0, 0, 0, ${haloAlpha}))`
+    : `drop-shadow(0 1px 1px rgba(255, 255, 255, ${primaryAlpha})) drop-shadow(0 0 2.5px rgba(255, 255, 255, ${haloAlpha}))`;
 
   // Micro-capsula progressiva oltre ~35% di trasparenza (mantiene trasparente il resto della barra)
   const chipFactor = Math.max(0, Math.min(1, (boost - 0.14) / 0.86));
