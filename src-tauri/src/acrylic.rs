@@ -136,6 +136,46 @@ fn compute_local_backdrop_rect(
     )
 }
 
+/// Determina l'altezza dell'HWND `WDI_AcrylicBackdrop`: resta ridotta alla sola barra
+/// quando i pannelli sono chiusi a riposo (così sotto la barra non esiste neppure l'HWND),
+/// si espande una sola volta all'altezza del canvas all'apertura e torna compatta solo
+/// dopo il debounce idle (`allow_idle_shrink`) per evitare `SetWindowPos` durante le animazioni.
+#[cfg(any(windows, test))]
+fn compute_backdrop_hwnd_rect(
+    canvas: BackdropPixelRect,
+    local_rect: BackdropPixelRect,
+    scale_factor: f64,
+    allow_idle_shrink: bool,
+) -> (BackdropPixelRect, bool) {
+    let s = if scale_factor.is_finite() {
+        scale_factor.max(0.5)
+    } else {
+        1.0
+    };
+    let safe_w = canvas.width.max(8);
+    let safe_h = canvas.height.max(6);
+    let collapsed_thresh = (38.0 * s).round() as i32;
+    let is_collapsed = local_rect.height <= collapsed_thresh;
+    let bar_bottom = local_rect
+        .y
+        .saturating_add(local_rect.height)
+        .clamp(6, safe_h);
+    let hwnd_h = if is_collapsed && allow_idle_shrink {
+        bar_bottom
+    } else {
+        safe_h
+    };
+    (
+        BackdropPixelRect {
+            x: canvas.x,
+            y: canvas.y,
+            width: safe_w,
+            height: hwnd_h,
+        },
+        is_collapsed,
+    )
+}
+
 /// Calcola il rettangolo fisico stretto della sola notch (non l'intero canvas 960×560),
 /// ritagliato entro i confini della finestra principale.
 #[cfg(any(windows, test))]
@@ -369,9 +409,10 @@ fn build_notch_polygon_local_fpoints(
 #[cfg(windows)]
 mod win {
     use super::{
-        build_notch_polygon_local_fpoints, compute_backdrop_visual_opacity,
-        compute_effective_blur_sigma_px, compute_local_backdrop_rect, update_status,
-        BackdropPixelRect, NotchAcrylicStatus, NotchBackdropGeometry,
+        build_notch_polygon_local_fpoints, compute_backdrop_hwnd_rect,
+        compute_backdrop_visual_opacity, compute_effective_blur_sigma_px,
+        compute_local_backdrop_rect, update_status, BackdropPixelRect, NotchAcrylicStatus,
+        NotchBackdropGeometry,
     };
     use std::ffi::c_void;
     use std::sync::{mpsc, Mutex, OnceLock};
@@ -411,9 +452,9 @@ mod win {
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
         PostMessageW, RegisterClassW, SetWindowPos, ShowWindow, TranslateMessage, HMENU, MSG,
-        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE, WM_APP, WNDCLASSW, WS_DISABLED,
-        WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-        WS_EX_TRANSPARENT, WS_POPUP,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE, WM_APP, WNDCLASSW,
+        WS_DISABLED, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW,
+        WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
     };
 
     const WM_ERASEBKGND_MSG: u32 = 0x0014;
@@ -630,6 +671,7 @@ mod win {
         Transform(WindowTransformCmd),
         Geometry(NotchBackdropGeometry),
         FullscreenHidden(bool),
+        IdleShrink(u64),
     }
 
     struct BackdropSenderHandle {
@@ -660,10 +702,14 @@ mod win {
     }
 
     struct BackdropSyncState {
-        last_canvas_rect: Option<BackdropPixelRect>,
+        last_hwnd_rect: Option<BackdropPixelRect>,
         last_clip_key: Option<ClipCacheKey>,
         last_main_hwnd: isize,
         shown: bool,
+        hwnd_expanded: bool,
+        idle_shrink_gen: u64,
+        shrink_scheduled: bool,
+        idle_shrink_ready: bool,
     }
 
     static BACKDROP_HANDLE: OnceLock<Mutex<Option<BackdropSenderHandle>>> = OnceLock::new();
@@ -988,6 +1034,33 @@ mod win {
         );
     }
 
+    fn schedule_idle_shrink(shrink_gen: u64) {
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(260));
+            if let Ok(guard) = handle_cell().lock() {
+                if let Some(h) = guard.as_ref() {
+                    let _ = h.tx.send(BackdropMsg::IdleShrink(shrink_gen));
+                    unsafe {
+                        let _ = PostMessageW(
+                            HWND(h.hwnd_raw as *mut c_void),
+                            WM_APP_PROCESS_QUEUE,
+                            WPARAM(0),
+                            LPARAM(0),
+                        );
+                    }
+                }
+            }
+        });
+    }
+
+    fn cancel_pending_shrink(st: &mut BackdropSyncState) {
+        if st.shrink_scheduled {
+            st.idle_shrink_gen = st.idle_shrink_gen.wrapping_add(1);
+            st.shrink_scheduled = false;
+        }
+        st.idle_shrink_ready = false;
+    }
+
     unsafe fn refresh_backdrop_zorder(hwnd: HWND, main_hwnd_raw: isize) {
         let insert_after = if main_hwnd_raw != 0 {
             HWND(main_hwnd_raw as *mut c_void)
@@ -1023,6 +1096,8 @@ mod win {
         };
 
         let (Some(local_rect), Some(g)) = (local_rect_opt, geom) else {
+            cancel_pending_shrink(st);
+            st.hwnd_expanded = false;
             if st.shown {
                 let _ = ShowWindow(hwnd, SW_HIDE);
                 st.shown = false;
@@ -1032,6 +1107,8 @@ mod win {
 
         let visual_op = compute_backdrop_visual_opacity(g.opacity);
         if visual_op <= 0.01 {
+            cancel_pending_shrink(st);
+            st.hwnd_expanded = false;
             if st.shown {
                 let _ = ShowWindow(hwnd, SW_HIDE);
                 st.shown = false;
@@ -1039,21 +1116,78 @@ mod win {
             return false;
         }
 
-        // L'HWND Win32 resta ancorato al canvas principale: nessun SetWindowPos durante le
-        // animazioni di apertura/chiusura/ridimensionamento dei pannelli (zero sdoppiamenti DWM).
         let canvas_rect = BackdropPixelRect {
             x: tf.x_px,
             y: tf.y_px,
             width: tf.width_px.max(8),
             height: tf.height_px.max(6),
         };
-        let need_canvas_move = force_zorder
-            || st.last_canvas_rect != Some(canvas_rect)
-            || st.last_main_hwnd != tf.main_hwnd_raw;
+        let bar_bottom = local_rect
+            .y
+            .saturating_add(local_rect.height)
+            .clamp(6, canvas_rect.height);
+        let allow_shrink = !st.hwnd_expanded || force_zorder || st.idle_shrink_ready;
+        let (target_hwnd_rect, is_collapsed) =
+            compute_backdrop_hwnd_rect(canvas_rect, local_rect, tf.scale_factor, allow_shrink);
 
-        if need_canvas_move {
-            set_backdrop_bounds(hwnd, tf.main_hwnd_raw, canvas_rect);
-            st.last_canvas_rect = Some(canvas_rect);
+        if is_collapsed {
+            if st.idle_shrink_ready || force_zorder || !st.hwnd_expanded {
+                st.hwnd_expanded = false;
+                st.idle_shrink_ready = false;
+                st.shrink_scheduled = false;
+            } else if st.hwnd_expanded
+                && st
+                    .last_hwnd_rect
+                    .map(|prev| prev.height > bar_bottom)
+                    .unwrap_or(false)
+                && !st.shrink_scheduled
+            {
+                st.idle_shrink_gen = st.idle_shrink_gen.wrapping_add(1);
+                st.shrink_scheduled = true;
+                schedule_idle_shrink(st.idle_shrink_gen);
+            }
+        } else {
+            cancel_pending_shrink(st);
+            st.hwnd_expanded = true;
+        }
+
+        // Mantieni l'HWND alla misura richiesta solo quando cambia stato (mai durante le animazioni
+        // intermedie dei pannelli), senza spostare x/y o offset del visual.
+        let need_hwnd_update = if is_collapsed && !allow_shrink {
+            force_zorder
+                || st.last_main_hwnd != tf.main_hwnd_raw
+                || st
+                    .last_hwnd_rect
+                    .map(|prev| {
+                        prev.x != canvas_rect.x
+                            || prev.y != canvas_rect.y
+                            || prev.width != canvas_rect.width
+                            || prev.height < bar_bottom
+                    })
+                    .unwrap_or(true)
+        } else {
+            force_zorder
+                || st.last_hwnd_rect != Some(target_hwnd_rect)
+                || st.last_main_hwnd != tf.main_hwnd_raw
+        };
+
+        let effective_hwnd_rect = if is_collapsed && !allow_shrink {
+            st.last_hwnd_rect
+                .filter(|prev| {
+                    prev.x == canvas_rect.x
+                        && prev.y == canvas_rect.y
+                        && prev.width == canvas_rect.width
+                        && prev.height >= bar_bottom
+                })
+                .unwrap_or(target_hwnd_rect)
+        } else {
+            target_hwnd_rect
+        };
+
+        // Quando il pannello cresce, espandi HWND e root PRIMA di allargare il visual/clip.
+        if need_hwnd_update {
+            set_backdrop_bounds(hwnd, tf.main_hwnd_raw, effective_hwnd_rect);
+            st.last_hwnd_rect = Some(effective_hwnd_rect);
             st.last_main_hwnd = tf.main_hwnd_raw;
         } else if !st.shown {
             refresh_backdrop_zorder(hwnd, tf.main_hwnd_raw);
@@ -1062,6 +1196,8 @@ mod win {
         ensure_root_size(pipe, canvas_rect.width, canvas_rect.height);
         ensure_blur_visual_rect(pipe, local_rect);
         if !update_geometric_clip(pipe, local_rect, &g, tf.scale_factor, &mut st.last_clip_key) {
+            cancel_pending_shrink(st);
+            st.hwnd_expanded = false;
             if st.shown {
                 let _ = ShowWindow(hwnd, SW_HIDE);
                 st.shown = false;
@@ -1131,9 +1267,11 @@ mod win {
             };
             let _ = RegisterClassW(&wc);
 
-            // WS_EX_NOREDIRECTIONBITMAP impedisce qualsiasi sfondo GDI nero dietro gli angoli curvi
+            // WS_EX_NOREDIRECTIONBITMAP impedisce qualsiasi sfondo GDI nero dietro gli angoli curvi;
+            // WS_EX_LAYERED | WS_EX_TRANSPARENT garantisce il click-through reale verso le altre app.
             let Ok(hwnd) = CreateWindowExW(
                 WS_EX_NOREDIRECTIONBITMAP
+                    | WS_EX_LAYERED
                     | WS_EX_TRANSPARENT
                     | WS_EX_TOOLWINDOW
                     | WS_EX_NOACTIVATE
@@ -1206,10 +1344,14 @@ mod win {
                 pending_geom_cell().lock().ok().and_then(|mut g| g.take());
             let mut fullscreen_hidden = false;
             let mut sync_st = BackdropSyncState {
-                last_canvas_rect: None,
+                last_hwnd_rect: None,
                 last_clip_key: None,
                 last_main_hwnd: 0,
                 shown: false,
+                hwnd_expanded: false,
+                idle_shrink_gen: 0,
+                shrink_scheduled: false,
+                idle_shrink_ready: false,
             };
 
             let is_active = sync_backdrop_window_state(
@@ -1271,6 +1413,13 @@ mod win {
                             BackdropMsg::FullscreenHidden(hidden) => {
                                 if fullscreen_hidden != hidden {
                                     fullscreen_hidden = hidden;
+                                    dirty = true;
+                                }
+                            }
+                            BackdropMsg::IdleShrink(shrink_gen) => {
+                                if sync_st.shrink_scheduled && shrink_gen == sync_st.idle_shrink_gen {
+                                    sync_st.shrink_scheduled = false;
+                                    sync_st.idle_shrink_ready = true;
                                     dirty = true;
                                 }
                             }
@@ -1627,5 +1776,67 @@ mod tests {
             ..geom
         };
         assert_eq!(compute_local_backdrop_rect(&hidden, 960, 560, 1.0), None);
+    }
+
+    #[test]
+    fn clamps_backdrop_hwnd_height_when_closed_and_expands_for_panels() {
+        let canvas = BackdropPixelRect {
+            x: 480,
+            y: 0,
+            width: 960,
+            height: 560,
+        };
+        let closed = BackdropPixelRect {
+            x: 250,
+            y: 0,
+            width: 460,
+            height: 36,
+        };
+        let ultra = BackdropPixelRect {
+            x: 380,
+            y: 0,
+            width: 200,
+            height: 26,
+        };
+        let expanded = BackdropPixelRect {
+            x: 170,
+            y: 0,
+            width: 620,
+            height: 216,
+        };
+
+        assert_eq!(
+            compute_backdrop_hwnd_rect(canvas, closed, 1.0, true),
+            (
+                BackdropPixelRect {
+                    x: 480,
+                    y: 0,
+                    width: 960,
+                    height: 36,
+                },
+                true
+            )
+        );
+        assert_eq!(
+            compute_backdrop_hwnd_rect(canvas, ultra, 1.0, true),
+            (
+                BackdropPixelRect {
+                    x: 480,
+                    y: 0,
+                    width: 960,
+                    height: 26,
+                },
+                true
+            )
+        );
+        // Durante l'animazione di chiusura resta ancora al canvas finché allow_idle_shrink è false
+        assert_eq!(
+            compute_backdrop_hwnd_rect(canvas, closed, 1.0, false),
+            (canvas, true)
+        );
+        assert_eq!(
+            compute_backdrop_hwnd_rect(canvas, expanded, 1.0, true),
+            (canvas, false)
+        );
     }
 }
