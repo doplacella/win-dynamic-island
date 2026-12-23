@@ -497,6 +497,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const notchRimGradRef = useRef<SVGRadialGradientElement>(null);
   const notchRimPathRef = useRef<SVGPathElement>(null);
   const notchSpotlightRafRef = useRef<number | null>(null);
+  const activeEarRRef = useRef<number>(EAR_RADIUS);
+  const prevActivePluginRef = useRef<PluginId | null>(initialOpenPlugin);
+  const switchedWhileOpenRef = useRef<boolean>(false);
   const iconButtonRefs = useRef<Partial<Record<PluginId, HTMLButtonElement | null>>>({});
   const pluginsRef = useRef<PluginConfig[]>(plugins);
   pluginsRef.current = plugins;
@@ -1303,8 +1306,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   volumeHudSuppressedRef.current = activePlugin === "volume";
   collapsingHudSuppressedRef.current = isCollapsingToUltra;
 
+  // Misura larghezza della riga icone indipendentemente dal cambio pannello in hover
   useEffect(() => {
-    const measureInner = () => {
+    const measureIconsRow = () => {
       if (isCollapsingRef.current || wheelSqueezeActiveRef.current) return;
       if (iconsRowRef.current) {
         const w = Math.ceil(iconsRowRef.current.scrollWidth);
@@ -1314,6 +1318,19 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           reportBarWidthRef.current(Math.max(96, w));
         }
       }
+    };
+
+    measureIconsRow();
+    const ro = new ResizeObserver(measureIconsRow);
+    if (iconsRowRef.current) ro.observe(iconsRowRef.current);
+
+    return () => ro.disconnect();
+  }, [primaryBarPlugins.length, hasOverflowIcons, plugins]);
+
+  // Misura altezza del solo pannello espanso attivo
+  useEffect(() => {
+    const measureExpanded = () => {
+      if (isCollapsingRef.current || wheelSqueezeActiveRef.current) return;
       if ((activePlugin || isOverflowDrawerVisible) && expandedInnerEl) {
         const h = Math.ceil(expandedInnerEl.offsetHeight);
         if (h > 0) {
@@ -1324,13 +1341,36 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       }
     };
 
-    measureInner();
-    const ro = new ResizeObserver(measureInner);
-    if (iconsRowRef.current) ro.observe(iconsRowRef.current);
-    if (expandedInnerEl) ro.observe(expandedInnerEl);
+    measureExpanded();
+    if (!expandedInnerEl || (!activePlugin && !isOverflowDrawerVisible)) {
+      return;
+    }
+    const ro = new ResizeObserver(measureExpanded);
+    ro.observe(expandedInnerEl);
 
     return () => ro.disconnect();
-  }, [activePlugin, isOverflowDrawerVisible, expandedInnerEl, plugins]);
+  }, [activePlugin, isOverflowDrawerVisible, expandedInnerEl]);
+
+  useEffect(() => {
+    const prev = prevActivePluginRef.current;
+    if (!activePlugin) {
+      switchedWhileOpenRef.current = false;
+    } else if (prev && prev !== activePlugin) {
+      switchedWhileOpenRef.current = true;
+    } else if (!prev) {
+      switchedWhileOpenRef.current = false;
+    }
+    prevActivePluginRef.current = activePlugin;
+  }, [activePlugin]);
+
+  useEffect(() => {
+    return () => {
+      if (notchSpotlightRafRef.current !== null) {
+        window.cancelAnimationFrame(notchSpotlightRafRef.current);
+        notchSpotlightRafRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (activePlugin === "calendar" && google.authenticated) {
@@ -1546,25 +1586,26 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       if (notchRef.current) {
         const rect = notchRef.current.getBoundingClientRect();
         if (rect.height > 0 && rect.width > 0) {
-          const roundedH = Math.round(rect.height * 2) / 2;
-          const roundedInnerW = Math.round(rect.width * 2) / 2;
+          // Arrotonda a pixel interi per stabilizzare curve S-Curve, icone centrate e clip Acrylic
+          const roundedH = Math.round(rect.height);
+          const roundedInnerW = Math.round(rect.width);
           setLiveHeight((prev) =>
-            Math.abs(prev - roundedH) > 0.25 ? roundedH : prev
+            Math.abs(prev - roundedH) >= 1 ? roundedH : prev
           );
           setLiveWidth((prev) =>
-            Math.abs(prev - roundedInnerW) > 0.5 ? roundedInnerW : prev
+            Math.abs(prev - roundedInnerW) >= 1 ? roundedInnerW : prev
           );
 
           const curEarR = interpolateNotchWingWidth(roundedH);
           const curBotR = roundedH > COLLAPSED_HEIGHT ? BOTTOM_RADIUS : 0;
-          const nextX = Math.round((rect.left - curEarR) * 2) / 2;
-          const nextW = Math.round((roundedInnerW + curEarR * 2) * 2) / 2;
+          const nextX = Math.round(rect.left - curEarR);
+          const nextW = Math.round(roundedInnerW + curEarR * 2);
           const prevB = lastSentBoundsRef.current;
 
           if (
-            Math.abs(prevB.x - nextX) >= 0.5 ||
-            Math.abs(prevB.width - nextW) >= 0.5 ||
-            Math.abs(prevB.height - roundedH) >= 0.5
+            Math.abs(prevB.x - nextX) >= 1 ||
+            Math.abs(prevB.width - nextW) >= 1 ||
+            Math.abs(prevB.height - roundedH) >= 1
           ) {
             lastSentBoundsRef.current = {
               x: nextX,
@@ -1585,11 +1626,11 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           if (
             prevA.visible !== nativeAcrylicVisible ||
             (nativeAcrylicVisible &&
-              (Math.abs(prevA.x - nextX) >= 0.5 ||
-                Math.abs(prevA.width - nextW) >= 0.5 ||
-                Math.abs(prevA.height - roundedH) >= 0.5 ||
-                Math.abs(prevA.ear - curEarR) >= 0.25 ||
-                Math.abs(prevA.bot - curBotR) >= 0.25))
+              (Math.abs(prevA.x - nextX) >= 1 ||
+                Math.abs(prevA.width - nextW) >= 1 ||
+                Math.abs(prevA.height - roundedH) >= 1 ||
+                Math.abs(prevA.ear - curEarR) >= 0.5 ||
+                Math.abs(prevA.bot - curBotR) >= 0.5))
           ) {
             lastSentBackdropRef.current = {
               x: nextX,
@@ -1613,7 +1654,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           }
 
           if (
-            Math.abs(rect.height - targetHeight) < 0.35 &&
+            Math.abs(rect.height - targetHeight) < 0.5 &&
             Math.abs(rect.width - targetWidth) < 0.5
           ) {
             framesAtTarget += 1;
@@ -1680,10 +1721,18 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const gmailBadgeLabel =
     gmailUnreadCount > 99 ? "99+" : gmailUnreadCount > 9 ? "9+" : String(gmailUnreadCount);
 
+  const isSwitchingOpenPanels =
+    Boolean(activePlugin && prevActivePluginRef.current && prevActivePluginRef.current !== activePlugin) ||
+    Boolean(activePlugin && switchedWhileOpenRef.current);
+
   const containerTransition = isCollapsingToUltra
     ? getUltraMorphTransition(appearancePrefs.animationsEnabled, "collapse")
     : isEnteringFromUltra
     ? getUltraMorphTransition(appearancePrefs.animationsEnabled, "expand")
+    : isSwitchingOpenPanels
+    ? appearancePrefs.animationsEnabled
+      ? ({ type: "spring", stiffness: 520, damping: 44, mass: 0.7 } as const)
+      : ({ duration: 0 } as const)
     : getContainerTransition(
         appearancePrefs.animationsEnabled,
         appearancePrefs.motionPreset
@@ -1704,6 +1753,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const safeW = Math.max(74, liveWidth);
   const safeH = Math.max(minNotchH, liveHeight);
   const activeEarR = interpolateNotchWingWidth(safeH);
+  activeEarRRef.current = activeEarR;
   const activeFootInset = interpolateNotchFootInset(safeH);
   const svgH = safeH;
   const notchGeom = buildNotchSCurveGeometry(
@@ -1818,15 +1868,15 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           notchSpotlightRafRef.current = window.requestAnimationFrame(() => {
             notchSpotlightRafRef.current = null;
             const rect = el.getBoundingClientRect();
-            const cx = clientX - rect.left + activeEarR;
+            const cx = clientX - rect.left + activeEarRRef.current;
             const cy = clientY - rect.top;
             circle.setAttribute("cx", cx.toFixed(1));
             circle.setAttribute("cy", cy.toFixed(1));
-            circle.setAttribute("opacity", "1");
+            circle.setAttribute("opacity", "0.42");
             if (notchRimGradRef.current && notchRimPathRef.current) {
               notchRimGradRef.current.setAttribute("cx", cx.toFixed(1));
               notchRimGradRef.current.setAttribute("cy", cy.toFixed(1));
-              notchRimPathRef.current.setAttribute("opacity", "1");
+              notchRimPathRef.current.setAttribute("opacity", "0.35");
             }
           });
         }}
@@ -2063,14 +2113,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     }`}
                 >
                   {!isDraggingThis && isActive && (
-                    <motion.span
-                      layoutId="wdi-active-icon-pill"
-                      transition={{
-                        type: "spring",
-                        stiffness: 520,
-                        damping: 36,
-                      }}
-                      className="pointer-events-none absolute inset-0 rounded-full bg-black/10 dark:bg-white/15"
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-full bg-black/10 transition-opacity duration-150 dark:bg-white/15"
                     />
                   )}
                   <span className="wdi-icon-glyph relative flex items-center justify-center">
