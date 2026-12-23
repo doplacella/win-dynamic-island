@@ -12,7 +12,7 @@ use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -1491,7 +1491,10 @@ pub async fn fetch_radio_lyrics(
 const STREAM_USER_AGENT: &str =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 const MAX_UPSTREAM_RECONNECTS: usize = 2;
-const RECONNECT_STABLE_BYTES: usize = 128 * 1024;
+// Almeno ~48s a 128 kbps e 30s reali prima di resettare il budget (evita loop su burst/clip da ~10s)
+const RECONNECT_STABLE_BYTES: usize = 768 * 1024;
+const RECONNECT_STABLE_ELAPSED: Duration = Duration::from_secs(30);
+const MAX_FINITE_BODY_BYTES: u64 = 10 * 1024 * 1024;
 const MAX_HLS_PLAYLIST_BYTES: usize = 2 * 1024 * 1024;
 const MAX_CURL_HEADER_BYTES: usize = 32 * 1024;
 const CURL_STREAM_CHUNK_BYTES: usize = 16 * 1024;
@@ -2082,14 +2085,21 @@ enum UpstreamChunkReader {
 
 impl UpstreamChunkReader {
     async fn next_chunk(&mut self, timeout_dur: Duration) -> Option<Vec<u8>> {
+        self.next_chunk_diag(timeout_dur).await.ok()
+    }
+
+    async fn next_chunk_diag(&mut self, timeout_dur: Duration) -> Result<Vec<u8>, String> {
         match self {
             Self::Reqwest(resp) => match tokio::time::timeout(timeout_dur, resp.chunk()).await {
-                Ok(Ok(Some(bytes))) => Some(bytes.to_vec()),
-                _ => None,
+                Ok(Ok(Some(bytes))) => Ok(bytes.to_vec()),
+                Ok(Ok(None)) => Err("reqwest EOF".to_string()),
+                Ok(Err(e)) => Err(format!("reqwest errore: {e}")),
+                Err(_) => Err("reqwest timeout lettura".to_string()),
             },
             Self::Curl { rx, .. } => match tokio::time::timeout(timeout_dur, rx.recv()).await {
-                Ok(Some(bytes)) => Some(bytes),
-                _ => None,
+                Ok(Some(bytes)) => Ok(bytes),
+                Ok(None) => Err("curl EOF".to_string()),
+                Err(_) => Err("curl timeout lettura".to_string()),
             },
         }
     }
@@ -2100,6 +2110,7 @@ struct PreparedUpstreamStream {
     content_type: String,
     icy_name: Option<String>,
     metaint: Option<usize>,
+    is_finite_body: bool,
     first_chunk: Vec<u8>,
     reader: UpstreamChunkReader,
 }
@@ -2110,10 +2121,15 @@ struct StreamRelayMeta {
     station_name: String,
     icy_name: Option<String>,
     metaint: Option<usize>,
+    is_finite_body: bool,
 }
 
 fn should_reset_reconnect_budget(bytes_since_reconnect: usize) -> bool {
     bytes_since_reconnect >= RECONNECT_STABLE_BYTES
+}
+
+fn should_reset_reconnect_budget_with_elapsed(bytes_since_reconnect: usize, elapsed: Duration) -> bool {
+    should_reset_reconnect_budget(bytes_since_reconnect) && elapsed >= RECONNECT_STABLE_ELAPSED
 }
 
 async fn open_upstream_for_reconnect(
@@ -2218,18 +2234,44 @@ async fn relay_audio_stream(
     let mut wrote_initial = false;
     let mut reconnect_attempts = 0usize;
     let mut bytes_since_reconnect = 0usize;
+    let mut last_reconnect_at = Instant::now();
 
     loop {
         let chunk = if let Some(c) = pending_first.take() {
             c
         } else {
-            match reader.next_chunk(Duration::from_secs(12)).await {
-                Some(c) => c,
-                None => {
+            match reader.next_chunk_diag(Duration::from_secs(12)).await {
+                Ok(c) => c,
+                Err(reason) => {
+                    let elapsed = last_reconnect_at.elapsed();
+                    if meta.is_finite_body {
+                        eprintln!(
+                            "[WebRadio] Chiusura stream finito ({reason}, {} B, {:.1}s): {}",
+                            bytes_since_reconnect,
+                            elapsed.as_secs_f32(),
+                            meta.target_url
+                        );
+                        break;
+                    }
                     if reconnect_attempts >= MAX_UPSTREAM_RECONNECTS {
+                        eprintln!(
+                            "[WebRadio] Stop riconnessioni upstream ({reason}, {} tentativi, {} B, {:.1}s): {}",
+                            reconnect_attempts,
+                            bytes_since_reconnect,
+                            elapsed.as_secs_f32(),
+                            meta.target_url
+                        );
                         break;
                     }
                     reconnect_attempts += 1;
+                    eprintln!(
+                        "[WebRadio] Riconnessione upstream {}/{} ({reason}, {} B, {:.1}s): {}",
+                        reconnect_attempts,
+                        MAX_UPSTREAM_RECONNECTS,
+                        bytes_since_reconnect,
+                        elapsed.as_secs_f32(),
+                        meta.target_url
+                    );
                     let delay_ms = if reconnect_attempts == 1 { 400 } else { 900 };
                     tokio::time::sleep(Duration::from_millis(delay_ms)).await;
                     let Some((next_metaint, next_icy_name, next_first, next_reader)) =
@@ -2245,6 +2287,7 @@ async fn relay_audio_stream(
                     meta_bytes_remaining = None;
                     meta_buf.clear();
                     bytes_since_reconnect = 0;
+                    last_reconnect_at = Instant::now();
                     *reader = next_reader;
                     pending_first = Some(next_first);
                     continue;
@@ -2331,7 +2374,12 @@ async fn relay_audio_stream(
             bytes_since_reconnect = bytes_since_reconnect.saturating_add(chunk.len());
         }
 
-        if reconnect_attempts > 0 && should_reset_reconnect_budget(bytes_since_reconnect) {
+        if reconnect_attempts > 0
+            && should_reset_reconnect_budget_with_elapsed(
+                bytes_since_reconnect,
+                last_reconnect_at.elapsed(),
+            )
+        {
             reconnect_attempts = 0;
         }
     }
@@ -2622,6 +2670,9 @@ async fn handle_proxy_stream(
                 return;
             }
 
+            let is_finite_body = resp
+                .content_length()
+                .is_some_and(|n| n > 0 && n <= MAX_FINITE_BODY_BYTES);
             let mut reader = UpstreamChunkReader::Reqwest(resp);
             if let Some(first_chunk) = reader.next_chunk(Duration::from_secs(4)).await {
                 prepared = Some(PreparedUpstreamStream {
@@ -2629,6 +2680,7 @@ async fn handle_proxy_stream(
                     content_type,
                     icy_name,
                     metaint: metaint_opt,
+                    is_finite_body,
                     first_chunk,
                     reader,
                 });
@@ -2699,6 +2751,7 @@ async fn handle_proxy_stream(
                         content_type: headers.content_type,
                         icy_name: headers.icy_name,
                         metaint: headers.metaint,
+                        is_finite_body: false,
                         first_chunk,
                         reader,
                     });
@@ -2717,6 +2770,7 @@ async fn handle_proxy_stream(
         content_type,
         icy_name,
         metaint: metaint_opt,
+        is_finite_body,
         first_chunk,
         mut reader,
     }) = prepared
@@ -2753,14 +2807,16 @@ async fn handle_proxy_stream(
     }
 
     let safe_ct = sniff_audio_content_type(&first_chunk, &content_type);
+    let finite_header = if is_finite_body { "X-Wdi-Finite: 1\r\n" } else { "" };
     let head = format!(
         "HTTP/1.1 200 OK\r\n\
 Content-Type: {safe_ct}\r\n\
 Accept-Ranges: none\r\n\
-Transfer-Encoding: chunked\r\n\
+{finite_header}Transfer-Encoding: chunked\r\n\
 Access-Control-Allow-Origin: *\r\n\
 Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n\
 Access-Control-Allow-Headers: Range, Content-Type\r\n\
+Access-Control-Expose-Headers: X-Wdi-Finite, X-Wdi-Is-Hls\r\n\
 Cache-Control: no-store\r\n\
 Connection: close\r\n\r\n"
     );
@@ -2778,6 +2834,7 @@ Connection: close\r\n\r\n"
             station_name,
             icy_name,
             metaint: metaint_opt,
+            is_finite_body,
         },
         client,
         app_opt,
@@ -3605,5 +3662,17 @@ variant/audio.m3u8?q=1
         assert!(!should_reset_reconnect_budget(RECONNECT_STABLE_BYTES - 1));
         assert!(should_reset_reconnect_budget(RECONNECT_STABLE_BYTES));
         assert!(should_reset_reconnect_budget(RECONNECT_STABLE_BYTES + 4096));
+        assert!(!should_reset_reconnect_budget_with_elapsed(
+            RECONNECT_STABLE_BYTES,
+            Duration::from_secs(10),
+        ));
+        assert!(!should_reset_reconnect_budget_with_elapsed(
+            RECONNECT_STABLE_BYTES - 1,
+            RECONNECT_STABLE_ELAPSED,
+        ));
+        assert!(should_reset_reconnect_budget_with_elapsed(
+            RECONNECT_STABLE_BYTES,
+            RECONNECT_STABLE_ELAPSED,
+        ));
     }
 }

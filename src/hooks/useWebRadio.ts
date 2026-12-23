@@ -307,6 +307,8 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
   const fetchAbortRef = useRef<AbortController | null>(null);
   const mseActiveRef = useRef<boolean>(false);
   const mseObjectUrlRef = useRef<string | null>(null);
+  const mseLastChunkTsRef = useRef<number>(0);
+  const isFiniteResponseRef = useRef<boolean>(false);
   const webAudioCtxRef = useRef<AudioContext | null>(null);
   const webAudioNodesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
   const webAudioActiveRef = useRef<boolean>(false);
@@ -836,6 +838,8 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       fetchAbortRef.current = null;
     }
     mseActiveRef.current = false;
+    mseLastChunkTsRef.current = 0;
+    isFiniteResponseRef.current = false;
     if (mseObjectUrlRef.current) {
       try {
         URL.revokeObjectURL(mseObjectUrlRef.current);
@@ -904,6 +908,19 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
         waitingRecoveryTimerRef.current = null;
         if (audioRef.current !== audio || seq !== playbackSeqRef.current) return;
         if (!currentAttemptUrlRef.current) return;
+        if (
+          mseActiveRef.current &&
+          mseLastChunkTsRef.current > 0 &&
+          Date.now() - mseLastChunkTsRef.current < 4_000
+        ) {
+          return;
+        }
+        console.info("[WebRadio] Waiting recovery 10s", {
+          url: failedUrl,
+          mse: mseActiveRef.current,
+          net: audio.networkState,
+          ready: audio.readyState,
+        });
         lastFailureDetailRef.current = "buffering bloccato oltre 10s";
         onAttemptFailureRef.current(failedUrl, seq);
       }, WAITING_RECOVERY_MS);
@@ -962,6 +979,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     // Se arrivano dati ma `playing` non è ancora scattato, riarma un watchdog breve per evitare stalli infiniti
     const handleStreamDataReady = () => {
       if (audioRef.current !== audio) return;
+      if (mseActiveRef.current || webAudioActiveRef.current) return;
       if (!currentAttemptUrlRef.current) return;
       clearWaitingRecovery();
       if (hasConfirmedPlayingRef.current) {
@@ -997,13 +1015,23 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
 
     const handleWaiting = () => {
       if (audioRef.current !== audio) return;
+      if (webAudioActiveRef.current) return;
       if (!currentAttemptUrlRef.current) return;
+      if (
+        mseActiveRef.current &&
+        mseLastChunkTsRef.current > 0 &&
+        Date.now() - mseLastChunkTsRef.current < 1_500
+      ) {
+        return;
+      }
       setIsBuffering(true);
       scheduleWaitingRecovery();
     };
 
     const handleStalled = () => {
       if (audioRef.current !== audio) return;
+      // Su MSE/WebAudio la rete è gestita da fetch(): `stalled` su <audio> è spesso spurio
+      if (mseActiveRef.current || webAudioActiveRef.current) return;
       if (!currentAttemptUrlRef.current) return;
       if (hasConfirmedPlayingRef.current) {
         scheduleWaitingRecovery();
@@ -1012,6 +1040,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
 
     const handleEnded = () => {
       if (audioRef.current !== audio) return;
+      if (webAudioActiveRef.current) return;
       if (switchingCandidateRef.current) return;
       const failedUrl = currentAttemptUrlRef.current;
       if (!failedUrl) return;
@@ -1319,7 +1348,16 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
           if (!isActive()) break;
           if (done) {
             if (startedPlayback) {
-              lastFailureDetailRef.current = "WebAudio: flusso interrotto dal server";
+              console.info("[WebRadio] WebAudio EOF", {
+                url: rawUrl,
+                finite: isFiniteResponseRef.current,
+              });
+              if (isFiniteResponseRef.current) {
+                hasConfirmedPlayingRef.current = false;
+                lastFailureDetailRef.current = "WebAudio: file audio finito (non live)";
+              } else {
+                lastFailureDetailRef.current = "WebAudio: flusso interrotto dal server";
+              }
               onAttemptFailureRef.current(rawUrl, seq);
               return true;
             }
@@ -1394,7 +1432,12 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
           return startedPlayback;
         }
         const desc = describePlayError(err);
+        console.warn("[WebRadio] WebAudio error:", desc, { url: rawUrl, startedPlayback });
         lastFailureDetailRef.current = `WebAudio: ${desc}`;
+        if (startedPlayback && token === attemptTokenRef.current && seq === playbackSeqRef.current) {
+          onAttemptFailureRef.current(rawUrl, seq);
+          return true;
+        }
         return false;
       } finally {
         clearWaTimer();
@@ -1437,8 +1480,10 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
 
       const ms = new MediaSource();
       const objUrl = URL.createObjectURL(ms);
+      const mseStartTs = Date.now();
       mseActiveRef.current = true;
       mseObjectUrlRef.current = objUrl;
+      mseLastChunkTsRef.current = mseStartTs;
       activePlaybackUrlRef.current = objUrl;
 
       const isActive = () =>
@@ -1466,8 +1511,18 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       const onAudioError = () => {
         if (!isActive()) return;
         const code = audio.error?.code;
-        finish(false, code ? describeMediaError(code) : "errore elemento audio MSE");
+        const reason = code ? describeMediaError(code) : "errore elemento audio MSE";
+        console.warn("[WebRadio] MSE audio error:", reason, {
+          url: rawUrl,
+          startedPlayback,
+          elapsedMs: Date.now() - mseStartTs,
+        });
+        finish(false, reason);
         abortCtrl.abort();
+        if (startedPlayback && token === attemptTokenRef.current && seq === playbackSeqRef.current) {
+          lastFailureDetailRef.current = `MSE: ${reason}`;
+          onAttemptFailureRef.current(rawUrl, seq);
+        }
       };
       audio.addEventListener("playing", onAudioPlaying);
       audio.addEventListener("error", onAudioError);
@@ -1584,8 +1639,18 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
               }
             }
           } catch (err: unknown) {
-            finish(false, describePlayError(err));
+            const msg = describePlayError(err);
+            console.warn("[WebRadio] MSE append error:", msg, {
+              url: rawUrl,
+              startedPlayback,
+              elapsedMs: Date.now() - mseStartTs,
+            });
+            finish(false, msg);
             abortCtrl.abort();
+            if (startedPlayback && token === attemptTokenRef.current && seq === playbackSeqRef.current) {
+              lastFailureDetailRef.current = `MSE: ${msg}`;
+              onAttemptFailureRef.current(rawUrl, seq);
+            }
           } finally {
             appending = false;
           }
@@ -1598,7 +1663,17 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
             readerDone = true;
             void pump();
             if (startedPlayback) {
-              lastFailureDetailRef.current = "MSE: flusso interrotto dal server";
+              console.info("[WebRadio] MSE EOF", {
+                url: rawUrl,
+                finite: isFiniteResponseRef.current,
+                elapsedMs: Date.now() - mseStartTs,
+              });
+              if (isFiniteResponseRef.current) {
+                hasConfirmedPlayingRef.current = false;
+                lastFailureDetailRef.current = "MSE: file audio finito (non live)";
+              } else {
+                lastFailureDetailRef.current = "MSE: flusso interrotto dal server";
+              }
               onAttemptFailureRef.current(rawUrl, seq);
               return true;
             }
@@ -1606,6 +1681,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
             return false;
           }
           if (!value || value.byteLength === 0) continue;
+          mseLastChunkTsRef.current = Date.now();
           if (!aligned) {
             alignBuf = concatUint8(alignBuf, value);
             const syncAt = findFirstMp3SyncOffset(alignBuf);
@@ -1789,6 +1865,10 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
           }
           if (probeResp.ok) {
             detectedCt = (probeResp.headers.get("content-type") || "").toLowerCase();
+            isFiniteResponseRef.current = probeResp.headers.get("x-wdi-finite") === "1";
+            if (isFiniteResponseRef.current) {
+              console.warn("[WebRadio] Stream finito rilevato (Content-Length presente):", streamUrl);
+            }
           } else {
             const errTxt = `proxy: HTTP ${probeResp.status}`;
             probeCtrl.abort();
@@ -1813,6 +1893,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
 
         const isMp3 = isMp3ContentType(detectedCt);
         if (isMp3 && probeResp?.body && !triedStreamEnginesForUrlRef.current.has(lowUrl)) {
+          console.info("[WebRadio] Avvio motore MSE", { station: station?.name, url: streamUrl, ct: detectedCt });
           triedStreamEnginesForUrlRef.current.add(lowUrl);
           const mseReader = probeResp.body.getReader();
           const mseOk = await runMseMp3Stream(
@@ -1842,6 +1923,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
           } catch {
             // Ignora errori reset
           }
+          console.info("[WebRadio] Fallback motore WebAudio", { station: station?.name, url: streamUrl, mseErr });
           const waCtrl = new AbortController();
           fetchAbortRef.current = waCtrl;
           const waOk = await runWebAudioMp3Stream(
@@ -1875,6 +1957,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
           return;
         }
 
+        console.info("[WebRadio] Avvio motore HTMLAudio (proxy)", { station: station?.name, url: streamUrl, ct: detectedCt });
         activePlaybackUrlRef.current = playbackUrl;
         connectTimerRef.current = window.setTimeout(() => {
           if (token !== attemptTokenRef.current || seq !== playbackSeqRef.current) {
@@ -2153,8 +2236,20 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       autoReconnectCountRef.current < MAX_STREAM_AUTO_RECONNECTS
     ) {
       const attemptNo = ++autoReconnectCountRef.current;
+      const wasUsingStreamEngine = mseActiveRef.current || webAudioActiveRef.current;
       // Riprova prima via proxy locale (evita Tracking Prevention WebView2); diretto HTTPS solo al 2° tentativo
       const retryViaProxy = attemptNo === 1 || isPlainHttpStreamUrl(failedUrl);
+      console.info("[WebRadio] Auto-reconnect", {
+        attemptNo,
+        retryViaProxy,
+        wasUsingStreamEngine,
+        url: failedUrl,
+        reason: rawDetail || "sconosciuto",
+      });
+      if (retryViaProxy && wasUsingStreamEngine) {
+        // Mantiene MSE/WebAudio sul reconnect transitorio invece di ripiegare su <audio src=...>
+        triedStreamEnginesForUrlRef.current.delete(lowFailed);
+      }
       clearRecoveryTimers();
       hasConfirmedPlayingRef.current = false;
       teardownAudioInstance();
