@@ -2089,6 +2089,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                       cameraInUse={meetings.cameraInUse}
                       micMuted={meetings.micMuted}
                       weatherIconStyle={appearancePrefs.weatherIconStyle}
+                      radioIsPlaying={webRadio.isPlaying}
+                      radioIsBuffering={webRadio.isBuffering}
                     />
                   </span>
                 </button>
@@ -2309,6 +2311,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 cameraInUse: meetings.cameraInUse,
                 micMuted: meetings.micMuted,
                 weatherIconStyle: appearancePrefs.weatherIconStyle,
+                radioIsPlaying: webRadio.isPlaying,
+                radioIsBuffering: webRadio.isBuffering,
               }}
             />
           )}

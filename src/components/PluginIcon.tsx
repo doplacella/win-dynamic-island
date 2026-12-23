@@ -33,6 +33,8 @@ interface PluginIconProps {
   cameraInUse?: boolean;
   micMuted?: boolean;
   weatherIconStyle?: WeatherIconStyle;
+  radioIsPlaying?: boolean;
+  radioIsBuffering?: boolean;
 }
 
 const MONO_BASE = "text-zinc-900 dark:text-white";
@@ -58,6 +60,8 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
   cameraInUse = false,
   micMuted = false,
   weatherIconStyle = "classic",
+  radioIsPlaying = false,
+  radioIsBuffering = false,
 }) => {
 
   switch (id) {
@@ -139,9 +143,11 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
     }
 
     case "media": {
-      const playing = Boolean(media?.isPlaying);
+      const mediaPlaying = Boolean(media?.isPlaying);
+      const radioLive = Boolean(radioIsPlaying);
+      const radioWait = Boolean(radioIsBuffering);
       const colorClass =
-        playing || isHighlighted
+        mediaPlaying || radioLive || radioWait || isHighlighted
           ? "wdi-accent-icon"
           : `${MONO_BASE} wdi-group-hover-accent`;
 
@@ -160,9 +166,22 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
               d="M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm12-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"
             />
           </svg>
-          {playing && (
-            <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-emerald-400 ring-1 ring-emerald-500/40" />
-          )}
+          {radioLive ? (
+            <span
+              aria-hidden="true"
+              className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-rose-500 ring-1 ring-rose-500/40"
+            />
+          ) : radioWait ? (
+            <span
+              aria-hidden="true"
+              className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400 ring-1 ring-amber-500/40"
+            />
+          ) : mediaPlaying ? (
+            <span
+              aria-hidden="true"
+              className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-emerald-400 ring-1 ring-emerald-500/40"
+            />
+          ) : null}
         </div>
       );
     }

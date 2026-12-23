@@ -84,27 +84,29 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
               style={
                 isActive && st.accentHex
                   ? {
-                      borderColor: `${st.accentHex}99`,
-                      backgroundColor: `${st.accentHex}20`,
-                      boxShadow: `0 0 0 1px ${st.accentHex}55`,
+                      backgroundColor: `${st.accentHex}24`,
+                      boxShadow: `inset 0 0 0 1px ${st.accentHex}66`,
                     }
                   : undefined
               }
-              className={`group relative flex h-12 min-w-0 items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left transition cursor-pointer ${
+              className={`group isolate relative flex h-12 min-w-0 items-center gap-2.5 overflow-hidden rounded-xl p-0 pr-2.5 text-left transition cursor-pointer ${
                 isActive
                   ? "text-zinc-950 dark:text-white"
                   : isSelected
                   ? "wdi-accent-soft wdi-accent-ring text-zinc-900 dark:text-white"
-                  : "border-transparent bg-black/4 text-zinc-800 hover:bg-black/8 dark:bg-white/5 dark:text-zinc-100 dark:hover:bg-white/10"
+                  : "bg-black/4 text-zinc-800 hover:bg-black/8 dark:bg-white/5 dark:text-zinc-100 dark:hover:bg-white/10"
               }`}
             >
               <StationIcon
                 station={st}
-                sizeClass="h-8 w-8"
-                textClass="text-[9px]"
+                sizeClass="h-12 w-12"
+                roundedClass="rounded-l-xl"
+                fit="cover"
+                surfaceClassName="bg-transparent"
+                textClass="text-[10px]"
               />
 
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 py-1">
                 <div className="truncate text-[11px] font-bold leading-tight">
                   {st.name}
                 </div>

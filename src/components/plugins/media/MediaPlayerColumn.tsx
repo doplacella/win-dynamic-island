@@ -204,6 +204,8 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
             <StationIcon
               station={radioStation}
               sizeClass="h-16 w-16"
+              roundedClass="rounded-2xl"
+              fit="cover"
               textClass="text-lg"
             />
             {radioIsPlaying && (

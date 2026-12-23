@@ -5,12 +5,18 @@ interface StationIconProps {
   station: WebRadioStation;
   sizeClass?: string;
   textClass?: string;
+  roundedClass?: string;
+  fit?: "cover" | "contain";
+  surfaceClassName?: string;
 }
 
 export const StationIcon: React.FC<StationIconProps> = ({
   station,
   sizeClass = "h-6 w-6",
   textClass = "text-[8px]",
+  roundedClass = "rounded-lg",
+  fit = "cover",
+  surfaceClassName = "bg-black/5 dark:bg-white/8",
 }) => {
   const [failed, setFailed] = useState(false);
 
@@ -19,19 +25,20 @@ export const StationIcon: React.FC<StationIconProps> = ({
   }, [station.iconUrl]);
 
   const showImg = Boolean(station.iconUrl && station.iconUrl.trim() && !failed);
+  const fitClass = fit === "contain" ? "object-contain" : "object-cover";
 
   if (showImg) {
     return (
       <div
-        className={`${sizeClass} shrink-0 overflow-hidden rounded-lg bg-white p-0.5 ring-1 ring-black/10 dark:bg-zinc-900 dark:ring-white/15`}
+        className={`${sizeClass} isolate shrink-0 overflow-hidden ${roundedClass} ${surfaceClassName}`}
       >
         <img
           src={station.iconUrl!}
           alt={station.name}
-          loading="lazy"
+          draggable={false}
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
-          className="h-full w-full object-contain"
+          className={`block h-full w-full ${roundedClass} ${fitClass}`}
         />
       </div>
     );
@@ -40,7 +47,7 @@ export const StationIcon: React.FC<StationIconProps> = ({
   return (
     <div
       style={{ backgroundColor: station.accentHex || "#0ea5e9" }}
-      className={`${sizeClass} flex shrink-0 items-center justify-center rounded-lg font-extrabold tracking-tight text-white shadow-2xs ${textClass}`}
+      className={`${sizeClass} flex shrink-0 items-center justify-center ${roundedClass} font-extrabold tracking-tight text-white ${textClass}`}
     >
       {station.shortCode.slice(0, 3)}
     </div>
