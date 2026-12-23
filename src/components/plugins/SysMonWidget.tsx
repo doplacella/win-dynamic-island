@@ -117,7 +117,7 @@ export const SysMonExpandedCard: React.FC<{
       <div className="grid grid-cols-3 gap-x-4 gap-y-3">
         {/* CPU */}
         <div className="min-w-0">
-          <div className="flex items-center gap-1 text-[9.5px] font-medium opacity-60">
+          <div className="flex items-center gap-1 text-[10px] font-medium opacity-60">
             <svg className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.9" viewBox="0 0 24 24">
               <rect x="6" y="6" width="12" height="12" rx="2" />
               <path strokeLinecap="round" d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" />
@@ -139,7 +139,7 @@ export const SysMonExpandedCard: React.FC<{
               strokeColor={loadStroke(cpu)}
             />
           ) : (
-            <div className="mt-1 text-[9px] opacity-55">
+            <div className="mt-1 text-[10px] opacity-55">
               Carico di sistema
             </div>
           )}
@@ -147,7 +147,7 @@ export const SysMonExpandedCard: React.FC<{
 
         {/* RAM */}
         <div className="min-w-0">
-          <div className="flex items-center gap-1 text-[9.5px] font-medium opacity-60">
+          <div className="flex items-center gap-1 text-[10px] font-medium opacity-60">
             <svg className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.9" viewBox="0 0 24 24">
               <rect x="3" y="7" width="18" height="10" rx="2" />
               <path strokeLinecap="round" d="M7 11v2M11 11v2M15 11v2M17 7v-2M7 7v-2M12 17v2" />
@@ -166,12 +166,12 @@ export const SysMonExpandedCard: React.FC<{
           {ramHistory.length > 1 ? (
             <div className="mt-0.5">
               <HardwareSparkline samples={ramHistory} strokeColor="var(--wdi-accent)" />
-              <div className="mt-0.5 truncate text-[8.5px] tabular-nums opacity-55">
+              <div className="mt-0.5 truncate text-[10px] tabular-nums opacity-55">
                 {sysmon ? `${sysmon.ramUsedGb.toFixed(1)} / ${sysmon.ramTotalGb.toFixed(0)} GB` : "--"}
               </div>
             </div>
           ) : (
-            <div className="mt-1 truncate text-[9px] tabular-nums opacity-55">
+            <div className="mt-1 truncate text-[10px] tabular-nums opacity-55">
               {sysmon
                 ? `${sysmon.ramUsedGb.toFixed(1)} / ${sysmon.ramTotalGb.toFixed(0)} GB`
                 : "Rilevamento..."}
@@ -181,7 +181,7 @@ export const SysMonExpandedCard: React.FC<{
 
         {/* Disco principale */}
         <div className="min-w-0">
-          <div className="flex items-center gap-1 text-[9.5px] font-medium opacity-60">
+          <div className="flex items-center gap-1 text-[10px] font-medium opacity-60">
             <svg className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.9" viewBox="0 0 24 24">
               <rect x="3" y="5" width="18" height="14" rx="2" />
               <path strokeLinecap="round" d="M3 13h18M7 16h.01" />
@@ -201,7 +201,7 @@ export const SysMonExpandedCard: React.FC<{
               style={{ width: `${primaryDisk ? primaryDisk.percent : 0}%` }}
             />
           </div>
-          <div className="mt-1.5 truncate text-[9px] tabular-nums opacity-60">
+          <div className="mt-1.5 truncate text-[10px] tabular-nums opacity-60">
             {primaryDisk
               ? `${primaryDisk.freeGb.toFixed(0)} GB liberi di ${primaryDisk.totalGb.toFixed(0)}`
               : "Nessun volume rilevato"}
@@ -215,7 +215,7 @@ export const SysMonExpandedCard: React.FC<{
           title="Apri dettagli Rete"
           className="group min-w-0 rounded-lg text-left transition hover:opacity-100 cursor-pointer"
         >
-          <div className="flex items-center gap-1 text-[9.5px] font-medium opacity-60 group-hover:opacity-85">
+          <div className="flex items-center gap-1 text-[10px] font-medium opacity-60 group-hover:opacity-85">
             <svg className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.9" viewBox="0 0 24 24">
               <circle cx="12" cy="12" r="9" />
               <path strokeLinecap="round" d="M3.6 9h16.8M3.6 15h16.8M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18" />
@@ -237,7 +237,7 @@ export const SysMonExpandedCard: React.FC<{
               style={{ width: netConnected ? "100%" : "20%" }}
             />
           </div>
-          <div className="mt-1 truncate text-[9px] tabular-nums opacity-60">
+          <div className="mt-1 truncate text-[10px] tabular-nums opacity-60">
             {network
               ? netConnected
                 ? `↑ ${formatSpeed(network.uploadBytesPerSec)}`
@@ -253,7 +253,7 @@ export const SysMonExpandedCard: React.FC<{
           title="Apri dettagli connessione e latenza"
           className="group min-w-0 rounded-lg text-left transition hover:opacity-100 cursor-pointer"
         >
-          <div className="flex items-center gap-1 text-[9.5px] font-medium opacity-60 group-hover:opacity-85">
+          <div className="flex items-center gap-1 text-[10px] font-medium opacity-60 group-hover:opacity-85">
             <svg className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.9" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M2 12h4l3-7 4 14 3-7h6" />
             </svg>
@@ -283,7 +283,7 @@ export const SysMonExpandedCard: React.FC<{
               }}
             />
           </div>
-          <div className="mt-1 truncate text-[9px] opacity-60">
+          <div className="mt-1 truncate text-[10px] opacity-60">
             {network?.connectionType || "Stato sconosciuto"}
           </div>
         </button>
@@ -295,7 +295,7 @@ export const SysMonExpandedCard: React.FC<{
           title="Apri dettagli Batteria e Luminosità"
           className="group min-w-0 rounded-lg text-left transition hover:opacity-100 cursor-pointer"
         >
-          <div className="flex items-center gap-1 text-[9.5px] font-medium opacity-60 group-hover:opacity-85">
+          <div className="flex items-center gap-1 text-[10px] font-medium opacity-60 group-hover:opacity-85">
             <svg className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.9" viewBox="0 0 24 24">
               <rect x="2" y="7" width="18" height="10" rx="2" />
               <path strokeLinecap="round" d="M22 10.5v3" />
@@ -311,7 +311,7 @@ export const SysMonExpandedCard: React.FC<{
               style={{ width: `${battery?.hasBattery ? Math.max(4, batPct) : 100}%` }}
             />
           </div>
-          <div className="mt-1 truncate text-[9px] opacity-60">
+          <div className="mt-1 truncate text-[10px] opacity-60">
             {!battery
               ? "Rilevamento..."
               : !battery.hasBattery
@@ -331,7 +331,7 @@ export const SysMonExpandedCard: React.FC<{
           <div className="grid grid-cols-2 gap-x-4 gap-y-1.5">
             {extraDisks.map((d) => (
               <div key={d.drive} className="min-w-0">
-                <div className="flex items-center justify-between gap-1.5 text-[9px] tabular-nums">
+                <div className="flex items-center justify-between gap-1.5 text-[10px] tabular-nums">
                   <span className="truncate font-medium opacity-75">
                     {d.drive} {d.label ? `(${d.label})` : ""}
                   </span>
@@ -355,10 +355,10 @@ export const SysMonExpandedCard: React.FC<{
       {showProcs && topProcesses.length > 0 && (
         <div className="mt-2.5 border-t wdi-accent-divider pt-2">
           <div className="mb-1 flex items-center justify-between gap-2">
-            <span className="text-[8.5px] font-bold uppercase tracking-wider opacity-55">
+            <span className="text-[10px] font-bold uppercase tracking-wider opacity-55">
               Processi principali
             </span>
-            <div className="flex items-center rounded-md bg-black/5 p-0.5 text-[8px] font-bold dark:bg-white/10">
+            <div className="flex items-center rounded-md bg-black/5 p-0.5 text-[10px] font-bold dark:bg-white/10">
               <button
                 type="button"
                 onClick={() => setProcSort("cpu")}
@@ -390,7 +390,7 @@ export const SysMonExpandedCard: React.FC<{
               return (
                 <div
                   key={proc.pid}
-                  className="group flex items-center justify-between gap-2 rounded-lg px-1.5 py-0.5 text-[9.5px] transition wdi-accent-row-hover"
+                  className="group flex items-center justify-between gap-2 rounded-lg px-1.5 py-0.5 text-[10px] transition wdi-accent-row-hover"
                 >
                   <span
                     title={`${proc.name} · PID ${proc.pid} · CPU ${proc.cpuPercent.toFixed(1)}% · RAM ${proc.ramMb >= 1024 ? `${(proc.ramMb / 1024).toFixed(2)} GB` : `${Math.round(proc.ramMb)} MB`}`}
@@ -415,14 +415,14 @@ export const SysMonExpandedCard: React.FC<{
                           setConfirmPid(null);
                           onTerminateProcess?.(proc.pid);
                         }}
-                        className="rounded bg-rose-500 px-1.5 py-0.2 text-[8px] font-bold text-white hover:bg-rose-600 cursor-pointer"
+                        className="rounded bg-rose-500 px-1.5 py-0.2 text-[10px] font-bold text-white hover:bg-rose-600 cursor-pointer"
                       >
                         Chiudi
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmPid(null)}
-                        className="rounded bg-black/10 px-1 py-0.2 text-[8px] font-bold dark:bg-white/15 cursor-pointer"
+                        className="rounded bg-black/10 px-1 py-0.2 text-[10px] font-bold dark:bg-white/15 cursor-pointer"
                       >
                         ✕
                       </button>
@@ -432,7 +432,7 @@ export const SysMonExpandedCard: React.FC<{
                       type="button"
                       onClick={() => setConfirmPid(proc.pid)}
                       title={`Termina ${proc.name}`}
-                      className="shrink-0 rounded px-1 py-0.2 text-[8.5px] font-bold text-rose-600 opacity-0 transition hover:bg-rose-500/15 group-hover:opacity-85 hover:opacity-100! dark:text-rose-400 cursor-pointer"
+                      className="shrink-0 rounded px-1 py-0.2 text-[10px] font-bold text-rose-600 opacity-0 transition hover:bg-rose-500/15 group-hover:opacity-85 hover:opacity-100! dark:text-rose-400 cursor-pointer"
                     >
                       Termina
                     </button>
@@ -443,7 +443,7 @@ export const SysMonExpandedCard: React.FC<{
           </div>
 
           {killError && (
-            <div className="mt-1 text-[8.5px] text-rose-500 line-clamp-1">
+            <div className="mt-1 text-[10px] text-rose-500 line-clamp-1">
               {killError}
             </div>
           )}

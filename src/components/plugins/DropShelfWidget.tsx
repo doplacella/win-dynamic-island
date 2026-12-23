@@ -143,7 +143,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
       {/* Intestazione minimale */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className="shrink-0 text-[8.5px] font-bold uppercase tracking-wider opacity-55">
+          <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider opacity-55">
             Mensola
           </span>
           {count > 0 && (
@@ -157,7 +157,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
                 );
               }}
               title="Trascina fuori tutti i file parcheggiati verso Esplora Risorse o il Desktop"
-              className="select-none rounded wdi-accent-chip wdi-accent-chip-hover px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums cursor-grab active:cursor-grabbing"
+              className="select-none rounded wdi-accent-chip wdi-accent-chip-hover px-1.5 py-0.2 text-[10px] font-bold tabular-nums cursor-grab active:cursor-grabbing"
             >
               ⋮⋮ {count} · {shelf.totalSizeLabel}
             </button>
@@ -175,7 +175,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
                   ? "Condivisione Wi-Fi attiva · mostra o nascondi il QR"
                   : "Condividi o ricevi file dal telefono via Wi-Fi / QR"
               }
-              className={`relative flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[9px] font-bold transition cursor-pointer ${
+              className={`relative flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[10px] font-bold transition cursor-pointer ${
                 showQrView
                   ? "wdi-accent-solid shadow-2xs"
                   : lanActive
@@ -207,7 +207,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
               type="button"
               disabled={isBusy}
               onClick={onPickFiles}
-              className="rounded-lg wdi-accent-chip wdi-accent-chip-hover px-2 py-0.5 text-[9.5px] font-bold transition disabled:opacity-40 cursor-pointer"
+              className="rounded-lg wdi-accent-chip wdi-accent-chip-hover px-2 py-0.5 text-[10px] font-bold transition disabled:opacity-40 cursor-pointer"
             >
               + Aggiungi
             </button>
@@ -218,7 +218,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
               type="button"
               onClick={onClearShelf}
               title="Svuota area di appoggio"
-              className="rounded-lg px-1.5 py-0.5 text-[9.5px] font-semibold text-rose-600 opacity-80 transition hover:bg-rose-500/15 hover:opacity-100 dark:text-rose-400 cursor-pointer"
+              className="rounded-lg px-1.5 py-0.5 text-[10px] font-semibold text-rose-600 opacity-80 transition hover:bg-rose-500/15 hover:opacity-100 dark:text-rose-400 cursor-pointer"
             >
               Svuota
             </button>
@@ -228,12 +228,12 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
 
       {/* Feedback / Errori */}
       {feedbackMsg && (
-        <div className="mt-1.5 rounded-lg bg-emerald-500/15 px-2 py-1 text-[9.5px] font-semibold text-emerald-700 dark:text-emerald-300">
+        <div className="mt-1.5 rounded-lg bg-emerald-500/15 px-2 py-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
           {feedbackMsg}
         </div>
       )}
       {errorMsg && (
-        <div className="mt-1.5 rounded-lg bg-rose-500/15 px-2 py-1 text-[9.5px] text-rose-600 dark:text-rose-300">
+        <div className="mt-1.5 rounded-lg bg-rose-500/15 px-2 py-1 text-[10px] text-rose-600 dark:text-rose-300">
           {errorMsg}
         </div>
       )}
@@ -242,7 +242,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
       {showQrView && onStartLanShare ? (
         <div className="my-1.5 flex flex-1 flex-col justify-between gap-2 rounded-xl bg-black/3 p-2.5 dark:bg-white/4">
           {lanShareError && (
-            <div className="rounded-lg bg-rose-500/15 px-2 py-1 text-[9px] font-medium text-rose-600 dark:text-rose-300">
+            <div className="rounded-lg bg-rose-500/15 px-2 py-1 text-[10px] font-medium text-rose-600 dark:text-rose-300">
               {lanShareError}
             </div>
           )}
@@ -262,7 +262,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
                     <path d={qrData.path} fill="#09090b" />
                   </svg>
                 ) : (
-                  <div className="flex h-24 w-24 items-center justify-center text-[8.5px] text-zinc-500">
+                  <div className="flex h-24 w-24 items-center justify-center text-[10px] text-zinc-500">
                     QR non disp.
                   </div>
                 )}
@@ -270,11 +270,11 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
 
               <div className="flex min-w-0 flex-1 flex-col justify-between gap-1.5">
                 <div className="flex items-center justify-between gap-1">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/18 px-1.5 py-0.5 text-[8px] font-bold text-emerald-700 dark:text-emerald-300">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/18 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
                     <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
                     Wi-Fi attiva
                   </span>
-                  <span className="text-[9px] font-bold tabular-nums opacity-75">
+                  <span className="text-[10px] font-bold tabular-nums opacity-75">
                     {formatCountdown(lanShareRemainingSec)}
                   </span>
                 </div>
@@ -282,20 +282,20 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
                 <div className="flex items-center gap-1 rounded-lg bg-black/5 px-1.5 py-1 dark:bg-white/8">
                   <span
                     title={lanShareStatus.url}
-                    className="min-w-0 flex-1 truncate font-mono text-[8px]"
+                    className="min-w-0 flex-1 truncate font-mono text-[10px]"
                   >
                     {lanShareStatus.url}
                   </span>
                   <button
                     type="button"
                     onClick={handleCopyLanUrl}
-                    className="shrink-0 rounded bg-black/8 px-1.5 py-0.5 text-[8px] font-bold hover:bg-black/15 dark:bg-white/12 dark:hover:bg-white/20 cursor-pointer"
+                    className="shrink-0 rounded bg-black/8 px-1.5 py-0.5 text-[10px] font-bold hover:bg-black/15 dark:bg-white/12 dark:hover:bg-white/20 cursor-pointer"
                   >
                     {urlCopied ? "OK" : "Copia"}
                   </button>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5 text-[8.5px] opacity-75 tabular-nums">
+                <div className="flex flex-wrap items-center gap-1.5 text-[10px] opacity-75 tabular-nums">
                   <span>{count} condivisi</span>
                   <span>·</span>
                   <span>{lanShareStatus.receivedCount} ricevuti</span>
@@ -304,7 +304,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
                 </div>
 
                 {lanShareStatus.lastEvent && (
-                  <div className="truncate text-[8px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  <div className="truncate text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
                     {lanShareStatus.lastEvent}
                   </div>
                 )}
@@ -313,7 +313,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
                   type="button"
                   disabled={lanShareBusy}
                   onClick={() => onStopLanShare?.()}
-                  className="w-full rounded-lg bg-rose-500/15 py-1 text-[9.5px] font-bold text-rose-600 transition hover:bg-rose-500/25 disabled:opacity-45 dark:text-rose-300 cursor-pointer"
+                  className="w-full rounded-lg bg-rose-500/15 py-1 text-[10px] font-bold text-rose-600 transition hover:bg-rose-500/25 disabled:opacity-45 dark:text-rose-300 cursor-pointer"
                 >
                   {lanShareBusy ? "Chiusura..." : "Termina sessione"}
                 </button>
@@ -321,10 +321,10 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
             </div>
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 py-1 text-center">
-              <div className="text-[10.5px] font-bold">
+              <div className="text-[11px] font-bold">
                 Scambio file Telefono ↔ PC
               </div>
-              <div className="max-w-60 text-[8.5px] leading-snug opacity-70">
+              <div className="max-w-60 text-[10px] leading-snug opacity-70">
                 Apre un link locale temporaneo con QR sulla tua rete Wi-Fi per inviare file alla mensola o scaricarli sul telefono.
               </div>
               <div className="flex items-center gap-1">
@@ -333,7 +333,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
                     key={m}
                     type="button"
                     onClick={() => setDurationMins(m)}
-                    className={`rounded-md px-2 py-0.5 text-[8.5px] font-bold transition cursor-pointer ${
+                    className={`rounded-md px-2 py-0.5 text-[10px] font-bold transition cursor-pointer ${
                       durationMins === m
                         ? "wdi-accent-solid shadow-2xs"
                         : "bg-black/6 opacity-75 hover:opacity-100 dark:bg-white/10"
@@ -347,11 +347,11 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
                 type="button"
                 disabled={lanShareBusy}
                 onClick={() => onStartLanShare(durationMins)}
-                className="wdi-accent-solid mt-0.5 rounded-xl px-3.5 py-1.5 text-[9.5px] font-bold shadow-xs transition disabled:opacity-45 cursor-pointer"
+                className="wdi-accent-solid mt-0.5 rounded-xl px-3.5 py-1.5 text-[10px] font-bold shadow-xs transition disabled:opacity-45 cursor-pointer"
               >
                 {lanShareBusy ? "Avvio server..." : "Avvia & genera QR"}
               </button>
-              <div className="text-[7.5px] opacity-55">
+              <div className="text-[10px] opacity-55">
                 Solo LAN · scadenza automatica · senza cloud
               </div>
             </div>
@@ -379,12 +379,12 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
               d="M12 16V4m0 0l-4 4m4-4l4 4M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1"
             />
           </svg>
-          <div className="mt-1 text-[10.5px] font-bold">
+          <div className="mt-1 text-[11px] font-bold">
             {isDragOverBar
               ? "Rilascia qui per parcheggiare i file!"
               : "Trascina qui file o cartelle da qualsiasi finestra"}
           </div>
-          <div className="mt-0.5 text-[9px] opacity-65">
+          <div className="mt-0.5 text-[10px] opacity-65">
             Raccogli file da cartelle diverse, copiali insieme (Ctrl+V) o comprimili in .zip
           </div>
         </div>
@@ -415,15 +415,15 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
                 >
                   <div className="flex items-center gap-1.5 min-w-0 flex-1">
                     <span
-                      className={`shrink-0 rounded px-1 py-0.2 text-[7.5px] font-bold ${badge.color}`}
+                      className={`shrink-0 rounded px-1 py-0.2 text-[10px] font-bold ${badge.color}`}
                     >
                       {badge.label}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[10.5px] font-semibold leading-tight wdi-group-hover-accent-text">
+                      <div className="truncate text-[11px] font-semibold leading-tight wdi-group-hover-accent-text">
                         {item.name}
                       </div>
-                      <div className="truncate text-[8.5px] opacity-60">
+                      <div className="truncate text-[10px] opacity-60">
                         {item.folderName} · {item.sizeLabel}
                       </div>
                     </div>
@@ -437,7 +437,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
                         onCopyFilesToClipboard([item.filePath]);
                       }}
                       title="Copia questo file negli appunti (Ctrl+V)"
-                      className="rounded p-1 text-[8.5px] font-semibold opacity-0 transition hover:bg-black/10 group-hover:opacity-80 hover:opacity-100! dark:hover:bg-white/15 cursor-pointer"
+                      className="rounded p-1 text-[10px] font-semibold opacity-0 transition hover:bg-black/10 group-hover:opacity-80 hover:opacity-100! dark:hover:bg-white/15 cursor-pointer"
                     >
                       Copia
                     </button>
@@ -487,7 +487,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
               type="button"
               onClick={() => onCopyFilesToClipboard(null)}
               title="Copia tutti i file negli appunti di Windows per incollarli con Ctrl+V in Gmail, WhatsApp o cartelle"
-              className="wdi-accent-solid flex min-w-0 flex-1 items-center justify-center truncate rounded-xl px-2 py-1.5 text-[9.5px] font-bold shadow-xs transition cursor-pointer"
+              className="wdi-accent-solid flex min-w-0 flex-1 items-center justify-center truncate rounded-xl px-2 py-1.5 text-[10px] font-bold shadow-xs transition cursor-pointer"
             >
               <span>Copia ({count})</span>
             </button>
@@ -497,7 +497,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
               disabled={isBusy}
               onClick={onCreateZipArchive}
               title="Crea un archivio .zip sul Desktop con tutti i file della mensola"
-              className="wdi-accent-chip wdi-accent-chip-hover shrink-0 rounded-xl px-2 py-1.5 text-[9.5px] font-bold transition disabled:opacity-40 cursor-pointer"
+              className="wdi-accent-chip wdi-accent-chip-hover shrink-0 rounded-xl px-2 py-1.5 text-[10px] font-bold transition disabled:opacity-40 cursor-pointer"
             >
               <span>{isBusy ? "ZIP..." : ".zip"}</span>
             </button>
@@ -511,7 +511,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
                   )
                 }
                 title="Invia i file della mensola al pannello Strumenti File"
-                className="wdi-accent-chip wdi-accent-chip-hover shrink-0 rounded-xl px-2 py-1.5 text-[9.5px] font-bold transition cursor-pointer"
+                className="wdi-accent-chip wdi-accent-chip-hover shrink-0 rounded-xl px-2 py-1.5 text-[10px] font-bold transition cursor-pointer"
               >
                 <span>Strumenti →</span>
               </button>

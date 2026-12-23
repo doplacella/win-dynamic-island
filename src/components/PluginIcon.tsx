@@ -33,6 +33,8 @@ interface PluginIconProps {
   cameraInUse?: boolean;
   micMuted?: boolean;
   weatherIconStyle?: WeatherIconStyle;
+  radioIsPlaying?: boolean;
+  radioIsBuffering?: boolean;
 }
 
 const MONO_BASE = "text-zinc-900 dark:text-white";
@@ -58,6 +60,8 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
   cameraInUse = false,
   micMuted = false,
   weatherIconStyle = "classic",
+  radioIsPlaying = false,
+  radioIsBuffering = false,
 }) => {
 
   switch (id) {
@@ -69,7 +73,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -101,7 +105,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -122,7 +126,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -139,16 +143,18 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
     }
 
     case "media": {
-      const playing = Boolean(media?.isPlaying);
+      const mediaPlaying = Boolean(media?.isPlaying);
+      const radioLive = Boolean(radioIsPlaying);
+      const radioWait = Boolean(radioIsBuffering);
       const colorClass =
-        playing || isHighlighted
+        mediaPlaying || radioLive || radioWait || isHighlighted
           ? "wdi-accent-icon"
           : `${MONO_BASE} wdi-group-hover-accent`;
 
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -160,9 +166,22 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
               d="M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm12-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"
             />
           </svg>
-          {playing && (
-            <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-emerald-400 ring-1 ring-emerald-500/40" />
-          )}
+          {radioLive ? (
+            <span
+              aria-hidden="true"
+              className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-rose-500 ring-1 ring-rose-500/40"
+            />
+          ) : radioWait ? (
+            <span
+              aria-hidden="true"
+              className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400 ring-1 ring-amber-500/40"
+            />
+          ) : mediaPlaying ? (
+            <span
+              aria-hidden="true"
+              className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-emerald-400 ring-1 ring-emerald-500/40"
+            />
+          ) : null}
         </div>
       );
     }
@@ -180,7 +199,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
         <div className="relative flex items-center justify-center">
           {muted ? (
             <svg
-              className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+              className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
               fill="none"
               stroke="currentColor"
               strokeWidth="1.75"
@@ -194,7 +213,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             </svg>
           ) : low ? (
             <svg
-              className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+              className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
               fill="none"
               stroke="currentColor"
               strokeWidth="1.75"
@@ -208,7 +227,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             </svg>
           ) : (
             <svg
-              className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+              className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
               fill="none"
               stroke="currentColor"
               strokeWidth="1.75"
@@ -238,7 +257,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -284,7 +303,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -308,7 +327,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -331,7 +350,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -355,7 +374,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -385,7 +404,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -425,7 +444,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -461,13 +480,17 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       const cond = weather?.condition ?? "partly-cloudy";
       const isDay = weather?.isDay ?? true;
 
-      if (weatherIconStyle === "meteocons") {
+      if (
+        weatherIconStyle === "meteocons" ||
+        weatherIconStyle === "filled" ||
+        weatherIconStyle === "duotone"
+      ) {
         return (
           <WeatherConditionGraphic
             condition={cond}
             isDay={isDay}
-            style="meteocons"
-            className="wdi-no-stroke-scale h-4.5 w-4.5 transition-transform duration-200 group-hover:scale-105"
+            style={weatherIconStyle}
+            className="wdi-no-stroke-scale h-5 w-5"
           />
         );
       }
@@ -480,9 +503,11 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
         <WeatherConditionGraphic
           condition={cond}
           isDay={isDay}
-          style="classic"
+          style={weatherIconStyle === "minimal" ? "minimal" : "classic"}
           monoInherit
-          className={`h-4 w-4 transition-colors duration-200 ${classicColorClass}`}
+          className={`${
+            weatherIconStyle === "minimal" ? "wdi-no-stroke-scale " : ""
+          }h-5 w-5 transition-colors duration-200 ${classicColorClass}`}
         />
       );
     }
@@ -498,7 +523,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
@@ -542,7 +567,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       return (
         <div className="relative flex items-center justify-center">
           <svg
-            className={`h-4 w-4 transition-colors duration-200 ${colorClass}`}
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"

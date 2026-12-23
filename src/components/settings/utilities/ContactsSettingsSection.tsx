@@ -7,7 +7,6 @@ export const ContactsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }>
   const {
     activeSection,
     selectedPluginObj,
-    togglePlugin,
     google,
     googleContacts,
     isRefreshingContacts,
@@ -28,7 +27,7 @@ export const ContactsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }>
   if (activeSection !== "whatsapp" || !selectedPluginObj) return null;
 
   return (
-    <div className="mx-auto max-w-xl space-y-5">
+    <div className="w-full space-y-5">
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-lg font-bold">Contatti</h1>
@@ -36,14 +35,6 @@ export const ContactsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }>
             Griglia preferiti da Google Contacts con ricerca e riordino tramite trascinamento a sinistra, e notifiche WhatsApp a destra.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => togglePlugin("whatsapp")}
-          className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
-        >
-          <span>Mostra icona</span>
-          <ToggleSwitch checked={selectedPluginObj.enabled} />
-        </button>
       </div>
 
       {/* Card Google Contacts (sezione sinistra) */}

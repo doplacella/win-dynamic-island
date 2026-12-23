@@ -7,7 +7,6 @@ export const QuickActionsSettingsSection: React.FC<{ ctx: SettingsSectionsContex
   const {
     activeSection,
     selectedPluginObj,
-    togglePlugin,
     quickActions,
     quickActionsPrefs,
     updateQuickActionsPrefs,
@@ -23,7 +22,7 @@ export const QuickActionsSettingsSection: React.FC<{ ctx: SettingsSectionsContex
   if (activeSection !== "quickactions" || !selectedPluginObj) return null;
 
   return (
-    <div className="mx-auto max-w-xl space-y-5">
+    <div className="w-full space-y-5">
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-lg font-bold">Azioni Rapide & Connettività</h1>
@@ -31,14 +30,6 @@ export const QuickActionsSettingsSection: React.FC<{ ctx: SettingsSectionsContex
             Controlla Bluetooth, Wi-Fi, Modalità Aereo, spegnimento display, blocco PC, sospensione, riavvio, Terminale e svuotamento del Cestino.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => togglePlugin("quickactions")}
-          className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
-        >
-          <span>Mostra icona</span>
-          <ToggleSwitch checked={selectedPluginObj.enabled} />
-        </button>
       </div>
 
       <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">

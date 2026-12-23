@@ -65,7 +65,10 @@ export type MotionPreset =
   | "bouncy"
   | "smooth"
   | "snappy"
-  | "gentle";
+  | "gentle"
+  | "crisp"
+  | "silk"
+  | "pop";
 
 export interface HotkeyBindings {
   spotlight: string;
@@ -97,7 +100,7 @@ export interface LiveActivityPreferences {
   autoCloseSeconds: number;
 }
 
-export type WeatherIconStyle = "classic" | "meteocons";
+export type WeatherIconStyle = "classic" | "meteocons" | "filled" | "duotone" | "minimal";
 export type SettingsVibrancyMode = "mica" | "acrylic" | "solid";
 
 export interface AppearancePreferences {

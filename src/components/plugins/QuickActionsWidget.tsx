@@ -88,7 +88,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
             </div>
             <div className="mt-1.5">
               <div className="text-[10px] font-bold leading-tight">Bluetooth</div>
-              <div className="text-[8.5px] opacity-65">
+              <div className="text-[10px] opacity-65">
                 {!quickActions.bluetoothAvailable
                   ? "Non presente"
                   : quickActions.bluetoothEnabled
@@ -131,7 +131,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
             </div>
             <div className="mt-1.5">
               <div className="text-[10px] font-bold leading-tight">Wi-Fi</div>
-              <div className="text-[8.5px] opacity-65">
+              <div className="text-[10px] opacity-65">
                 {!quickActions.wifiAvailable
                   ? "Non presente"
                   : quickActions.wifiEnabled
@@ -186,7 +186,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
             </div>
             <div className="mt-1.5">
               <div className="text-[10px] font-bold leading-tight">Aereo</div>
-              <div className="truncate text-[8.5px] opacity-65">
+              <div className="truncate text-[10px] opacity-65">
                 {quickActions.airplaneModeActive
                   ? quickActions.airplaneRestoreHint
                     ? quickActions.airplaneRestoreHint.replace("Ripristina: ", "Off · ")
@@ -215,7 +215,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
             </svg>
             <div className="mt-1.5">
               <div className="text-[10px] font-bold leading-tight">Spegni Display</div>
-              <div className="text-[8.5px] opacity-65">Standby monitor</div>
+              <div className="text-[10px] opacity-65">Standby monitor</div>
             </div>
           </button>
         )}
@@ -242,7 +242,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
             </svg>
             <div className="mt-1.5">
               <div className="text-[10px] font-bold leading-tight">Blocca PC</div>
-              <div className="text-[8.5px] opacity-65">Win + L</div>
+              <div className="text-[10px] opacity-65">Win + L</div>
             </div>
           </button>
         )}
@@ -269,7 +269,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
             </svg>
             <div className="mt-1.5">
               <div className="text-[10px] font-bold leading-tight">Svuota Cestino</div>
-              <div className="text-[8.5px] tabular-nums opacity-65">
+              <div className="text-[10px] tabular-nums opacity-65">
                 {quickActions.recycleBinItems === 0
                   ? "Vuoto"
                   : `${quickActions.recycleBinItems} elem · ${quickActions.recycleBinSizeMb.toFixed(0)} MB`}
@@ -299,7 +299,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
             </svg>
             <div className="mt-1.5">
               <div className="text-[10px] font-bold leading-tight">Sospendi</div>
-              <div className="text-[8.5px] opacity-65">Ibernazione / Sleep</div>
+              <div className="text-[10px] opacity-65">Ibernazione / Sleep</div>
             </div>
           </button>
         )}
@@ -325,7 +325,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
             </svg>
             <div className="mt-1.5">
               <div className="text-[10px] font-bold leading-tight">Riavvia</div>
-              <div className="text-[8.5px] opacity-65">Riavvio Windows</div>
+              <div className="text-[10px] opacity-65">Riavvio Windows</div>
             </div>
           </button>
         )}
@@ -353,7 +353,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
             </svg>
             <div className="mt-1.5">
               <div className="text-[10px] font-bold leading-tight">Terminale</div>
-              <div className="text-[8.5px] opacity-65">Windows Terminal</div>
+              <div className="text-[10px] opacity-65">Windows Terminal</div>
             </div>
           </button>
         )}
@@ -379,7 +379,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
             </svg>
             <div className="mt-1.5">
               <div className="text-[10px] font-bold leading-tight">Audio PC</div>
-              <div className="text-[8.5px] opacity-65">Impostazioni suono</div>
+              <div className="text-[10px] opacity-65">Impostazioni suono</div>
             </div>
           </button>
         )}
@@ -405,7 +405,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
             </svg>
             <div className="mt-1.5">
               <div className="text-[10px] font-bold leading-tight">Non disturbare</div>
-              <div className="text-[8.5px] opacity-65">Apri Focus ↗</div>
+              <div className="text-[10px] opacity-65">Apri Focus ↗</div>
             </div>
           </button>
         )}
@@ -448,7 +448,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
       )}
 
       {actionError && (
-        <div className="mt-1 text-[9px] text-rose-500 line-clamp-1">
+        <div className="mt-1 text-[10px] text-rose-500 line-clamp-1">
           {actionError}
         </div>
       )}

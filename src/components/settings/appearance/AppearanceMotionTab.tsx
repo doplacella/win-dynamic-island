@@ -58,7 +58,7 @@ export const AppearanceMotionTab: React.FC<AppearanceMotionTabProps> = ({
         }`}
       >
         <div className="text-xs font-semibold">Tipologia di Motion</div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {MOTION_PRESETS.map((preset) => {
             const isSelected = appearance.motionPreset === preset.id;
             return (

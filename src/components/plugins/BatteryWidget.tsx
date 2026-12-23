@@ -54,7 +54,7 @@ export const BatteryExpandedCard: React.FC<BatteryExpandedCardProps> = ({
     >
       {battery?.batterySaverActive && (
         <div className="flex items-center justify-end">
-          <span className="rounded bg-amber-500/20 px-1.5 py-0.2 text-[8.5px] font-bold text-amber-700 dark:text-amber-300">
+          <span className="rounded bg-amber-500/20 px-1.5 py-0.2 text-[10px] font-bold text-amber-700 dark:text-amber-300">
             Risparmio attivo
           </span>
         </div>
@@ -79,7 +79,7 @@ export const BatteryExpandedCard: React.FC<BatteryExpandedCardProps> = ({
           </div>
           {battery?.remainingMinutes !== null &&
             battery?.remainingMinutes !== undefined && (
-              <div className="mt-0.5 text-[9.5px] opacity-65">
+              <div className="mt-0.5 text-[10px] opacity-65">
                 {formatRemaining(battery.remainingMinutes)}
               </div>
             )}
@@ -111,7 +111,7 @@ export const BatteryExpandedCard: React.FC<BatteryExpandedCardProps> = ({
         title="Scorri la rotellina per regolare la luminosità dello schermo"
         className="mt-2.5 border-t wdi-accent-divider pt-2"
       >
-        <div className="flex items-center justify-between text-[9.5px]">
+        <div className="flex items-center justify-between text-[10px]">
           <div className="flex items-center gap-1 font-semibold">
             <svg
               className="h-3.5 w-3.5 wdi-accent-icon"
@@ -146,7 +146,7 @@ export const BatteryExpandedCard: React.FC<BatteryExpandedCardProps> = ({
           />
         </div>
 
-        <div className="mt-1.5 flex items-center justify-between gap-1 text-[8.5px] font-semibold">
+        <div className="mt-1.5 flex items-center justify-between gap-1 text-[10px] font-semibold">
           {[25, 50, 75, 100].map((val) => (
             <button
               key={val}
@@ -164,14 +164,14 @@ export const BatteryExpandedCard: React.FC<BatteryExpandedCardProps> = ({
         </div>
 
         {brightnessError && (
-          <div className="mt-1 text-[8.5px] text-rose-500 line-clamp-1">
+          <div className="mt-1 text-[10px] text-rose-500 line-clamp-1">
             {brightnessError}
           </div>
         )}
       </div>
 
       <div className="mt-2">
-        <div className="grid grid-cols-3 gap-1 rounded-xl bg-black/5 p-0.5 text-[9.5px] font-semibold dark:bg-white/10">
+        <div className="grid grid-cols-3 gap-1 rounded-xl bg-black/5 p-0.5 text-[10px] font-semibold dark:bg-white/10">
           {(
             [
               { id: "power-saver", label: "Risparmio" },
@@ -199,14 +199,14 @@ export const BatteryExpandedCard: React.FC<BatteryExpandedCardProps> = ({
       </div>
 
       {profileError && (
-        <div className="mt-1 text-[9px] text-rose-500 line-clamp-1">
+        <div className="mt-1 text-[10px] text-rose-500 line-clamp-1">
           {profileError}
         </div>
       )}
 
       {/* Periferiche Bluetooth con livello batteria riportato da Windows PnP */}
       <div className="mt-2.5 border-t wdi-accent-divider pt-2">
-        <div className="mb-1.5 flex items-center justify-between gap-2 text-[9px]">
+        <div className="mb-1.5 flex items-center justify-between gap-2 text-[10px]">
           <div className="flex items-center gap-1 font-bold uppercase tracking-wider opacity-65">
             <svg className="h-3 w-3 wdi-accent-icon" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="m6.5 6.5 11 11L12 22V2l5.5 4.5-11 11" />
@@ -234,7 +234,7 @@ export const BatteryExpandedCard: React.FC<BatteryExpandedCardProps> = ({
         </div>
 
         {btDevices.length === 0 ? (
-          <div className="text-[9px] opacity-55">
+          <div className="text-[10px] opacity-55">
             {isRefreshingBt
               ? "Ricerca dispositivi Bluetooth..."
               : "Nessun dispositivo Bluetooth con batteria rilevata."}
@@ -249,7 +249,7 @@ export const BatteryExpandedCard: React.FC<BatteryExpandedCardProps> = ({
                   ? "bg-amber-500"
                   : "bg-emerald-500";
               return (
-                <div key={dev.id} className="flex items-center gap-2 text-[9.5px]">
+                <div key={dev.id} className="flex items-center gap-2 text-[10px]">
                   <span className="min-w-0 flex-1 truncate font-medium" title={dev.name}>
                     {dev.name}
                   </span>

@@ -283,6 +283,331 @@ export const WeatherConditionGraphic: React.FC<
     }
   }
 
+  // Stile Pieni / Flat: sagome piene colorate senza contorni
+  if (style === "filled") {
+    switch (condition) {
+      case "clear":
+        return isDay ? (
+          <svg className={className} viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="5" fill="#f59e0b" />
+            <g stroke="#fbbf24" strokeWidth="2.2" strokeLinecap="round">
+              <path d="M12 2.2v2.1M12 19.7v2.1M4.3 4.3l1.5 1.5M18.2 18.2l1.5 1.5M2.2 12h2.1M19.7 12h2.1M4.3 19.7l1.5-1.5M18.2 5.8l1.5-1.5" />
+            </g>
+          </svg>
+        ) : (
+          <svg className={className} viewBox="0 0 24 24" fill="none">
+            <path
+              fill="#6366f1"
+              d="M20.4 13.8A8.5 8.5 0 1 1 10.2 3.6a6.8 6.8 0 0 0 10.2 10.2z"
+            />
+            <circle cx="17.5" cy="6.2" r="1.1" fill="#fcd34d" />
+          </svg>
+        );
+      case "partly-cloudy":
+        return isDay ? (
+          <svg className={className} viewBox="0 0 24 24" fill="none">
+            <circle cx="9.2" cy="9.2" r="4.2" fill="#f59e0b" />
+            <path
+              fill="#cbd5e1"
+              d="M17.8 19.2H8.4a4.1 4.1 0 0 1-.4-8.18 5.2 5.2 0 0 1 10 1.4 3.45 3.45 0 0 1-.2 6.78z"
+            />
+          </svg>
+        ) : (
+          <svg className={className} viewBox="0 0 24 24" fill="none">
+            <path
+              fill="#818cf8"
+              d="M14.5 9.8a4.2 4.2 0 1 1-4.9-4.9 3.4 3.4 0 0 0 4.9 4.9z"
+            />
+            <path
+              fill="#94a3b8"
+              d="M17.8 19.2H8.4a4.1 4.1 0 0 1-.4-8.18 5.2 5.2 0 0 1 10 1.4 3.45 3.45 0 0 1-.2 6.78z"
+            />
+          </svg>
+        );
+      case "rain":
+        return (
+          <svg className={className} viewBox="0 0 24 24" fill="none">
+            <path
+              fill="#94a3b8"
+              d="M17.8 15.2H7.4a3.9 3.9 0 0 1-.4-7.78 5 5 0 0 1 9.65 1.3A3.3 3.3 0 0 1 17.8 15.2z"
+            />
+            <path
+              stroke="#0ea5e9"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              d="M8.5 18l-1 2.8M12.5 18l-1 2.8M16.5 18l-1 2.8"
+            />
+          </svg>
+        );
+      case "storm":
+        return (
+          <svg className={className} viewBox="0 0 24 24" fill="none">
+            <path
+              fill="#64748b"
+              d="M17.8 14.8H7.4a3.9 3.9 0 0 1-.4-7.78 5 5 0 0 1 9.65 1.3A3.3 3.3 0 0 1 17.8 14.8z"
+            />
+            <path
+              fill="#facc15"
+              d="M13.2 13.8l-3.4 4.7h2.7l-1 3.7 4.1-5.2h-2.8l1.2-3.2z"
+            />
+          </svg>
+        );
+      case "snow":
+        return (
+          <svg className={className} viewBox="0 0 24 24" fill="none">
+            <path
+              fill="#94a3b8"
+              d="M17.8 15.2H7.4a3.9 3.9 0 0 1-.4-7.78 5 5 0 0 1 9.65 1.3A3.3 3.3 0 0 1 17.8 15.2z"
+            />
+            <circle cx="8.2" cy="18.8" r="1.4" fill="#38bdf8" />
+            <circle cx="12.2" cy="20.2" r="1.4" fill="#7dd3fc" />
+            <circle cx="16.2" cy="18.8" r="1.4" fill="#38bdf8" />
+          </svg>
+        );
+      case "fog":
+        return (
+          <svg className={className} viewBox="0 0 24 24" fill="none">
+            <path
+              fill="#cbd5e1"
+              d="M17.8 14.2H7.4a3.8 3.8 0 0 1-.4-7.58 4.9 4.9 0 0 1 9.5 1.25A3.2 3.2 0 0 1 17.8 14.2z"
+            />
+            <path
+              stroke="#94a3b8"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              d="M5 17.3h14M7.5 20.5h9"
+            />
+          </svg>
+        );
+      case "cloudy":
+      default:
+        return (
+          <svg className={className} viewBox="0 0 24 24" fill="none">
+            <path
+              fill="#94a3b8"
+              d="M18.4 16.5H10a3.3 3.3 0 0 1-.3-6.58 4.2 4.2 0 0 1 8.1 1.05 2.8 2.8 0 0 1 .6 5.53z"
+            />
+            <path
+              fill="#cbd5e1"
+              d="M16.8 19H7a3.9 3.9 0 0 1-.4-7.78 4.9 4.9 0 0 1 9.45 1.25A3.3 3.3 0 0 1 16.8 19z"
+            />
+          </svg>
+        );
+    }
+  }
+
+  // Stile Bicolore / Vetro: riempimenti traslucidi stratificati + contorni netti
+  if (style === "duotone") {
+    switch (condition) {
+      case "clear":
+        return isDay ? (
+          <svg className={className} viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="4.6" fill="#f59e0b" fillOpacity="0.28" stroke="#f59e0b" strokeWidth="1.9" />
+            <g stroke="#fbbf24" strokeWidth="1.9" strokeLinecap="round">
+              <path d="M12 2.4v2M12 19.6v2M4.5 4.5l1.4 1.4M18.1 18.1l1.4 1.4M2.4 12h2M19.6 12h2M4.5 19.5l1.4-1.4M18.1 5.9l1.4-1.4" />
+            </g>
+          </svg>
+        ) : (
+          <svg className={className} viewBox="0 0 24 24" fill="none">
+            <path
+              fill="#818cf8"
+              fillOpacity="0.28"
+              stroke="#6366f1"
+              strokeWidth="1.9"
+              strokeLinejoin="round"
+              d="M20.2 13.7A8.3 8.3 0 1 1 10.3 3.8a6.6 6.6 0 0 0 9.9 9.9z"
+            />
+            <circle cx="17.8" cy="6.2" r="0.9" fill="#f59e0b" />
+          </svg>
+        );
+      case "partly-cloudy":
+        return isDay ? (
+          <svg className={className} viewBox="0 0 24 24" fill="none">
+            <circle cx="9" cy="9" r="3.9" fill="#f59e0b" fillOpacity="0.30" stroke="#f59e0b" strokeWidth="1.8" />
+            <path
+              fill="#94a3b8"
+              fillOpacity="0.26"
+              stroke="#64748b"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+              d="M17.6 19H8.2a3.9 3.9 0 0 1-.4-7.78 4.9 4.9 0 0 1 9.45 1.25A3.3 3.3 0 0 1 17.6 19z"
+            />
+          </svg>
+        ) : (
+          <svg className={className} viewBox="0 0 24 24" fill="none">
+            <path
+              fill="#818cf8"
+              fillOpacity="0.28"
+              stroke="#6366f1"
+              strokeWidth="1.75"
+              strokeLinejoin="round"
+              d="M14.1 9.6a4 4 0 1 1-4.6-4.6 3.2 3.2 0 0 0 4.6 4.6z"
+            />
+            <path
+              fill="#94a3b8"
+              fillOpacity="0.26"
+              stroke="#64748b"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+              d="M17.6 19H8.2a3.9 3.9 0 0 1-.4-7.78 4.9 4.9 0 0 1 9.45 1.25A3.3 3.3 0 0 1 17.6 19z"
+            />
+          </svg>
+        );
+      case "rain":
+        return (
+          <svg className={className} viewBox="0 0 24 24" fill="none">
+            <path
+              fill="#38bdf8"
+              fillOpacity="0.20"
+              stroke="#64748b"
+              strokeWidth="1.85"
+              strokeLinejoin="round"
+              d="M17.6 15.2H7.4a3.8 3.8 0 0 1-.4-7.58 4.9 4.9 0 0 1 9.5 1.25A3.2 3.2 0 0 1 17.6 15.2z"
+            />
+            <path
+              stroke="#0ea5e9"
+              strokeWidth="1.95"
+              strokeLinecap="round"
+              d="M8.5 17.8l-1 2.8M12.5 17.8l-1 2.8M16.5 17.8l-1 2.8"
+            />
+          </svg>
+        );
+      case "storm":
+        return (
+          <svg className={className} viewBox="0 0 24 24" fill="none">
+            <path
+              fill="#64748b"
+              fillOpacity="0.28"
+              stroke="#475569"
+              strokeWidth="1.85"
+              strokeLinejoin="round"
+              d="M17.6 14.8H7.4a3.8 3.8 0 0 1-.4-7.58 4.9 4.9 0 0 1 9.5 1.25A3.2 3.2 0 0 1 17.6 14.8z"
+            />
+            <path
+              fill="#facc15"
+              fillOpacity="0.40"
+              stroke="#eab308"
+              strokeWidth="1.6"
+              strokeLinejoin="round"
+              d="M13 13.8l-3 4.4h2.6l-.9 3.4 3.8-4.7h-2.6l1-3.1z"
+            />
+          </svg>
+        );
+      case "snow":
+        return (
+          <svg className={className} viewBox="0 0 24 24" fill="none">
+            <path
+              fill="#7dd3fc"
+              fillOpacity="0.22"
+              stroke="#64748b"
+              strokeWidth="1.85"
+              strokeLinejoin="round"
+              d="M17.6 15H7.4a3.8 3.8 0 0 1-.4-7.58 4.9 4.9 0 0 1 9.5 1.25A3.2 3.2 0 0 1 17.6 15z"
+            />
+            <circle cx="8.5" cy="18.8" r="1.2" fill="#38bdf8" fillOpacity="0.65" stroke="#0ea5e9" strokeWidth="1" />
+            <circle cx="12.5" cy="20" r="1.2" fill="#38bdf8" fillOpacity="0.65" stroke="#0ea5e9" strokeWidth="1" />
+            <circle cx="16.5" cy="18.8" r="1.2" fill="#38bdf8" fillOpacity="0.65" stroke="#0ea5e9" strokeWidth="1" />
+          </svg>
+        );
+      case "fog":
+        return (
+          <svg className={className} viewBox="0 0 24 24" fill="none">
+            <path
+              fill="#94a3b8"
+              fillOpacity="0.24"
+              stroke="#64748b"
+              strokeWidth="1.85"
+              strokeLinejoin="round"
+              d="M17.6 14.2H7.4a3.8 3.8 0 0 1-.4-7.58 4.9 4.9 0 0 1 9.5 1.25A3.2 3.2 0 0 1 17.6 14.2z"
+            />
+            <path
+              stroke="#94a3b8"
+              strokeWidth="1.95"
+              strokeLinecap="round"
+              d="M5 17.4h14M7.8 20.5h8.4"
+            />
+          </svg>
+        );
+      case "cloudy":
+      default:
+        return (
+          <svg className={className} viewBox="0 0 24 24" fill="none">
+            <path
+              fill="#94a3b8"
+              fillOpacity="0.28"
+              stroke="#64748b"
+              strokeWidth="1.85"
+              strokeLinejoin="round"
+              d="M17.5 18.8H8.2a4.3 4.3 0 0 1-.4-8.58 5.4 5.4 0 0 1 10.4 1.38A3.6 3.6 0 0 1 17.5 18.8z"
+            />
+          </svg>
+        );
+    }
+  }
+
+  // Stile Minimal Bold: geometrico monocromatico ad alto contrasto
+  if (style === "minimal") {
+    switch (condition) {
+      case "clear":
+        return isDay ? (
+          <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
+            <circle cx="12" cy="12" r="5" fill="currentColor" fillOpacity="0.16" />
+            <path strokeLinecap="round" d="M12 2.5v1.6M12 19.9v1.6M2.5 12h1.6M19.9 12h1.6" />
+          </svg>
+        ) : (
+          <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="currentColor"
+              fillOpacity="0.16"
+              d="M20 14.2A8 8 0 1 1 9.8 4a6.4 6.4 0 0 0 10.2 10.2z"
+            />
+          </svg>
+        );
+      case "rain":
+        return (
+          <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M17.5 14.5H7.5a3.8 3.8 0 0 1 0-7.6 5 5 0 0 1 9.6 1.2 3.2 3.2 0 0 1 .4 6.4z" />
+            <path strokeLinecap="round" d="M9 18l-1 2.5M15 18l-1 2.5" />
+          </svg>
+        );
+      case "storm":
+        return (
+          <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M17.5 14H7.5a3.8 3.8 0 0 1 0-7.6 5 5 0 0 1 9.6 1.2 3.2 3.2 0 0 1 .4 6.4z" />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M13 14l-2.5 4h3l-1.5 3.5" />
+          </svg>
+        );
+      case "snow":
+        return (
+          <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
+            <path strokeLinecap="round" d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4" />
+          </svg>
+        );
+      case "fog":
+        return (
+          <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
+            <path strokeLinecap="round" d="M4.5 9h15M3.5 13h17M6.5 17h11" />
+          </svg>
+        );
+      case "partly-cloudy":
+      case "cloudy":
+      default:
+        return (
+          <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="currentColor"
+              fillOpacity="0.16"
+              d="M17.5 18H7.8a4.2 4.2 0 0 1 0-8.4 5.2 5.2 0 0 1 9.9 1.4 3.5 3.5 0 0 1-.2 7z"
+            />
+          </svg>
+        );
+    }
+  }
+
   // Stile Lineare Classico
   switch (condition) {
     case "clear":

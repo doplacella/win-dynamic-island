@@ -97,11 +97,14 @@ import { useClipboard } from "../hooks/useClipboard";
 import { useNetwork } from "../hooks/useNetwork";
 import { useNotes } from "../hooks/useNotes";
 import { AboutSection } from "./AboutSection";
+import { AppBrandIcon } from "./AppBrandIcon";
+import { GuideSection } from "./GuideSection";
 import {
   GoogleBrandIcon,
   SettingsSection,
   SidebarStaticPluginIcon,
   SystemSectionId,
+  ToggleSwitch,
   WIDGET_GROUPS,
 } from "./settings/shared";
 import type { SettingsSectionsContext } from "./settings/context";
@@ -905,7 +908,8 @@ export const SettingsWindow: React.FC = () => {
     sec === "appearance" ||
     sec === "automation" ||
     sec === "system" ||
-    sec === "about";
+    sec === "about" ||
+    sec === "guide";
 
   const selectedPluginObj = !isSystemSection(activeSection)
     ? plugins.find((p) => p.id === activeSection) ?? null
@@ -1108,12 +1112,10 @@ export const SettingsWindow: React.FC = () => {
         <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
           {/* Intestazione App */}
           <div className="mb-2.5 flex items-center gap-2.5 px-2 pt-1">
-            <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-zinc-900 text-white shadow-sm dark:bg-zinc-800">
-              <span className="h-2.5 w-2.5 rounded-full bg-white" />
-            </div>
+            <AppBrandIcon className="h-8 w-8 shrink-0" />
             <div>
               <div className="text-xs font-bold leading-tight">Dynamic Island</div>
-              <div className="text-[10.5px] opacity-60">Impostazioni</div>
+              <div className="text-[11px] opacity-60">Impostazioni</div>
             </div>
           </div>
 
@@ -1193,9 +1195,9 @@ export const SettingsWindow: React.FC = () => {
             </button>
           </div>
 
-          {/* GRUPPO 1: SISTEMA & BARRA */}
+          {/* GRUPPO 1: SISTEMA */}
           <div className="px-2 pb-1 text-[10px] font-bold tracking-wider uppercase opacity-50">
-            Sistema & Barra
+            Sistema
           </div>
           <div className="space-y-0.5">
             {renderSidebarSystemItem(
@@ -1294,8 +1296,26 @@ export const SettingsWindow: React.FC = () => {
             )}
 
             {renderSidebarSystemItem(
+              "guide",
+              "Guida",
+              <svg
+                className="h-4 w-4 shrink-0 text-current"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 19.5V5.5A2.5 2.5 0 0 1 6.5 3H20v14H6.5A2.5 2.5 0 0 0 4 19.5z"
+                />
+              </svg>
+            )}
+
+            {renderSidebarSystemItem(
               "about",
-              "About & Guida",
+              "About",
               <svg
                 className="h-4 w-4 shrink-0 text-current"
                 fill="none"
@@ -1322,12 +1342,10 @@ export const SettingsWindow: React.FC = () => {
                   const isSelected = activeSection === plugin.id;
                   return (
                     <React.Fragment key={plugin.id}>
-                      <button
-                        type="button"
-                        onClick={() => handleSelectSection(plugin.id)}
-                        className={`relative flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer ${
+                      <div
+                        className={`relative flex w-full items-center gap-1 rounded-xl pr-2 transition-colors ${
                           isSelected
-                            ? "bg-white font-semibold text-zinc-950 shadow-sm ring-1 ring-black/10 dark:bg-zinc-800 dark:text-white dark:ring-white/15"
+                            ? "bg-white text-zinc-950 shadow-sm ring-1 ring-black/10 dark:bg-zinc-800 dark:text-white dark:ring-white/15"
                             : plugin.enabled
                             ? "text-zinc-600 hover:bg-black/5 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-zinc-100"
                             : "text-zinc-500/65 hover:bg-black/5 hover:text-zinc-800 dark:text-zinc-500 dark:hover:bg-white/5 dark:hover:text-zinc-200"
@@ -1336,35 +1354,46 @@ export const SettingsWindow: React.FC = () => {
                         {isSelected && (
                           <span
                             style={{ backgroundColor: "var(--wdi-accent)" }}
-                            className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full"
+                            className="pointer-events-none absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full"
                           />
                         )}
-                        <SidebarStaticPluginIcon id={plugin.id} />
-                        <span className="min-w-0 flex-1 truncate">
-                          {plugin.label}
-                        </span>
-
-                        <span className="flex shrink-0 items-center gap-1">
-                          {plugin.enabled ? (
-                            <span
-                              title="Attivo nella barra"
-                              style={{ backgroundColor: "var(--wdi-accent)" }}
-                              className="h-1.5 w-1.5 rounded-full opacity-80"
-                            />
-                          ) : (
-                            <span
-                              title="Nascosto nella barra"
-                              className="h-1.5 w-1.5 rounded-full border border-zinc-400/60"
-                            />
-                          )}
-                        </span>
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectSection(plugin.id)}
+                          className={`flex min-w-0 flex-1 items-center gap-2.5 py-1.5 pl-3 pr-1 text-left text-xs cursor-pointer ${
+                            isSelected ? "font-semibold" : "font-medium"
+                          } ${plugin.enabled ? "" : "opacity-65"}`}
+                        >
+                          <SidebarStaticPluginIcon id={plugin.id} />
+                          <span className="min-w-0 flex-1 truncate">
+                            {plugin.label}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={plugin.enabled}
+                          aria-label={`Attiva o disattiva ${plugin.label}`}
+                          title={
+                            plugin.enabled
+                              ? `Disattiva ${plugin.label}`
+                              : `Attiva ${plugin.label}`
+                          }
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            togglePlugin(plugin.id);
+                          }}
+                          className="shrink-0 rounded-full p-0.5 cursor-pointer"
+                        >
+                          <ToggleSwitch size="sm" checked={plugin.enabled} />
+                        </button>
+                      </div>
 
                       {group.title === "Multimedia & Audio" &&
                         plugin.id === "media" &&
                         renderSidebarSystemItem(
                           "radio",
-                          "Radio",
+                          "Web Radio",
                           <svg
                             className="h-4 w-4 shrink-0 text-current"
                             fill="none"
@@ -1402,23 +1431,47 @@ export const SettingsWindow: React.FC = () => {
 
       {/* AREA CONTENUTO PRINCIPALE A DESTRA */}
 
-      <main className="wdi-settings-main flex-1 overflow-y-auto p-4 md:p-6">
+      <main className="wdi-settings-main flex-1 overflow-y-auto p-4 md:p-6 lg:p-7">
         <BarSettingsSection ctx={sectionsCtx} />
         <PillsSettingsSection ctx={sectionsCtx} />
         <AppearanceSettingsSection ctx={sectionsCtx} />
         <AutomationSettingsSection ctx={sectionsCtx} />
         <SystemSettingsSection ctx={sectionsCtx} />
-        <MediaProductivitySettings ctx={sectionsCtx} />
         <RadioSettingsSection ctx={sectionsCtx} />
-        <UtilitiesSystemSettings ctx={sectionsCtx} />
+        {selectedPluginObj && !selectedPluginObj.enabled ? (
+          <div className="flex h-full min-h-60 w-full flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-300/80 bg-white/60 p-8 text-center dark:border-zinc-700/80 dark:bg-zinc-900/50">
+            <SidebarStaticPluginIcon
+              id={selectedPluginObj.id}
+              className="mb-3 h-7 w-7 opacity-45"
+            />
+            <h2 className="text-sm font-bold opacity-80">
+              {selectedPluginObj.label} disattivato
+            </h2>
+            <p className="mt-1 max-w-sm text-xs opacity-60">
+              Attiva la levetta accanto a{" "}
+              <span className="font-semibold">{selectedPluginObj.label}</span>{" "}
+              nella barra laterale per mostrare l'icona e accedere alle impostazioni.
+            </p>
+          </div>
+        ) : (
+          <>
+            <MediaProductivitySettings ctx={sectionsCtx} />
+            <UtilitiesSystemSettings ctx={sectionsCtx} />
+            <TelemetrySettingsSection ctx={sectionsCtx} />
+          </>
+        )}
+        {activeSection === "guide" && (
+          <GuideSection
+            hotkeyBindings={settings.hotkeyBindings}
+            onNavigateSection={(sec) => handleSelectSection(sec as SettingsSection)}
+          />
+        )}
         {activeSection === "about" && (
           <AboutSection
-            hotkeyBindings={settings.hotkeyBindings}
             onNavigateSection={(sec) => handleSelectSection(sec as SettingsSection)}
             onOpenExternalUrl={(url) => openUrl(url)}
           />
         )}
-        <TelemetrySettingsSection ctx={sectionsCtx} />
       </main>
 
       <GoogleAccountModal ctx={sectionsCtx} />

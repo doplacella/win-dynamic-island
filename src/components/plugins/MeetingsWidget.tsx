@@ -134,11 +134,11 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
       {/* Intestazione minimale */}
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <span className="text-[8.5px] font-bold uppercase tracking-wider opacity-55">
+          <span className="text-[10px] font-bold uppercase tracking-wider opacity-55">
             Riunioni & Privacy
           </span>
           {(meetings.micInUse || meetings.cameraInUse) && (
-            <span className="flex items-center gap-1 rounded bg-amber-500/20 px-1.5 py-0.2 text-[8px] font-bold text-amber-700 dark:text-amber-300">
+            <span className="flex items-center gap-1 rounded bg-amber-500/20 px-1.5 py-0.2 text-[10px] font-bold text-amber-700 dark:text-amber-300">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500" />
               IN CALL
             </span>
@@ -151,7 +151,7 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
             onClick={() => setMirrorOpen((v) => !v)}
             aria-pressed={mirrorOpen}
             title={mirrorOpen ? "Chiudi specchio webcam" : "Apri specchio webcam pre-call"}
-            className={`flex items-center gap-1 rounded-lg px-2 py-0.5 text-[9px] font-bold transition cursor-pointer ${
+            className={`flex items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-bold transition cursor-pointer ${
               mirrorOpen
                 ? "wdi-accent-solid shadow-2xs"
                 : "bg-black/6 opacity-80 hover:opacity-100 dark:bg-white/10"
@@ -226,7 +226,7 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
               className="block -scale-x-100 object-cover"
             />
           )}
-          <span className="pointer-events-none absolute left-2 top-1.5 rounded bg-black/55 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-white/90">
+          <span className="pointer-events-none absolute left-2 top-1.5 rounded bg-black/55 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/90">
             Specchio pre-call
             {mirrorResolution ? ` · ${mirrorResolution}` : ""}
           </span>
@@ -255,10 +255,10 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
             }`}
           />
           <div className="min-w-0 flex-1">
-            <div className="text-[9.5px] font-bold leading-tight">
+            <div className="text-[10px] font-bold leading-tight">
               {meetings.micMuted ? "Microfono Muto" : "Microfono"}
             </div>
-            <div className="truncate text-[8.5px] opacity-70" title={micLabel}>
+            <div className="truncate text-[10px] opacity-70" title={micLabel}>
               {micLabel}
             </div>
           </div>
@@ -280,10 +280,10 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
             }`}
           />
           <div className="min-w-0 flex-1">
-            <div className="text-[9.5px] font-bold leading-tight">
+            <div className="text-[10px] font-bold leading-tight">
               Fotocamera
             </div>
-            <div className="truncate text-[8.5px] opacity-70" title={camLabel}>
+            <div className="truncate text-[10px] opacity-70" title={camLabel}>
               {camLabel}
             </div>
           </div>
@@ -296,7 +296,7 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
           <button
             type="button"
             onClick={onToggleMicMute}
-            className={`flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[9.5px] font-bold transition cursor-pointer ${
+            className={`flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold transition cursor-pointer ${
               meetings.micMuted
                 ? "bg-rose-500 text-white shadow-xs hover:bg-rose-600"
                 : "wdi-accent-chip wdi-accent-chip-hover"
@@ -337,7 +337,7 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
             className="flex-1"
           />
 
-          <span className="w-7 text-right text-[9px] font-bold tabular-nums opacity-75">
+          <span className="w-7 text-right text-[10px] font-bold tabular-nums opacity-75">
             {meetings.micMuted ? "0%" : `${meetings.micVolumePercent}%`}
           </span>
         </div>
@@ -354,7 +354,7 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
         >
           <div className="min-w-0 flex-1">
             <div
-              className={`text-[8.5px] font-bold uppercase tracking-wider ${
+              className={`text-[10px] font-bold uppercase tracking-wider ${
                 upcomingMeetEvent.meetLink
                   ? "text-emerald-700 dark:text-emerald-300"
                   : "wdi-accent-text"
@@ -365,7 +365,7 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
                 ? "Tutto il giorno"
                 : upcomingMeetEvent.timeRange.split(" - ")[0]}
             </div>
-            <div className="truncate text-[10.5px] font-semibold">
+            <div className="truncate text-[11px] font-semibold">
               {upcomingMeetEvent.title}
             </div>
           </div>
@@ -375,7 +375,7 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
               onClick={() =>
                 onLaunchPlatform("meet", upcomingMeetEvent.meetLink)
               }
-              className="shrink-0 rounded-lg bg-emerald-600 px-2.5 py-1 text-[9.5px] font-bold text-white shadow-xs transition hover:bg-emerald-500 cursor-pointer"
+              className="shrink-0 rounded-lg bg-emerald-600 px-2.5 py-1 text-[10px] font-bold text-white shadow-xs transition hover:bg-emerald-500 cursor-pointer"
             >
               Partecipa
             </button>
@@ -384,7 +384,7 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
               <button
                 type="button"
                 onClick={onOpenCalendar}
-                className="shrink-0 rounded-lg wdi-accent-solid px-2.5 py-1 text-[9.5px] font-bold shadow-xs transition cursor-pointer"
+                className="shrink-0 rounded-lg wdi-accent-solid px-2.5 py-1 text-[10px] font-bold shadow-xs transition cursor-pointer"
               >
                 Apri Calendar
               </button>
@@ -401,7 +401,7 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
           onClick={() => onLaunchPlatform("zoom")}
           className="flex items-center justify-center gap-1.5 rounded-xl bg-black/4 px-2 py-2 text-[10px] font-bold transition hover:bg-black/8 dark:bg-white/5 dark:hover:bg-white/10 cursor-pointer"
         >
-          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-md bg-blue-500 text-[9px] font-extrabold text-white">
+          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-md bg-blue-500 text-[10px] font-bold text-white">
             Z
           </span>
           <span>Zoom</span>
@@ -413,7 +413,7 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
           onClick={() => onLaunchPlatform("meet")}
           className="flex items-center justify-center gap-1.5 rounded-xl bg-black/4 px-2 py-2 text-[10px] font-bold transition hover:bg-black/8 dark:bg-white/5 dark:hover:bg-white/10 cursor-pointer"
         >
-          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-md bg-emerald-500 text-[9px] font-extrabold text-white">
+          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-md bg-emerald-500 text-[10px] font-bold text-white">
             M
           </span>
           <span>Meet</span>
@@ -425,7 +425,7 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
           onClick={() => onLaunchPlatform("teams")}
           className="flex items-center justify-center gap-1.5 rounded-xl bg-black/4 px-2 py-2 text-[10px] font-bold transition hover:bg-black/8 dark:bg-white/5 dark:hover:bg-white/10 cursor-pointer"
         >
-          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-md bg-indigo-500 text-[9px] font-extrabold text-white">
+          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-md bg-indigo-500 text-[10px] font-bold text-white">
             T
           </span>
           <span>Teams</span>

@@ -82,8 +82,8 @@ export const UltraMediaPill: React.FC<{
           e.stopPropagation();
           onWakeToMedia();
         }}
-        title={`${radioName} · In diretta · Clicca per aprire Media Control`}
-        className="mx-[3px] flex h-4.5 max-w-35 shrink-0 items-center gap-1 rounded-full bg-rose-500/15 px-1.5 text-[9.5px] text-rose-700 transition hover:bg-rose-500/25 dark:text-rose-300 cursor-pointer"
+        title={`${radioName} · In diretta · Clicca per aprire Media Player`}
+        className="mx-[3px] flex h-4.5 max-w-35 shrink-0 items-center gap-1 rounded-full bg-rose-500/15 px-1.5 text-[10px] text-rose-700 transition hover:bg-rose-500/25 dark:text-rose-300 cursor-pointer"
       >
         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
         <span className="min-w-0 truncate font-semibold leading-none">
@@ -126,8 +126,8 @@ export const UltraMediaPill: React.FC<{
         e.stopPropagation();
         onWakeToMedia();
       }}
-      title={`${media.title}${media.artist ? ` · ${media.artist}` : ""} · Clicca per aprire Media Control`}
-      className="mx-[3px] flex h-4.5 max-w-32.5 shrink-0 items-center gap-1 rounded-full bg-black/6 px-1.5 text-[9.5px] transition hover:bg-black/12 dark:bg-white/9 dark:hover:bg-white/15 cursor-pointer"
+      title={`${media.title}${media.artist ? ` · ${media.artist}` : ""} · Clicca per aprire Media Player`}
+      className="mx-[3px] flex h-4.5 max-w-32.5 shrink-0 items-center gap-1 rounded-full bg-black/6 px-1.5 text-[10px] transition hover:bg-black/12 dark:bg-white/9 dark:hover:bg-white/15 cursor-pointer"
     >
       {media.thumbnail ? (
         <img
@@ -186,7 +186,7 @@ export const UltraPomodoroPill: React.FC<{
         onWakeToPomodoro();
       }}
       title="Timer Pomodoro attivo · Clicca per aprire"
-      className="mx-[3px] flex h-4.5 shrink-0 items-center gap-1 rounded-full bg-rose-500/15 px-1.5 text-[9.5px] font-bold tabular-nums text-rose-600 transition hover:bg-rose-500/25 dark:text-rose-300 cursor-pointer"
+      className="mx-[3px] flex h-4.5 shrink-0 items-center gap-1 rounded-full bg-rose-500/15 px-1.5 text-[10px] font-bold tabular-nums text-rose-600 transition hover:bg-rose-500/25 dark:text-rose-300 cursor-pointer"
     >
       <svg className="h-3 w-3 -rotate-90 shrink-0" viewBox="0 0 12 12">
         <circle
@@ -242,7 +242,7 @@ export const UltraWeatherPill: React.FC<{
         onWakeToWeather();
       }}
       title={`${weather.city}: ${weather.conditionLabel} · Clicca per aprire Meteo`}
-      className="mx-[3px] flex h-4.5 shrink-0 items-center gap-1 rounded-full bg-black/6 px-1.5 text-[9.5px] font-bold tabular-nums transition hover:bg-black/12 dark:bg-white/9 dark:hover:bg-white/15 cursor-pointer"
+      className="mx-[3px] flex h-4.5 shrink-0 items-center gap-1 rounded-full bg-black/6 px-1.5 text-[10px] font-bold tabular-nums transition hover:bg-black/12 dark:bg-white/9 dark:hover:bg-white/15 cursor-pointer"
     >
       <WeatherConditionGraphic
         condition={weather.condition}
@@ -300,7 +300,7 @@ export const UltraGooglePills: React.FC<{
             openUrl("https://mail.google.com");
           }}
           title={`${unreadCount} email non lette in Gmail · Clicca per aprire la casella`}
-          className="mx-[3px] flex h-4.5 shrink-0 items-center gap-1 rounded-full bg-black/8 px-1.5 text-[9.5px] font-bold tabular-nums text-zinc-900 transition hover:bg-black/14 dark:bg-white/12 dark:text-zinc-100 dark:hover:bg-white/18 cursor-pointer"
+          className="mx-[3px] flex h-4.5 shrink-0 items-center gap-1 rounded-full bg-black/8 px-1.5 text-[10px] font-bold tabular-nums text-zinc-900 transition hover:bg-black/14 dark:bg-white/12 dark:text-zinc-100 dark:hover:bg-white/18 cursor-pointer"
         >
           <svg
             className="h-2.5 w-2.5 shrink-0"
@@ -325,7 +325,7 @@ export const UltraGooglePills: React.FC<{
             onWakeToCalendar();
           }}
           title={`${nextEvent.title} (${nextEvent.timeRange}) · Clicca per aprire Calendar`}
-          className="wdi-accent-chip wdi-accent-chip-hover mx-[3px] flex h-4.5 max-w-35 shrink-0 items-center gap-1 rounded-full px-1.5 text-[9px] font-bold transition cursor-pointer"
+          className="wdi-accent-chip wdi-accent-chip-hover mx-[3px] flex h-4.5 max-w-35 shrink-0 items-center gap-1 rounded-full px-1.5 text-[10px] font-bold transition cursor-pointer"
         >
           <svg
             className="h-2.5 w-2.5 shrink-0"
@@ -364,7 +364,7 @@ export const UltraWhatsAppPill: React.FC<{
         onWakeToWhatsApp();
       }}
       title={`${whatsapp.unreadCount} messaggi WhatsApp non letti · Clicca per aprire`}
-      className="mx-[3px] flex h-4.5 shrink-0 items-center gap-1 rounded-full bg-emerald-500/20 px-1.5 text-[9.5px] font-bold tabular-nums text-emerald-800 transition hover:bg-emerald-500/30 dark:text-emerald-200 cursor-pointer"
+      className="mx-[3px] flex h-4.5 shrink-0 items-center gap-1 rounded-full bg-emerald-500/20 px-1.5 text-[10px] font-bold tabular-nums text-emerald-800 transition hover:bg-emerald-500/30 dark:text-emerald-200 cursor-pointer"
     >
       <svg
         className="h-2.5 w-2.5 shrink-0"
@@ -409,7 +409,7 @@ export const UltraBatteryPill: React.FC<{
         onWakeToBattery();
       }}
       title={`Batteria ${battery.percent}%${battery.isCharging ? " (In carica)" : ""} · Clicca per aprire Batteria`}
-      className={`mx-[3px] flex h-4.5 shrink-0 items-center gap-1 rounded-full px-1.5 text-[9.5px] font-bold tabular-nums transition hover:opacity-85 cursor-pointer ${toneClass}`}
+      className={`mx-[3px] flex h-4.5 shrink-0 items-center gap-1 rounded-full px-1.5 text-[10px] font-bold tabular-nums transition hover:opacity-85 cursor-pointer ${toneClass}`}
     >
       <svg
         className="h-2.5 w-3 shrink-0"

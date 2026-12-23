@@ -28,7 +28,7 @@ import {
 export const DEFAULT_PLUGINS: PluginConfig[] = [
   { id: "dashboard", label: "Dashboard", enabled: true },
   { id: "spotlight", label: "Ricerca Spotlight", enabled: true },
-  { id: "media", label: "Media Control (SMTC)", enabled: true },
+  { id: "media", label: "Media Player", enabled: true },
   { id: "volume", label: "Controlli Volume", enabled: true },
   { id: "meetings", label: "Riunioni & Privacy", enabled: true },
   { id: "calendar", label: "Google Calendar", enabled: true },

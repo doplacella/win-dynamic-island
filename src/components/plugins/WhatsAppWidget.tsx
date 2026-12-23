@@ -458,14 +458,14 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
           {/* Contenuto: non autenticato / scope mancante / griglia preferiti + ricerca */}
           {!googleAuthenticated ? (
             <div className="my-auto flex flex-col items-center justify-center rounded-xl bg-black/3 px-3 py-4 text-center dark:bg-white/4">
-              <div className="text-[10.5px] font-bold">Google Contacts</div>
-              <div className="mt-0.5 text-[9px] opacity-65">
+              <div className="text-[11px] font-bold">Google Contacts</div>
+              <div className="mt-0.5 text-[10px] opacity-65">
                 Collega l'account Google per vedere i tuoi preferiti e cercare nella rubrica.
               </div>
               <button
                 type="button"
                 onClick={hasGoogleCredentials ? onConnectGoogle : onOpenGoogleSettings}
-                className="wdi-accent-solid mt-2 rounded-lg px-2.5 py-1 text-[9.5px] font-bold shadow-2xs transition cursor-pointer"
+                className="wdi-accent-solid mt-2 rounded-lg px-2.5 py-1 text-[10px] font-bold shadow-2xs transition cursor-pointer"
               >
                 {hasGoogleCredentials ? "Collega Google" : "Configura Google"}
               </button>
@@ -475,14 +475,14 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
               <div className="text-[10px] font-bold text-amber-800 dark:text-amber-300">
                 Permesso Contatti richiesto
               </div>
-              <div className="mt-0.5 wrap-break-word text-[9px] leading-snug opacity-80">
+              <div className="mt-0.5 wrap-break-word text-[10px] leading-snug opacity-80">
                 {contacts.contactsError ||
                   "Ricollega Google e spunta la casella di lettura Contatti."}
               </div>
               <button
                 type="button"
                 onClick={onConnectGoogle}
-                className="mt-2 rounded-lg bg-amber-500 px-2.5 py-1 text-[9.5px] font-bold text-zinc-950 shadow-2xs transition hover:bg-amber-400 cursor-pointer"
+                className="mt-2 rounded-lg bg-amber-500 px-2.5 py-1 text-[10px] font-bold text-zinc-950 shadow-2xs transition hover:bg-amber-400 cursor-pointer"
               >
                 Ricollega Google
               </button>
@@ -506,7 +506,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Cerca altri contatti..."
-                  className="w-full rounded-lg border border-transparent bg-black/5 py-1 pl-6 pr-6 text-[9.5px] font-medium outline-none transition wdi-accent-border-focus dark:bg-white/8"
+                  className="w-full rounded-lg border border-transparent bg-black/5 py-1 pl-6 pr-6 text-[10px] font-medium outline-none transition wdi-accent-border-focus dark:bg-white/8"
                 />
                 {searchQuery && (
                   <button
@@ -533,7 +533,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                       key={f.id}
                       type="button"
                       onClick={() => setChannelFilter(f.id)}
-                      className={`rounded px-1.5 py-0.2 text-[8px] font-bold transition cursor-pointer ${
+                      className={`rounded px-1.5 py-0.2 text-[10px] font-bold transition cursor-pointer ${
                         channelFilter === f.id
                           ? "wdi-accent-solid"
                           : "bg-black/5 opacity-75 hover:opacity-100 dark:bg-white/10"
@@ -551,7 +551,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                         type="button"
                         title={`Recente: ${formatContactName(rc, nameFormat)}`}
                         onClick={() => setSelectedContactId(rc.resourceName)}
-                        className="wdi-accent-chip wdi-accent-chip-hover rounded-full px-1.5 py-0.2 text-[7.5px] font-bold cursor-pointer"
+                        className="wdi-accent-chip wdi-accent-chip-hover rounded-full px-1.5 py-0.2 text-[10px] font-bold cursor-pointer"
                       >
                         {compactContactLabel(rc, nameFormat).slice(0, 6)}
                       </button>
@@ -561,13 +561,13 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
               </div>
 
               {contacts.truncated && !contacts.contactsError && (
-                <div className="mt-1 rounded-md wdi-accent-soft px-1.5 py-0.5 text-[8px] font-medium wdi-accent-text">
+                <div className="mt-1 rounded-md wdi-accent-soft px-1.5 py-0.5 text-[10px] font-medium wdi-accent-text">
                   Mostrati i primi {contacts.items.length.toLocaleString("it-IT")} contatti Google.
                 </div>
               )}
 
               {contacts.contactsError && (
-                <div className="mt-1 flex items-start justify-between gap-1.5 rounded-md border border-amber-500/25 bg-amber-500/15 px-1.5 py-1 text-[8.5px] font-semibold leading-snug text-amber-900 dark:text-amber-200">
+                <div className="mt-1 flex items-start justify-between gap-1.5 rounded-md border border-amber-500/25 bg-amber-500/15 px-1.5 py-1 text-[10px] font-semibold leading-snug text-amber-900 dark:text-amber-200">
                   <span className="min-w-0 flex-1 wrap-break-word">
                     {contacts.contactsError}
                   </span>
@@ -576,7 +576,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                     disabled={isRefreshingContacts}
                     onClick={onRefreshContacts}
                     title="Riprova sincronizzazione Contatti"
-                    className="shrink-0 rounded bg-amber-500/25 px-1.5 py-0.5 text-[8px] font-bold hover:bg-amber-500/40 disabled:opacity-50 cursor-pointer"
+                    className="shrink-0 rounded bg-amber-500/25 px-1.5 py-0.5 text-[10px] font-bold hover:bg-amber-500/40 disabled:opacity-50 cursor-pointer"
                   >
                     {isRefreshingContacts ? "…" : "Riprova"}
                   </button>
@@ -587,7 +587,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
               {isSearching ? (
                 <div className="mt-1.5 max-h-36.5 flex-1 space-y-1 overflow-y-auto pr-0.5">
                   {searchResults.length === 0 ? (
-                    <div className="py-5 text-center text-[9.5px] opacity-60">
+                    <div className="py-5 text-center text-[10px] opacity-60">
                       Nessun contatto trovato
                     </div>
                   ) : (
@@ -606,13 +606,13 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                               photoUrl={c.photoUrl}
                               showPhoto={contactsPrefs.showPhotos}
                               sizeClass="h-6 w-6"
-                              textClass="text-[8.5px]"
+                              textClass="text-[10px]"
                             />
                             <div className="min-w-0 flex-1">
                               <div className="truncate text-[10px] font-bold leading-tight">
                                 {label}
                               </div>
-                              <div className="truncate text-[8.5px] opacity-60">
+                              <div className="truncate text-[10px] opacity-60">
                                 {c.phone || c.email || "Nessun recapito"}
                               </div>
                             </div>
@@ -627,7 +627,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                                   onContactAction("whatsapp", c.phone!);
                                 }}
                                 title="Apri chat WhatsApp"
-                                className="rounded px-1 py-0.5 text-[8.5px] font-bold text-emerald-600 hover:bg-emerald-500/15 dark:text-emerald-300 cursor-pointer"
+                                className="rounded px-1 py-0.5 text-[10px] font-bold text-emerald-600 hover:bg-emerald-500/15 dark:text-emerald-300 cursor-pointer"
                               >
                                 WA
                               </button>
@@ -666,7 +666,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                         : "Nessun contatto caricato"
                       : "Nessun contatto preferito"}
                   </div>
-                  <div className="mt-0.5 text-[8.5px] opacity-65">
+                  <div className="mt-0.5 text-[10px] opacity-65">
                     {contacts.items.length === 0
                       ? "Premi Aggiorna per sincronizzare i contatti da Google."
                       : `${contacts.items.length} contatti disponibili: cercali sopra e premi ☆ per fissarli qui.`}
@@ -675,7 +675,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                     <button
                       type="button"
                       onClick={onRefreshContacts}
-                      className="wdi-accent-solid mt-2 rounded-lg px-2.5 py-1 text-[9px] font-bold shadow-2xs transition cursor-pointer"
+                      className="wdi-accent-solid mt-2 rounded-lg px-2.5 py-1 text-[10px] font-bold shadow-2xs transition cursor-pointer"
                     >
                       Aggiorna
                     </button>
@@ -741,11 +741,11 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                           }
                           textClass={
                             contactsPrefs.gridColumns === 4
-                              ? "text-[9px]"
+                              ? "text-[10px]"
                               : "text-[10px]"
                           }
                         />
-                        <span className="mt-1 line-clamp-2 w-full wrap-break-word text-[8.5px] font-semibold leading-tight">
+                        <span className="mt-1 line-clamp-2 w-full wrap-break-word text-[10px] font-semibold leading-tight">
                           {tileLabel}
                         </span>
                       </div>
@@ -761,7 +761,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
         {selectedContact && (
           <div className="mt-1.5 rounded-xl bg-black/4 px-2 py-1.5 dark:bg-white/6">
             <div className="flex items-center justify-between gap-1">
-              <span className="truncate text-[9.5px] font-bold">
+              <span className="truncate text-[10px] font-bold">
                 {formatContactName(selectedContact, nameFormat)}
               </span>
               <button
@@ -779,7 +779,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                   onClick={() =>
                     onContactAction("whatsapp", selectedContact.phone!)
                   }
-                  className="flex-1 rounded-lg bg-emerald-500 px-1.5 py-0.5 text-[8.5px] font-bold text-white transition hover:bg-emerald-400 cursor-pointer"
+                  className="flex-1 rounded-lg bg-emerald-500 px-1.5 py-0.5 text-[10px] font-bold text-white transition hover:bg-emerald-400 cursor-pointer"
                 >
                   WhatsApp
                 </button>
@@ -790,7 +790,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                   onClick={() =>
                     onContactAction("mailto", selectedContact.email!)
                   }
-                  className="wdi-accent-solid flex-1 rounded-lg px-1.5 py-0.5 text-[8.5px] font-bold transition cursor-pointer"
+                  className="wdi-accent-solid flex-1 rounded-lg px-1.5 py-0.5 text-[10px] font-bold transition cursor-pointer"
                 >
                   Email
                 </button>
@@ -799,7 +799,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                 <button
                   type="button"
                   onClick={() => onContactAction("tel", selectedContact.phone!)}
-                  className="rounded-lg bg-black/6 px-1.5 py-0.5 text-[8.5px] font-bold transition hover:bg-black/12 dark:bg-white/8 dark:hover:bg-white/14 cursor-pointer"
+                  className="rounded-lg bg-black/6 px-1.5 py-0.5 text-[10px] font-bold transition hover:bg-black/12 dark:bg-white/8 dark:hover:bg-white/14 cursor-pointer"
                 >
                   Tel
                 </button>
@@ -814,7 +814,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                     window.setTimeout(() => setCopiedContactVal(null), 1400);
                   }}
                   title="Copia numero o email negli appunti"
-                  className="rounded-lg bg-black/6 px-1.5 py-0.5 text-[8.5px] font-bold transition hover:bg-black/12 dark:bg-white/8 dark:hover:bg-white/14 cursor-pointer"
+                  className="rounded-lg bg-black/6 px-1.5 py-0.5 text-[10px] font-bold transition hover:bg-black/12 dark:bg-white/8 dark:hover:bg-white/14 cursor-pointer"
                 >
                   {copiedContactVal === selectedContact.resourceName ? "OK!" : "Copia"}
                 </button>
@@ -830,11 +830,11 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
           {/* Intestazione minimale */}
           <div className="flex items-center justify-between gap-1">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-[8.5px] font-bold uppercase tracking-wider opacity-55">
+              <span className="text-[10px] font-bold uppercase tracking-wider opacity-55">
                 Messaggi
               </span>
               {whatsapp.unreadCount > 0 && (
-                <span className="shrink-0 rounded bg-emerald-500 px-1.5 py-0.2 text-[8px] font-bold tabular-nums text-white shadow-2xs">
+                <span className="shrink-0 rounded bg-emerald-500 px-1.5 py-0.2 text-[10px] font-bold tabular-nums text-white shadow-2xs">
                   {whatsapp.unreadCount}
                 </span>
               )}
@@ -846,7 +846,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                   type="button"
                   onClick={onMarkAllAsRead}
                   title="Segna tutti i messaggi come letti"
-                  className="rounded-lg px-1 py-0.5 text-[8.5px] font-semibold text-emerald-700 transition hover:bg-emerald-500/15 dark:text-emerald-300 cursor-pointer"
+                  className="rounded-lg px-1 py-0.5 text-[10px] font-semibold text-emerald-700 transition hover:bg-emerald-500/15 dark:text-emerald-300 cursor-pointer"
                 >
                   Letti
                 </button>
@@ -857,7 +857,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                   type="button"
                   onClick={onClearAll}
                   title="Svuota notifiche dalla linguetta"
-                  className="rounded-lg px-1 py-0.5 text-[8.5px] font-semibold text-rose-600 opacity-80 transition hover:bg-rose-500/15 hover:opacity-100 dark:text-rose-400 cursor-pointer"
+                  className="rounded-lg px-1 py-0.5 text-[10px] font-semibold text-rose-600 opacity-80 transition hover:bg-rose-500/15 hover:opacity-100 dark:text-rose-400 cursor-pointer"
                 >
                   Pulisci
                 </button>
@@ -890,7 +890,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                 type="button"
                 onClick={() => onOpenWhatsApp(null)}
                 title="Apri WhatsApp"
-                className="rounded-lg wdi-accent-solid px-1.5 py-0.5 text-[8.5px] font-bold shadow-xs transition cursor-pointer"
+                className="rounded-lg wdi-accent-solid px-1.5 py-0.5 text-[10px] font-bold shadow-xs transition cursor-pointer"
               >
                 Apri
               </button>
@@ -900,10 +900,10 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
           {/* Elenco notifiche WhatsApp */}
           {visibleMessages.length === 0 ? (
             <div className="my-auto flex flex-col items-center justify-center rounded-xl bg-black/3 px-3 py-4 text-center dark:bg-white/4">
-              <div className="text-[10.5px] font-semibold opacity-80">
+              <div className="text-[11px] font-semibold opacity-80">
                 Nessun messaggio WhatsApp
               </div>
-              <div className="mt-0.5 text-[9px] opacity-60">
+              <div className="mt-0.5 text-[10px] opacity-60">
                 I nuovi messaggi ricevuti da WhatsApp Desktop o Web appariranno qui in tempo reale.
               </div>
             </div>
@@ -922,7 +922,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                 >
                   <div className="flex items-start gap-1.5 min-w-0 flex-1">
                     <div
-                      className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[8.5px] font-bold ${
+                      className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
                         item.unread
                           ? "bg-emerald-500 text-white"
                           : "bg-black/10 text-zinc-700 dark:bg-white/15 dark:text-zinc-200"
@@ -937,13 +937,13 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                           {item.sender}
                         </span>
                         {item.groupName && (
-                          <span className="truncate max-w-17.5 rounded wdi-accent-chip px-1 py-0.2 text-[7.5px] font-semibold">
+                          <span className="truncate max-w-17.5 rounded wdi-accent-chip px-1 py-0.2 text-[10px] font-semibold">
                             {item.groupName}
                           </span>
                         )}
                       </div>
 
-                      <div className="mt-0.5 line-clamp-2 wrap-break-word text-[9.5px] leading-snug opacity-80">
+                      <div className="mt-0.5 line-clamp-2 wrap-break-word text-[10px] leading-snug opacity-80">
                         {whatsappPrefs.showPreview
                           ? item.message
                           : "Nuovo messaggio (anteprima nascosta)"}
@@ -953,7 +953,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
 
                   <div className="flex flex-col items-end justify-between gap-1 shrink-0">
                     <div className="flex items-center gap-1">
-                      <span className="text-[8px] tabular-nums opacity-60">
+                      <span className="text-[10px] tabular-nums opacity-60">
                         {item.timeLabel}
                       </span>
                       {item.unread && (
@@ -969,7 +969,7 @@ export const ContactsExpandedCard: React.FC<ContactsExpandedCardProps> = ({
                           onMarkAsRead(item.id);
                         }}
                         title="Segna come letto"
-                        className="rounded px-1 py-0.2 text-[8.5px] font-bold text-emerald-700 opacity-0 transition hover:bg-emerald-500/20 group-hover:opacity-100 dark:text-emerald-300 cursor-pointer"
+                        className="rounded px-1 py-0.2 text-[10px] font-bold text-emerald-700 opacity-0 transition hover:bg-emerald-500/20 group-hover:opacity-100 dark:text-emerald-300 cursor-pointer"
                       >
                         ✓
                       </button>

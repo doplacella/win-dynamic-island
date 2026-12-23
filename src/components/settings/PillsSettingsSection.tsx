@@ -114,7 +114,7 @@ export const PillsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
   );
 
   return (
-    <div className="mx-auto max-w-xl space-y-5">
+    <div className="w-full space-y-5">
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-lg font-bold">Pillole - Modalità Ultra-Compatta</h1>

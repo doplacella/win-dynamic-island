@@ -39,6 +39,24 @@ export const MOTION_PRESETS: MotionPresetMeta[] = [
     badge: "Ease",
     description: "Transizione graduale con decelerazione dolce",
   },
+  {
+    id: "crisp",
+    label: "Netta",
+    badge: "Crisp",
+    description: "Precisa e controllata senza alcun rimbalzo",
+  },
+  {
+    id: "silk",
+    label: "Setosa",
+    badge: "Silk",
+    description: "Apertura ampia e fluida con lunga decelerazione",
+  },
+  {
+    id: "pop",
+    label: "Vivace",
+    badge: "Pop",
+    description: "Scatto rapido con leggero guizzo elastico finale",
+  },
 ];
 
 export function getContainerTransition(
@@ -82,6 +100,25 @@ export function getContainerTransition(
       return {
         duration: 0.28,
         ease: [0.22, 1, 0.36, 1],
+      };
+    case "crisp":
+      return {
+        type: "spring",
+        stiffness: 520,
+        damping: 46,
+        mass: 0.7,
+      };
+    case "silk":
+      return {
+        duration: 0.44,
+        ease: [0.16, 1, 0.3, 1],
+      };
+    case "pop":
+      return {
+        type: "spring",
+        stiffness: 560,
+        damping: 20,
+        mass: 0.72,
       };
   }
 }

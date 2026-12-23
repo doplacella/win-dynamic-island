@@ -142,7 +142,7 @@ export const WeatherCompact: React.FC<{
   prefs: WeatherPreferences;
 }> = ({ weather, prefs }) => {
   if (!weather) {
-    return <span className="text-[10.5px] opacity-75">--°</span>;
+    return <span className="text-[11px] opacity-75">--°</span>;
   }
 
   return (
@@ -381,7 +381,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
     return { min, span: Math.max(1, max - min) };
   }, [dailyList]);
 
-  // Mini arco solare compatto integrato nell'hero (preserva Alba -> Tramonto senza spezzare la card)
+  // Arco solare vettoriale ad alta definizione (clipPath su vera ellisse: errore 0.00px per ogni ora)
   const sunArcGeometry = useMemo(() => {
     const daySpan = Math.max(60, sunsetMins - sunriseMins);
     const isSunAboveHorizon = nowMins >= sunriseMins && nowMins <= sunsetMins;
@@ -391,34 +391,25 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
       ? 0
       : 1;
 
-    const cx = 58;
-    const cy = 33;
-    const rx = 44;
-    const ry = 25;
+    const cx = 92;
+    const cy = 42;
+    const rx = 66;
+    const ry = 30;
     const theta = Math.PI * (1 - t);
     const sunX = cx + rx * Math.cos(theta);
     const sunY = cy - ry * Math.sin(theta);
 
-    const steps = 18;
-    const maxStep = Math.max(1, Math.round(t * steps));
-    const pathPts: string[] = [];
-    for (let s = 0; s <= maxStep; s++) {
-      const frac = (s / steps) * t;
-      const a = Math.PI * (1 - frac);
-      pathPts.push(
-        `${s === 0 ? "M" : "L"} ${(cx + rx * Math.cos(a)).toFixed(1)} ${(
-          cy -
-          ry * Math.sin(a)
-        ).toFixed(1)}`
-      );
-    }
-
     return {
       isSunAboveHorizon,
       t,
+      cx,
+      cy,
+      rx,
+      ry,
+      leftX: cx - rx,
+      rightX: cx + rx,
       sunX,
       sunY,
-      traversedPath: pathPts.join(" "),
       daylightText: formatDurationMinutes(daySpan),
     };
   }, [nowMins, sunriseMins, sunsetMins]);
@@ -439,7 +430,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
               key={cityName}
               type="button"
               onClick={() => onSelectCity(cityName)}
-              className={`rounded-md px-1.5 py-0.2 text-[8px] font-bold transition cursor-pointer ${
+              className={`rounded-md px-1.5 py-0.2 text-[10px] font-bold transition cursor-pointer ${
                 active ? "wdi-accent-solid shadow-2xs" : subtleBtnClass
               }`}
             >
@@ -455,18 +446,18 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
   }`;
 
   const readabilityScrimClass = isNightClear
-    ? "pointer-events-none absolute inset-0 rounded-[20px] bg-linear-to-b from-slate-950/10 via-slate-950/24 to-slate-950/42"
-    : "pointer-events-none absolute inset-0 rounded-[20px] bg-linear-to-b from-white/14 via-white/24 to-white/38 dark:from-slate-950/10 dark:via-slate-950/24 dark:to-slate-950/42";
+    ? "pointer-events-none absolute inset-0 rounded-[20px] bg-linear-to-b from-slate-950/18 via-slate-950/32 to-slate-950/50"
+    : "pointer-events-none absolute inset-0 rounded-[20px] bg-linear-to-b from-white/22 via-white/34 to-white/48 dark:from-slate-950/18 dark:via-slate-950/32 dark:to-slate-950/50";
 
   const headerBar = (isSevenDays: boolean) => (
     <div className="relative z-10 flex items-center justify-between gap-2">
       {/* Sinistra: città, fase giorno (es. ALBA) + pulsanti 7 giorni e Aggiorna subito accanto */}
       <div className="flex min-w-0 items-center gap-1.5">
-        <span className="truncate text-[11.5px] font-bold tracking-tight">
+        <span className="truncate text-[12px] font-bold tracking-tight">
           {weather ? weather.city : "Meteo..."}
         </span>
         <span
-          className={`shrink-0 rounded-full px-1.5 py-0.2 text-[8px] font-bold uppercase tracking-wide ${
+          className={`shrink-0 rounded-full px-1.5 py-0.2 text-[10px] font-bold uppercase tracking-wide ${
             isNightClear
               ? "bg-white/15 text-indigo-100"
               : "bg-black/10 text-zinc-700 dark:bg-white/14 dark:text-zinc-200"
@@ -488,7 +479,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
               ? "Torna al meteo di oggi"
               : "Mostra previsioni a 7 giorni"
           }
-          className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[8.5px] font-bold transition cursor-pointer ${subtleBtnClass}`}
+          className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold transition cursor-pointer ${subtleBtnClass}`}
         >
           {isSevenDays ? (
             <>
@@ -551,77 +542,21 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
         </button>
       </div>
 
-      {/* Destra: indicatori Alba e Tramonto ingranditi con icone orizzonte dedicate */}
+      {/* Destra: riepilogo luce diurna compatto (orari Alba e Tramonto integrati sotto l'arco solare) */}
       <div
-        title={`Durata luce diurna: ${sunArcGeometry.daylightText}`}
-        className={`flex shrink-0 items-center gap-2 rounded-full px-2.5 py-1 backdrop-blur-xs ${
+        title={`Alba ${weather?.sunrise ?? "06:30"} · Tramonto ${weather?.sunset ?? "18:30"} (${sunArcGeometry.daylightText} di luce)`}
+        className={`flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold tabular-nums ${
           isNightClear
-            ? "bg-white/12 text-white"
-            : "bg-black/7 text-zinc-900 dark:bg-white/12 dark:text-white"
+            ? "bg-white/14 text-white"
+            : "bg-black/8 text-zinc-900 dark:bg-white/14 dark:text-white"
         }`}
       >
-        <div className="flex items-center gap-1.5">
-          <svg
-            aria-hidden="true"
-            className="h-4 w-4 shrink-0 text-amber-500 drop-shadow-2xs dark:text-amber-300"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.9"
-            viewBox="0 0 24 24"
-          >
-            <path strokeLinecap="round" d="M3 18h18" />
-            <path
-              fill="currentColor"
-              fillOpacity="0.28"
-              d="M7 18a5 5 0 0 1 10 0"
-            />
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v5M9.5 6.5 12 4l2.5 2.5" />
-            <path strokeLinecap="round" d="M5.2 12.2 6.6 13.6M18.8 12.2l-1.4 1.4" />
-          </svg>
-          <div className="leading-none">
-            <div className="text-[7px] font-bold uppercase tracking-wider opacity-65">
-              Alba
-            </div>
-            <div className="mt-0.5 text-[11px] font-extrabold tabular-nums">
-              {weather?.sunrise ?? "06:30"}
-            </div>
-          </div>
-        </div>
-
-        <span
-          aria-hidden="true"
-          className={`h-5 w-px ${
-            isNightClear ? "bg-white/20" : "bg-current/15"
-          }`}
-        />
-
-        <div className="flex items-center gap-1.5">
-          <svg
-            aria-hidden="true"
-            className="h-4 w-4 shrink-0 text-orange-500 drop-shadow-2xs dark:text-orange-300"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.9"
-            viewBox="0 0 24 24"
-          >
-            <path strokeLinecap="round" d="M3 18h18" />
-            <path
-              fill="currentColor"
-              fillOpacity="0.28"
-              d="M7 18a5 5 0 0 1 10 0"
-            />
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 9V4M9.5 6.5 12 9l2.5-2.5" />
-            <path strokeLinecap="round" d="M5.2 12.2 6.6 13.6M18.8 12.2l-1.4 1.4" />
-          </svg>
-          <div className="leading-none">
-            <div className="text-[7px] font-bold uppercase tracking-wider opacity-65">
-              Tramonto
-            </div>
-            <div className="mt-0.5 text-[11px] font-extrabold tabular-nums">
-              {weather?.sunset ?? "18:30"}
-            </div>
-          </div>
-        </div>
+        <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+        <span>
+          {isSevenDays
+            ? `${weather?.sunrise ?? "06:30"} – ${weather?.sunset ?? "18:30"}`
+            : `${sunArcGeometry.daylightText} di luce`}
+        </span>
       </div>
     </div>
   );
@@ -663,7 +598,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
                 return (
                   <div
                     key={d.dateIso}
-                    className={`flex items-center gap-2 px-1 py-1 text-[9.5px] ${
+                    className={`flex items-center gap-2 px-1 py-1 text-[10px] ${
                       idx === 0 ? "font-semibold" : ""
                     }`}
                   >
@@ -675,7 +610,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
                       >
                         {d.dayLabel}
                       </span>
-                      <span className="shrink-0 text-[8px] tabular-nums opacity-65">
+                      <span className="shrink-0 text-[10px] tabular-nums opacity-65">
                         {formatShortDate(d.dateIso)}
                       </span>
                     </div>
@@ -688,7 +623,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
                       className="h-5 w-5 shrink-0"
                     />
 
-                    <span className="min-w-0 flex-1 truncate text-[9px] opacity-85">
+                    <span className="min-w-0 flex-1 truncate text-[10px] opacity-85">
                       {d.conditionLabel}
                     </span>
 
@@ -761,7 +696,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
                     : "--°"}
                 </span>
                 {weather && (
-                  <span className="truncate text-[9.5px] font-semibold opacity-70 tabular-nums">
+                  <span className="truncate text-[10px] font-semibold opacity-70 tabular-nums">
                     Percepita {formatTemp(weather.apparentTempC, prefs.unit)}°
                   </span>
                 )}
@@ -779,91 +714,160 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
           </div>
 
           <div className="flex shrink-0 items-center gap-3">
-            {/* Arco solare potenziato con gradiente caldo, alone morbido e ancore alba/tramonto */}
+            {/* Arco solare ad alta definizione 184×48 (rapporto 1:1, clipPath esatto, luna con mask SVG) */}
             <div
-              title={`Alba ${weather?.sunrise ?? "06:30"} · Tramonto ${weather?.sunset ?? "18:30"} (${sunArcGeometry.daylightText})`}
-              className="flex flex-col items-center"
+              title={`Alba ${weather?.sunrise ?? "06:30"} · Tramonto ${weather?.sunset ?? "18:30"} (${sunArcGeometry.daylightText} di luce)`}
+              className="flex w-[184px] shrink-0 flex-col items-center"
             >
-              <svg viewBox="0 0 116 42" className="h-10.5 w-28 overflow-visible">
-                <defs>
-                  <linearGradient id="wdi-weather-sun-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#fde047" />
-                    <stop offset="52%" stopColor="#f59e0b" />
-                    <stop offset="100%" stopColor="#f97316" />
-                  </linearGradient>
-                  <radialGradient id="wdi-weather-sun-glow" cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stopColor="#fde047" stopOpacity="0.85" />
-                    <stop offset="55%" stopColor="#f59e0b" stopOpacity="0.32" />
-                    <stop offset="100%" stopColor="#f97316" stopOpacity="0" />
-                  </radialGradient>
-                </defs>
-                <line
-                  x1="6"
-                  y1="33"
-                  x2="110"
-                  y2="33"
-                  stroke="currentColor"
-                  strokeOpacity="0.28"
-                  strokeWidth="1.2"
-                  strokeDasharray="3 3"
-                />
-                <path
-                  d="M 14 33 A 44 25 0 0 1 102 33"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeOpacity="0.24"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-                <circle cx="14" cy="33" r="2.2" fill="#f59e0b" />
-                <circle cx="102" cy="33" r="2.2" fill="#f97316" />
-                {sunArcGeometry.isSunAboveHorizon && sunArcGeometry.t > 0.01 && (
+              <div className="relative h-[48px] w-[184px]">
+                <svg
+                  width="184"
+                  height="48"
+                  viewBox="0 0 184 48"
+                  className="block h-[48px] w-[184px] overflow-visible"
+                >
+                  <defs>
+                    <linearGradient id="wdi-weather-sun-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stopColor="#fde047" />
+                      <stop offset="52%" stopColor="#f59e0b" />
+                      <stop offset="100%" stopColor="#f97316" />
+                    </linearGradient>
+                    <linearGradient id="wdi-weather-sun-area" x1="0%" y1="0%" x2="0%" y2="100%">
+                      <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.32" />
+                      <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.02" />
+                    </linearGradient>
+                    <radialGradient id="wdi-weather-sun-glow" cx="50%" cy="50%" r="50%">
+                      <stop offset="0%" stopColor="#fde047" stopOpacity="0.88" />
+                      <stop offset="55%" stopColor="#f59e0b" stopOpacity="0.30" />
+                      <stop offset="100%" stopColor="#f97316" stopOpacity="0" />
+                    </radialGradient>
+                    <clipPath id="wdi-weather-sun-clip">
+                      <rect
+                        x="0"
+                        y="0"
+                        width={sunArcGeometry.sunX}
+                        height={sunArcGeometry.cy}
+                      />
+                    </clipPath>
+                    <mask id="wdi-weather-moon-mask">
+                      <rect x="0" y="0" width="184" height="48" fill="black" />
+                      <circle cx="92" cy="24" r="6.5" fill="white" />
+                      <circle cx="95.2" cy="21.5" r="5.6" fill="black" />
+                    </mask>
+                  </defs>
+
+                  {/* Linea orizzonte */}
+                  <line
+                    x1="12"
+                    y1={sunArcGeometry.cy}
+                    x2="172"
+                    y2={sunArcGeometry.cy}
+                    stroke="currentColor"
+                    strokeOpacity="0.28"
+                    strokeWidth="1"
+                    strokeDasharray="3 3"
+                  />
+
+                  {/* Arco base completo */}
                   <path
-                    d={sunArcGeometry.traversedPath}
+                    d={`M ${sunArcGeometry.leftX} ${sunArcGeometry.cy} A ${sunArcGeometry.rx} ${sunArcGeometry.ry} 0 0 1 ${sunArcGeometry.rightX} ${sunArcGeometry.cy}`}
                     fill="none"
-                    stroke="url(#wdi-weather-sun-grad)"
-                    strokeWidth="2.8"
+                    stroke="currentColor"
+                    strokeOpacity="0.24"
+                    strokeWidth="2"
                     strokeLinecap="round"
                   />
+
+                  {/* Riempimento morbido + tratto percorso tagliati esattamente a sunX */}
+                  {sunArcGeometry.isSunAboveHorizon && sunArcGeometry.t > 0.005 && (
+                    <g clipPath="url(#wdi-weather-sun-clip)">
+                      <path
+                        d={`M ${sunArcGeometry.leftX} ${sunArcGeometry.cy} A ${sunArcGeometry.rx} ${sunArcGeometry.ry} 0 0 1 ${sunArcGeometry.rightX} ${sunArcGeometry.cy} Z`}
+                        fill="url(#wdi-weather-sun-area)"
+                      />
+                      <path
+                        d={`M ${sunArcGeometry.leftX} ${sunArcGeometry.cy} A ${sunArcGeometry.rx} ${sunArcGeometry.ry} 0 0 1 ${sunArcGeometry.rightX} ${sunArcGeometry.cy}`}
+                        fill="none"
+                        stroke="url(#wdi-weather-sun-grad)"
+                        strokeWidth="2.8"
+                        strokeLinecap="round"
+                      />
+                    </g>
+                  )}
+
+                  {/* Ancore Alba / Tramonto */}
+                  <circle cx={sunArcGeometry.leftX} cy={sunArcGeometry.cy} r="2.8" fill="#f59e0b" />
+                  <circle cx={sunArcGeometry.rightX} cy={sunArcGeometry.cy} r="2.8" fill="#f97316" />
+
+                  {/* Disco solare oppure falce lunare via mask SVG */}
+                  {sunArcGeometry.isSunAboveHorizon ? (
+                    <>
+                      <circle
+                        cx={sunArcGeometry.sunX}
+                        cy={sunArcGeometry.sunY}
+                        r="8.8"
+                        fill="url(#wdi-weather-sun-glow)"
+                      />
+                      <circle
+                        cx={sunArcGeometry.sunX}
+                        cy={sunArcGeometry.sunY}
+                        r="4.2"
+                        fill="#fef08a"
+                        stroke="#ffffff"
+                        strokeWidth="1.25"
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <circle cx="76" cy="21" r="1.1" fill="currentColor" fillOpacity="0.65" />
+                      <circle cx="109" cy="18" r="0.9" fill="currentColor" fillOpacity="0.55" />
+                      <circle cx="102" cy="29" r="0.8" fill="currentColor" fillOpacity="0.5" />
+                      <rect
+                        x="82"
+                        y="14"
+                        width="20"
+                        height="20"
+                        fill="currentColor"
+                        fillOpacity="0.9"
+                        mask="url(#wdi-weather-moon-mask)"
+                      />
+                    </>
+                  )}
+                </svg>
+                {!sunArcGeometry.isSunAboveHorizon && (
+                  <span className="pointer-events-none absolute inset-x-0 bottom-[6px] text-center text-[10px] font-semibold leading-none opacity-75">
+                    Notte
+                  </span>
                 )}
-                {sunArcGeometry.isSunAboveHorizon ? (
-                  <>
-                    <circle
-                      cx={sunArcGeometry.sunX}
-                      cy={sunArcGeometry.sunY}
-                      r="9.5"
-                      fill="url(#wdi-weather-sun-glow)"
-                    />
-                    <circle
-                      cx={sunArcGeometry.sunX}
-                      cy={sunArcGeometry.sunY}
-                      r="4.2"
-                      fill="#fef08a"
-                      stroke="#ffffff"
-                      strokeWidth="1.2"
-                    />
-                  </>
-                ) : (
-                  <>
-                    <circle cx="48" cy="14" r="0.9" fill="currentColor" fillOpacity="0.65" />
-                    <circle cx="69" cy="12" r="0.7" fill="currentColor" fillOpacity="0.55" />
-                    <path
-                      d="M 60 11.5 A 5.4 5.4 0 1 0 62.5 20.5 A 4.4 4.4 0 1 1 60 11.5 Z"
-                      fill="currentColor"
-                      fillOpacity="0.88"
-                    />
-                  </>
-                )}
-              </svg>
-              <span className="mt-0.5 text-[8.5px] font-bold tabular-nums opacity-75">
-                {sunArcGeometry.daylightText} di luce
-              </span>
+              </div>
+
+              {/* Etichette native nitide allineate sotto le ancore Alba e Tramonto */}
+              <div className="mt-0.5 flex w-full items-center justify-between px-2 leading-none">
+                <div className="flex items-center gap-1">
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                  <span className="text-[10px] font-medium uppercase tracking-wide opacity-75">
+                    Alba
+                  </span>
+                  <span className="text-[11px] font-bold tabular-nums">
+                    {weather?.sunrise ?? "06:30"}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <span className="text-[11px] font-bold tabular-nums">
+                    {weather?.sunset ?? "18:30"}
+                  </span>
+                  <span className="text-[10px] font-medium uppercase tracking-wide opacity-75">
+                    Tram.
+                  </span>
+                  <span className="h-1.5 w-1.5 rounded-full bg-orange-500" />
+                </div>
+              </div>
             </div>
 
             {/* Stack metriche borderless */}
             {(prefs.showWind || prefs.showHumidity || currentPrecipProb !== null) &&
               weather && (
-                <div className="flex flex-col items-end gap-0.5 text-[9.5px] font-bold tabular-nums opacity-90">
+                <div className="flex flex-col items-end gap-0.5 text-[10px] font-bold tabular-nums opacity-90">
                   {prefs.showWind && (
                     <span className="flex items-center gap-1" title="Vento">
                       <svg
@@ -921,7 +925,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
         {/* Striscia oraria prossime 12 ore */}
         <div className="relative z-10 mt-3 border-t border-current/12 pt-2">
           {hourlyList.length === 0 ? (
-            <div className="py-1.5 text-center text-[9.5px] font-medium opacity-70">
+            <div className="py-1.5 text-center text-[10px] font-medium opacity-70">
               Previsioni orarie in aggiornamento...
             </div>
           ) : (
@@ -943,7 +947,7 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
                     }`}
                   >
                     <span
-                      className={`text-[8px] tabular-nums leading-none ${
+                      className={`text-[10px] tabular-nums leading-none ${
                         idx === 0 ? "font-extrabold" : "font-semibold opacity-65"
                       }`}
                     >
@@ -958,11 +962,11 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
                         iconStyle === "meteocons" ? "h-5 w-5" : "h-4 w-4"
                       } shrink-0`}
                     />
-                    <span className="text-[9px] font-bold tabular-nums leading-none">
+                    <span className="text-[10px] font-bold tabular-nums leading-none">
                       {formatTemp(item.tempC, prefs.unit)}°
                     </span>
                     <span
-                      className={`text-[7.5px] font-bold tabular-nums leading-none ${
+                      className={`text-[10px] font-bold tabular-nums leading-none ${
                         showRain
                           ? isNightClear
                             ? "text-sky-300"

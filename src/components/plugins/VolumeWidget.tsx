@@ -104,12 +104,12 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
       {/* Intestazione minimale */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <span className="text-[8.5px] font-bold uppercase tracking-wider opacity-55">
+          <span className="text-[10px] font-bold uppercase tracking-wider opacity-55">
             Volume
           </span>
           <span
             title="Regola con la rotellina del mouse"
-            className="wdi-accent-chip rounded px-1.5 py-0.2 text-[8px] font-semibold"
+            className="wdi-accent-chip rounded px-1.5 py-0.2 text-[10px] font-semibold"
           >
             ±{wheelStep}%
           </span>
@@ -117,7 +117,7 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
 
         <div className="flex items-center gap-1.5">
           {isPlayingStream && (
-            <span className="flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.2 text-[8px] font-bold text-emerald-700 dark:text-emerald-300">
+            <span className="flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.2 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
               AUDIO LIVE
             </span>
@@ -227,7 +227,7 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
       </div>
 
       {/* Preset rapidi */}
-      <div className="flex items-center justify-between gap-1 text-[9px] font-semibold">
+      <div className="flex items-center justify-between gap-1 text-[10px] font-semibold">
         {[
           { label: "Muto", action: onToggleMute, active: muted },
           {
@@ -269,7 +269,7 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
       {/* MIXER PER SINGOLA APPLICAZIONE */}
       {sessions.length > 0 && (
         <div className="wdi-accent-divider mt-2 border-t pt-2">
-          <div className="mb-1 flex items-center justify-end text-[8.5px] font-bold uppercase tracking-wider opacity-60">
+          <div className="mb-1 flex items-center justify-end text-[10px] font-bold uppercase tracking-wider opacity-60">
             <span>{sessions.length} app</span>
           </div>
           <div className="max-h-24 space-y-1.5 overflow-y-auto pr-0.5">
@@ -296,7 +296,7 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
                 </button>
                 <span
                   title={app.name}
-                  className="w-24 truncate text-[9.5px] font-semibold"
+                  className="w-24 truncate text-[10px] font-semibold"
                 >
                   {app.name}
                 </span>
@@ -310,7 +310,7 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
                   ariaLabel={`Volume ${app.name}`}
                   className="flex-1"
                 />
-                <span className="w-7 text-right text-[9px] font-bold tabular-nums opacity-75">
+                <span className="w-7 text-right text-[10px] font-bold tabular-nums opacity-75">
                   {app.isMuted ? "0%" : `${app.volumePercent}%`}
                 </span>
               </div>

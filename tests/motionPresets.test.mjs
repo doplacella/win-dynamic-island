@@ -11,9 +11,18 @@ const {
   getUltraMorphTransition,
 } = require("../.tmp-tests/src/utils/motionPresets.js");
 
-test("MOTION_PRESETS lists all 5 unique motion styles", () => {
+test("MOTION_PRESETS lists all 8 unique motion styles", () => {
   const ids = MOTION_PRESETS.map((p) => p.id);
-  assert.deepEqual(ids, ["elastic", "bouncy", "smooth", "snappy", "gentle"]);
+  assert.deepEqual(ids, [
+    "elastic",
+    "bouncy",
+    "smooth",
+    "snappy",
+    "gentle",
+    "crisp",
+    "silk",
+    "pop",
+  ]);
 });
 
 test("getContainerTransition returns instant transition when disabled", () => {
@@ -22,8 +31,8 @@ test("getContainerTransition returns instant transition when disabled", () => {
   }
 });
 
-test("getContainerTransition returns spring configs for elastic/bouncy/smooth/snappy and ease for gentle", () => {
-  for (const id of ["elastic", "bouncy", "smooth", "snappy"]) {
+test("getContainerTransition returns spring configs for spring presets and eases for gentle/silk", () => {
+  for (const id of ["elastic", "bouncy", "smooth", "snappy", "crisp", "pop"]) {
     const tr = getContainerTransition(true, id);
     assert.equal(tr.type, "spring");
     assert.ok(tr.stiffness > 0 && tr.damping > 0 && tr.mass > 0);
@@ -31,6 +40,11 @@ test("getContainerTransition returns spring configs for elastic/bouncy/smooth/sn
   const gentle = getContainerTransition(true, "gentle");
   assert.equal(gentle.duration, 0.28);
   assert.equal(Array.isArray(gentle.ease), true);
+
+  const silk = getContainerTransition(true, "silk");
+  assert.equal(silk.duration, 0.44);
+  assert.equal(Array.isArray(silk.ease), true);
+  assert.notDeepEqual(silk.ease, gentle.ease);
 });
 
 test("getContentMotionProps disables motion cleanly and syncs enabled transition", () => {

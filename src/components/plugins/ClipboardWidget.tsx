@@ -86,12 +86,12 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
       {/* Intestazione minimale */}
       <div className="flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5">
-          <span className="text-[8.5px] font-bold uppercase tracking-wider opacity-55">
+          <span className="text-[10px] font-bold uppercase tracking-wider opacity-55">
             Appunti
           </span>
           <span
             title="Elementi salvati negli Appunti"
-            className="rounded wdi-accent-chip px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums"
+            className="rounded wdi-accent-chip px-1.5 py-0.2 text-[10px] font-bold tabular-nums"
           >
             {clipboard.items.length}/{clipboard.maxItems}
           </span>
@@ -101,13 +101,13 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
           {(prefs.autoClearSensitiveMinutes ?? 0) > 0 && (
             <span
               title={`Rimozione automatica di OTP, chiavi e password dopo ${prefs.autoClearSensitiveMinutes} min`}
-              className="rounded bg-amber-500/15 px-1.5 py-0.2 text-[8px] font-bold text-amber-800 dark:text-amber-300"
+              className="rounded bg-amber-500/15 px-1.5 py-0.2 text-[10px] font-bold text-amber-800 dark:text-amber-300"
             >
               Auto {prefs.autoClearSensitiveMinutes}m
             </span>
           )}
           {!clipboard.trackingEnabled && (
-            <span className="rounded bg-amber-500/20 px-1.5 py-0.2 text-[8.5px] font-bold text-amber-700 dark:text-amber-300">
+            <span className="rounded bg-amber-500/20 px-1.5 py-0.2 text-[10px] font-bold text-amber-700 dark:text-amber-300">
               In pausa
             </span>
           )}
@@ -116,7 +116,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
               type="button"
               onClick={onClearHistory}
               title="Svuota cronologia non fissata"
-              className="rounded-lg px-1.5 py-0.5 text-[9.5px] font-semibold text-rose-600 opacity-80 transition hover:bg-rose-500/15 hover:opacity-100 dark:text-rose-400 cursor-pointer"
+              className="rounded-lg px-1.5 py-0.5 text-[10px] font-semibold text-rose-600 opacity-80 transition hover:bg-rose-500/15 hover:opacity-100 dark:text-rose-400 cursor-pointer"
             >
               Svuota
             </button>
@@ -135,7 +135,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                   key={btn.id}
                   type="button"
                   onClick={() => setActiveFilter(btn.id)}
-                  className={`rounded-md px-1.5 py-0.5 text-[8.5px] font-bold transition cursor-pointer ${
+                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold transition cursor-pointer ${
                     active
                       ? btn.id === "sensitive"
                         ? "bg-amber-500 text-zinc-950 shadow-2xs"
@@ -156,7 +156,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filtra testi, link o 'img'..."
               aria-label="Filtra cronologia appunti"
-              className="w-full rounded-lg border border-transparent wdi-accent-border-focus bg-black/5 px-2 py-1 text-[10.5px] outline-none placeholder:opacity-55 dark:bg-white/8"
+              className="w-full rounded-lg border border-transparent wdi-accent-border-focus bg-black/5 px-2 py-1 text-[11px] outline-none placeholder:opacity-55 dark:bg-white/8"
             />
           )}
         </div>
@@ -170,7 +170,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
               ? "Nessun risultato"
               : "Cronologia appunti vuota"}
           </div>
-          <div className="mt-0.5 text-[9.5px] opacity-75">
+          <div className="mt-0.5 text-[10px] opacity-75">
             {q || activeFilter !== "all"
               ? "Prova con un altro filtro o termine di ricerca."
               : "Copia un testo o un'immagine (Ctrl + C) per salvarli qui automaticamente."}
@@ -222,7 +222,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                         <div className="truncate text-[10px] font-semibold leading-snug">
                           {item.preview}
                         </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[8.5px] opacity-75">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] opacity-75">
                           {item.pinned && (
                             <span className="font-bold wdi-accent-text">
                               Fissato
@@ -243,13 +243,13 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                   ) : (
                     <>
                       <div
-                        className={`line-clamp-2 break-all text-[10.5px] font-medium leading-snug ${
+                        className={`line-clamp-2 break-all text-[11px] font-medium leading-snug ${
                           isMasked ? "font-mono tracking-wider opacity-85" : ""
                         }`}
                       >
                         {displayPreview}
                       </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[9px] opacity-75">
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] opacity-75">
                         {item.pinned && (
                           <span className="font-bold wdi-accent-text">
                             Fissato
@@ -375,7 +375,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                       type="button"
                       onClick={() => onSendToNotes(item.text)}
                       title="Invia testo come nota in Focus"
-                      className="rounded px-1 py-0.5 text-[8px] font-bold wdi-accent-text wdi-accent-soft-hover opacity-75 transition hover:opacity-100 cursor-pointer"
+                      className="rounded px-1 py-0.5 text-[10px] font-bold wdi-accent-text wdi-accent-soft-hover opacity-75 transition hover:opacity-100 cursor-pointer"
                     >
                       →Note
                     </button>
@@ -386,7 +386,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                       type="button"
                       onClick={() => onSendImageToShelf(item.imageFilePath!)}
                       title="Aggiungi immagine all'Area di Appoggio File"
-                      className="rounded px-1 py-0.5 text-[8px] font-bold wdi-accent-text wdi-accent-soft-hover opacity-80 transition hover:opacity-100 cursor-pointer"
+                      className="rounded px-1 py-0.5 text-[10px] font-bold wdi-accent-text wdi-accent-soft-hover opacity-80 transition hover:opacity-100 cursor-pointer"
                     >
                       →Mensola
                     </button>

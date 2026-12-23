@@ -370,8 +370,13 @@ fn build_notch_polygon_local_fpoints(
 mod win {
     use super::{
         build_notch_polygon_local_fpoints, compute_backdrop_visual_opacity,
+<<<<<<< HEAD
         compute_effective_blur_sigma_px, compute_local_backdrop_rect, update_status,
         BackdropPixelRect, NotchAcrylicStatus, NotchBackdropGeometry,
+=======
+        compute_effective_blur_sigma_px, compute_tight_backdrop_rect, update_status,
+        BackdropPixelRect, CanvasBoundsPx, NotchAcrylicStatus, NotchBackdropGeometry,
+>>>>>>> 312b722519911670505d99fa3a36ab593f438811
     };
     use std::ffi::c_void;
     use std::sync::{mpsc, Mutex, OnceLock};
@@ -651,10 +656,13 @@ mod win {
         blur_sigma_px: f32,
         blur_active: bool,
         last_visual_opacity: f32,
+<<<<<<< HEAD
         root_w: i32,
         root_h: i32,
         visual_x: i32,
         visual_y: i32,
+=======
+>>>>>>> 312b722519911670505d99fa3a36ab593f438811
         visual_w: i32,
         visual_h: i32,
     }
@@ -845,10 +853,13 @@ mod win {
             blur_sigma_px,
             blur_active,
             last_visual_opacity: 1.0,
+<<<<<<< HEAD
             root_w: safe_w,
             root_h: safe_h,
             visual_x: 0,
             visual_y: 0,
+=======
+>>>>>>> 312b722519911670505d99fa3a36ab593f438811
             visual_w: safe_w,
             visual_h: safe_h,
         })
@@ -1035,9 +1046,23 @@ mod win {
             if st.shown {
                 let _ = ShowWindow(hwnd, SW_HIDE);
                 st.shown = false;
+<<<<<<< HEAD
             }
             return false;
         }
+=======
+                st.last_rect = None;
+            }
+            return false;
+        }
+
+        let need_move =
+            force_zorder || st.last_rect != Some(rect) || st.last_main_hwnd != tf.main_hwnd_raw;
+        let is_growing = st
+            .last_rect
+            .map(|prev| rect.width > prev.width || rect.height > prev.height)
+            .unwrap_or(true);
+>>>>>>> 312b722519911670505d99fa3a36ab593f438811
 
         // L'HWND Win32 resta ancorato al canvas principale: nessun SetWindowPos durante le
         // animazioni di apertura/chiusura/ridimensionamento dei pannelli (zero sdoppiamenti DWM).
@@ -1067,6 +1092,12 @@ mod win {
                 st.shown = false;
             }
             return false;
+        }
+
+        refresh_blur_brush(pipe, tf.scale_factor, g.opacity);
+        if (pipe.last_visual_opacity - visual_op).abs() >= 0.005 {
+            let _ = pipe.blur_visual.SetOpacity(visual_op);
+            pipe.last_visual_opacity = visual_op;
         }
 
         refresh_blur_brush(pipe, tf.scale_factor, g.opacity);
@@ -1600,6 +1631,7 @@ mod tests {
                 < 0.01
         );
     }
+<<<<<<< HEAD
 
     #[test]
     fn computes_local_canvas_offset_rect_without_moving_hwnd() {
@@ -1628,4 +1660,6 @@ mod tests {
         };
         assert_eq!(compute_local_backdrop_rect(&hidden, 960, 560, 1.0), None);
     }
+=======
+>>>>>>> 312b722519911670505d99fa3a36ab593f438811
 }

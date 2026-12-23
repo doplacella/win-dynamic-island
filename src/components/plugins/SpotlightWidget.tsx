@@ -675,7 +675,7 @@ export const SpotlightExpandedCard: React.FC<SpotlightExpandedCardProps> = ({
               setQuery(pfx + " ");
               inputRef.current?.focus();
             }}
-            className={`rounded-md px-1.5 py-0.2 font-mono text-[8.5px] font-bold transition cursor-pointer ${
+            className={`rounded-md px-1.5 py-0.2 font-mono text-[10px] font-bold transition cursor-pointer ${
               parsed.scope === pfx.slice(0, -1)
                 ? "wdi-accent-solid"
                 : "bg-black/6 opacity-75 hover:opacity-100 dark:bg-white/10"
@@ -684,13 +684,13 @@ export const SpotlightExpandedCard: React.FC<SpotlightExpandedCardProps> = ({
             {pfx}
           </button>
         ))}
-        <span className="ml-auto text-[8px] opacity-60">
+        <span className="ml-auto text-[10px] opacity-60">
           es. 10 km in mi · 18*4+5
         </span>
       </div>
 
       {results.length === 0 ? (
-        <div className="my-2.5 text-center text-[10.5px] opacity-65">
+        <div className="my-2.5 text-center text-[11px] opacity-65">
           {parsed.scope === "calc"
             ? "Scrivi un calcolo (es. (12+8)*3) o conversione (es. 25 c in f)."
             : `Nessun risultato trovato per "${query}".`}
@@ -712,22 +712,22 @@ export const SpotlightExpandedCard: React.FC<SpotlightExpandedCardProps> = ({
               >
                 <div className="flex items-center gap-2 min-w-0 flex-1">
                   <span
-                    className={`shrink-0 rounded px-1.5 py-0.2 text-[8px] font-bold uppercase ${item.badgeColor}`}
+                    className={`shrink-0 rounded px-1.5 py-0.2 text-[10px] font-bold uppercase ${item.badgeColor}`}
                   >
                     {item.category}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[10.5px] font-semibold leading-tight">
+                    <div className="truncate text-[11px] font-semibold leading-tight">
                       {item.title}
                     </div>
-                    <div className="truncate text-[9px] opacity-70">
+                    <div className="truncate text-[10px] opacity-70">
                       {item.subtitle}
                     </div>
                   </div>
                 </div>
 
                 {active && (
-                  <kbd className="shrink-0 rounded bg-black/10 px-1.5 py-0.5 font-mono text-[8.5px] font-bold opacity-75 dark:bg-white/15">
+                  <kbd className="shrink-0 rounded bg-black/10 px-1.5 py-0.5 font-mono text-[10px] font-bold opacity-75 dark:bg-white/15">
                     Invio
                   </kbd>
                 )}

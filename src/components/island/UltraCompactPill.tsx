@@ -625,11 +625,86 @@ export const UltraCompactPill: React.FC<{
 
     const syncBounds = () => {
       if (cancelled) return;
+<<<<<<< HEAD
       const settled = syncPillFrameRef.current?.(false) ?? false;
       if (settled) {
         framesAtTarget += 1;
       } else {
         framesAtTarget = 0;
+=======
+      if (pillRef.current) {
+        const rect = pillRef.current.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const roundedW = Math.round(rect.width * 2) / 2;
+          const roundedH = Math.round(rect.height * 2) / 2;
+          setLiveW((prev) => (Math.abs(prev - roundedW) > 0.4 ? roundedW : prev));
+          setLiveH((prev) => (Math.abs(prev - roundedH) > 0.25 ? roundedH : prev));
+
+          const curEar = interpolateNotchWingWidth(roundedH);
+          const curBot = 0;
+          const nextX = Math.round((rect.left - curEar) * 2) / 2;
+          const nextW = Math.round((roundedW + curEar * 2) * 2) / 2;
+          const prev = lastBoundsRef.current;
+          if (
+            Math.abs(prev.x - nextX) >= 0.5 ||
+            Math.abs(prev.width - nextW) >= 0.5 ||
+            Math.abs(prev.height - roundedH) >= 0.5
+          ) {
+            lastBoundsRef.current = { x: nextX, width: nextW, height: roundedH };
+            invoke("update_interactive_bounds", {
+              rect: {
+                x: nextX,
+                y: 0,
+                width: nextW,
+                height: roundedH,
+              },
+            }).catch(() => {});
+          }
+
+          const prevA = lastUltraBackdropRef.current;
+          if (
+            prevA.visible !== ultraAcrylicVisible ||
+            (ultraAcrylicVisible &&
+              (Math.abs(prevA.x - nextX) >= 0.5 ||
+                Math.abs(prevA.width - nextW) >= 0.5 ||
+                Math.abs(prevA.height - roundedH) >= 0.5 ||
+                Math.abs(prevA.ear - curEar) >= 0.25 ||
+                Math.abs(prevA.bot - curBot) >= 0.25 ||
+                Math.abs(prevA.opacity - currentFillOpacity) >= 0.01))
+          ) {
+            lastUltraBackdropRef.current = {
+              x: nextX,
+              width: nextW,
+              height: roundedH,
+              ear: curEar,
+              bot: curBot,
+              opacity: currentFillOpacity,
+              visible: ultraAcrylicVisible,
+            };
+            invoke("update_notch_backdrop_geometry", {
+              geom: {
+                x: nextX,
+                y: 0,
+                width: nextW,
+                height: roundedH,
+                earRadius: curEar,
+                bottomRadius: curBot,
+                opacity: currentFillOpacity,
+                visible: ultraAcrylicVisible,
+              },
+            }).catch(() => {});
+          }
+
+          if (
+            Math.abs(rect.width - targetPillW) < 0.5 &&
+            Math.abs(rect.height - targetPillH) < 0.35
+          ) {
+            framesAtTarget += 1;
+          } else {
+            framesAtTarget = 0;
+          }
+        }
+>>>>>>> 312b722519911670505d99fa3a36ab593f438811
       }
 
       if (framesAtTarget < 6) {
@@ -947,7 +1022,10 @@ export const UltraCompactPill: React.FC<{
           {(appearancePrefs.glassEffects ?? true) && surfaceVisuals.fillOpacity > 0.04 && (
             <g clipPath="url(#wdi-ultra-clip)">
               <rect
+<<<<<<< HEAD
                 ref={ultraSheenRectRef}
+=======
+>>>>>>> 312b722519911670505d99fa3a36ab593f438811
                 x="0"
                 y="0"
                 width={svgW}

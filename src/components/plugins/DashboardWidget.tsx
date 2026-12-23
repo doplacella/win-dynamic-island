@@ -201,7 +201,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
       {/* Header compatto: Dashboard + profilo Work/Personal a sinistra, meteo/ora/azioni a destra */}
       <div className="mb-2.5 flex items-center justify-between gap-2 border-b wdi-accent-divider pb-2">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="text-[12.5px] font-extrabold tracking-tight text-zinc-950 dark:text-white">
+          <span className="text-[13px] font-extrabold tracking-tight text-zinc-950 dark:text-white">
             Dashboard
           </span>
           <button
@@ -212,7 +212,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
               })
             }
             title="Cambia profilo contesto (Lavoro / Personale)"
-            className="flex shrink-0 items-center gap-1 rounded-full bg-black/6 px-2 py-0.5 text-[9.5px] font-bold transition hover:bg-black/10 dark:bg-white/9 dark:hover:bg-white/15 cursor-pointer"
+            className="flex shrink-0 items-center gap-1 rounded-full bg-black/6 px-2 py-0.5 text-[10px] font-bold transition hover:bg-black/10 dark:bg-white/9 dark:hover:bg-white/15 cursor-pointer"
           >
             <span
               style={{
@@ -224,7 +224,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
             <span>{profile === "work" ? "Lavoro" : "Personale"}</span>
             <span className="opacity-50">›</span>
           </button>
-          <span className="truncate text-[9.5px] font-medium tabular-nums opacity-55">
+          <span className="truncate text-[10px] font-medium tabular-nums opacity-55">
             {formatShortDateHeader(now)} · {timeString}
           </span>
         </div>
@@ -295,13 +295,13 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
         {/* RIGA 1, COL 1: PROSSIME RIUNIONI */}
         <div className="flex min-w-0 flex-col justify-between border-r wdi-accent-divider pr-3 pb-2.5">
           <div className="mb-1.5 flex items-center justify-between gap-1">
-            <span className="text-[8.5px] font-bold uppercase tracking-wider opacity-55">
+            <span className="text-[10px] font-bold uppercase tracking-wider opacity-55">
               Riunioni
             </span>
             <button
               type="button"
               onClick={() => onOpenPlugin("calendar")}
-              className="wdi-accent-text text-[8.5px] font-bold hover:underline cursor-pointer"
+              className="wdi-accent-text text-[10px] font-bold hover:underline cursor-pointer"
             >
               Agenda ›
             </button>
@@ -310,12 +310,12 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
             <button
               type="button"
               onClick={() => onOpenPlugin("calendar")}
-              className="my-auto rounded-lg bg-black/4 px-2 py-2 text-left text-[9.5px] opacity-70 transition hover:opacity-100 dark:bg-white/5 cursor-pointer"
+              className="my-auto rounded-lg bg-black/4 px-2 py-2 text-left text-[10px] opacity-70 transition hover:opacity-100 dark:bg-white/5 cursor-pointer"
             >
               Collega Google Calendar per vedere i prossimi impegni.
             </button>
           ) : upcomingMeetings.length === 0 ? (
-            <div className="my-auto text-[9.5px] opacity-55">
+            <div className="my-auto text-[10px] opacity-55">
               Nessun impegno in arrivo.
             </div>
           ) : (
@@ -337,13 +337,13 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
                       <div className="truncate text-[10px] font-semibold wdi-group-hover-accent-text">
                         {ev.title}
                       </div>
-                      <div className="truncate text-[8.5px] tabular-nums opacity-60">
+                      <div className="truncate text-[10px] tabular-nums opacity-60">
                         {ev.isAllDay ? "Tutto il giorno" : ev.timeRange}
                       </div>
                     </div>
                   </div>
                   {ev.meetLink && (
-                    <span className="shrink-0 rounded bg-emerald-500/20 px-1 py-0.2 text-[7.5px] font-bold text-emerald-700 dark:text-emerald-300">
+                    <span className="shrink-0 rounded bg-emerald-500/20 px-1 py-0.2 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
                       Meet
                     </span>
                   )}
@@ -356,19 +356,19 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
         {/* RIGA 1, COL 2: TO-DO RAPIDI */}
         <div className="flex min-w-0 flex-col justify-between border-r wdi-accent-divider px-3 pb-2.5">
           <div className="mb-1.5 flex items-center justify-between gap-1">
-            <span className="text-[8.5px] font-bold uppercase tracking-wider opacity-55">
+            <span className="text-[10px] font-bold uppercase tracking-wider opacity-55">
               To-Do
             </span>
             <button
               type="button"
               onClick={() => onOpenPlugin("notes")}
-              className="wdi-accent-text text-[8.5px] font-bold hover:underline cursor-pointer"
+              className="wdi-accent-text text-[10px] font-bold hover:underline cursor-pointer"
             >
               Note ›
             </button>
           </div>
           {topTodos.length === 0 ? (
-            <div className="my-auto text-[9.5px] opacity-55">
+            <div className="my-auto text-[10px] opacity-55">
               Nessun To-Do aperto.
             </div>
           ) : (
@@ -386,7 +386,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
                       {item.pinned ? "★ " : ""}
                       {item.text}
                     </div>
-                    <div className="mt-0.5 truncate text-[8px] opacity-55">
+                    <div className="mt-0.5 truncate text-[10px] opacity-55">
                       {item.tag && item.tag !== "none"
                         ? item.tag.charAt(0).toUpperCase() + item.tag.slice(1)
                         : item.timeLabel}
@@ -423,11 +423,11 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
                   <span className="text-[14px] font-extrabold tabular-nums">
                     {weather ? `${formatTemp(weather.tempC, weatherPrefs.unit)}°` : "--°"}
                   </span>
-                  <span className="truncate text-[8.5px] opacity-65">
+                  <span className="truncate text-[10px] opacity-65">
                     {weather?.city ?? "Meteo"}
                   </span>
                 </div>
-                <div className="truncate text-[8px] opacity-55">
+                <div className="truncate text-[10px] opacity-55">
                   {weather ? weather.conditionLabel : "Caricamento..."}
                 </div>
               </div>
@@ -457,7 +457,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
           </div>
 
           <div className="mt-2">
-            <div className="flex items-center justify-between text-[8px] font-semibold">
+            <div className="flex items-center justify-between text-[10px] font-semibold">
               <span className="uppercase tracking-wider opacity-60">
                 Day Progress
               </span>
@@ -469,7 +469,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
               <span className="truncate text-[11px] font-extrabold tabular-nums">
                 {dayProgress.remainingLabel}
               </span>
-              <span className="shrink-0 text-[8.5px] font-bold tabular-nums opacity-65">
+              <span className="shrink-0 text-[10px] font-bold tabular-nums opacity-65">
                 {dayProgress.percent}%
               </span>
             </div>
@@ -483,7 +483,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
                 className="h-full rounded-full transition-all duration-500"
               />
             </div>
-            <div className="mt-1 truncate text-[8px] opacity-55">
+            <div className="mt-1 truncate text-[10px] opacity-55">
               {dayProgress.hint}
             </div>
           </div>
@@ -495,20 +495,20 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
         {/* RIGA 2, COL 1: MESSAGGI RECENTI */}
         <div className="flex min-w-0 flex-col justify-between border-r wdi-accent-divider pr-3 pt-2.5">
           <div className="mb-1.5 flex items-center justify-between gap-1">
-            <span className="text-[8.5px] font-bold uppercase tracking-wider opacity-55">
+            <span className="text-[10px] font-bold uppercase tracking-wider opacity-55">
               Messaggi
               {whatsapp.unreadCount > 0 ? ` (${whatsapp.unreadCount})` : ""}
             </span>
             <button
               type="button"
               onClick={() => onOpenPlugin("whatsapp")}
-              className="wdi-accent-text text-[8.5px] font-bold hover:underline cursor-pointer"
+              className="wdi-accent-text text-[10px] font-bold hover:underline cursor-pointer"
             >
               Contatti ›
             </button>
           </div>
           {recentMessages.length === 0 ? (
-            <div className="my-auto text-[9.5px] opacity-55">
+            <div className="my-auto text-[10px] opacity-55">
               Nessun messaggio recente.
             </div>
           ) : (
@@ -527,11 +527,11 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
                       <span className="truncate text-[10px] font-semibold">
                         {msg.sender}
                       </span>
-                      <span className="shrink-0 text-[7.5px] opacity-50">
+                      <span className="shrink-0 text-[10px] opacity-50">
                         {msg.timeLabel}
                       </span>
                     </div>
-                    <div className="mt-0.5 truncate text-[8.5px] opacity-65">
+                    <div className="mt-0.5 truncate text-[10px] opacity-65">
                       {msg.message}
                     </div>
                   </div>
@@ -543,7 +543,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
                         onMarkMessageRead(msg.id);
                       }}
                       title="Segna come letto"
-                      className="shrink-0 rounded px-1 text-[9.5px] opacity-40 transition hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/15 cursor-pointer"
+                      className="shrink-0 rounded px-1 text-[10px] opacity-40 transition hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/15 cursor-pointer"
                     >
                       ×
                     </button>
@@ -558,10 +558,10 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
         <div className="flex min-w-0 flex-col justify-between border-r wdi-accent-divider px-3 pt-2.5">
           <div>
             <div className="mb-1.5 flex items-center justify-between gap-1">
-              <span className="text-[8.5px] font-bold uppercase tracking-wider opacity-55">
+              <span className="text-[10px] font-bold uppercase tracking-wider opacity-55">
                 Launcher
               </span>
-              <div className="flex items-center gap-0.5 rounded-md bg-black/5 p-0.5 text-[7px] font-bold dark:bg-white/10">
+              <div className="flex items-center gap-0.5 rounded-md bg-black/5 p-0.5 text-[10px] font-bold dark:bg-white/10">
                 <button
                   type="button"
                   onClick={() => setLauncherMode("widgets")}
@@ -600,14 +600,14 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
                         className="h-3.5 w-3.5"
                       />
                     </span>
-                    <span className="max-w-full truncate text-[7.5px] font-semibold opacity-65 group-hover:opacity-100">
+                    <span className="max-w-full truncate text-[10px] font-semibold opacity-65 group-hover:opacity-100">
                       {item.label}
                     </span>
                   </button>
                 ))}
               </div>
             ) : customLauncherItems.length === 0 ? (
-              <div className="flex h-10.5 items-center justify-between gap-2 rounded-lg border border-dashed wdi-accent-dashed px-2 text-[8.5px]">
+              <div className="flex h-10.5 items-center justify-between gap-2 rounded-lg border border-dashed wdi-accent-dashed px-2 text-[10px]">
                 <span className="opacity-65">Nessuna app esterna</span>
                 <button
                   type="button"
@@ -632,7 +632,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
                     className="group flex flex-col items-center gap-0.5 cursor-pointer"
                   >
                     <span
-                      className={`flex h-7 w-7 items-center justify-center rounded-[9px] text-[9px] font-extrabold uppercase transition group-hover:scale-105 ${
+                      className={`flex h-7 w-7 items-center justify-center rounded-[9px] text-[10px] font-bold uppercase transition group-hover:scale-105 ${
                         item.kind === "folder"
                           ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
                           : item.kind === "url"
@@ -642,7 +642,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
                     >
                       {item.label.slice(0, 2)}
                     </span>
-                    <span className="max-w-full truncate text-[7.5px] font-semibold opacity-65 group-hover:opacity-100">
+                    <span className="max-w-full truncate text-[10px] font-semibold opacity-65 group-hover:opacity-100">
                       {item.label}
                     </span>
                   </button>
@@ -760,7 +760,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
         {/* RIGA 2, COL 3: MINI POMODORO */}
         <div className="flex min-w-0 flex-col justify-between pl-3 pt-2.5">
           <div className="flex items-center justify-between gap-1">
-            <span className="text-[8.5px] font-bold uppercase tracking-wider opacity-55">
+            <span className="text-[10px] font-bold uppercase tracking-wider opacity-55">
               Pomodoro
             </span>
             <div className="flex items-center gap-0.5">
@@ -788,7 +788,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
               <span className="text-[19px] font-extrabold leading-none tracking-tight tabular-nums text-zinc-950 dark:text-white">
                 {formatPomodoroClock(pomodoro.secondsLeft)}
               </span>
-              <span className="text-[8px] font-bold uppercase tracking-wider opacity-55">
+              <span className="text-[10px] font-bold uppercase tracking-wider opacity-55">
                 {PHASE_LABELS[pomodoro.phase]}
               </span>
             </div>
@@ -805,7 +805,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
           </div>
 
           <div className="mt-2 flex items-center justify-between gap-1.5">
-            <span className="text-[8.5px] font-medium opacity-55">
+            <span className="text-[10px] font-medium opacity-55">
               {pomodoro.isRunning
                 ? "In corso"
                 : pomodoro.completedSessions > 0

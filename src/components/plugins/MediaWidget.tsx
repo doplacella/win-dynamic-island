@@ -96,7 +96,13 @@ interface MediaExpandedCardProps {
   radioIsBuffering: boolean;
   radioError: string | null;
   radioNowPlaying?: RadioNowPlayingPayload | null;
+  radioLyrics?: LyricsPayload | null;
+  radioLivePositionMs?: number;
   onSelectRadioStation: (station: WebRadioStation) => void;
+  onTogglePlayPauseRadio?: () => void;
+  onSkipRadioStation?: (delta: -1 | 1) => void;
+  onSeekRadioLyricsMs?: (positionMs: number) => void;
+  onRetryRadioLyrics?: (customTitle?: string, customArtist?: string) => void;
   onStopRadio: () => void;
 }
 
@@ -123,15 +129,23 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
   radioIsBuffering,
   radioError,
   radioNowPlaying = null,
+  radioLyrics = null,
+  radioLivePositionMs = 0,
   onSelectRadioStation,
+  onTogglePlayPauseRadio,
+  onSkipRadioStation,
+  onSeekRadioLyricsMs,
+  onRetryRadioLyrics,
   onStopRadio,
 }) => {
   const isRadioLive = radioIsPlaying || radioIsBuffering;
   const isMediaLive = Boolean(media?.isPlaying);
+  const showRadioInPlayer = Boolean(
+    radioActiveStation && (isRadioLive || !isMediaLive)
+  );
 
   const [activeView, setActiveView] = useState<MediaViewMode>(() => {
-    if (isRadioLive) return "radio";
-    if (isMediaLive) return "player";
+    if (isRadioLive || isMediaLive) return "player";
     try {
       return localStorage.getItem(LAST_MEDIA_VIEW_KEY) === "radio"
         ? "radio"
@@ -141,21 +155,17 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
     }
   });
 
-  // Cambio automatico solo sulle transizioni di avvio (lascia libero il toggle manuale)
-  const prevRadioLiveRef = useRef(isRadioLive);
+  // Quando parte una sorgente SMTC esterna torna alla vista Player;
+  // la radio resta visibile sia nella vista Player sia nella griglia Radio
   const prevMediaLiveRef = useRef(isMediaLive);
   useEffect(() => {
-    const wasRadio = prevRadioLiveRef.current;
     const wasMedia = prevMediaLiveRef.current;
-    prevRadioLiveRef.current = isRadioLive;
     prevMediaLiveRef.current = isMediaLive;
 
-    if (!wasRadio && isRadioLive) {
-      setActiveView("radio");
-    } else if (!wasMedia && isMediaLive) {
+    if (!wasMedia && isMediaLive) {
       setActiveView("player");
     }
-  }, [isRadioLive, isMediaLive]);
+  }, [isMediaLive]);
 
   const wheelAccumRef = useRef<number>(0);
   const wheelCooldownUntilRef = useRef<number>(0);
@@ -235,9 +245,25 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
   const progressPct =
     durationMs > 0 ? Math.min(100, (clampedPosMs / durationMs) * 100) : 0;
 
-  const leftCardTitle = media ? media.title : "Nessun brano";
+  const leftCardTitle =
+    showRadioInPlayer && radioActiveStation
+      ? radioNowPlaying?.title?.trim() || radioActiveStation.name
+      : media
+      ? media.title
+      : "Nessun brano";
 
   const subtitleText = useMemo(() => {
+    if (showRadioInPlayer && radioActiveStation) {
+      if (radioNowPlaying?.title?.trim()) {
+        const artistPart = (radioNowPlaying.artist ?? "").trim();
+        return artistPart
+          ? `${artistPart} · ${radioActiveStation.name}`
+          : radioActiveStation.name;
+      }
+      if (radioIsBuffering) return "Connessione allo stream…";
+      if (radioNowPlaying?.icyName?.trim()) return radioNowPlaying.icyName.trim();
+      return radioIsPlaying ? "In diretta" : "In pausa";
+    }
     if (!media) {
       return "In attesa di riproduzione";
     }
@@ -245,7 +271,14 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
       .map((s) => s.trim())
       .filter(Boolean);
     return parts.length > 0 ? parts.join(" · ") : media.appName || "Sconosciuto";
-  }, [media]);
+  }, [
+    showRadioInPlayer,
+    radioActiveStation,
+    radioNowPlaying,
+    radioIsBuffering,
+    radioIsPlaying,
+    media,
+  ]);
 
   return (
     <div
@@ -281,52 +314,82 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
             showLyrics={showLyrics}
             dynamicMediaBackground={dynamicMediaBackground}
             animationsEnabled={animationsEnabled}
+            isRadioMode={showRadioInPlayer}
+            radioStation={showRadioInPlayer ? radioActiveStation : null}
+            radioIsPlaying={radioIsPlaying}
+            radioIsBuffering={radioIsBuffering}
+            radioNowPlaying={radioNowPlaying}
+            radioError={radioError}
+            onStopRadio={onStopRadio}
             onToggleLyrics={onToggleLyrics}
-            onTogglePlayPause={onTogglePlayPause}
-            onNext={onNext}
-            onPrev={onPrev}
+            onTogglePlayPause={
+              showRadioInPlayer && onTogglePlayPauseRadio
+                ? onTogglePlayPauseRadio
+                : onTogglePlayPause
+            }
+            onNext={
+              showRadioInPlayer && onSkipRadioStation
+                ? () => onSkipRadioStation(1)
+                : onNext
+            }
+            onPrev={
+              showRadioInPlayer && onSkipRadioStation
+                ? () => onSkipRadioStation(-1)
+                : onPrev
+            }
             onSeekMs={onSeekMs}
           />
 
           {showLyrics && (
             <KaraokeStageColumn
               media={media}
-              showingRadioInLeftCard={false}
-              activeLyrics={lyrics}
-              effectivePosMs={effectivePosMs}
-              durationMs={durationMs}
+              showingRadioInLeftCard={showRadioInPlayer}
+              activeLyrics={
+                showRadioInPlayer && radioLyrics ? radioLyrics : lyrics
+              }
+              effectivePosMs={
+                showRadioInPlayer ? radioLivePositionMs : effectivePosMs
+              }
+              durationMs={showRadioInPlayer ? 0 : durationMs}
               lyricsOffsetMs={lyricsOffsetMs}
               karaokeHighlightMode={karaokeHighlightMode}
               karaokeFontSize={karaokeFontSize}
               dynamicMediaBackground={dynamicMediaBackground}
-              hasKaraokeTarget={Boolean(media)}
-              canSeekKaraokeLine={durationMs > 0}
-              radioActiveStation={null}
-              radioIsPlaying={false}
-              radioIsBuffering={false}
-              radioNowPlaying={null}
-              radioLivePositionMs={0}
+              hasKaraokeTarget={
+                showRadioInPlayer ? Boolean(radioActiveStation) : Boolean(media)
+              }
+              canSeekKaraokeLine={!showRadioInPlayer && durationMs > 0}
+              radioActiveStation={showRadioInPlayer ? radioActiveStation : null}
+              radioIsPlaying={showRadioInPlayer && radioIsPlaying}
+              radioIsBuffering={showRadioInPlayer && radioIsBuffering}
+              radioNowPlaying={showRadioInPlayer ? radioNowPlaying : null}
+              radioLivePositionMs={showRadioInPlayer ? radioLivePositionMs : 0}
               onSeekMs={onSeekMs}
               onChangeOffsetMs={onChangeOffsetMs}
-              activeRetryHandler={onRetryLyrics}
+              onSeekRadioLyricsMs={
+                showRadioInPlayer ? onSeekRadioLyricsMs : undefined
+              }
+              activeRetryHandler={
+                showRadioInPlayer ? onRetryRadioLyrics : onRetryLyrics
+              }
             />
           )}
           </div>
         )}
       </div>
 
-      {/* Indicatori pill-and-dot inferiori: Player | Radio (clic o rotellina mouse) */}
+      {/* Indicatori pill-and-dot inferiori: Player | Web Radio (clic o rotellina mouse) */}
       <div
         role="tablist"
-        aria-label="Modalità Media"
-        title="Scorri con la rotellina o clicca per cambiare sezione (Player / Radio)"
+        aria-label="Modalità Media Player"
+        title="Scorri con la rotellina o clicca per cambiare sezione (Player / Web Radio)"
         onWheel={handlePillWheel}
         className="mx-auto flex w-fit items-center justify-center gap-1 px-3 pt-0.5"
       >
         {(["player", "radio"] as const).map((view) => {
           const isActive = activeView === view;
           const isRadioDotLive = view === "radio" && isRadioLive && !isActive;
-          const label = view === "player" ? "Player" : "Radio";
+          const label = view === "player" ? "Player" : "Web Radio";
           return (
             <button
               key={view}
