@@ -183,7 +183,8 @@ export const GuideSection: React.FC<GuideSectionProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Tutte");
-  const [expandedGuideId, setExpandedGuideId] = useState<string>("bar-gestures");
+  const [expandedGuideId, setExpandedGuideId] =
+    useState<string>("bar-gestures");
 
   const filteredChapters = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -206,14 +207,14 @@ export const GuideSection: React.FC<GuideSectionProps> = ({
         <div>
           <h1 className="text-lg font-bold">Guida all'utilizzo</h1>
           <p className="text-xs opacity-65">
-            Manuale rapido ricercabile di gesti, scorciatoie globali, widget e integrazioni.
+            Manuale rapido ricercabile di gesti, scorciatoie globali, widget e
+            integrazioni.
           </p>
         </div>
         <span className="shrink-0 rounded-full wdi-accent-chip px-2.5 py-1 text-[11px] font-bold">
           {GUIDE_CHAPTERS.length} capitoli
         </span>
       </div>
-
 
       {/* Card Riepilogo Scorciatoie Globali */}
       <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-2.5 dark:border-zinc-800 dark:bg-zinc-900">
@@ -238,8 +239,14 @@ export const GuideSection: React.FC<GuideSectionProps> = ({
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {[
-            { label: "Ricerca rapida Spotlight", combo: hotkeyBindings.spotlight },
-            { label: "Appunti & Area di Appoggio", combo: hotkeyBindings.clipboard },
+            {
+              label: "Ricerca rapida Spotlight",
+              combo: hotkeyBindings.spotlight,
+            },
+            {
+              label: "Appunti & Area di Appoggio",
+              combo: hotkeyBindings.clipboard,
+            },
             { label: "Note Rapide / To-Do", combo: hotkeyBindings.notes },
             { label: "Cattura Screenshot", combo: hotkeyBindings.screenshot },
             {
@@ -251,7 +258,9 @@ export const GuideSection: React.FC<GuideSectionProps> = ({
               key={hk.label}
               className="flex items-center justify-between rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3 py-1.5 text-xs dark:border-zinc-800 dark:bg-zinc-950/60"
             >
-              <span className="truncate font-medium opacity-80">{hk.label}</span>
+              <span className="truncate font-medium opacity-80">
+                {hk.label}
+              </span>
               <kbd className="shrink-0 rounded-md border border-zinc-300 bg-white px-2 py-0.5 font-mono text-[10.5px] font-bold shadow-2xs dark:border-zinc-700 dark:bg-zinc-900">
                 {hk.combo}
               </kbd>
@@ -268,7 +277,8 @@ export const GuideSection: React.FC<GuideSectionProps> = ({
               Guida all'utilizzo dell'App
             </h2>
             <p className="text-[11px] opacity-60">
-              Consulta le istruzioni dettagliate per gesti, widget e integrazioni.
+              Consulta le istruzioni dettagliate per gesti, widget e
+              integrazioni.
             </p>
           </div>
           <span className="rounded-full bg-black/5 px-2.5 py-0.5 text-[10.5px] font-semibold dark:bg-white/10">
@@ -309,7 +319,7 @@ export const GuideSection: React.FC<GuideSectionProps> = ({
                     {cat}
                   </button>
                 );
-              }
+              },
             )}
           </div>
         </div>
@@ -333,7 +343,7 @@ export const GuideSection: React.FC<GuideSectionProps> = ({
                     type="button"
                     onClick={() =>
                       setExpandedGuideId((prev) =>
-                        prev === chapter.id ? "" : chapter.id
+                        prev === chapter.id ? "" : chapter.id,
                       )
                     }
                     className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition hover:bg-black/3 dark:hover:bg-white/3 cursor-pointer"
@@ -387,11 +397,11 @@ export const GuideSection: React.FC<GuideSectionProps> = ({
                         <div className="pt-0.5">
                           <button
                             type="button"
-                            onClick={() =>
-                              onNavigateSection(
-                                chapter.targetSection as PluginId | string
-                              )
-                            }
+                            onClick={() => {
+                              if (chapter.targetSection) {
+                                onNavigateSection(chapter.targetSection);
+                              }
+                            }}
                             style={{
                               backgroundColor: "var(--wdi-accent-soft)",
                               color: "var(--wdi-accent)",
@@ -410,7 +420,6 @@ export const GuideSection: React.FC<GuideSectionProps> = ({
           </div>
         )}
       </section>
-    
     </div>
   );
 };
