@@ -2397,12 +2397,18 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 radioIsBuffering: webRadio.isBuffering,
                 radioError: webRadio.errorMsg,
                 radioNowPlaying: webRadio.nowPlaying,
+                radioLyrics: webRadio.radioLyrics,
+                radioLivePositionMs: webRadio.radioLivePositionMs,
                 onSelectRadioStation: (station) => {
                   if (media?.isPlaying) {
                     togglePlayPause();
                   }
                   webRadio.selectStation(station);
                 },
+                onTogglePlayPauseRadio: webRadio.togglePlayPauseRadio,
+                onSkipRadioStation: webRadio.skipStation,
+                onSeekRadioLyricsMs: webRadio.seekRadioLyricsMs,
+                onRetryRadioLyrics: webRadio.retryRadioLyrics,
                 onStopRadio: webRadio.stopRadio,
               }}
               spotlightProps={{
