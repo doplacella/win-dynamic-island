@@ -33,7 +33,7 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
 
   if (radioStations.length === 0) {
     return (
-      <div className="wdi-accent-card flex h-full items-center justify-center rounded-2xl border px-4 py-6 text-center text-xs opacity-70">
+      <div className="flex h-full items-center justify-center rounded-xl bg-black/3 px-4 py-6 text-center text-xs opacity-70 dark:bg-white/4">
         Nessuna stazione abilitata. Configurale da Impostazioni → Radio.
       </div>
     );
@@ -95,7 +95,7 @@ export const WebRadioColumn: React.FC<WebRadioColumnProps> = ({
                   ? "text-zinc-950 dark:text-white"
                   : isSelected
                   ? "wdi-accent-soft wdi-accent-ring text-zinc-900 dark:text-white"
-                  : "border-black/8 bg-white/60 text-zinc-800 hover:border-black/15 hover:bg-white/95 dark:border-white/10 dark:bg-white/5 dark:text-zinc-100 dark:hover:border-white/20 dark:hover:bg-white/10"
+                  : "border-transparent bg-black/4 text-zinc-800 hover:bg-black/8 dark:bg-white/5 dark:text-zinc-100 dark:hover:bg-white/10"
               }`}
             >
               <StationIcon

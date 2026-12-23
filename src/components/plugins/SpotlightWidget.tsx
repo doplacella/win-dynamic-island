@@ -633,9 +633,9 @@ export const SpotlightExpandedCard: React.FC<SpotlightExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col rounded-2xl bg-zinc-500/6 p-2.5 dark:bg-white/5"
+      className="flex flex-col px-0.5"
     >
-      <div className="flex items-center gap-2 rounded-xl border border-black/10 bg-white/85 px-2.5 py-1.5 shadow-2xs dark:border-white/15 dark:bg-zinc-900/90">
+      <div className="flex items-center gap-2 rounded-xl bg-black/5 px-2.5 py-1.5 dark:bg-white/8">
         <svg
           className="wdi-accent-icon h-4 w-4 shrink-0"
           fill="none"

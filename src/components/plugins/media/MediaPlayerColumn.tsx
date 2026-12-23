@@ -68,7 +68,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
   const isPlayingLive = Boolean(media?.isPlaying);
 
   return (
-    <div className="wdi-accent-card relative flex h-full min-h-0 min-w-0 flex-col justify-between overflow-hidden rounded-2xl border p-2.5">
+    <div className="wdi-accent-card relative flex h-full min-h-0 min-w-0 flex-col justify-between overflow-hidden rounded-2xl p-2.5">
       {dynamicMediaBackground ? (
         <div
           aria-hidden="true"

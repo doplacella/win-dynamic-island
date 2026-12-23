@@ -47,7 +47,7 @@ export const FocusExpandedCard: React.FC<FocusExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="grid grid-cols-2 items-stretch gap-2.5"
+      className="grid grid-cols-2 items-stretch"
     >
       {/* SEZIONE DI SINISTRA: Note Rapide & To-Do */}
       <NotesExpandedCard

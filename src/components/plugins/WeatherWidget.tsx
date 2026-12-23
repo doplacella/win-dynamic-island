@@ -391,10 +391,10 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
       ? 0
       : 1;
 
-    const cx = 42;
-    const cy = 24;
-    const rx = 32;
-    const ry = 18;
+    const cx = 58;
+    const cy = 33;
+    const rx = 44;
+    const ry = 25;
     const theta = Math.PI * (1 - t);
     const sunX = cx + rx * Math.cos(theta);
     const sunY = cy - ry * Math.sin(theta);
@@ -460,8 +460,9 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
 
   const headerBar = (isSevenDays: boolean) => (
     <div className="relative z-10 flex items-center justify-between gap-2">
+      {/* Sinistra: città, fase giorno (es. ALBA) + pulsanti 7 giorni e Aggiorna subito accanto */}
       <div className="flex min-w-0 items-center gap-1.5">
-        <span className="truncate text-[11px] font-bold tracking-tight">
+        <span className="truncate text-[11.5px] font-bold tracking-tight">
           {weather ? weather.city : "Meteo..."}
         </span>
         <span
@@ -473,87 +474,153 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
         >
           {isSevenDays ? "7 giorni" : dayPhaseLabel}
         </span>
+
+        <button
+          type="button"
+          onClick={() => setViewMode(isSevenDays ? "today" : "7days")}
+          title={
+            isSevenDays
+              ? "Torna al meteo di oggi e alle prossime 12 ore"
+              : "Mostra previsioni a 7 giorni"
+          }
+          aria-label={
+            isSevenDays
+              ? "Torna al meteo di oggi"
+              : "Mostra previsioni a 7 giorni"
+          }
+          className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[8.5px] font-bold transition cursor-pointer ${subtleBtnClass}`}
+        >
+          {isSevenDays ? (
+            <>
+              <svg
+                className="h-2.5 w-2.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M15 19l-7-7 7-7"
+                />
+              </svg>
+              <span>Oggi</span>
+            </>
+          ) : (
+            <>
+              <svg
+                className="h-2.5 w-2.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                viewBox="0 0 24 24"
+              >
+                <rect x="3" y="4" width="18" height="18" rx="2" />
+                <path strokeLinecap="round" d="M16 2v4M8 2v4M3 10h18" />
+              </svg>
+              <span>7 giorni</span>
+            </>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={onRefresh}
+          title="Aggiorna meteo"
+          aria-label="Aggiorna meteo"
+          className={`shrink-0 rounded-full p-1 opacity-80 transition hover:opacity-100 cursor-pointer ${
+            isNightClear
+              ? "hover:bg-white/15"
+              : "hover:bg-black/10 dark:hover:bg-white/15"
+          }`}
+        >
+          <svg
+            className="h-3 w-3"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0 0 19.95 13M18.36 5.64A9 9 0 0 0 4.05 11"
+            />
+          </svg>
+        </button>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
-        <div
-          title={`Durata luce diurna: ${sunArcGeometry.daylightText}`}
-          className="flex items-center gap-1.5 text-[8.5px] font-semibold tabular-nums opacity-80"
-        >
-          <span>↑ {weather?.sunrise ?? "06:30"}</span>
-          <span>↓ {weather?.sunset ?? "18:30"}</span>
+      {/* Destra: indicatori Alba e Tramonto ingranditi con icone orizzonte dedicate */}
+      <div
+        title={`Durata luce diurna: ${sunArcGeometry.daylightText}`}
+        className={`flex shrink-0 items-center gap-2 rounded-full px-2.5 py-1 backdrop-blur-xs ${
+          isNightClear
+            ? "bg-white/12 text-white"
+            : "bg-black/7 text-zinc-900 dark:bg-white/12 dark:text-white"
+        }`}
+      >
+        <div className="flex items-center gap-1.5">
+          <svg
+            aria-hidden="true"
+            className="h-4 w-4 shrink-0 text-amber-500 drop-shadow-2xs dark:text-amber-300"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            viewBox="0 0 24 24"
+          >
+            <path strokeLinecap="round" d="M3 18h18" />
+            <path
+              fill="currentColor"
+              fillOpacity="0.28"
+              d="M7 18a5 5 0 0 1 10 0"
+            />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v5M9.5 6.5 12 4l2.5 2.5" />
+            <path strokeLinecap="round" d="M5.2 12.2 6.6 13.6M18.8 12.2l-1.4 1.4" />
+          </svg>
+          <div className="leading-none">
+            <div className="text-[7px] font-bold uppercase tracking-wider opacity-65">
+              Alba
+            </div>
+            <div className="mt-0.5 text-[11px] font-extrabold tabular-nums">
+              {weather?.sunrise ?? "06:30"}
+            </div>
+          </div>
         </div>
 
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setViewMode(isSevenDays ? "today" : "7days")}
-            title={
-              isSevenDays
-                ? "Torna al meteo di oggi e alle prossime 12 ore"
-                : "Mostra previsioni a 7 giorni"
-            }
-            className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[8.5px] font-bold transition cursor-pointer ${subtleBtnClass}`}
-          >
-            {isSevenDays ? (
-              <>
-                <svg
-                  className="h-2.5 w-2.5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.4"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M15 19l-7-7 7-7"
-                  />
-                </svg>
-                <span>Oggi</span>
-              </>
-            ) : (
-              <>
-                <svg
-                  className="h-2.5 w-2.5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  viewBox="0 0 24 24"
-                >
-                  <rect x="3" y="4" width="18" height="18" rx="2" />
-                  <path strokeLinecap="round" d="M16 2v4M8 2v4M3 10h18" />
-                </svg>
-                <span>7 giorni</span>
-              </>
-            )}
-          </button>
+        <span
+          aria-hidden="true"
+          className={`h-5 w-px ${
+            isNightClear ? "bg-white/20" : "bg-current/15"
+          }`}
+        />
 
-          <button
-            type="button"
-            onClick={onRefresh}
-            title="Aggiorna meteo"
-            aria-label="Aggiorna meteo"
-            className={`rounded-full p-1 opacity-80 transition hover:opacity-100 cursor-pointer ${
-              isNightClear
-                ? "hover:bg-white/15"
-                : "hover:bg-black/10 dark:hover:bg-white/15"
-            }`}
+        <div className="flex items-center gap-1.5">
+          <svg
+            aria-hidden="true"
+            className="h-4 w-4 shrink-0 text-orange-500 drop-shadow-2xs dark:text-orange-300"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            viewBox="0 0 24 24"
           >
-            <svg
-              className="h-3 w-3"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0 0 19.95 13M18.36 5.64A9 9 0 0 0 4.05 11"
-              />
-            </svg>
-          </button>
+            <path strokeLinecap="round" d="M3 18h18" />
+            <path
+              fill="currentColor"
+              fillOpacity="0.28"
+              d="M7 18a5 5 0 0 1 10 0"
+            />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 9V4M9.5 6.5 12 9l2.5-2.5" />
+            <path strokeLinecap="round" d="M5.2 12.2 6.6 13.6M18.8 12.2l-1.4 1.4" />
+          </svg>
+          <div className="leading-none">
+            <div className="text-[7px] font-bold uppercase tracking-wider opacity-65">
+              Tramonto
+            </div>
+            <div className="mt-0.5 text-[11px] font-extrabold tabular-nums">
+              {weather?.sunset ?? "18:30"}
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -712,58 +779,84 @@ export const WeatherExpandedCard: React.FC<WeatherExpandedCardProps> = ({
           </div>
 
           <div className="flex shrink-0 items-center gap-3">
-            {/* Mini arco solare compatto (preserva vista giorno/notte) */}
+            {/* Arco solare potenziato con gradiente caldo, alone morbido e ancore alba/tramonto */}
             <div
               title={`Alba ${weather?.sunrise ?? "06:30"} · Tramonto ${weather?.sunset ?? "18:30"} (${sunArcGeometry.daylightText})`}
               className="flex flex-col items-center"
             >
-              <svg viewBox="0 0 84 30" className="h-7 w-18 overflow-visible">
+              <svg viewBox="0 0 116 42" className="h-10.5 w-28 overflow-visible">
+                <defs>
+                  <linearGradient id="wdi-weather-sun-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#fde047" />
+                    <stop offset="52%" stopColor="#f59e0b" />
+                    <stop offset="100%" stopColor="#f97316" />
+                  </linearGradient>
+                  <radialGradient id="wdi-weather-sun-glow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stopColor="#fde047" stopOpacity="0.85" />
+                    <stop offset="55%" stopColor="#f59e0b" stopOpacity="0.32" />
+                    <stop offset="100%" stopColor="#f97316" stopOpacity="0" />
+                  </radialGradient>
+                </defs>
                 <line
                   x1="6"
-                  y1="24"
-                  x2="78"
-                  y2="24"
+                  y1="33"
+                  x2="110"
+                  y2="33"
                   stroke="currentColor"
-                  strokeOpacity="0.25"
-                  strokeWidth="1"
-                  strokeDasharray="2.5 2.5"
+                  strokeOpacity="0.28"
+                  strokeWidth="1.2"
+                  strokeDasharray="3 3"
                 />
                 <path
-                  d="M 10 24 A 32 18 0 0 1 74 24"
+                  d="M 14 33 A 44 25 0 0 1 102 33"
                   fill="none"
                   stroke="currentColor"
-                  strokeOpacity="0.25"
-                  strokeWidth="1.5"
+                  strokeOpacity="0.24"
+                  strokeWidth="2"
                   strokeLinecap="round"
                 />
+                <circle cx="14" cy="33" r="2.2" fill="#f59e0b" />
+                <circle cx="102" cy="33" r="2.2" fill="#f97316" />
                 {sunArcGeometry.isSunAboveHorizon && sunArcGeometry.t > 0.01 && (
                   <path
                     d={sunArcGeometry.traversedPath}
                     fill="none"
-                    stroke="#f59e0b"
-                    strokeWidth="2"
+                    stroke="url(#wdi-weather-sun-grad)"
+                    strokeWidth="2.8"
                     strokeLinecap="round"
                   />
                 )}
                 {sunArcGeometry.isSunAboveHorizon ? (
-                  <circle
-                    cx={sunArcGeometry.sunX}
-                    cy={sunArcGeometry.sunY}
-                    r="3.2"
-                    fill="#fde047"
-                    stroke="#ffffff"
-                    strokeWidth="1"
-                  />
+                  <>
+                    <circle
+                      cx={sunArcGeometry.sunX}
+                      cy={sunArcGeometry.sunY}
+                      r="9.5"
+                      fill="url(#wdi-weather-sun-glow)"
+                    />
+                    <circle
+                      cx={sunArcGeometry.sunX}
+                      cy={sunArcGeometry.sunY}
+                      r="4.2"
+                      fill="#fef08a"
+                      stroke="#ffffff"
+                      strokeWidth="1.2"
+                    />
+                  </>
                 ) : (
-                  <path
-                    d="M 44 10.5 A 4.2 4.2 0 1 0 46 17.5 A 3.4 3.4 0 1 1 44 10.5 Z"
-                    fill="currentColor"
-                    fillOpacity="0.82"
-                  />
+                  <>
+                    <circle cx="48" cy="14" r="0.9" fill="currentColor" fillOpacity="0.65" />
+                    <circle cx="69" cy="12" r="0.7" fill="currentColor" fillOpacity="0.55" />
+                    <path
+                      d="M 60 11.5 A 5.4 5.4 0 1 0 62.5 20.5 A 4.4 4.4 0 1 1 60 11.5 Z"
+                      fill="currentColor"
+                      fillOpacity="0.88"
+                    />
+                  </>
                 )}
               </svg>
-              <span className="mt-0.5 text-[7.5px] font-bold tabular-nums opacity-65">
-                {sunArcGeometry.daylightText}
+              <span className="mt-0.5 text-[8.5px] font-bold tabular-nums opacity-75">
+                {sunArcGeometry.daylightText} di luce
               </span>
             </div>
 

@@ -213,7 +213,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
           value={searchFilter}
           onChange={(e) => setSearchFilter(e.target.value)}
           placeholder="Filtra file locali e Google Drive..."
-          className="w-full rounded-xl border border-black/10 bg-white/75 py-1 pl-7 pr-6 text-[10px] font-medium outline-none transition wdi-accent-border-focus dark:border-white/10 dark:bg-white/6"
+          className="w-full rounded-xl border border-transparent bg-black/5 py-1 pl-7 pr-6 text-[10px] font-medium outline-none transition wdi-accent-border-focus dark:bg-white/8"
         />
         {searchFilter && (
           <button
@@ -226,9 +226,9 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
         )}
       </div>
 
-      <div className="grid grid-cols-2 items-stretch gap-2.5">
+      <div className="grid grid-cols-2 items-stretch">
       {/* SEZIONE DI SINISTRA: File recenti aperti sul dispositivo */}
-      <div className="flex min-w-0 flex-col justify-between rounded-2xl wdi-accent-card border p-2.5">
+      <div className="flex min-w-0 flex-col justify-between border-r wdi-accent-divider pr-3">
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-1">
             <div className="flex items-center gap-1.5 min-w-0">
@@ -275,7 +275,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
           </div>
 
           {visibleLocalFiles.length === 0 ? (
-            <div className="my-2 rounded-xl border border-dashed wdi-accent-border px-2 py-3 text-center text-[10px] opacity-70">
+            <div className="my-2 rounded-xl bg-black/3 px-2 py-3 text-center text-[10px] opacity-70 dark:bg-white/4">
               Nessun file recente rilevato sul PC.
             </div>
           ) : (
@@ -287,7 +287,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
                     key={file.id}
                     onClick={() => onOpenRecentFile(file.filePath)}
                     title={`${file.filePath}\nClicca per aprire`}
-                    className="group flex items-center justify-between gap-1.5 rounded-lg bg-white/60 px-1.5 py-1 transition wdi-accent-row-hover dark:bg-white/4 cursor-pointer"
+                    className="group flex items-center justify-between gap-1.5 rounded-lg bg-black/3 px-1.5 py-1 transition wdi-accent-row-hover dark:bg-white/4 cursor-pointer"
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span
@@ -355,7 +355,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
       </div>
 
       {/* SEZIONE DI DESTRA: File recenti Google Drive & Drive Condivisi */}
-      <div className="flex min-w-0 flex-col justify-between rounded-2xl wdi-accent-card border p-2.5">
+      <div className="flex min-w-0 flex-col justify-between pl-3">
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-1">
             <div className="flex items-center gap-1.5 min-w-0">
@@ -426,7 +426,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
           </div>
 
           {!google.authenticated ? (
-            <div className="my-2 flex flex-col items-start gap-1.5 rounded-xl border border-dashed wdi-accent-border p-2.5">
+            <div className="my-2 flex flex-col items-start gap-1.5 rounded-xl bg-black/3 p-2.5 dark:bg-white/4">
               <div className="text-[10px] opacity-75">
                 Collega Google per visualizzare i file Drive e i Drive condivisi.
               </div>
@@ -448,7 +448,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
               </button>
             </div>
           ) : visibleDriveFiles.length === 0 ? (
-            <div className="my-2 rounded-xl border border-dashed wdi-accent-border px-2 py-3 text-center text-[10px] opacity-75">
+            <div className="my-2 rounded-xl bg-black/3 px-2 py-3 text-center text-[10px] opacity-75 dark:bg-white/4">
               {google.driveError || "Nessun file recente sui Drive selezionati."}
             </div>
           ) : (
@@ -473,7 +473,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
                     key={file.id}
                     onClick={() => onOpenUrl(file.webViewLink)}
                     title={tooltipParts.join("\n")}
-                    className="group flex items-center justify-between gap-1.5 rounded-lg bg-white/60 px-1.5 py-1 transition wdi-accent-row-hover dark:bg-white/4 cursor-pointer"
+                    className="group flex items-center justify-between gap-1.5 rounded-lg bg-black/3 px-1.5 py-1 transition wdi-accent-row-hover dark:bg-white/4 cursor-pointer"
                   >
                     <div className="flex items-center gap-1.5 min-w-0 flex-1">
                       <span

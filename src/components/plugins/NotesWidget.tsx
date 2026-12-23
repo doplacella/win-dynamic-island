@@ -90,10 +90,13 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex h-full min-w-0 flex-col justify-between rounded-2xl border wdi-accent-card p-2.5"
+      className="flex h-full min-w-0 flex-col justify-between border-r wdi-accent-divider pr-3"
     >
       <div className="flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5 min-w-0">
+          <span className="text-[8.5px] font-bold uppercase tracking-wider opacity-55">
+            Note & To-Do
+          </span>
           {pendingTodosCount > 0 && (
             <span className="shrink-0 rounded wdi-accent-chip px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums">
               {pendingTodosCount}
@@ -133,7 +136,7 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
               ? "Modalità To-Do (clicca per Nota semplice)"
               : "Modalità Nota semplice (clicca per To-Do)"
           }
-          className="wdi-accent-border-strong wdi-accent-chip wdi-accent-chip-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border text-[10px] font-bold transition cursor-pointer"
+          className="wdi-accent-chip wdi-accent-chip-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold transition cursor-pointer"
         >
           {isTodo ? "☑" : "✎"}
         </button>
@@ -141,7 +144,7 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
           type="button"
           onClick={() => setNewTag((t) => cycleTag(t))}
           title={`Tag: ${newTag === "none" ? "Nessuno" : TAG_META[newTag].label} (clicca per cambiare)`}
-          className="flex h-6 w-5 shrink-0 items-center justify-center rounded-lg border border-black/10 bg-white/70 transition hover:bg-white dark:border-white/15 dark:bg-zinc-900 cursor-pointer"
+          className="flex h-6 w-5 shrink-0 items-center justify-center rounded-lg bg-black/5 transition hover:bg-black/10 dark:bg-white/8 dark:hover:bg-white/14 cursor-pointer"
         >
           <span className={`h-2 w-2 rounded-full ${TAG_META[newTag].dot}`} />
         </button>
@@ -150,7 +153,7 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={isTodo ? "Nuova attività..." : "Nota veloce..."}
-          className="w-full min-w-0 rounded-lg border wdi-accent-border-strong wdi-accent-border-focus bg-white/90 px-2 py-1 text-[10.5px] outline-none placeholder:opacity-55 dark:border-white/15 dark:bg-zinc-900/90"
+          className="w-full min-w-0 rounded-lg border border-transparent wdi-accent-border-focus bg-black/5 px-2 py-1 text-[10.5px] outline-none placeholder:opacity-55 dark:bg-white/8"
         />
         <button
           type="submit"
@@ -184,7 +187,7 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
       )}
 
       {visibleItems.length === 0 ? (
-        <div className="my-2 flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed wdi-accent-dashed px-3 py-3.5 text-center">
+        <div className="my-2 flex flex-1 flex-col items-center justify-center rounded-xl bg-black/3 px-3 py-3.5 text-center dark:bg-white/4">
           <div className="text-[11px] font-semibold opacity-80">
             {tagFilter === "all" ? "Nessuna nota o attività" : "Nessuna voce con questo tag"}
           </div>
@@ -193,16 +196,16 @@ export const NotesExpandedCard: React.FC<NotesExpandedCardProps> = ({
           </div>
         </div>
       ) : (
-        <div className="mt-1.5 max-h-39.5 flex-1 space-y-1 overflow-y-auto pr-0.5">
+        <div className="mt-1.5 max-h-42 flex-1 space-y-1 overflow-y-auto pr-0.5">
           {visibleItems.map((item) => {
             const itemTag: NoteTag = item.tag ?? "none";
             return (
               <div
                 key={item.id}
-                className={`group flex items-start justify-between gap-1.5 rounded-xl border px-2 py-1.5 transition ${
+                className={`group flex items-start justify-between gap-1.5 rounded-xl px-2 py-1.5 transition ${
                   item.pinned
-                    ? "wdi-accent-border-strong wdi-accent-soft"
-                    : "border-black/5 bg-black/3 dark:border-white/10 dark:bg-white/4"
+                    ? "wdi-accent-soft"
+                    : "bg-black/3 hover:bg-black/6 dark:bg-white/4 dark:hover:bg-white/8"
                 }`}
               >
                 <div

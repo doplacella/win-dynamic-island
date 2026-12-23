@@ -74,7 +74,7 @@ export const ClipboardDropShelfExpandedCard: React.FC<
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="grid grid-cols-2 items-stretch gap-2.5"
+      className="grid grid-cols-2 items-stretch"
     >
       {/* SEZIONE DI SINISTRA: Cronologia Appunti (testi copiati) */}
       <ClipboardExpandedCard

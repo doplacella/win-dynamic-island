@@ -92,7 +92,7 @@ export const NetworkExpandedCard: React.FC<NetworkExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl wdi-accent-card border p-2.5"
+      className="flex flex-col justify-between px-1 py-1"
     >
       {/* Intestazione */}
       <div className="flex items-center justify-between gap-1.5">

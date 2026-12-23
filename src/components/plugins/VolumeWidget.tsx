@@ -99,11 +99,14 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
     <div
       onClick={(e) => e.stopPropagation()}
       title={`Usa la rotellina del mouse per regolare il volume (±${wheelStep}%)`}
-      className="wdi-accent-card flex flex-col justify-between rounded-2xl border p-2.5"
+      className="flex flex-col justify-between px-0.5"
     >
-      {/* Intestazione */}
+      {/* Intestazione minimale */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
+          <span className="text-[8.5px] font-bold uppercase tracking-wider opacity-55">
+            Volume
+          </span>
           <span
             title="Regola con la rotellina del mouse"
             className="wdi-accent-chip rounded px-1.5 py-0.2 text-[8px] font-semibold"
@@ -158,7 +161,7 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
       )}
 
       {/* EQUALIZZATORE GRAFICO SINCRONIZZATO AL FLUSSO AUDIO */}
-      <div className="wdi-accent-border mt-2 rounded-xl border bg-white/65 px-2.5 pt-2 pb-1.5 dark:bg-zinc-900/75">
+      <div className="mt-2 rounded-xl bg-black/4 px-2.5 pt-2 pb-1.5 dark:bg-white/5">
         {dynamicCanvasEffects ? (
           <SpectrumCanvas
             bands={rawBands}

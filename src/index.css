@@ -526,6 +526,11 @@ html.dark .wdi-bar-icons .wdi-bar-divider,
   background-color: var(--wdi-accent);
 }
 
+.group:hover .wdi-group-hover-accent-check {
+  border-color: var(--wdi-accent);
+  background-color: var(--wdi-accent-surface-strong);
+}
+
 /* Tema "Vetro Liquido" (Livello 1): capsule traslucide, menisco e bordo speculare */
 .wdi-surface-liquid.wdi-surface-dark .wdi-accent-card {
   background-color: rgba(15, 23, 42, 0.42);

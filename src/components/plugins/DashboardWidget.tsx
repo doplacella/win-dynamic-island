@@ -196,7 +196,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="wdi-accent-card flex flex-col rounded-2xl border p-3"
+      className="flex flex-col px-0.5 py-0.5"
     >
       {/* Header compatto: Dashboard + profilo Work/Personal a sinistra, meteo/ora/azioni a destra */}
       <div className="mb-2.5 flex items-center justify-between gap-2 border-b wdi-accent-divider pb-2">
@@ -392,7 +392,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
                         : item.timeLabel}
                     </div>
                   </div>
-                  <span className="h-3.5 w-3.5 shrink-0 rounded-full border border-zinc-400/70 transition group-hover:border-sky-500 group-hover:bg-sky-500/15 dark:border-white/35" />
+                  <span className="h-3.5 w-3.5 shrink-0 rounded-full border border-zinc-400/70 transition wdi-group-hover-accent-check dark:border-white/35" />
                 </button>
               ))}
             </div>
@@ -636,8 +636,8 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
                         item.kind === "folder"
                           ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
                           : item.kind === "url"
-                          ? "bg-sky-500/20 text-sky-700 dark:text-sky-300"
-                          : "bg-indigo-500/20 text-indigo-700 dark:text-indigo-300"
+                          ? "wdi-accent-chip"
+                          : "wdi-accent-soft wdi-accent-text"
                       }`}
                     >
                       {item.label.slice(0, 2)}

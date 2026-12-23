@@ -2559,16 +2559,6 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 onOpenFolder: openScreenshotsFolder,
                 onOpenFile: openScreenshotFile,
                 onDeleteFile: deleteScreenshotFile,
-                onSendToShelf: (fp) => {
-                  addPathsToDropShelf([fp]);
-                  setHoveredPlugin(null);
-                  setPinnedPlugin("clipboard");
-                },
-                onSendToFileTools: (fp) => {
-                  fileTools.loadFilesFromExternal([fp]);
-                  setHoveredPlugin(null);
-                  setPinnedPlugin("filetools");
-                },
                 onCopyToClipboard: copyScreenshotToClipboard,
                 ocrBusy,
                 ocrFeedback,

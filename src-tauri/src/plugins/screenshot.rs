@@ -1,7 +1,8 @@
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use chrono::{DateTime, Local};
+use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
-use image::{GenericImageView, ImageFormat, ImageReader};
+use image::{DynamicImage, GenericImageView, ImageReader};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
@@ -34,6 +35,9 @@ static SCREENSHOT_DETAILED_CONSUMERS: AtomicU32 = AtomicU32::new(0);
 const CF_DIB: u32 = 8;
 const FILE_LIST_DIRECTORY_ACCESS: u32 = 0x0001;
 const HRESULT_ERROR_IO_PENDING: i32 = 0x8007_03E5_u32 as i32;
+const THUMB_MAX_W: u32 = 640;
+const THUMB_MAX_H: u32 = 400;
+const THUMB_JPEG_QUALITY: u8 = 90;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 struct StoredScreenshotConfig {
@@ -114,10 +118,14 @@ fn build_thumbnail_item(path: &Path, modified_time: SystemTime) -> Option<Screen
     let dyn_img = reader.decode().ok()?;
     let (orig_w, orig_h) = dyn_img.dimensions();
 
-    // Ridimensiona mantenendo il rapporto d'aspetto per una galleria fluida e leggera
-    let thumb = dyn_img.resize(300, 190, FilterType::Triangle);
+    // Lanczos3 + JPEG qualità 90 a 640×400 per miniature nitide anche su schermi HiDPI
+    let thumb = dyn_img.resize(THUMB_MAX_W, THUMB_MAX_H, FilterType::Lanczos3);
+    let rgb_thumb = DynamicImage::ImageRgb8(thumb.to_rgb8());
     let mut buf = Cursor::new(Vec::new());
-    thumb.write_to(&mut buf, ImageFormat::Jpeg).ok()?;
+    {
+        let mut encoder = JpegEncoder::new_with_quality(&mut buf, THUMB_JPEG_QUALITY);
+        encoder.encode_image(&rgb_thumb).ok()?;
+    }
     let encoded = BASE64.encode(buf.into_inner());
     let thumbnail_data_url = format!("data:image/jpeg;base64,{encoded}");
 

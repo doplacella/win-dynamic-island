@@ -3021,6 +3021,7 @@ async fn ensure_proxy_server(app: &AppHandle) -> Result<(u16, String), String> {
                     let Ok((mut socket, _)) = listener.accept().await else {
                         break;
                     };
+                    let _ = socket.set_nodelay(true);
                     tokio::spawn(async move {
                         let Some(req_head) = read_request_head(&mut socket).await else {
                             return;

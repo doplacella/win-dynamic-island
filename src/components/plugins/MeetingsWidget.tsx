@@ -129,11 +129,14 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl wdi-accent-card border p-2.5"
+      className="flex flex-col justify-between px-0.5"
     >
-      {/* Intestazione */}
+      {/* Intestazione minimale */}
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
+          <span className="text-[8.5px] font-bold uppercase tracking-wider opacity-55">
+            Riunioni & Privacy
+          </span>
           {(meetings.micInUse || meetings.cameraInUse) && (
             <span className="flex items-center gap-1 rounded bg-amber-500/20 px-1.5 py-0.2 text-[8px] font-bold text-amber-700 dark:text-amber-300">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500" />
@@ -234,12 +237,12 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
       <div className="grid grid-cols-2 gap-1.5">
         {/* Stato Microfono */}
         <div
-          className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 ${
+          className={`flex items-center gap-2 rounded-xl px-2.5 py-2 ${
             meetings.micMuted
-              ? "border-rose-500/35 bg-rose-500/10"
+              ? "bg-rose-500/12"
               : meetings.micInUse
-              ? "border-amber-500/40 bg-amber-500/12"
-              : "border-black/8 bg-white/65 dark:border-white/10 dark:bg-white/4"
+              ? "bg-amber-500/14"
+              : "bg-black/4 dark:bg-white/5"
           }`}
         >
           <span
@@ -263,10 +266,10 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
 
         {/* Stato Fotocamera */}
         <div
-          className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 ${
+          className={`flex items-center gap-2 rounded-xl px-2.5 py-2 ${
             meetings.cameraInUse
-              ? "border-emerald-500/40 bg-emerald-500/12"
-              : "border-black/8 bg-white/65 dark:border-white/10 dark:bg-white/4"
+              ? "bg-emerald-500/14"
+              : "bg-black/4 dark:bg-white/5"
           }`}
         >
           <span
@@ -289,7 +292,7 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
 
       {/* CONTROLLO RAPIDO MICROFONO (MUTE UNIVERSALE & GUADAGNO) */}
       {meetings.micAvailable && (
-        <div className="mt-1.5 flex items-center gap-2 rounded-xl border wdi-accent-border bg-white/70 px-2.5 py-1.5 dark:border-white/10 dark:bg-zinc-900/75">
+        <div className="mt-1.5 flex items-center gap-2 rounded-xl bg-black/4 px-2.5 py-1.5 dark:bg-white/5">
           <button
             type="button"
             onClick={onToggleMicMute}
@@ -328,7 +331,6 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
             max={100}
             value={meetings.micMuted ? 0 : meetings.micVolumePercent}
             onChange={onSetMicVolume}
-            accentColor="#8b5cf6"
             size="sm"
             formatValue={(v) => `${v}%`}
             ariaLabel="Volume ingresso microfono"
@@ -344,10 +346,10 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
       {/* PROSSIMO EVENTO / CALL DAL CALENDARIO */}
       {upcomingMeetEvent && (
         <div
-          className={`mt-1.5 flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 ${
+          className={`mt-1.5 flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 ${
             upcomingMeetEvent.meetLink
-              ? "border-emerald-500/35 bg-emerald-500/12"
-              : "border-indigo-500/30 bg-indigo-500/10"
+              ? "bg-emerald-500/12"
+              : "wdi-accent-soft"
           }`}
         >
           <div className="min-w-0 flex-1">
@@ -355,7 +357,7 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
               className={`text-[8.5px] font-bold uppercase tracking-wider ${
                 upcomingMeetEvent.meetLink
                   ? "text-emerald-700 dark:text-emerald-300"
-                  : "text-indigo-700 dark:text-indigo-300"
+                  : "wdi-accent-text"
               }`}
             >
               {upcomingMeetEvent.meetLink ? "Prossima Call" : "Prossimo Evento"} ·{" "}
@@ -382,7 +384,7 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
               <button
                 type="button"
                 onClick={onOpenCalendar}
-                className="shrink-0 rounded-lg bg-indigo-500 px-2.5 py-1 text-[9.5px] font-bold text-white shadow-xs transition hover:bg-indigo-400 cursor-pointer"
+                className="shrink-0 rounded-lg wdi-accent-solid px-2.5 py-1 text-[9.5px] font-bold shadow-xs transition cursor-pointer"
               >
                 Apri Calendar
               </button>
@@ -397,7 +399,7 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
         <button
           type="button"
           onClick={() => onLaunchPlatform("zoom")}
-          className="flex items-center justify-center gap-1.5 rounded-xl border border-blue-500/25 bg-blue-500/10 px-2 py-2 text-[10px] font-bold text-blue-700 transition hover:bg-blue-500/20 dark:text-blue-300 cursor-pointer"
+          className="flex items-center justify-center gap-1.5 rounded-xl bg-black/4 px-2 py-2 text-[10px] font-bold transition hover:bg-black/8 dark:bg-white/5 dark:hover:bg-white/10 cursor-pointer"
         >
           <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-md bg-blue-500 text-[9px] font-extrabold text-white">
             Z
@@ -409,7 +411,7 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
         <button
           type="button"
           onClick={() => onLaunchPlatform("meet")}
-          className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-2 py-2 text-[10px] font-bold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300 cursor-pointer"
+          className="flex items-center justify-center gap-1.5 rounded-xl bg-black/4 px-2 py-2 text-[10px] font-bold transition hover:bg-black/8 dark:bg-white/5 dark:hover:bg-white/10 cursor-pointer"
         >
           <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-md bg-emerald-500 text-[9px] font-extrabold text-white">
             M
@@ -421,7 +423,7 @@ export const MeetingsExpandedCard: React.FC<MeetingsExpandedCardProps> = ({
         <button
           type="button"
           onClick={() => onLaunchPlatform("teams")}
-          className="flex items-center justify-center gap-1.5 rounded-xl border border-indigo-500/25 bg-indigo-500/10 px-2 py-2 text-[10px] font-bold text-indigo-700 transition hover:bg-indigo-500/20 dark:text-indigo-300 cursor-pointer"
+          className="flex items-center justify-center gap-1.5 rounded-xl bg-black/4 px-2 py-2 text-[10px] font-bold transition hover:bg-black/8 dark:bg-white/5 dark:hover:bg-white/10 cursor-pointer"
         >
           <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-md bg-indigo-500 text-[9px] font-extrabold text-white">
             T

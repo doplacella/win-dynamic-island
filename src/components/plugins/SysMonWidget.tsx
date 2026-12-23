@@ -111,7 +111,7 @@ export const SysMonExpandedCard: React.FC<{
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="wdi-accent-card flex flex-col justify-between rounded-2xl border p-3"
+      className="flex flex-col justify-between px-1 py-1"
     >
       {/* Griglia panoramica borderless stile System Analytics (3×2) */}
       <div className="grid grid-cols-3 gap-x-4 gap-y-3">
@@ -165,7 +165,7 @@ export const SysMonExpandedCard: React.FC<{
           </div>
           {ramHistory.length > 1 ? (
             <div className="mt-0.5">
-              <HardwareSparkline samples={ramHistory} strokeColor="#0ea5e9" />
+              <HardwareSparkline samples={ramHistory} strokeColor="var(--wdi-accent)" />
               <div className="mt-0.5 truncate text-[8.5px] tabular-nums opacity-55">
                 {sysmon ? `${sysmon.ramUsedGb.toFixed(1)} / ${sysmon.ramTotalGb.toFixed(0)} GB` : "--"}
               </div>

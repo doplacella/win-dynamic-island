@@ -81,11 +81,14 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex h-full min-w-0 flex-col justify-between rounded-2xl border wdi-accent-card p-2.5"
+      className="flex h-full min-w-0 flex-col justify-between border-r wdi-accent-divider pr-3"
     >
-      {/* Intestazione */}
+      {/* Intestazione minimale */}
       <div className="flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5">
+          <span className="text-[8.5px] font-bold uppercase tracking-wider opacity-55">
+            Appunti
+          </span>
           <span
             title="Elementi salvati negli Appunti"
             className="rounded wdi-accent-chip px-1.5 py-0.2 text-[8.5px] font-bold tabular-nums"
@@ -153,7 +156,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filtra testi, link o 'img'..."
               aria-label="Filtra cronologia appunti"
-              className="w-full rounded-lg border wdi-accent-border-strong wdi-accent-border-focus bg-white/85 px-2 py-1 text-[10.5px] outline-none placeholder:opacity-55 dark:border-white/15 dark:bg-zinc-900/90"
+              className="w-full rounded-lg border border-transparent wdi-accent-border-focus bg-black/5 px-2 py-1 text-[10.5px] outline-none placeholder:opacity-55 dark:bg-white/8"
             />
           )}
         </div>
@@ -161,7 +164,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
 
       {/* Elenco testi e immagini salvati */}
       {filteredItems.length === 0 ? (
-        <div className="my-1.5 flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed wdi-accent-dashed px-3 py-4 text-center">
+        <div className="my-1.5 flex flex-1 flex-col items-center justify-center rounded-xl bg-black/3 px-3 py-4 text-center dark:bg-white/4">
           <div className="text-[11px] font-semibold opacity-80">
             {q || activeFilter !== "all"
               ? "Nessun risultato"
@@ -174,7 +177,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
           </div>
         </div>
       ) : (
-        <div className="mt-1.5 max-h-42 flex-1 space-y-1 overflow-y-auto pr-0.5">
+        <div className="mt-1.5 max-h-44 flex-1 space-y-1 overflow-y-auto pr-0.5">
           {filteredItems.map((item) => {
             const isFeedback = feedbackId === item.id;
             const isImage = item.itemType === "image";
@@ -197,12 +200,12 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                       : "Clicca per incollare subito nella finestra attiva"
                     : "Clicca per copiare negli appunti"
                 }
-                className={`group flex items-start justify-between gap-1.5 rounded-xl border px-2 py-1.5 transition cursor-pointer ${
+                className={`group flex items-start justify-between gap-1.5 rounded-xl px-2 py-1.5 transition cursor-pointer ${
                   isFeedback
-                    ? "border-emerald-500/60 bg-emerald-500/15"
+                    ? "bg-emerald-500/18"
                     : item.pinned
-                    ? "wdi-accent-border-strong wdi-accent-soft wdi-accent-soft-hover"
-                    : "border-black/5 bg-black/3 wdi-accent-row-hover dark:border-white/10 dark:bg-white/4"
+                    ? "wdi-accent-soft wdi-accent-soft-hover"
+                    : "bg-black/3 wdi-accent-row-hover dark:bg-white/4"
                 }`}
               >
                 <div className="min-w-0 flex-1">
@@ -212,7 +215,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                         <img
                           src={item.imageDataUrl}
                           alt={item.preview}
-                          className="h-9 w-14 shrink-0 rounded-md border border-black/10 bg-white object-cover dark:border-white/15 dark:bg-zinc-900"
+                          className="h-9 w-14 shrink-0 rounded-md bg-white object-cover ring-1 ring-black/8 dark:bg-zinc-900 dark:ring-white/12"
                         />
                       )}
                       <div className="min-w-0 flex-1">
@@ -258,7 +261,7 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
                           </span>
                         )}
                         {item.isUrl && (
-                          <span className="rounded bg-sky-500/20 px-1 font-bold text-sky-700 dark:text-sky-300">
+                          <span className="rounded wdi-accent-chip px-1 font-bold">
                             URL
                           </span>
                         )}

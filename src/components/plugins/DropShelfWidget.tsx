@@ -136,15 +136,16 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className={`flex h-full min-w-0 flex-col justify-between rounded-2xl border p-2.5 transition-colors ${
-        isDragOverBar
-          ? "wdi-accent-border-strong wdi-accent-soft wdi-accent-ring-2"
-          : "wdi-accent-card"
+      className={`flex h-full min-w-0 flex-col justify-between pl-3 transition-colors ${
+        isDragOverBar ? "rounded-xl wdi-accent-soft wdi-accent-ring-2 p-2" : ""
       }`}
     >
-      {/* Intestazione */}
+      {/* Intestazione minimale */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
+          <span className="shrink-0 text-[8.5px] font-bold uppercase tracking-wider opacity-55">
+            Mensola
+          </span>
           {count > 0 && (
             <button
               type="button"
@@ -239,7 +240,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
 
       {/* Vista inline Condivisione Wi-Fi / QR locale */}
       {showQrView && onStartLanShare ? (
-        <div className="my-1.5 flex flex-1 flex-col justify-between gap-2 rounded-xl border border-black/8 bg-white/60 p-2.5 dark:border-white/10 dark:bg-white/4">
+        <div className="my-1.5 flex flex-1 flex-col justify-between gap-2 rounded-xl bg-black/3 p-2.5 dark:bg-white/4">
           {lanShareError && (
             <div className="rounded-lg bg-rose-500/15 px-2 py-1 text-[9px] font-medium text-rose-600 dark:text-rose-300">
               {lanShareError}
@@ -278,7 +279,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1 rounded-lg border border-black/10 bg-white/90 px-1.5 py-1 dark:border-white/12 dark:bg-zinc-900">
+                <div className="flex items-center gap-1 rounded-lg bg-black/5 px-1.5 py-1 dark:bg-white/8">
                   <span
                     title={lanShareStatus.url}
                     className="min-w-0 flex-1 truncate font-mono text-[8px]"
@@ -359,10 +360,10 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
       ) : count === 0 ? (
         <div
           onClick={onPickFiles}
-          className={`my-1.5 flex flex-1 flex-col items-center justify-center rounded-xl border-2 border-dashed px-2.5 py-4 text-center transition cursor-pointer ${
+          className={`my-1.5 flex flex-1 flex-col items-center justify-center rounded-xl px-2.5 py-4 text-center transition cursor-pointer ${
             isDragOverBar
-              ? "wdi-accent-border-strong wdi-accent-soft"
-              : "wdi-accent-dashed"
+              ? "border-2 border-dashed wdi-accent-border-strong wdi-accent-soft"
+              : "bg-black/3 hover:bg-black/6 dark:bg-white/4 dark:hover:bg-white/7"
           }`}
         >
           <svg
@@ -410,7 +411,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
                     onOpenItem(item.filePath);
                   }}
                   title={`${item.filePath}\nTrascina verso Esplora Risorse/Desktop (OLE) o clicca per aprire`}
-                  className="wdi-accent-row-hover group flex select-none items-center justify-between gap-1.5 rounded-xl border border-black/5 bg-white/70 px-2 py-1 transition dark:border-white/10 dark:bg-white/4 cursor-grab active:cursor-grabbing"
+                  className="wdi-accent-row-hover group flex select-none items-center justify-between gap-1.5 rounded-xl bg-black/3 px-2 py-1 transition dark:bg-white/4 cursor-grab active:cursor-grabbing"
                 >
                   <div className="flex items-center gap-1.5 min-w-0 flex-1">
                     <span
@@ -496,7 +497,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
               disabled={isBusy}
               onClick={onCreateZipArchive}
               title="Crea un archivio .zip sul Desktop con tutti i file della mensola"
-              className="wdi-accent-border-strong wdi-accent-text wdi-accent-row-hover shrink-0 rounded-xl border bg-white/80 px-2 py-1.5 text-[9.5px] font-bold transition disabled:opacity-40 dark:bg-zinc-900 cursor-pointer"
+              className="wdi-accent-chip wdi-accent-chip-hover shrink-0 rounded-xl px-2 py-1.5 text-[9.5px] font-bold transition disabled:opacity-40 cursor-pointer"
             >
               <span>{isBusy ? "ZIP..." : ".zip"}</span>
             </button>
@@ -510,7 +511,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
                   )
                 }
                 title="Invia i file della mensola al pannello Strumenti File"
-                className="wdi-accent-border-strong wdi-accent-text wdi-accent-row-hover shrink-0 rounded-xl border bg-white/80 px-2 py-1.5 text-[9.5px] font-bold transition dark:bg-zinc-900 cursor-pointer"
+                className="wdi-accent-chip wdi-accent-chip-hover shrink-0 rounded-xl px-2 py-1.5 text-[9.5px] font-bold transition cursor-pointer"
               >
                 <span>Strumenti →</span>
               </button>

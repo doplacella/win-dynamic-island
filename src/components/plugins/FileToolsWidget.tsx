@@ -298,10 +298,8 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
     return (
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`flex flex-col rounded-2xl p-2.5 transition-colors ${
-          isDragOver
-            ? "wdi-accent-soft wdi-accent-ring-2"
-            : "bg-zinc-500/6 dark:bg-white/5"
+        className={`flex flex-col px-0.5 transition-colors ${
+          isDragOver ? "rounded-xl wdi-accent-soft wdi-accent-ring-2 p-2" : ""
         }`}
       >
         {isDragOver && (
@@ -316,7 +314,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
               key={card.id}
               type="button"
               onClick={() => onSelectTool(card.id)}
-              className={`group flex min-h-24 flex-col items-center justify-center rounded-xl border p-2.5 text-center transition cursor-pointer ${card.toneClass}`}
+              className={`group flex min-h-24 flex-col items-center justify-center rounded-xl p-2.5 text-center transition cursor-pointer ${card.toneClass}`}
             >
               <div
                 className={`mb-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl shadow-xs transition-transform group-hover:scale-105 ${card.badgeClass}`}
@@ -364,10 +362,8 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className={`flex flex-col rounded-2xl p-2.5 transition-colors ${
-        isDragOver
-          ? "wdi-accent-soft wdi-accent-ring-2"
-          : "bg-zinc-500/6 dark:bg-white/5"
+      className={`flex flex-col px-0.5 transition-colors ${
+        isDragOver ? "rounded-xl wdi-accent-soft wdi-accent-ring-2 p-2" : ""
       }`}
     >
       {/* Intestazione con pulsante Indietro + icona grande del tool */}
@@ -429,7 +425,7 @@ export const FileToolsExpandedCard: React.FC<FileToolsExpandedCardProps> = ({
         </div>
       )}
       {isBusy && progress && (
-        <div className="wdi-accent-card mb-1.5 rounded-lg border px-2.5 py-1.5 text-[9.5px]">
+        <div className="wdi-accent-soft mb-1.5 rounded-lg px-2.5 py-1.5 text-[9.5px]">
           <div className="flex items-center justify-between gap-2">
             <span className="wdi-accent-text min-w-0 flex-1 truncate font-semibold">
               {progress.fileName}

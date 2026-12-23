@@ -56,10 +56,13 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex h-full min-w-0 flex-col justify-between rounded-2xl border wdi-accent-card p-2.5"
+      className="flex h-full min-w-0 flex-col justify-between pl-3"
     >
-      <div className="flex items-center justify-end">
-        <span className="text-[9px] font-semibold opacity-70">
+      <div className="flex items-center justify-between gap-1.5">
+        <span className="text-[8.5px] font-bold uppercase tracking-wider opacity-55">
+          Timer Pomodoro
+        </span>
+        <span className="text-[9px] font-semibold tabular-nums opacity-65">
           {pomodoro.completedSessions} cicli
         </span>
       </div>
@@ -75,8 +78,9 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
         ).map((tab) => (
           <button
             key={tab.id}
+            type="button"
             onClick={() => onSwitchPhase(tab.id)}
-            className={`flex-1 rounded py-0.5 transition ${
+            className={`flex-1 rounded py-0.5 transition cursor-pointer ${
               pomodoro.phase === tab.id
                 ? "wdi-accent-solid shadow-sm"
                 : "opacity-75 hover:opacity-100"
@@ -95,19 +99,21 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
 
         <div className="flex items-center gap-1">
           <button
+            type="button"
             onClick={onToggleRunning}
-            className={`rounded-lg px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm transition ${
+            className={`rounded-lg px-2.5 py-0.5 text-[10px] font-bold shadow-sm transition cursor-pointer ${
               pomodoro.isRunning
-                ? "bg-amber-500 hover:bg-amber-600"
+                ? "bg-amber-500 text-zinc-950 hover:bg-amber-400"
                 : "wdi-accent-solid"
             }`}
           >
             {pomodoro.isRunning ? "Pausa" : "Avvia"}
           </button>
           <button
+            type="button"
             onClick={onReset}
             title="Azzera timer"
-            className="rounded-lg border border-black/15 px-1.5 py-0.5 text-[10px] font-medium opacity-80 hover:opacity-100 dark:border-white/20"
+            className="rounded-lg bg-black/6 px-1.5 py-0.5 text-[10px] font-semibold opacity-80 transition hover:bg-black/12 hover:opacity-100 dark:bg-white/8 dark:hover:bg-white/14 cursor-pointer"
           >
             ↺
           </button>
@@ -117,7 +123,7 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
       {activeTaskTitle && (
         <div
           title={activeTaskTitle}
-          className="mt-1.5 truncate rounded-lg bg-white/60 px-2 py-1 text-[9.5px] font-medium opacity-85 dark:bg-white/5"
+          className="mt-1.5 truncate rounded-lg bg-black/4 px-2 py-1 text-[9.5px] font-medium opacity-85 dark:bg-white/5"
         >
           Focus: <span className="font-semibold">{activeTaskTitle}</span>
         </div>

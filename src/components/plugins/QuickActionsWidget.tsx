@@ -50,7 +50,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl wdi-accent-card border p-2.5"
+      className="flex flex-col justify-between px-0.5"
     >
       <div className="grid grid-cols-3 gap-1.5">
         {isVisible("bluetooth") && (
@@ -58,10 +58,10 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
             type="button"
             disabled={!quickActions.bluetoothAvailable || busyAction === "bluetooth"}
             onClick={onToggleBluetooth}
-            className={`flex flex-col items-start justify-between rounded-xl border p-2 text-left transition cursor-pointer disabled:opacity-40 ${
+            className={`flex flex-col items-start justify-between rounded-xl p-2 text-left transition cursor-pointer disabled:opacity-40 ${
               quickActions.bluetoothEnabled
-                ? "wdi-accent-border-strong wdi-accent-soft"
-                : "border-black/8 bg-white/65 hover:bg-black/5 dark:border-white/10 dark:bg-white/4 dark:hover:bg-white/10"
+                ? "wdi-accent-soft wdi-accent-soft-hover"
+                : "bg-black/4 hover:bg-black/8 dark:bg-white/5 dark:hover:bg-white/10"
             }`}
           >
             <div className="flex w-full items-center justify-between">
@@ -104,10 +104,10 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
             type="button"
             disabled={!quickActions.wifiAvailable || busyAction === "wifi" || !onToggleWifi}
             onClick={() => onToggleWifi?.()}
-            className={`flex flex-col items-start justify-between rounded-xl border p-2 text-left transition cursor-pointer disabled:opacity-40 ${
+            className={`flex flex-col items-start justify-between rounded-xl p-2 text-left transition cursor-pointer disabled:opacity-40 ${
               quickActions.wifiEnabled
-                ? "wdi-accent-border-strong wdi-accent-soft"
-                : "border-black/8 bg-white/65 hover:bg-black/5 dark:border-white/10 dark:bg-white/4 dark:hover:bg-white/10"
+                ? "wdi-accent-soft wdi-accent-soft-hover"
+                : "bg-black/4 hover:bg-black/8 dark:bg-white/5 dark:hover:bg-white/10"
             }`}
           >
             <div className="flex w-full items-center justify-between">
@@ -156,10 +156,10 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
                 ? quickActions.airplaneRestoreHint || "Disattiva Modalità Aereo"
                 : "Disattiva temporaneamente le radio attive ricordando lo stato"
             }
-            className={`flex flex-col items-start justify-between rounded-xl border p-2 text-left transition cursor-pointer disabled:opacity-40 ${
+            className={`flex flex-col items-start justify-between rounded-xl p-2 text-left transition cursor-pointer disabled:opacity-40 ${
               quickActions.airplaneModeActive
-                ? "border-amber-500/45 bg-amber-500/18 text-amber-900 dark:text-amber-100"
-                : "border-black/8 bg-white/65 hover:bg-black/5 dark:border-white/10 dark:bg-white/4 dark:hover:bg-white/10"
+                ? "bg-amber-500/18 text-amber-900 dark:text-amber-100"
+                : "bg-black/4 hover:bg-black/8 dark:bg-white/5 dark:hover:bg-white/10"
             }`}
           >
             <div className="flex w-full items-center justify-between">
@@ -201,7 +201,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
           <button
             type="button"
             onClick={() => onRunSystemAction("display_off")}
-            className="flex flex-col items-start justify-between rounded-xl border border-black/8 bg-white/65 p-2 text-left transition wdi-accent-row-hover dark:border-white/10 dark:bg-white/4 cursor-pointer"
+            className="flex flex-col items-start justify-between rounded-xl bg-black/4 p-2 text-left transition wdi-accent-row-hover dark:bg-white/5 cursor-pointer"
           >
             <svg
               className="h-4 w-4 wdi-accent-icon"
@@ -224,7 +224,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
           <button
             type="button"
             onClick={() => onRunSystemAction("lock")}
-            className="flex flex-col items-start justify-between rounded-xl border border-black/8 bg-white/65 p-2 text-left transition wdi-accent-row-hover dark:border-white/10 dark:bg-white/4 cursor-pointer"
+            className="flex flex-col items-start justify-between rounded-xl bg-black/4 p-2 text-left transition wdi-accent-row-hover dark:bg-white/5 cursor-pointer"
           >
             <svg
               className="h-4 w-4 wdi-accent-icon"
@@ -252,7 +252,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
             type="button"
             disabled={quickActions.recycleBinItems === 0 || busyAction === "recycle"}
             onClick={() => setConfirmAction("recycle")}
-            className="flex flex-col items-start justify-between rounded-xl border border-black/8 bg-white/65 p-2 text-left transition wdi-accent-row-hover disabled:opacity-45 dark:border-white/10 dark:bg-white/4 cursor-pointer"
+            className="flex flex-col items-start justify-between rounded-xl bg-black/4 p-2 text-left transition wdi-accent-row-hover disabled:opacity-45 dark:bg-white/5 cursor-pointer"
           >
             <svg
               className="h-4 w-4 wdi-accent-icon"
@@ -282,7 +282,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
           <button
             type="button"
             onClick={() => setConfirmAction("sleep")}
-            className="flex flex-col items-start justify-between rounded-xl border border-black/8 bg-white/65 p-2 text-left transition wdi-accent-row-hover dark:border-white/10 dark:bg-white/4 cursor-pointer"
+            className="flex flex-col items-start justify-between rounded-xl bg-black/4 p-2 text-left transition wdi-accent-row-hover dark:bg-white/5 cursor-pointer"
           >
             <svg
               className="h-4 w-4 wdi-accent-icon"
@@ -308,7 +308,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
           <button
             type="button"
             onClick={() => setConfirmAction("restart")}
-            className="flex flex-col items-start justify-between rounded-xl border border-black/8 bg-white/65 p-2 text-left transition hover:bg-rose-500/15 dark:border-white/10 dark:bg-white/4 dark:hover:bg-rose-500/15 cursor-pointer"
+            className="flex flex-col items-start justify-between rounded-xl bg-black/4 p-2 text-left transition hover:bg-rose-500/15 dark:bg-white/5 dark:hover:bg-rose-500/15 cursor-pointer"
           >
             <svg
               className="h-4 w-4 text-rose-600 dark:text-rose-400"
@@ -335,7 +335,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
             type="button"
             onClick={() => onRunSystemAction("terminal")}
             title="Apri Windows Terminal (fallback PowerShell)"
-            className="flex flex-col items-start justify-between rounded-xl border border-black/8 bg-white/65 p-2 text-left transition wdi-accent-row-hover dark:border-white/10 dark:bg-white/4 cursor-pointer"
+            className="flex flex-col items-start justify-between rounded-xl bg-black/4 p-2 text-left transition wdi-accent-row-hover dark:bg-white/5 cursor-pointer"
           >
             <svg
               className="h-4 w-4 wdi-accent-icon"
@@ -362,7 +362,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
           <button
             type="button"
             onClick={() => onRunSystemAction("settings_sound")}
-            className="flex flex-col items-start justify-between rounded-xl border border-black/8 bg-white/65 p-2 text-left transition wdi-accent-row-hover dark:border-white/10 dark:bg-white/4 cursor-pointer"
+            className="flex flex-col items-start justify-between rounded-xl bg-black/4 p-2 text-left transition wdi-accent-row-hover dark:bg-white/5 cursor-pointer"
           >
             <svg
               className="h-4 w-4 wdi-accent-icon"
@@ -388,7 +388,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
           <button
             type="button"
             onClick={() => onRunSystemAction("settings_focus")}
-            className="flex flex-col items-start justify-between rounded-xl border border-black/8 bg-white/65 p-2 text-left transition wdi-accent-row-hover dark:border-white/10 dark:bg-white/4 cursor-pointer"
+            className="flex flex-col items-start justify-between rounded-xl bg-black/4 p-2 text-left transition wdi-accent-row-hover dark:bg-white/5 cursor-pointer"
           >
             <svg
               className="h-4 w-4 wdi-accent-icon"
@@ -412,7 +412,7 @@ export const QuickActionsExpandedCard: React.FC<QuickActionsExpandedCardProps> =
       </div>
 
       {confirmAction && (
-        <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/15 px-2.5 py-1.5 text-[10px]">
+        <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-amber-500/15 px-2.5 py-1.5 text-[10px]">
           <span className="font-semibold">
             {confirmAction === "sleep"
               ? "Confermi la sospensione del PC?"

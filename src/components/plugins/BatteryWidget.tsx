@@ -45,12 +45,12 @@ export const BatteryExpandedCard: React.FC<BatteryExpandedCardProps> = ({
     ? "bg-rose-500"
     : pct <= 45
     ? "bg-amber-500"
-    : "bg-lime-500";
+    : "bg-emerald-500";
 
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="flex flex-col justify-between rounded-2xl wdi-accent-card border p-2.5"
+      className="flex flex-col justify-between px-1 py-1"
     >
       {battery?.batterySaverActive && (
         <div className="flex items-center justify-end">
