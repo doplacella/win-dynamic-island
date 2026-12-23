@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -142,7 +142,11 @@ import {
   getPluginTabWidth,
   normalizeWheelDeltaY,
 } from "./island/constants";
-import { NotchBackdropSvg } from "./island/NotchBackdropSvg";
+import {
+  NotchBackdropSvg,
+  type NotchBackdropDomGeom,
+  type NotchBackdropDomHandle,
+} from "./island/NotchBackdropSvg";
 import { IslandOverflowDrawer } from "./island/IslandOverflowDrawer";
 import { IslandExpandedPanel } from "./island/IslandExpandedPanel";
 import { SystemHudStrip, type SystemHudEvent } from "./island/SystemHudStrip";
@@ -497,6 +501,17 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const notchRimGradRef = useRef<SVGRadialGradientElement>(null);
   const notchRimPathRef = useRef<SVGPathElement>(null);
   const notchSpotlightRafRef = useRef<number | null>(null);
+  const activeEarRRef = useRef<number>(EAR_RADIUS);
+  const backdropDomRef = useRef<NotchBackdropDomHandle | null>(null);
+  const expandedClipRef = useRef<HTMLDivElement>(null);
+  const lastLiveGeomRef = useRef<NotchBackdropDomGeom | null>(null);
+  const isAnimatingGeomRef = useRef<boolean>(false);
+  const syncLiveFrameRef = useRef<((forceCommitState?: boolean) => boolean) | null>(null);
+  const prevActivePluginRef = useRef<PluginId | null>(initialOpenPlugin);
+  const switchedWhileOpenRef = useRef<boolean>(false);
+  const prevCollapsedWidthRef = useRef<number>(420);
+  const [isBarWidthResizing, setIsBarWidthResizing] = useState<boolean>(false);
+  const barWidthResizeTimerRef = useRef<number | null>(null);
   const iconButtonRefs = useRef<Partial<Record<PluginId, HTMLButtonElement | null>>>({});
   const pluginsRef = useRef<PluginConfig[]>(plugins);
   pluginsRef.current = plugins;
@@ -567,6 +582,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                   height: lastSentBackdropRef.current.height,
                   earRadius: lastSentBackdropRef.current.ear,
                   bottomRadius: lastSentBackdropRef.current.bot,
+                  opacity: Math.max(0, lastSentBackdropRef.current.opacity),
                   visible: true,
                 },
               }).catch(() => {});
@@ -855,6 +871,14 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       setPinnedPlugin((cur) =>
         cur && !nextPlugins.some((p) => p.id === cur && p.enabled) ? null : cur
       );
+      setIsBarWidthResizing(true);
+      if (barWidthResizeTimerRef.current !== null) {
+        window.clearTimeout(barWidthResizeTimerRef.current);
+      }
+      barWidthResizeTimerRef.current = window.setTimeout(() => {
+        barWidthResizeTimerRef.current = null;
+        setIsBarWidthResizing(false);
+      }, 280);
       setLiveActivityPrefs(
         loadSavedJson(LIVE_ACTIVITY_PREFS_KEY, DEFAULT_LIVE_ACTIVITY_PREFS)
       );
@@ -902,7 +926,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   }, []);
 
   // --- LIVE ACTIVITIES TRIGGERS ---
-  // 1. Cambio brano su Media Control
+  // 1. Cambio brano su Media Player
   const lastTrackRef = useRef<string | null>(null);
   useEffect(() => {
     if (!media || !media.isPlaying || !media.title) return;
@@ -1303,8 +1327,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   volumeHudSuppressedRef.current = activePlugin === "volume";
   collapsingHudSuppressedRef.current = isCollapsingToUltra;
 
+  // Misura larghezza della riga icone indipendentemente dal cambio pannello in hover
   useEffect(() => {
-    const measureInner = () => {
+    const measureIconsRow = () => {
       if (isCollapsingRef.current || wheelSqueezeActiveRef.current) return;
       if (iconsRowRef.current) {
         const w = Math.ceil(iconsRowRef.current.scrollWidth);
@@ -1314,6 +1339,19 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           reportBarWidthRef.current(Math.max(96, w));
         }
       }
+    };
+
+    measureIconsRow();
+    const ro = new ResizeObserver(measureIconsRow);
+    if (iconsRowRef.current) ro.observe(iconsRowRef.current);
+
+    return () => ro.disconnect();
+  }, [primaryBarPlugins.length, hasOverflowIcons, plugins]);
+
+  // Misura altezza del solo pannello espanso attivo
+  useEffect(() => {
+    const measureExpanded = () => {
+      if (isCollapsingRef.current || wheelSqueezeActiveRef.current) return;
       if ((activePlugin || isOverflowDrawerVisible) && expandedInnerEl) {
         const h = Math.ceil(expandedInnerEl.offsetHeight);
         if (h > 0) {
@@ -1324,13 +1362,40 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       }
     };
 
-    measureInner();
-    const ro = new ResizeObserver(measureInner);
-    if (iconsRowRef.current) ro.observe(iconsRowRef.current);
-    if (expandedInnerEl) ro.observe(expandedInnerEl);
+    measureExpanded();
+    if (!expandedInnerEl || (!activePlugin && !isOverflowDrawerVisible)) {
+      return;
+    }
+    const ro = new ResizeObserver(measureExpanded);
+    ro.observe(expandedInnerEl);
 
     return () => ro.disconnect();
-  }, [activePlugin, isOverflowDrawerVisible, expandedInnerEl, plugins]);
+  }, [activePlugin, isOverflowDrawerVisible, expandedInnerEl]);
+
+  useEffect(() => {
+    const prev = prevActivePluginRef.current;
+    if (!activePlugin) {
+      switchedWhileOpenRef.current = false;
+    } else if (prev && prev !== activePlugin) {
+      switchedWhileOpenRef.current = true;
+    } else if (!prev) {
+      switchedWhileOpenRef.current = false;
+    }
+    prevActivePluginRef.current = activePlugin;
+  }, [activePlugin]);
+
+  useEffect(() => {
+    return () => {
+      if (notchSpotlightRafRef.current !== null) {
+        window.cancelAnimationFrame(notchSpotlightRafRef.current);
+        notchSpotlightRafRef.current = null;
+      }
+      if (barWidthResizeTimerRef.current !== null) {
+        window.clearTimeout(barWidthResizeTimerRef.current);
+        barWidthResizeTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (activePlugin === "calendar" && google.authenticated) {
@@ -1385,6 +1450,22 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
 
   // Larghezza adattiva: da chiusa occupa solo la riga icone reale, espandendosi orizzontalmente solo quando serve
   const collapsedWidth = Math.max(96, iconsRowWidth);
+
+  useEffect(() => {
+    const prevW = prevCollapsedWidthRef.current;
+    prevCollapsedWidthRef.current = collapsedWidth;
+    if (prevW === collapsedWidth) return;
+    if (isCollapsingToUltra || isEnteringFromUltra) return;
+    if (activePlugin) return;
+    setIsBarWidthResizing(true);
+    if (barWidthResizeTimerRef.current !== null) {
+      window.clearTimeout(barWidthResizeTimerRef.current);
+    }
+    barWidthResizeTimerRef.current = window.setTimeout(() => {
+      barWidthResizeTimerRef.current = null;
+      setIsBarWidthResizing(false);
+    }, 240);
+  }, [collapsedWidth, activePlugin, isCollapsingToUltra, isEnteringFromUltra]);
   const safeCollapseW = Math.max(74, Math.min(720, collapseTargetWidth));
   const targetWidth = isCollapsingToUltra
     ? safeCollapseW
@@ -1525,17 +1606,161 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     height: number;
     ear: number;
     bot: number;
+    opacity: number;
     visible: boolean;
-  }>({ x: -1, width: -1, height: -1, ear: -1, bot: -1, visible: false });
+  }>({ x: -1, width: -1, height: -1, ear: -1, bot: -1, opacity: -1, visible: false });
   const nativeAcrylicVisible = Boolean(
     (appearancePrefs.nativeAcrylic ?? true) &&
       isNativeAcrylicOpacityActive(appearancePrefs.barOpacity)
   );
+  const currentFillOpacity = Math.min(
+    1,
+    Math.max(
+      0,
+      Number.isFinite(appearancePrefs.barOpacity)
+        ? Math.round(appearancePrefs.barOpacity) / 100
+        : 1
+    )
+  );
+
+  syncLiveFrameRef.current = (forceCommitState = false): boolean => {
+    const el = notchRef.current;
+    if (!el) return true;
+    const rect = el.getBoundingClientRect();
+    if (rect.height <= 0 || rect.width <= 0) return false;
+
+    const minH =
+      isCollapsingToUltra || isEnteringFromUltra || rect.height < COLLAPSED_HEIGHT
+        ? ULTRA_COMPACT_HEIGHT
+        : COLLAPSED_HEIGHT;
+    const roundedH = Math.round(rect.height);
+    const roundedInnerW = Math.round(rect.width);
+    const safeLiveW = Math.max(74, roundedInnerW);
+    const safeLiveH = Math.max(minH, roundedH);
+    const curEarR = interpolateNotchWingWidth(safeLiveH);
+    const curFootInset = interpolateNotchFootInset(safeLiveH);
+    const geomNow = buildNotchSCurveGeometry(
+      safeLiveW,
+      safeLiveH,
+      curEarR,
+      BOTTOM_RADIUS,
+      curFootInset
+    );
+    const curBotR = safeLiveH > COLLAPSED_HEIGHT ? BOTTOM_RADIUS : 0;
+
+    // Aggiornamento sincrono diretto dei nodi DOM nello stesso frame (0 lag dietro motion.div)
+    const domGeom: NotchBackdropDomGeom = {
+      svgW: geomNow.svgW,
+      svgH: safeLiveH,
+      safeW: safeLiveW,
+      activeEarR: curEarR,
+      activeBotR: geomNow.activeBottomRadius,
+      fillPath: geomNow.fillPath,
+      strokePath: geomNow.strokePath,
+      innerRimPath: geomNow.innerRimPath,
+    };
+    activeEarRRef.current = curEarR;
+    lastLiveGeomRef.current = domGeom;
+    backdropDomRef.current?.applyGeometry(domGeom);
+    if (expandedClipRef.current) {
+      expandedClipRef.current.style.maxHeight = `${Math.max(
+        0,
+        roundedH - COLLAPSED_HEIGHT
+      )}px`;
+    }
+
+    const nextW = Math.round(roundedInnerW + curEarR * 2);
+    const nextX = Math.round(rect.left + rect.width / 2 - nextW / 2);
+    const prevB = lastSentBoundsRef.current;
+
+    if (
+      Math.abs(prevB.x - nextX) >= 1 ||
+      Math.abs(prevB.width - nextW) >= 1 ||
+      Math.abs(prevB.height - roundedH) >= 1
+    ) {
+      lastSentBoundsRef.current = {
+        x: nextX,
+        width: nextW,
+        height: roundedH,
+      };
+      invoke("update_interactive_bounds", {
+        rect: {
+          x: nextX,
+          y: 0,
+          width: nextW,
+          height: roundedH,
+        },
+      }).catch(() => {});
+    }
+
+    const prevA = lastSentBackdropRef.current;
+    if (
+      prevA.visible !== nativeAcrylicVisible ||
+      (nativeAcrylicVisible &&
+        (Math.abs(prevA.x - nextX) >= 1 ||
+          Math.abs(prevA.width - nextW) >= 1 ||
+          Math.abs(prevA.height - roundedH) >= 1 ||
+          Math.abs(prevA.ear - curEarR) >= 0.5 ||
+          Math.abs(prevA.bot - curBotR) >= 0.5 ||
+          Math.abs(prevA.opacity - currentFillOpacity) >= 0.01))
+    ) {
+      lastSentBackdropRef.current = {
+        x: nextX,
+        width: nextW,
+        height: roundedH,
+        ear: curEarR,
+        bot: curBotR,
+        opacity: currentFillOpacity,
+        visible: nativeAcrylicVisible,
+      };
+      invoke("update_notch_backdrop_geometry", {
+        geom: {
+          x: nextX,
+          y: 0,
+          width: nextW,
+          height: roundedH,
+          earRadius: curEarR,
+          bottomRadius: curBotR,
+          opacity: currentFillOpacity,
+          visible: nativeAcrylicVisible,
+        },
+      }).catch(() => {});
+    }
+
+    const settled =
+      Math.abs(rect.height - targetHeight) < 0.5 &&
+      Math.abs(rect.width - targetWidth) < 0.5;
+    isAnimatingGeomRef.current = !settled;
+
+    if (settled || forceCommitState) {
+      setLiveHeight((prev) =>
+        Math.abs(prev - roundedH) >= 1 ? roundedH : prev
+      );
+      setLiveWidth((prev) =>
+        Math.abs(prev - roundedInnerW) >= 1 ? roundedInnerW : prev
+      );
+    }
+
+    return settled;
+  };
+
+  // Se React ri-renderizza mentre motion.div sta animando, ripristina subito i path correnti prima del paint
+  useLayoutEffect(() => {
+    if (!isAnimatingGeomRef.current || !lastLiveGeomRef.current) return;
+    backdropDomRef.current?.applyGeometry(lastLiveGeomRef.current);
+    if (expandedClipRef.current) {
+      expandedClipRef.current.style.maxHeight = `${Math.max(
+        0,
+        lastLiveGeomRef.current.svgH - COLLAPSED_HEIGHT
+      )}px`;
+    }
+  });
 
   useEffect(() => {
     let rafId = 0;
     let cancelled = false;
     let framesAtTarget = 0;
+    isAnimatingGeomRef.current = true;
 
     const syncGeometry = () => {
       if (cancelled) return;
@@ -1543,94 +1768,25 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       if (vwNow > 0) {
         setViewportWidth((prev) => (Math.abs(prev - vwNow) > 0.5 ? vwNow : prev));
       }
-      if (notchRef.current) {
-        const rect = notchRef.current.getBoundingClientRect();
-        if (rect.height > 0 && rect.width > 0) {
-          const roundedH = Math.round(rect.height * 2) / 2;
-          const roundedInnerW = Math.round(rect.width * 2) / 2;
-          setLiveHeight((prev) =>
-            Math.abs(prev - roundedH) > 0.25 ? roundedH : prev
-          );
-          setLiveWidth((prev) =>
-            Math.abs(prev - roundedInnerW) > 0.5 ? roundedInnerW : prev
-          );
-
-          const curEarR = interpolateNotchWingWidth(roundedH);
-          const curBotR = roundedH > COLLAPSED_HEIGHT ? BOTTOM_RADIUS : 0;
-          const nextX = Math.round((rect.left - curEarR) * 2) / 2;
-          const nextW = Math.round((roundedInnerW + curEarR * 2) * 2) / 2;
-          const prevB = lastSentBoundsRef.current;
-
-          if (
-            Math.abs(prevB.x - nextX) >= 0.5 ||
-            Math.abs(prevB.width - nextW) >= 0.5 ||
-            Math.abs(prevB.height - roundedH) >= 0.5
-          ) {
-            lastSentBoundsRef.current = {
-              x: nextX,
-              width: nextW,
-              height: roundedH,
-            };
-            invoke("update_interactive_bounds", {
-              rect: {
-                x: nextX,
-                y: 0,
-                width: nextW,
-                height: roundedH,
-              },
-            }).catch(() => {});
-          }
-
-          const prevA = lastSentBackdropRef.current;
-          if (
-            prevA.visible !== nativeAcrylicVisible ||
-            (nativeAcrylicVisible &&
-              (Math.abs(prevA.x - nextX) >= 0.5 ||
-                Math.abs(prevA.width - nextW) >= 0.5 ||
-                Math.abs(prevA.height - roundedH) >= 0.5 ||
-                Math.abs(prevA.ear - curEarR) >= 0.25 ||
-                Math.abs(prevA.bot - curBotR) >= 0.25))
-          ) {
-            lastSentBackdropRef.current = {
-              x: nextX,
-              width: nextW,
-              height: roundedH,
-              ear: curEarR,
-              bot: curBotR,
-              visible: nativeAcrylicVisible,
-            };
-            invoke("update_notch_backdrop_geometry", {
-              geom: {
-                x: nextX,
-                y: 0,
-                width: nextW,
-                height: roundedH,
-                earRadius: curEarR,
-                bottomRadius: curBotR,
-                visible: nativeAcrylicVisible,
-              },
-            }).catch(() => {});
-          }
-
-          if (
-            Math.abs(rect.height - targetHeight) < 0.35 &&
-            Math.abs(rect.width - targetWidth) < 0.5
-          ) {
-            framesAtTarget += 1;
-          } else {
-            framesAtTarget = 0;
-          }
-        }
+      const settled = syncLiveFrameRef.current?.(false) ?? false;
+      if (settled) {
+        framesAtTarget += 1;
+      } else {
+        framesAtTarget = 0;
       }
 
       // Ferma il loop rAF una volta raggiunta la quota finale a riposo
       if (framesAtTarget < 12) {
         rafId = window.requestAnimationFrame(syncGeometry);
+      } else {
+        isAnimatingGeomRef.current = false;
+        syncLiveFrameRef.current?.(true);
       }
     };
 
     const handleResize = () => {
       framesAtTarget = 0;
+      isAnimatingGeomRef.current = true;
       window.cancelAnimationFrame(rafId);
       rafId = window.requestAnimationFrame(syncGeometry);
     };
@@ -1642,7 +1798,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", handleResize);
     };
-  }, [targetWidth, targetHeight, activePlugin, nativeAcrylicVisible, viewportWidth, appearancePrefs.barZoom]);
+  }, [targetWidth, targetHeight, activePlugin, nativeAcrylicVisible, currentFillOpacity, viewportWidth, appearancePrefs.barZoom]);
 
   const todayIsoStr = (() => {
     const d = new Date();
@@ -1680,10 +1836,22 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const gmailBadgeLabel =
     gmailUnreadCount > 99 ? "99+" : gmailUnreadCount > 9 ? "9+" : String(gmailUnreadCount);
 
+  const isSwitchingOpenPanels =
+    Boolean(activePlugin && prevActivePluginRef.current && prevActivePluginRef.current !== activePlugin) ||
+    Boolean(activePlugin && switchedWhileOpenRef.current);
+
   const containerTransition = isCollapsingToUltra
     ? getUltraMorphTransition(appearancePrefs.animationsEnabled, "collapse")
     : isEnteringFromUltra
     ? getUltraMorphTransition(appearancePrefs.animationsEnabled, "expand")
+    : isBarWidthResizing && !activePlugin
+    ? appearancePrefs.animationsEnabled
+      ? ({ duration: 0.18, ease: [0.22, 1, 0.36, 1] } as const)
+      : ({ duration: 0 } as const)
+    : isSwitchingOpenPanels
+    ? appearancePrefs.animationsEnabled
+      ? ({ type: "spring", stiffness: 520, damping: 44, mass: 0.7 } as const)
+      : ({ duration: 0 } as const)
     : getContainerTransition(
         appearancePrefs.animationsEnabled,
         appearancePrefs.motionPreset
@@ -1704,6 +1872,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const safeW = Math.max(74, liveWidth);
   const safeH = Math.max(minNotchH, liveHeight);
   const activeEarR = interpolateNotchWingWidth(safeH);
+  activeEarRRef.current = activeEarR;
   const activeFootInset = interpolateNotchFootInset(safeH);
   const svgH = safeH;
   const notchGeom = buildNotchSCurveGeometry(
@@ -1730,8 +1899,11 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     surfaceVisuals.fillOpacity,
     "main"
   );
-  const isHighTransparency =
-    opacityToTransparencyPercent(appearancePrefs.barOpacity) >= 50;
+  const barTransparencyPct = opacityToTransparencyPercent(
+    appearancePrefs.barOpacity
+  );
+  const isMidTransparency = barTransparencyPct >= 20 && barTransparencyPct < 50;
+  const isHighTransparency = barTransparencyPct >= 50;
   const iconVisibility = useMemo(
     () =>
       resolveIconVisibility(
@@ -1790,6 +1962,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
         }
         style={
           {
+            "--wdi-bar-fill-opacity": String(surfaceVisuals.fillOpacity),
             "--wdi-scroll-track": notchScrollVars.track,
             "--wdi-scroll-track-border": notchScrollVars.trackBorder,
             "--wdi-scroll-thumb": notchScrollVars.thumb,
@@ -1803,6 +1976,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           height: targetHeight,
         }}
         transition={containerTransition}
+        onUpdate={() => {
+          syncLiveFrameRef.current?.(false);
+        }}
         onMouseEnter={() => {
           isPointerInsideRef.current = true;
           clearCloseTimer();
@@ -1818,15 +1994,15 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           notchSpotlightRafRef.current = window.requestAnimationFrame(() => {
             notchSpotlightRafRef.current = null;
             const rect = el.getBoundingClientRect();
-            const cx = clientX - rect.left + activeEarR;
+            const cx = clientX - rect.left + activeEarRRef.current;
             const cy = clientY - rect.top;
             circle.setAttribute("cx", cx.toFixed(1));
             circle.setAttribute("cy", cy.toFixed(1));
-            circle.setAttribute("opacity", "1");
+            circle.setAttribute("opacity", "0.42");
             if (notchRimGradRef.current && notchRimPathRef.current) {
               notchRimGradRef.current.setAttribute("cx", cx.toFixed(1));
               notchRimGradRef.current.setAttribute("cy", cy.toFixed(1));
-              notchRimPathRef.current.setAttribute("opacity", "1");
+              notchRimPathRef.current.setAttribute("opacity", "0.35");
             }
           });
         }}
@@ -1857,9 +2033,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           surfaceVisuals.isDarkSurface
             ? "dark wdi-surface-dark text-zinc-50"
             : "wdi-surface-light text-zinc-900"
-        } ${isHighTransparency ? "wdi-surface-high-transparency" : ""} ${
-          surfaceVisuals.isLiquidGlass ? "wdi-surface-liquid" : ""
-        }`}
+        } ${isMidTransparency ? "wdi-surface-mid-transparency" : ""} ${
+          isHighTransparency ? "wdi-surface-high-transparency" : ""
+        } ${surfaceVisuals.isLiquidGlass ? "wdi-surface-liquid" : ""}`}
       >
         <NotchBackdropSvg
           svgW={svgW}
@@ -1877,6 +2053,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           isEnteringFromUltra={isEnteringFromUltra}
           activePlugin={activePlugin}
           isOverflowDrawerVisible={isOverflowDrawerVisible}
+          suppressCaustic={isBarWidthResizing}
+          domHandleRef={backdropDomRef}
           notchSpotlightRef={notchSpotlightRef}
           notchRimGradRef={notchRimGradRef}
           notchRimPathRef={notchRimPathRef}
@@ -1900,7 +2078,13 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
             animate={
               isCollapsingToUltra
                 ? { opacity: 0, scale: 0.88, y: -3, filter: "blur(2px)" }
-                : { opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }
+                : {
+                    opacity: 1,
+                    scale: 1,
+                    y: 0,
+                    filter: "blur(0px)",
+                    transitionEnd: { filter: "none", transform: "none" },
+                  }
             }
             transition={
               !appearancePrefs.animationsEnabled
@@ -1951,6 +2135,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                       height: Math.round(sRect.height * 2) / 2,
                       earRadius: activeEarR,
                       bottomRadius: activeBotR,
+                      opacity: currentFillOpacity,
                       visible: true,
                     },
                   }).catch(() => {});
@@ -2052,19 +2237,14 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                       isDraggingThis
                         ? "wdi-chip-active bg-black/15 shadow-md ring-1 ring-current/40 cursor-grabbing transition-none dark:bg-white/20"
                         : isActive
-                        ? "wdi-chip-active transition-transform duration-150 cursor-pointer scale-105"
-                        : "transition-transform duration-150 cursor-pointer hover:bg-black/6 dark:hover:bg-white/10"
+                        ? "wdi-chip-active transition-colors duration-150 cursor-pointer"
+                        : "transition-colors duration-150 cursor-pointer hover:bg-black/6 dark:hover:bg-white/10"
                     }`}
                 >
                   {!isDraggingThis && isActive && (
-                    <motion.span
-                      layoutId="wdi-active-icon-pill"
-                      transition={{
-                        type: "spring",
-                        stiffness: 520,
-                        damping: 36,
-                      }}
-                      className="pointer-events-none absolute inset-0 rounded-full bg-black/10 dark:bg-white/15"
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-full bg-black/10 transition-opacity duration-150 dark:bg-white/15"
                     />
                   )}
                   <span className="wdi-icon-glyph relative flex items-center justify-center">
@@ -2089,6 +2269,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                       cameraInUse={meetings.cameraInUse}
                       micMuted={meetings.micMuted}
                       weatherIconStyle={appearancePrefs.weatherIconStyle}
+                      radioIsPlaying={webRadio.isPlaying}
+                      radioIsBuffering={webRadio.isBuffering}
                     />
                   </span>
                 </button>
@@ -2114,7 +2296,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 setPinnedPlugin(null);
                 setOverflowOpen((v) => !v);
               }}
-              className={`wdi-icon-chip flex h-7 w-7 items-center justify-center rounded-full text-xs font-extrabold transition cursor-pointer ${
+              className={`wdi-icon-chip flex h-7 w-7 items-center justify-center rounded-full text-sm font-extrabold transition cursor-pointer ${
                 isOverflowDrawerVisible
                   ? "wdi-chip-active bg-black/12 dark:bg-white/18"
                   : "text-zinc-900 hover:bg-black/10 dark:text-white dark:hover:bg-white/15"
@@ -2125,7 +2307,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           )}
 
           {/* Separatore verticale */}
-          <div className="wdi-bar-divider mx-0.5 h-4 w-px" />
+          <div className="wdi-bar-divider mx-0.5 h-4.5 w-px" />
 
           {/* Icona Modalità riposo Ultra-compatta (spegne i widget per risparmiare memoria) */}
           <button
@@ -2144,10 +2326,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           >
             <span className="wdi-icon-glyph flex items-center justify-center">
               <svg
-                className="wdi-group-hover-accent h-4 w-4 transition-colors duration-200"
+                className="wdi-group-hover-accent h-5 w-5 transition-colors duration-200"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="2"
+                strokeWidth="1.75"
                 viewBox="0 0 24 24"
               >
                 <path
@@ -2192,10 +2374,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           >
             <span className="wdi-icon-glyph relative flex items-center justify-center">
               <svg
-                className="wdi-group-hover-accent h-4 w-4 transition-colors duration-200"
+                className="wdi-group-hover-accent h-5 w-5 transition-colors duration-200"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="1.85"
+                strokeWidth="1.75"
                 viewBox="0 0 24 24"
               >
                 <rect x="2.5" y="4.5" width="19" height="15" rx="2.5" />
@@ -2206,7 +2388,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 />
               </svg>
               {gmailUnreadCount > 0 && (
-                <span className="absolute -top-1.5 -right-2 flex h-[13px] min-w-[13px] items-center justify-center rounded-full bg-rose-500 px-[2.5px] text-[7px] font-extrabold leading-none text-white ring-1 ring-white/85 dark:ring-zinc-900">
+                <span className="absolute -top-1 -right-1.5 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white ring-1 ring-white/85 dark:ring-zinc-900">
                   {gmailBadgeLabel}
                 </span>
               )}
@@ -2230,10 +2412,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           >
             <span className="wdi-icon-glyph flex items-center justify-center">
               <svg
-                className="wdi-group-hover-accent h-4 w-4 transition-all duration-300 group-hover:rotate-45"
+                className="wdi-group-hover-accent h-5 w-5 transition-all duration-300 group-hover:rotate-45"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="2"
+                strokeWidth="1.75"
                 viewBox="0 0 24 24"
               >
                 <circle cx="12" cy="12" r="3" />
@@ -2273,6 +2455,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
 
         {/* CONTENUTO DEL PLUGIN ESPANSO SINCRONIZZATO ALL'APERTURA DELLA LINGUETTA */}
         <div
+          ref={expandedClipRef}
           style={{
             maxHeight: Math.max(0, liveHeight - COLLAPSED_HEIGHT),
           }}
@@ -2309,6 +2492,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 cameraInUse: meetings.cameraInUse,
                 micMuted: meetings.micMuted,
                 weatherIconStyle: appearancePrefs.weatherIconStyle,
+                radioIsPlaying: webRadio.isPlaying,
+                radioIsBuffering: webRadio.isBuffering,
               }}
             />
           )}
@@ -2397,12 +2582,18 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 radioIsBuffering: webRadio.isBuffering,
                 radioError: webRadio.errorMsg,
                 radioNowPlaying: webRadio.nowPlaying,
+                radioLyrics: webRadio.radioLyrics,
+                radioLivePositionMs: webRadio.radioLivePositionMs,
                 onSelectRadioStation: (station) => {
                   if (media?.isPlaying) {
                     togglePlayPause();
                   }
                   webRadio.selectStation(station);
                 },
+                onTogglePlayPauseRadio: webRadio.togglePlayPauseRadio,
+                onSkipRadioStation: webRadio.skipStation,
+                onSeekRadioLyricsMs: webRadio.seekRadioLyricsMs,
+                onRetryRadioLyrics: webRadio.retryRadioLyrics,
                 onStopRadio: webRadio.stopRadio,
               }}
               spotlightProps={{
