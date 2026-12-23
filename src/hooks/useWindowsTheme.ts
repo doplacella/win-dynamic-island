@@ -120,7 +120,11 @@ export function useWindowsTheme() {
     html.classList.toggle("wdi-glass-enabled", appearance.glassEffects ?? true);
     html.classList.toggle("wdi-no-glass-effects", !(appearance.glassEffects ?? true));
     html.classList.remove("wdi-native-vibrancy");
-    html.style.colorScheme = documentTheme;
+    if (isSettingsWin) {
+      html.style.colorScheme = documentTheme;
+    } else {
+      html.style.removeProperty("color-scheme");
+    }
 
     // La finestra Impostazioni mantiene colori di sistema neutrali, indipendenti dalla barra
     const appliedAccentId = isSettingsWin ? "sky" : appearance.accentColor;
@@ -144,18 +148,10 @@ export function useWindowsTheme() {
     html.style.setProperty("--wdi-scroll-thumb-active", scrollVars.thumbActive);
 
     try {
-      const appWindow = getCurrentWindow();
-      appWindow
-        .setTheme(
-          isSettingsWin
-            ? null
-            : appearance.themeMode === "system"
-            ? null
-            : appearance.themeMode
-        )
-        .catch(() => {});
-
       if (isSettingsWin) {
+        const appWindow = getCurrentWindow();
+        // Evita setTheme sulla finestra main frameless/trasparente (su Win10 22H2 può ridisegnare SM_CYCAPTION)
+        appWindow.setTheme(null).catch(() => {});
         invoke<boolean>("set_settings_window_vibrancy", {
           isDark: osTheme === "dark",
           mode: "solid",
@@ -173,7 +169,6 @@ export function useWindowsTheme() {
   }, [
     effectiveTheme,
     osTheme,
-    appearance.themeMode,
     appearance.surfaceTheme,
     appearance.accentColor,
     appearance.compactTypography,

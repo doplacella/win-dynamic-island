@@ -412,7 +412,6 @@ fn set_active_drop_target(target: String) {
 struct UltraCompactLivePillsConfig {
     meetings: bool,
     media: bool,
-    media_lyrics: bool,
     #[serde(default)]
     gmail: bool,
     #[serde(default)]
@@ -428,7 +427,8 @@ struct UltraCompactLivePillsConfig {
 #[tauri::command]
 fn set_ultra_compact_live_pills(config: UltraCompactLivePillsConfig) {
     set_meetings_live_in_ultra(config.meetings);
-    set_smtc_live_in_ultra(config.media, config.media_lyrics);
+    // Karaoke rimosso dalla pillola Media in modalità Ultra-compatta
+    set_smtc_live_in_ultra(config.media, false);
     set_google_live_in_ultra(config.gmail, config.calendar);
     set_whatsapp_live_in_ultra(config.whatsapp);
     set_battery_live_in_ultra(config.battery);

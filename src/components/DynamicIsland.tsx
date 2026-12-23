@@ -2867,11 +2867,6 @@ export const DynamicIsland: React.FC<{
       config: {
         meetings: Boolean(compactPrefs.enabled && compactPrefs.showPrivacyLeds),
         media: Boolean(compactPrefs.enabled && compactPrefs.showMedia),
-        mediaLyrics: Boolean(
-          compactPrefs.enabled &&
-            compactPrefs.showMedia &&
-            (mediaPrefs.showCompactLyricLine ?? true)
-        ),
         gmail: Boolean(compactPrefs.enabled && (compactPrefs.showUnreadMail ?? true)),
         calendar: Boolean(compactPrefs.enabled && compactPrefs.showCalendarEvent),
         whatsapp: Boolean(compactPrefs.enabled && compactPrefs.showWhatsApp),
@@ -2887,7 +2882,6 @@ export const DynamicIsland: React.FC<{
     compactPrefs.showCalendarEvent,
     compactPrefs.showWhatsApp,
     compactPrefs.showBattery,
-    mediaPrefs.showCompactLyricLine,
   ]);
 
   // Sincronizza stato Ultra-compatta con backend Rust (avvio in Ultra-compatta e toggle dal menu)
@@ -3058,6 +3052,11 @@ export const DynamicIsland: React.FC<{
     setPendingTelemetryTabAfterWake(null);
   }, []);
 
+  const ultraMediaPrefs = useMemo<MediaPreferences>(
+    () => ({ ...mediaPrefs, showCompactLyricLine: false }),
+    [mediaPrefs]
+  );
+
   if (ultraCompact) {
     return (
       <UltraCompactPill
@@ -3065,7 +3064,7 @@ export const DynamicIsland: React.FC<{
         appearancePrefs={appearancePrefs}
         compactPrefs={compactPrefs}
         barBehaviorPrefs={rootBarBehaviorPrefs}
-        mediaPrefs={mediaPrefs}
+        mediaPrefs={ultraMediaPrefs}
         weatherPrefs={weatherPrefs}
         pomodoro={pomodoro}
         radioName={

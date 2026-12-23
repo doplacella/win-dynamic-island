@@ -531,6 +531,11 @@ export const UltraCompactPill: React.FC<{
     };
   }, [targetPillW, targetPillH, ultraAcrylicVisible, appearancePrefs.barZoom]);
 
+  const mediaPrefsNoCompactLyrics = useMemo<MediaPreferences>(
+    () => ({ ...mediaPrefs, showCompactLyricLine: false }),
+    [mediaPrefs]
+  );
+
   const surfaceVisuals = resolveSurfaceVisuals(
     appearancePrefs.surfaceTheme,
     effectiveTheme,
@@ -915,7 +920,7 @@ export const UltraCompactPill: React.FC<{
             )}
             {compactPrefs.enabled && compactPrefs.showMedia && (
               <UltraMediaPill
-                mediaPrefs={mediaPrefs}
+                mediaPrefs={mediaPrefsNoCompactLyrics}
                 radioName={radioName}
                 radioPlaying={radioPlaying}
                 slotRef={getSlotRef("media")}
