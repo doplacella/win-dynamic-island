@@ -24,7 +24,7 @@ export const BarSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = ({
     <>
         {/* 1. SEZIONE: BARRA & MONITOR */}
         {activeSection === "bar" && (
-          <div className="mx-auto max-w-xl space-y-5">
+          <div className="w-full space-y-5">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h1 className="text-lg font-bold">Barra & Monitor</h1>

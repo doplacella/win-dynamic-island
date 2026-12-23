@@ -265,7 +265,8 @@ export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
                 isDay
                 style={appearance.weatherIconStyle ?? "classic"}
                 className={`h-4 w-4 shrink-0 ${
-                  appearance.weatherIconStyle === "meteocons"
+                  appearance.weatherIconStyle &&
+                  appearance.weatherIconStyle !== "classic"
                     ? "wdi-no-stroke-scale"
                     : ""
                 }`}

@@ -9,7 +9,6 @@ export const WeatherSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> 
   const {
     activeSection,
     selectedPluginObj,
-    togglePlugin,
     appearance,
     updateAppearance,
     weather,
@@ -23,7 +22,7 @@ export const WeatherSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> 
   if (activeSection !== "weather" || !selectedPluginObj) return null;
 
   return (
-    <div className="mx-auto max-w-xl space-y-5">
+    <div className="w-full space-y-5">
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-lg font-bold">Meteo Locale</h1>
@@ -31,14 +30,6 @@ export const WeatherSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> 
             Configura la località, l'unità di misura, il set icone e le informazioni mostrati nella tendina Meteo.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => togglePlugin("weather")}
-          className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
-        >
-          <span>Mostra icona</span>
-          <ToggleSwitch checked={selectedPluginObj.enabled} />
-        </button>
       </div>
 
       <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
@@ -232,28 +223,49 @@ export const WeatherSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> 
                 Set Icone Condizioni Meteo
               </div>
               <div className="text-[11px] opacity-60">
-                Scegli tra le icone lineari attuali e le icone meteo colorate con sfumature Meteocons.
+                Scegli fra 5 stili grafici per barra, Dashboard, pannello Meteo e pillola Ultra-compatta.
               </div>
             </div>
             <span className="text-[11px] font-semibold opacity-75">
-              {(appearance.weatherIconStyle ?? "classic") === "meteocons"
-                ? "Meteocons"
-                : "Lineari Attuali"}
+              {(
+                {
+                  classic: "Lineari",
+                  meteocons: "Meteocons",
+                  filled: "Pieni (Flat)",
+                  duotone: "Bicolore (Vetro)",
+                  minimal: "Minimal Bold",
+                } as Record<WeatherIconStyle, string>
+              )[appearance.weatherIconStyle ?? "classic"]}
             </span>
           </div>
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             {(
               [
                 {
                   id: "classic" as WeatherIconStyle,
-                  label: "Icone Lineari Attuali",
-                  desc: "Tracciato minimale coerente con la barra",
+                  label: "Lineari",
+                  desc: "Tracciato pulito coerente con la barra",
                 },
                 {
                   id: "meteocons" as WeatherIconStyle,
                   label: "Meteocons",
-                  desc: "Icone meteo colorate con sfumature giorno/notte",
+                  desc: "Colorate con sfumature giorno/notte",
+                },
+                {
+                  id: "filled" as WeatherIconStyle,
+                  label: "Pieni (Flat)",
+                  desc: "Sagome compatte e colori vividi",
+                },
+                {
+                  id: "duotone" as WeatherIconStyle,
+                  label: "Bicolore",
+                  desc: "Riempimento traslucido e contorno",
+                },
+                {
+                  id: "minimal" as WeatherIconStyle,
+                  label: "Minimal Bold",
+                  desc: "Geometriche spesse ad alto contrasto",
                 },
               ] as const
             ).map((opt) => {

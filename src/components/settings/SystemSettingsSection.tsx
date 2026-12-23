@@ -17,7 +17,7 @@ export const SystemSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> =
     <>
         {/* 4. SEZIONE: AVVIO, RISPARMIO & BACKUP */}
         {activeSection === "system" && (
-          <div className="mx-auto max-w-xl space-y-5">
+          <div className="w-full space-y-5">
             <div>
               <h1 className="text-lg font-bold">Avvio, Risparmio & Backup</h1>
               <p className="text-xs opacity-65">

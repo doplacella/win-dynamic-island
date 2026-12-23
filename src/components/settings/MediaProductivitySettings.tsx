@@ -7,7 +7,6 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
   const {
     activeSection,
     selectedPluginObj,
-    togglePlugin,
     handleSelectSection,
     mediaPrefs,
     updateMediaPrefs,
@@ -49,24 +48,16 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
 
   return (
     <>
-        {/* 3. WIDGET: MEDIA CONTROL (SMTC) */}
+        {/* 3. WIDGET: MEDIA PLAYER */}
         {activeSection === "media" && selectedPluginObj && (
-          <div className="mx-auto max-w-xl space-y-5">
+          <div className="w-full space-y-5">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h1 className="text-lg font-bold">Media Control (SMTC)</h1>
+                <h1 className="text-lg font-bold">Media Player</h1>
                 <p className="text-xs opacity-65">
                   Rileva i lettori sul PC e personalizza il palco Karaoke nella tendina Media.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => togglePlugin("media")}
-                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
-              >
-                <span>Mostra icona</span>
-                <ToggleSwitch checked={selectedPluginObj.enabled} />
-              </button>
             </div>
 
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
@@ -233,7 +224,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                   Web Radio Italiane
                 </h2>
                 <p className="text-[11px] opacity-60">
-                  La gestione di stazioni, URL stream e icone TVITALIA si trova nella sezione dedicata Radio.
+                  La gestione di stazioni, URL stream e icone TVITALIA si trova nella sezione dedicata Web Radio.
                 </p>
               </div>
               <button
@@ -245,7 +236,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                 }}
                 className="shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold transition hover:opacity-85 cursor-pointer"
               >
-                Gestisci Radio →
+                Gestisci Web Radio →
               </button>
             </section>
 
@@ -306,7 +297,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
 
         {/* 4. WIDGET: CONTROLLI VOLUME */}
         {activeSection === "volume" && selectedPluginObj && (
-          <div className="mx-auto max-w-xl space-y-5">
+          <div className="w-full space-y-5">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h1 className="text-lg font-bold">Controlli Volume</h1>
@@ -314,14 +305,6 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                   Regola il comportamento dell'icona volume e il livello audio principale di Windows.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => togglePlugin("volume")}
-                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
-              >
-                <span>Mostra icona</span>
-                <ToggleSwitch checked={selectedPluginObj.enabled} />
-              </button>
             </div>
 
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
@@ -382,7 +365,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
 
         {/* 4B. WIDGET: RIUNIONI & PRIVACY */}
         {activeSection === "meetings" && selectedPluginObj && (
-          <div className="mx-auto max-w-xl space-y-5">
+          <div className="w-full space-y-5">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h1 className="text-lg font-bold">Riunioni & Privacy</h1>
@@ -390,14 +373,6 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                   Monitora l'uso hardware di microfono e fotocamera, silenzia il microfono al volo e avvia Zoom, Google Meet o Microsoft Teams.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => togglePlugin("meetings")}
-                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
-              >
-                <span>Mostra icona</span>
-                <ToggleSwitch checked={selectedPluginObj.enabled} />
-              </button>
             </div>
 
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3.5 dark:border-zinc-800 dark:bg-zinc-900">
@@ -477,7 +452,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
 
         {/* 5. WIDGET: GOOGLE CALENDAR */}
         {activeSection === "calendar" && selectedPluginObj && (
-          <div className="mx-auto max-w-xl space-y-5">
+          <div className="w-full space-y-5">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h1 className="text-lg font-bold">Google Calendar</h1>
@@ -485,14 +460,6 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                   Configura la visualizzazione degli eventi giornalieri e degli appuntamenti nella linguetta.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => togglePlugin("calendar")}
-                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
-              >
-                <span>Mostra icona</span>
-                <ToggleSwitch checked={selectedPluginObj.enabled} />
-              </button>
             </div>
 
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">
@@ -632,7 +599,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
 
         {/* 6. WIDGET: FILE RECENTI & GOOGLE DRIVE (CON SOTTOMENU GOOGLE DRIVE) */}
         {activeSection === "drive" && selectedPluginObj && (
-          <div className="mx-auto max-w-xl space-y-5">
+          <div className="w-full space-y-5">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h1 className="text-lg font-bold">File Recenti & Drive</h1>
@@ -640,14 +607,6 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                   Configura il numero di elementi visualizzati e gestisci le sorgenti File Recenti Windows e Google Drive.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => togglePlugin("drive")}
-                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
-              >
-                <span>Mostra icona</span>
-                <ToggleSwitch checked={selectedPluginObj.enabled} />
-              </button>
             </div>
 
             {/* Selettore unico condiviso per File Recenti Windows e Google Drive */}
@@ -944,7 +903,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
 
         {/* 6C. WIDGET: STRUMENTI FILE & UFFICIO */}
         {activeSection === "filetools" && selectedPluginObj && (
-          <div className="mx-auto max-w-xl space-y-5">
+          <div className="w-full space-y-5">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h1 className="text-lg font-bold">Strumenti File</h1>
@@ -952,14 +911,6 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                   Valori predefiniti per ridimensionamento immagini, compressione JPEG e creazione PDF dalla linguetta.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => togglePlugin("filetools")}
-                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
-              >
-                <span>Mostra icona</span>
-                <ToggleSwitch checked={selectedPluginObj.enabled} />
-              </button>
             </div>
 
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-4 dark:border-zinc-800 dark:bg-zinc-900">

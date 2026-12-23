@@ -82,7 +82,7 @@ export const UltraMediaPill: React.FC<{
           e.stopPropagation();
           onWakeToMedia();
         }}
-        title={`${radioName} · In diretta · Clicca per aprire Media Control`}
+        title={`${radioName} · In diretta · Clicca per aprire Media Player`}
         className="mx-[3px] flex h-4.5 max-w-35 shrink-0 items-center gap-1 rounded-full bg-rose-500/15 px-1.5 text-[9.5px] text-rose-700 transition hover:bg-rose-500/25 dark:text-rose-300 cursor-pointer"
       >
         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
@@ -126,7 +126,7 @@ export const UltraMediaPill: React.FC<{
         e.stopPropagation();
         onWakeToMedia();
       }}
-      title={`${media.title}${media.artist ? ` · ${media.artist}` : ""} · Clicca per aprire Media Control`}
+      title={`${media.title}${media.artist ? ` · ${media.artist}` : ""} · Clicca per aprire Media Player`}
       className="mx-[3px] flex h-4.5 max-w-32.5 shrink-0 items-center gap-1 rounded-full bg-black/6 px-1.5 text-[9.5px] transition hover:bg-black/12 dark:bg-white/9 dark:hover:bg-white/15 cursor-pointer"
     >
       {media.thumbnail ? (

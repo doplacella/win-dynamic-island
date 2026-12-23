@@ -378,18 +378,18 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
         )}
       </div>
 
-      {/* Indicatori pill-and-dot inferiori: Player | Radio (clic o rotellina mouse) */}
+      {/* Indicatori pill-and-dot inferiori: Player | Web Radio (clic o rotellina mouse) */}
       <div
         role="tablist"
-        aria-label="Modalità Media"
-        title="Scorri con la rotellina o clicca per cambiare sezione (Player / Radio)"
+        aria-label="Modalità Media Player"
+        title="Scorri con la rotellina o clicca per cambiare sezione (Player / Web Radio)"
         onWheel={handlePillWheel}
         className="mx-auto flex w-fit items-center justify-center gap-1 px-3 pt-0.5"
       >
         {(["player", "radio"] as const).map((view) => {
           const isActive = activeView === view;
           const isRadioDotLive = view === "radio" && isRadioLive && !isActive;
-          const label = view === "player" ? "Player" : "Radio";
+          const label = view === "player" ? "Player" : "Web Radio";
           return (
             <button
               key={view}

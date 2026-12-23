@@ -752,7 +752,7 @@ export const WebRadioSettingsCard: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => toggleStationEnabled(station.id)}
-                    aria-label={`Mostra ${station.name} nella vista Radio`}
+                    aria-label={`Mostra ${station.name} nella vista Web Radio`}
                     className="ml-0.5 cursor-pointer"
                   >
                     <ToggleSwitch checked={station.enabled} />

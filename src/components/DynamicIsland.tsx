@@ -905,7 +905,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   }, []);
 
   // --- LIVE ACTIVITIES TRIGGERS ---
-  // 1. Cambio brano su Media Control
+  // 1. Cambio brano su Media Player
   const lastTrackRef = useRef<string | null>(null);
   useEffect(() => {
     if (!media || !media.isPlaying || !media.title) return;

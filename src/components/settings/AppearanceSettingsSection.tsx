@@ -48,7 +48,7 @@ export const AppearanceSettingsSection: React.FC<{
   if (activeSection !== "appearance") return null;
 
   return (
-    <div className="mx-auto max-w-xl space-y-4">
+    <div className="w-full space-y-4">
       <div>
         <h1 className="text-lg font-bold">Aspetto & Motion</h1>
         <p className="text-xs opacity-65">

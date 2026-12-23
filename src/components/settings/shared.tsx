@@ -1,7 +1,7 @@
 import React from "react";
 import { PluginId } from "../../types/plugins";
 
-export type SystemSectionId = "bar" | "pills" | "radio" | "appearance" | "automation" | "system" | "about";
+export type SystemSectionId = "bar" | "pills" | "radio" | "appearance" | "automation" | "system" | "about" | "guide";
 export type SettingsSection = SystemSectionId | PluginId;
 
 export const WIDGET_GROUPS: { title: string; ids: PluginId[] }[] = [

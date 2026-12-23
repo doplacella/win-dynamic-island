@@ -20,7 +20,7 @@ export const AutomationSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
     <>
         {/* 3. SEZIONE: AUTOMAZIONI & SCORCIATOIE */}
         {activeSection === "automation" && (
-          <div className="mx-auto max-w-xl space-y-5">
+          <div className="w-full space-y-5">
             <div>
               <h1 className="text-lg font-bold">Automazioni & Scorciatoie</h1>
               <p className="text-xs opacity-65">

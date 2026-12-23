@@ -80,7 +80,7 @@ export const DEFAULT_ITALIAN_RADIOS: WebRadioStation[] = [
     name: "Virgin Radio",
     shortCode: "VR",
     accentHex: "#991b1b",
-    streamUrl: "https://icy.unitedradio.it/Virgin.mp3",
+    streamUrl: "http://icecast.unitedradio.it/Virgin.mp3",
     iconUrl: null,
     enabled: true,
     aliases: ["virginradio", "virgin radio", "virgin"],

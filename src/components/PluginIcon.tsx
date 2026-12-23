@@ -480,12 +480,16 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       const cond = weather?.condition ?? "partly-cloudy";
       const isDay = weather?.isDay ?? true;
 
-      if (weatherIconStyle === "meteocons") {
+      if (
+        weatherIconStyle === "meteocons" ||
+        weatherIconStyle === "filled" ||
+        weatherIconStyle === "duotone"
+      ) {
         return (
           <WeatherConditionGraphic
             condition={cond}
             isDay={isDay}
-            style="meteocons"
+            style={weatherIconStyle}
             className="wdi-no-stroke-scale h-5 w-5"
           />
         );
@@ -499,9 +503,11 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
         <WeatherConditionGraphic
           condition={cond}
           isDay={isDay}
-          style="classic"
+          style={weatherIconStyle === "minimal" ? "minimal" : "classic"}
           monoInherit
-          className={`h-5 w-5 transition-colors duration-200 ${classicColorClass}`}
+          className={`${
+            weatherIconStyle === "minimal" ? "wdi-no-stroke-scale " : ""
+          }h-5 w-5 transition-colors duration-200 ${classicColorClass}`}
         />
       );
     }

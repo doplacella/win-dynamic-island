@@ -8,7 +8,6 @@ import {
   sanitizeCustomLauncherItems,
 } from "../../../utils/dashboardCore";
 import { GlassSelect } from "../../ui/GlassSelect";
-import { ToggleSwitch } from "../shared";
 import type { SettingsSectionsContext } from "../context";
 
 const HOUR_OPTIONS = Array.from({ length: 24 }, (_, h) => ({
@@ -22,7 +21,6 @@ export const DashboardSettingsSection: React.FC<{
   const {
     activeSection,
     selectedPluginObj,
-    togglePlugin,
     dashboardPrefs,
     updateDashboardPrefs,
   } = ctx;
@@ -138,7 +136,7 @@ export const DashboardSettingsSection: React.FC<{
   };
 
   return (
-    <div className="mx-auto max-w-xl space-y-5">
+    <div className="w-full space-y-5">
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-lg font-bold">Dashboard</h1>
@@ -146,14 +144,6 @@ export const DashboardSettingsSection: React.FC<{
             Panoramica bento 3×2 con prossime riunioni, To-Do, meteo, Day Progress, messaggi, Launcher contestuale, toggle rapidi e mini Pomodoro.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => togglePlugin("dashboard")}
-          className="flex shrink-0 items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
-        >
-          <span>Mostra icona</span>
-          <ToggleSwitch checked={selectedPluginObj.enabled} />
-        </button>
       </div>
 
       <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">

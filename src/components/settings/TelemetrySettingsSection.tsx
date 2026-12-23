@@ -9,7 +9,6 @@ export const TelemetrySettingsSection: React.FC<{ ctx: SettingsSectionsContext }
   const {
     activeSection,
     selectedPluginObj,
-    togglePlugin,
     sysMonPrefs,
     updateSysMonPrefs,
     network,
@@ -26,7 +25,7 @@ export const TelemetrySettingsSection: React.FC<{ ctx: SettingsSectionsContext }
     <>
         {/* 14. WIDGET: MONITORAGGIO CPU/RAM */}
         {activeSection === "sysmon" && selectedPluginObj && (
-          <div className="mx-auto max-w-xl space-y-5">
+          <div className="w-full space-y-5">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h1 className="text-lg font-bold">Sistema & Telemetria</h1>
@@ -34,14 +33,6 @@ export const TelemetrySettingsSection: React.FC<{ ctx: SettingsSectionsContext }
                   Pannello unificato a 3 schede: Salute PC (CPU/RAM/Dischi), Rete Live e Batteria & Luminosità.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => togglePlugin("sysmon")}
-                className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-zinc-800 dark:bg-zinc-900 cursor-pointer"
-              >
-                <span>Mostra icona</span>
-                <ToggleSwitch checked={selectedPluginObj.enabled} />
-              </button>
             </div>
 
             <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
