@@ -78,7 +78,7 @@ export const SystemSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> =
                     Esporta o ripristina ordine widget, tema, motion e preferenze in un file JSON.
                   </div>
                   {backupStatus && (
-                    <div className="mt-1 text-[11px] font-semibold text-sky-600 dark:text-sky-400">
+                    <div className="mt-1 text-[11px] font-semibold wdi-accent-text">
                       {backupStatus}
                     </div>
                   )}
@@ -91,7 +91,7 @@ export const SystemSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> =
                   >
                     Esporta
                   </button>
-                  <label className="rounded-xl bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/25 dark:text-sky-300 cursor-pointer">
+                  <label className="rounded-xl wdi-accent-chip wdi-accent-chip-hover px-3 py-1.5 text-xs font-semibold transition cursor-pointer">
                     <span>Importa</span>
                     <input
                       type="file"

@@ -5,7 +5,6 @@ import type {
   AppearancePreferences,
   BarBehaviorPreferences,
   CompactIndicatorsPreferences,
-  MediaPreferences,
   PluginId,
   PomodoroState,
   WeatherPreferences,
@@ -59,7 +58,6 @@ export const UltraCompactPill: React.FC<{
   appearancePrefs: AppearancePreferences;
   compactPrefs: CompactIndicatorsPreferences;
   barBehaviorPrefs: BarBehaviorPreferences;
-  mediaPrefs: MediaPreferences;
   weatherPrefs: WeatherPreferences;
   pomodoro: PomodoroState;
   radioName: string | null;
@@ -80,7 +78,6 @@ export const UltraCompactPill: React.FC<{
   appearancePrefs,
   compactPrefs,
   barBehaviorPrefs,
-  mediaPrefs,
   weatherPrefs,
   pomodoro,
   radioName,
@@ -531,11 +528,6 @@ export const UltraCompactPill: React.FC<{
     };
   }, [targetPillW, targetPillH, ultraAcrylicVisible, appearancePrefs.barZoom]);
 
-  const mediaPrefsNoCompactLyrics = useMemo<MediaPreferences>(
-    () => ({ ...mediaPrefs, showCompactLyricLine: false }),
-    [mediaPrefs]
-  );
-
   const surfaceVisuals = resolveSurfaceVisuals(
     appearancePrefs.surfaceTheme,
     effectiveTheme,
@@ -920,7 +912,6 @@ export const UltraCompactPill: React.FC<{
             )}
             {compactPrefs.enabled && compactPrefs.showMedia && (
               <UltraMediaPill
-                mediaPrefs={mediaPrefsNoCompactLyrics}
                 radioName={radioName}
                 radioPlaying={radioPlaying}
                 slotRef={getSlotRef("media")}

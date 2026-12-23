@@ -427,8 +427,7 @@ struct UltraCompactLivePillsConfig {
 #[tauri::command]
 fn set_ultra_compact_live_pills(config: UltraCompactLivePillsConfig) {
     set_meetings_live_in_ultra(config.meetings);
-    // Karaoke rimosso dalla pillola Media in modalità Ultra-compatta
-    set_smtc_live_in_ultra(config.media, false);
+    set_smtc_live_in_ultra(config.media);
     set_google_live_in_ultra(config.gmail, config.calendar);
     set_whatsapp_live_in_ultra(config.whatsapp);
     set_battery_live_in_ultra(config.battery);

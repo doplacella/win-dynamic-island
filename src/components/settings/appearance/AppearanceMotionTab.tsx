@@ -80,7 +80,7 @@ export const AppearanceMotionTab: React.FC<AppearanceMotionTabProps> = ({
                 }}
                 className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition cursor-pointer ${
                   isSelected
-                    ? "border-sky-500 bg-sky-500/7 ring-1 ring-sky-500"
+                    ? "wdi-accent-border-strong wdi-accent-soft wdi-accent-ring"
                     : "border-zinc-200 bg-zinc-50/70 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950/60 dark:hover:bg-zinc-800/70"
                 }`}
               >

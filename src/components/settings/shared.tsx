@@ -56,10 +56,9 @@ export const ToggleSwitch: React.FC<{ checked: boolean; size?: "md" | "sm" }> = 
   size = "md",
 }) => (
   <span
-    style={checked ? { backgroundColor: "var(--wdi-accent)" } : undefined}
     className={`relative inline-flex shrink-0 items-center rounded-full transition-colors ${
       size === "sm" ? "h-4 w-7" : "h-5 w-9"
-    } ${checked ? "bg-sky-500" : "bg-zinc-300 dark:bg-zinc-700"}`}
+    } ${checked ? "wdi-accent-bg" : "bg-zinc-300 dark:bg-zinc-700"}`}
   >
     <span
       className={`inline-block transform rounded-full bg-white shadow transition-transform ${

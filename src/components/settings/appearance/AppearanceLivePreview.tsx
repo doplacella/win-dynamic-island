@@ -92,7 +92,7 @@ export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
       <button
         type="button"
         onClick={() => setPreviewExpanded((v) => !v)}
-        className="rounded-lg bg-sky-500/15 px-2.5 py-1 text-[10.5px] font-semibold text-sky-700 transition hover:bg-sky-500/25 dark:text-sky-300 cursor-pointer"
+        className="rounded-lg wdi-accent-chip wdi-accent-chip-hover px-2.5 py-1 text-[10.5px] font-semibold transition cursor-pointer"
       >
         {previewExpanded ? "Comprimi" : "Testa apertura"}
       </button>

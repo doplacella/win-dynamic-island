@@ -460,6 +460,20 @@ html.dark .wdi-bar-icons .wdi-bar-divider,
   border-color: var(--wdi-accent);
 }
 
+.wdi-accent-focus-ring:focus-visible {
+  outline: none;
+  border-color: var(--wdi-accent);
+  box-shadow: 0 0 0 2px var(--wdi-accent-border-strong);
+}
+
+.wdi-accent-hover-border-solid:hover:not(:disabled) {
+  border-color: var(--wdi-accent);
+}
+
+.wdi-accent-spinner {
+  border-top-color: var(--wdi-accent);
+}
+
 .wdi-accent-ring {
   box-shadow: 0 0 0 1px var(--wdi-accent-border-strong);
 }

@@ -126,8 +126,8 @@ export function useWindowsTheme() {
       html.style.removeProperty("color-scheme");
     }
 
-    // La finestra Impostazioni mantiene colori di sistema neutrali, indipendenti dalla barra
-    const appliedAccentId = isSettingsWin ? "sky" : appearance.accentColor;
+    // Finestra Impostazioni e barra condividono in modo armonico lo stesso colore d'accento
+    const appliedAccentId = appearance.accentColor;
     const appliedSurface = isSettingsWin ? "adaptive" : appearance.surfaceTheme;
 
     const accentVars = resolveAccentCssVars(appliedAccentId);

@@ -1181,7 +1181,7 @@ export const SettingsWindow: React.FC = () => {
                 </>
               ) : google.authInProgress ? (
                 <>
-                  <span className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-zinc-400 border-t-sky-500" />
+                  <span className="wdi-accent-spinner h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-zinc-400" />
                   <span className="truncate">Attesa browser...</span>
                 </>
               ) : (

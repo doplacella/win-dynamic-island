@@ -117,7 +117,7 @@ export const GoogleAccountModal: React.FC<{ ctx: SettingsSectionsContext }> = ({
                         google.credentialsSource === "local_file"
                           ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
                           : google.hasClientCredentials
-                          ? "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                          ? "wdi-accent-chip"
                           : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
                       }`}
                       title={google.credentialsSourceLabel ?? "Nessuna credenziale"}

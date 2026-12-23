@@ -131,7 +131,6 @@ export const DEFAULT_MEDIA_PREFS: MediaPreferences = {
   karaokeHighlightMode: "fill",
   karaokeFontSize: "md",
   lyricsOffsetMs: 0,
-  showCompactLyricLine: false,
 };
 
 export const DEFAULT_WEATHER_PREFS: WeatherPreferences = {

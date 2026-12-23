@@ -565,6 +565,70 @@ export function enqueueHttpsFallbackUrls(
   return { nextQueue, addedCount };
 }
 
+/**
+ * Restituisce tutti gli URL HTTP/HTTPS validi non di loopback, deduplicati
+ * case-insensitive, dando sempre priorità agli `https://` prima degli `http://`
+ * (questi ultimi verranno riprodotti direttamente tramite proxy locale 127.0.0.1).
+ */
+export function prioritizeStreamUrlsHttpsFirst(
+  urls: readonly (string | null | undefined)[]
+): string[] {
+  const seen = new Set<string>();
+  const httpsOut: string[] = [];
+  const httpOut: string[] = [];
+  for (const raw of urls) {
+    if (typeof raw !== "string") continue;
+    const clean = raw.trim();
+    if (!clean || isLoopbackStreamUrl(clean)) continue;
+    if (!/^https?:\/\//i.test(clean)) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (isHttpsStreamUrl(clean)) {
+      httpsOut.push(clean);
+    } else {
+      httpOut.push(clean);
+    }
+  }
+  return [...httpsOut, ...httpOut];
+}
+
+/**
+ * Accoda in fondo alla coda waterfall nuovi URL `https://` (prima) e `http://` (dopo,
+ * riprodotti via proxy locale) non ancora presenti né già tentati.
+ */
+export function enqueueFallbackUrlsHttpsFirst(
+  existingQueue: readonly string[],
+  incomingRadioBrowserUrls: readonly (string | null | undefined)[],
+  triedUrls: Iterable<string> = []
+): { nextQueue: string[]; addedCount: number } {
+  const blocked = new Set<string>();
+  const nextQueue: string[] = [];
+  for (const u of existingQueue) {
+    const clean = u.trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (!blocked.has(key)) {
+      blocked.add(key);
+      nextQueue.push(clean);
+    }
+  }
+  for (const u of triedUrls) {
+    const clean = u.trim().toLowerCase();
+    if (clean) blocked.add(clean);
+  }
+
+  let addedCount = 0;
+  for (const candidate of prioritizeStreamUrlsHttpsFirst(incomingRadioBrowserUrls)) {
+    const key = candidate.toLowerCase();
+    if (blocked.has(key)) continue;
+    blocked.add(key);
+    nextQueue.push(candidate);
+    addedCount += 1;
+  }
+  return { nextQueue, addedCount };
+}
+
 export function mergeBackgroundRadioUrls(
   stations: readonly WebRadioStation[],
   matches: ReadonlyArray<{ stationId: string; urlResolved: string }>,

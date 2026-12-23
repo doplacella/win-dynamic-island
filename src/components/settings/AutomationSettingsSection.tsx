@@ -114,7 +114,7 @@ export const AutomationSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                         }
                         className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
                           liveActivityPrefs.autoCloseSeconds === sec
-                            ? "bg-sky-500 text-white"
+                            ? "wdi-accent-solid"
                             : "border border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950"
                         }`}
                       >
@@ -213,8 +213,8 @@ export const AutomationSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                         onKeyDown={(e) => handleCaptureHotkey(sc.field, e)}
                         className={`shrink-0 rounded-lg border px-2.5 py-1 font-mono text-[11px] font-bold transition cursor-pointer ${
                           isRec
-                            ? "border-sky-500 bg-sky-500 text-white animate-pulse"
-                            : "border-zinc-300 bg-white hover:border-sky-500 dark:border-zinc-700 dark:bg-zinc-800"
+                            ? "wdi-accent-border-strong wdi-accent-solid animate-pulse"
+                            : "wdi-accent-hover-border-solid border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-800"
                         }`}
                       >
                         {isRec ? "Premi tasti..." : val}

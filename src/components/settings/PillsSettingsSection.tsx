@@ -10,8 +10,6 @@ export const PillsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
     activeSection,
     compactPrefs,
     updateCompactPrefs,
-    mediaPrefs,
-    updateMediaPrefs,
     google,
     setShowGoogleModal,
     setEditingOauth,
@@ -124,7 +122,7 @@ export const PillsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
             Scegli quali indicatori compatti visualizzare quando la barra è ridotta in modalità Ultra-compatta.
           </p>
         </div>
-        <span className="shrink-0 rounded-full bg-sky-500/15 px-2.5 py-1 text-[11px] font-bold text-sky-700 dark:text-sky-300">
+        <span className="shrink-0 rounded-full wdi-accent-chip px-2.5 py-1 text-[11px] font-bold">
           {enabledCount}/8 attive
         </span>
       </div>
@@ -176,7 +174,7 @@ export const PillsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
                   );
                 case "weather":
                   return (
-                    <span key={id} className="shrink-0 rounded-full bg-sky-500/25 px-1.5 py-0.5 text-sky-200">
+                    <span key={id} className="shrink-0 rounded-full wdi-accent-chip px-1.5 py-0.5">
                       18°
                     </span>
                   );
@@ -194,13 +192,13 @@ export const PillsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
                   );
                 case "calendar":
                   return (
-                    <span key={id} className="shrink-0 rounded-full bg-indigo-500/25 px-1.5 py-0.5 text-indigo-200">
+                    <span key={id} className="shrink-0 rounded-full wdi-accent-chip px-1.5 py-0.5">
                       15:00 Call
                     </span>
                   );
                 case "battery":
                   return (
-                    <span key={id} className="shrink-0 rounded-full bg-lime-500/25 px-1.5 py-0.5 text-lime-200">
+                    <span key={id} className="shrink-0 rounded-full wdi-accent-chip px-1.5 py-0.5">
                       82%
                     </span>
                   );
@@ -218,7 +216,7 @@ export const PillsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
             if (compactPrefs.showPrivacyLeds) {
               const { left, right } = partitionUltraSidePills(activePreviewIds, false);
               return (
-                <div className="grid max-w-full grid-cols-[1fr_auto_1fr] items-center gap-1.5 rounded-b-[14px] rounded-t-xs bg-zinc-900 px-3 py-1.5 text-[10px] font-bold text-white shadow-sm dark:bg-zinc-800">
+                <div className="wdi-surface-dark grid max-w-full grid-cols-[1fr_auto_1fr] items-center gap-1.5 rounded-b-[14px] rounded-t-xs bg-zinc-900 px-3 py-1.5 text-[10px] font-bold text-white shadow-sm dark:bg-zinc-800">
                   <div className="flex items-center justify-end gap-1.5">
                     {left.map(renderPreviewBadge)}
                   </div>
@@ -237,7 +235,7 @@ export const PillsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
             }
 
             return (
-              <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-b-[14px] rounded-t-xs bg-zinc-900 px-3 py-1.5 text-[10px] font-bold text-white shadow-sm dark:bg-zinc-800">
+              <div className="wdi-surface-dark flex flex-wrap items-center justify-center gap-1.5 rounded-b-[14px] rounded-t-xs bg-zinc-900 px-3 py-1.5 text-[10px] font-bold text-white shadow-sm dark:bg-zinc-800">
                 {activePreviewIds.map(renderPreviewBadge)}
               </div>
             );
@@ -280,29 +278,6 @@ export const PillsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
                 </button>
               </div>
 
-              {item.key === "showMedia" && item.checked && (
-                <div className="ml-3 flex items-center justify-between gap-3 rounded-xl border border-zinc-200/80 bg-zinc-50/80 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-950/60">
-                  <div>
-                    <div className="text-[11px] font-semibold">
-                      Mostra verso Karaoke in diretta nella pillola Media
-                    </div>
-                    <div className="text-[10px] opacity-60">
-                      Alterna titolo e strofa sincronizzata mentre la musica è in riproduzione.
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateMediaPrefs({
-                        showCompactLyricLine: !(mediaPrefs.showCompactLyricLine ?? true),
-                      })
-                    }
-                    className="shrink-0 cursor-pointer"
-                  >
-                    <ToggleSwitch checked={mediaPrefs.showCompactLyricLine ?? true} />
-                  </button>
-                </div>
-              )}
             </div>
           ))}
         </div>

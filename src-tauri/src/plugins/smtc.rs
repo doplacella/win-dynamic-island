@@ -23,11 +23,9 @@ use windows::Media::Control::{
 };
 
 static SMTC_LIVE_IN_ULTRA: AtomicBool = AtomicBool::new(true);
-static SMTC_LYRICS_IN_ULTRA: AtomicBool = AtomicBool::new(false);
 
-pub fn set_smtc_live_in_ultra(enabled: bool, lyrics_enabled: bool) {
+pub fn set_smtc_live_in_ultra(enabled: bool) {
     SMTC_LIVE_IN_ULTRA.store(enabled, Ordering::SeqCst);
-    SMTC_LYRICS_IN_ULTRA.store(enabled && lyrics_enabled, Ordering::SeqCst);
 }
 
 fn should_emit_media_update(
@@ -736,7 +734,7 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
                 &mut cached_thumbnail,
             );
 
-            let want_lyrics = !paused || SMTC_LYRICS_IN_ULTRA.load(Ordering::SeqCst);
+            let want_lyrics = !paused;
             if want_lyrics {
                 match &next_payload {
                     Some(p) => {

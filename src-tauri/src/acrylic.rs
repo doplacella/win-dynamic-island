@@ -4,6 +4,16 @@ use tauri::{AppHandle, Emitter};
 
 const CURVE_STEPS: usize = 28;
 
+#[cfg(any(windows, test))]
+fn compute_blur_sigma_px(scale_factor: f64) -> f32 {
+    let s = if scale_factor.is_finite() {
+        scale_factor.max(0.5) as f32
+    } else {
+        1.0
+    };
+    (14.0 * s).clamp(8.0, 40.0)
+}
+
 #[derive(Debug, Clone, Copy, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NotchBackdropGeometry {
@@ -314,35 +324,40 @@ fn build_notch_polygon_local_fpoints(
 #[cfg(windows)]
 mod win {
     use super::{
-        build_notch_polygon_local_fpoints, compute_tight_backdrop_rect, update_status,
-        BackdropPixelRect, CanvasBoundsPx, NotchAcrylicStatus, NotchBackdropGeometry,
+        build_notch_polygon_local_fpoints, compute_blur_sigma_px, compute_tight_backdrop_rect,
+        update_status, BackdropPixelRect, CanvasBoundsPx, NotchAcrylicStatus,
+        NotchBackdropGeometry,
     };
     use std::ffi::c_void;
     use std::sync::{mpsc, Mutex, OnceLock};
     use tauri::AppHandle;
-    use windows::core::{implement, w, Interface};
+    use windows::core::{implement, w, Interface, HSTRING};
     use windows::Foundation::Numerics::Vector2;
+    use windows::Foundation::{IPropertyValue, PropertyValue};
+    use windows::Graphics::Effects::{
+        IGraphicsEffect, IGraphicsEffectSource, IGraphicsEffectSource_Impl, IGraphicsEffect_Impl,
+    };
     use windows::Graphics::{IGeometrySource2D, IGeometrySource2D_Impl};
     use windows::System::DispatcherQueueController;
     use windows::UI::Composition::Desktop::DesktopWindowTarget;
     use windows::UI::Composition::{
-        CompositionBackdropBrush, CompositionBrush, CompositionClip, CompositionGeometricClip,
-        CompositionGeometry, CompositionPath, CompositionPathGeometry, Compositor, ContainerVisual,
-        SpriteVisual,
+        CompositionBackdropBrush, CompositionBrush, CompositionClip, CompositionEffectBrush,
+        CompositionEffectSourceParameter, CompositionGeometricClip, CompositionGeometry,
+        CompositionPath, CompositionPathGeometry, Compositor, ContainerVisual, SpriteVisual,
     };
-    use windows::Win32::Foundation::{
-        E_INVALIDARG, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM,
-    };
+    use windows::Win32::Foundation::{E_INVALIDARG, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::Graphics::Direct2D::Common::{
         D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_END_CLOSED, D2D_POINT_2F,
     };
     use windows::Win32::Graphics::Direct2D::{
-        D2D1CreateFactory, ID2D1Factory, ID2D1Geometry, ID2D1GeometrySink, ID2D1PathGeometry,
-        D2D1_FACTORY_TYPE_MULTI_THREADED,
+        CLSID_D2D1GaussianBlur, D2D1CreateFactory, ID2D1Factory, ID2D1Geometry,
+        ID2D1GeometrySink, ID2D1PathGeometry, D2D1_FACTORY_TYPE_MULTI_THREADED,
     };
     use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
     use windows::Win32::System::WinRT::Graphics::Direct2D::{
-        IGeometrySource2DInterop, IGeometrySource2DInterop_Impl,
+        IGeometrySource2DInterop, IGeometrySource2DInterop_Impl, IGraphicsEffectD2D1Interop,
+        IGraphicsEffectD2D1Interop_Impl, GRAPHICS_EFFECT_PROPERTY_MAPPING,
+        GRAPHICS_EFFECT_PROPERTY_MAPPING_DIRECT,
     };
     use windows::Win32::System::WinRT::{
         CreateDispatcherQueueController, DispatcherQueueOptions, RoInitialize, RoUninitialize,
@@ -373,6 +388,13 @@ mod win {
     const DWMNCRP_DISABLED: i32 = 1;
     const DWMWCP_DONOTROUND: i32 = 1;
     const DWMWA_COLOR_NONE: u32 = 0xFFFF_FFFE;
+
+    // Indici proprietà e valori enum standard di D2D1GaussianBlur
+    const GAUSSIAN_BLUR_PROP_STD_DEV: u32 = 0;
+    const GAUSSIAN_BLUR_PROP_OPTIMIZATION: u32 = 1;
+    const GAUSSIAN_BLUR_PROP_BORDER_MODE: u32 = 2;
+    const GAUSSIAN_BLUR_OPT_BALANCED: u32 = 1;
+    const BORDER_MODE_HARD: u32 = 1;
 
     #[link(name = "dwmapi")]
     extern "system" {
@@ -430,6 +452,116 @@ mod win {
         }
     }
 
+    #[implement(IGraphicsEffect, IGraphicsEffectD2D1Interop)]
+    struct GaussianBlurEffect {
+        blur_amount: f32,
+        source: IGraphicsEffectSource,
+    }
+
+    impl IGraphicsEffectSource_Impl for GaussianBlurEffect_Impl {}
+
+    impl IGraphicsEffect_Impl for GaussianBlurEffect_Impl {
+        fn Name(&self) -> windows_core::Result<HSTRING> {
+            Ok(HSTRING::from("WdiGaussianBlur"))
+        }
+
+        fn SetName(&self, _name: &HSTRING) -> windows_core::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl IGraphicsEffectD2D1Interop_Impl for GaussianBlurEffect_Impl {
+        fn GetEffectId(&self) -> windows_core::Result<windows_core::GUID> {
+            Ok(CLSID_D2D1GaussianBlur)
+        }
+
+        fn GetNamedPropertyMapping(
+            &self,
+            name: &windows_core::PCWSTR,
+            index: *mut u32,
+            mapping: *mut GRAPHICS_EFFECT_PROPERTY_MAPPING,
+        ) -> windows_core::Result<()> {
+            unsafe {
+                if index.is_null() || mapping.is_null() {
+                    return Err(windows_core::Error::from(E_INVALIDARG));
+                }
+                let prop = name
+                    .to_string()
+                    .map_err(|_| windows_core::Error::from(E_INVALIDARG))?;
+                if prop == "BlurAmount" {
+                    *index = GAUSSIAN_BLUR_PROP_STD_DEV;
+                    *mapping = GRAPHICS_EFFECT_PROPERTY_MAPPING_DIRECT;
+                    Ok(())
+                } else {
+                    Err(windows_core::Error::from(E_INVALIDARG))
+                }
+            }
+        }
+
+        fn GetPropertyCount(&self) -> windows_core::Result<u32> {
+            Ok(3)
+        }
+
+        fn GetProperty(&self, index: u32) -> windows_core::Result<IPropertyValue> {
+            match index {
+                GAUSSIAN_BLUR_PROP_STD_DEV => PropertyValue::CreateSingle(self.blur_amount)?.cast(),
+                GAUSSIAN_BLUR_PROP_OPTIMIZATION => {
+                    PropertyValue::CreateUInt32(GAUSSIAN_BLUR_OPT_BALANCED)?.cast()
+                }
+                GAUSSIAN_BLUR_PROP_BORDER_MODE => {
+                    PropertyValue::CreateUInt32(BORDER_MODE_HARD)?.cast()
+                }
+                _ => Err(windows_core::Error::from(E_INVALIDARG)),
+            }
+        }
+
+        fn GetSource(&self, index: u32) -> windows_core::Result<IGraphicsEffectSource> {
+            if index == 0 {
+                Ok(self.source.clone())
+            } else {
+                Err(windows_core::Error::from(E_INVALIDARG))
+            }
+        }
+
+        fn GetSourceCount(&self) -> windows_core::Result<u32> {
+            Ok(1)
+        }
+    }
+
+    fn create_gaussian_blur_brush(
+        compositor: &Compositor,
+        backdrop_brush: &CompositionBackdropBrush,
+        scale_factor: f64,
+    ) -> Result<(CompositionEffectBrush, f32), String> {
+        let param_name = HSTRING::from("Backdrop");
+        let source_param = CompositionEffectSourceParameter::Create(&param_name)
+            .map_err(|e| format!("CompositionEffectSourceParameter fallito: {e}"))?;
+        let source: IGraphicsEffectSource = source_param
+            .cast()
+            .map_err(|e| format!("Cast IGraphicsEffectSource fallito: {e}"))?;
+        let sigma = compute_blur_sigma_px(scale_factor);
+        let effect: IGraphicsEffect = GaussianBlurEffect {
+            blur_amount: sigma,
+            source,
+        }
+        .into();
+
+        let factory = compositor
+            .CreateEffectFactory(&effect)
+            .map_err(|e| format!("CreateEffectFactory fallito: {e}"))?;
+        let effect_brush = factory
+            .CreateBrush()
+            .map_err(|e| format!("EffectFactory CreateBrush fallito: {e}"))?;
+        let base_backdrop: CompositionBrush = backdrop_brush
+            .cast()
+            .map_err(|e| format!("Cast HostBackdropBrush fallito: {e}"))?;
+        effect_brush
+            .SetSourceParameter(&param_name, &base_backdrop)
+            .map_err(|e| format!("SetSourceParameter fallito: {e}"))?;
+
+        Ok((effect_brush, sigma))
+    }
+
     #[derive(Debug, Clone, Copy)]
     struct WindowTransformCmd {
         main_hwnd_raw: isize,
@@ -461,14 +593,17 @@ mod win {
 
     struct CompositionPipeline {
         _dq_controller: DispatcherQueueController,
-        _compositor: Compositor,
+        compositor: Compositor,
         _target: DesktopWindowTarget,
         d2d_factory: ID2D1Factory,
         root: ContainerVisual,
         blur_visual: SpriteVisual,
         path_geometry: CompositionPathGeometry,
         _clip: CompositionGeometricClip,
-        _backdrop_brush: CompositionBackdropBrush,
+        backdrop_brush: CompositionBackdropBrush,
+        _effect_brush: Option<CompositionEffectBrush>,
+        blur_sigma_px: f32,
+        blur_active: bool,
         visual_w: i32,
         visual_h: i32,
     }
@@ -542,6 +677,7 @@ mod win {
         hwnd: HWND,
         width_px: i32,
         height_px: i32,
+        scale_factor: f64,
     ) -> Result<CompositionPipeline, String> {
         let safe_w = width_px.max(8);
         let safe_h = height_px.max(6);
@@ -571,9 +707,29 @@ mod win {
         let backdrop_brush = compositor
             .CreateHostBackdropBrush()
             .map_err(|e| format!("CreateHostBackdropBrush non supportato: {e}"))?;
-        let base_brush: CompositionBrush = backdrop_brush
-            .cast()
-            .map_err(|e| format!("Cast CompositionBrush fallito: {e}"))?;
+        let (base_brush, effect_brush_opt, blur_sigma_px, blur_active): (
+            CompositionBrush,
+            Option<CompositionEffectBrush>,
+            f32,
+            bool,
+        ) = match create_gaussian_blur_brush(&compositor, &backdrop_brush, scale_factor) {
+            Ok((eff_brush, sigma)) => match eff_brush.cast::<CompositionBrush>() {
+                Ok(casted) => (casted, Some(eff_brush), sigma, true),
+                Err(_) => {
+                    let plain = backdrop_brush
+                        .cast()
+                        .map_err(|e| format!("Cast CompositionBrush fallito: {e}"))?;
+                    (plain, None, 0.0, false)
+                }
+            },
+            Err(_) => {
+                // Ripiego pulito su HostBackdropBrush diretto se la GPU/driver rifiuta GaussianBlur
+                let plain = backdrop_brush
+                    .cast()
+                    .map_err(|e| format!("Cast CompositionBrush fallito: {e}"))?;
+                (plain, None, 0.0, false)
+            }
+        };
 
         let path_geometry = compositor
             .CreatePathGeometry()
@@ -626,17 +782,38 @@ mod win {
 
         Ok(CompositionPipeline {
             _dq_controller: dq_controller,
-            _compositor: compositor,
+            compositor,
             _target: target,
             d2d_factory,
             root,
             blur_visual,
             path_geometry,
             _clip: clip,
-            _backdrop_brush: backdrop_brush,
+            backdrop_brush,
+            _effect_brush: effect_brush_opt,
+            blur_sigma_px,
+            blur_active,
             visual_w: safe_w,
             visual_h: safe_h,
         })
+    }
+
+    fn refresh_blur_brush_for_scale(pipe: &mut CompositionPipeline, scale_factor: f64) {
+        let next_sigma = compute_blur_sigma_px(scale_factor);
+        if pipe.blur_active && (pipe.blur_sigma_px - next_sigma).abs() < 0.25 {
+            return;
+        }
+        if let Ok((eff_brush, sigma)) =
+            create_gaussian_blur_brush(&pipe.compositor, &pipe.backdrop_brush, scale_factor)
+        {
+            if let Ok(casted) = eff_brush.cast::<CompositionBrush>() {
+                if pipe.blur_visual.SetBrush(&casted).is_ok() {
+                    pipe._effect_brush = Some(eff_brush);
+                    pipe.blur_sigma_px = sigma;
+                    pipe.blur_active = true;
+                }
+            }
+        }
     }
 
     fn ensure_visual_size(pipe: &mut CompositionPipeline, width_px: i32, height_px: i32) {
@@ -888,7 +1065,7 @@ mod win {
 
             disable_dwm_frame(hwnd);
 
-            let mut pipe = match init_composition_pipeline(hwnd, 8, 6) {
+            let mut pipe = match init_composition_pipeline(hwnd, 8, 6, initial_cmd.scale_factor) {
                 Ok(p) => p,
                 Err(err) => {
                     let _ = DestroyWindow(hwnd);
@@ -913,8 +1090,16 @@ mod win {
                 });
             }
 
-            let active_reason =
-                "DirectComposition (HostBackdropBrush + CompositionGeometricClip antialiasata)";
+            let backend_id = if pipe.blur_active {
+                "directcomposition-blur"
+            } else {
+                "directcomposition"
+            };
+            let active_reason = if pipe.blur_active {
+                "DirectComposition (HostBackdropBrush + GaussianBlur GPU + CompositionGeometricClip)"
+            } else {
+                "DirectComposition (HostBackdropBrush diretto + CompositionGeometricClip, blur GPU non disponibile)"
+            };
             let mut cur_tf = initial_cmd;
             let mut cur_geom: Option<NotchBackdropGeometry> =
                 pending_geom_cell().lock().ok().and_then(|mut g| g.take());
@@ -942,7 +1127,7 @@ mod win {
                 NotchAcrylicStatus {
                     supported: true,
                     active: is_active,
-                    backend: "directcomposition".to_string(),
+                    backend: backend_id.to_string(),
                     reason: if is_active {
                         active_reason.to_string()
                     } else {
@@ -968,6 +1153,7 @@ mod win {
                             BackdropMsg::Transform(t) => {
                                 if (cur_tf.scale_factor - t.scale_factor).abs() > 0.001 {
                                     sync_st.last_clip_key = None;
+                                    refresh_blur_brush_for_scale(&mut pipe, t.scale_factor);
                                 }
                                 cur_tf = t;
                                 force_zorder = true;
@@ -1003,9 +1189,19 @@ mod win {
                                 NotchAcrylicStatus {
                                     supported: true,
                                     active: active_now,
-                                    backend: "directcomposition".to_string(),
+                                    backend: if pipe.blur_active {
+                                        "directcomposition-blur"
+                                    } else {
+                                        backend_id
+                                    }
+                                    .to_string(),
                                     reason: if active_now {
-                                        active_reason.to_string()
+                                        if pipe.blur_active {
+                                            "DirectComposition (HostBackdropBrush + GaussianBlur GPU + CompositionGeometricClip)"
+                                        } else {
+                                            active_reason
+                                        }
+                                        .to_string()
                                     } else {
                                         "Pronto (barra opaca o completamente trasparente)"
                                             .to_string()
@@ -1259,5 +1455,15 @@ mod tests {
         let e_max_y = expanded_pts.iter().map(|p| p.y).fold(f32::NEG_INFINITY, f32::max);
         assert_eq!(e_min_y, 0.0);
         assert!((135.0..=136.0).contains(&e_max_y));
+    }
+
+    #[test]
+    fn computes_dpi_scaled_blur_sigma_within_bounds() {
+        assert!((compute_blur_sigma_px(0.5) - 8.0).abs() < 0.01);
+        assert!((compute_blur_sigma_px(1.0) - 14.0).abs() < 0.01);
+        assert!((compute_blur_sigma_px(1.5) - 21.0).abs() < 0.01);
+        assert!((compute_blur_sigma_px(2.25) - 31.5).abs() < 0.01);
+        assert!((compute_blur_sigma_px(4.0) - 40.0).abs() < 0.01);
+        assert!((compute_blur_sigma_px(f64::NAN) - 14.0).abs() < 0.01);
     }
 }

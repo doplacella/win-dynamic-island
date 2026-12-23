@@ -123,7 +123,7 @@ export const QuickActionsSettingsSection: React.FC<{ ctx: SettingsSectionsContex
             type="button"
             disabled={quickActions.recycleBinItems === 0 || quickBusyAction === "recycle"}
             onClick={emptyRecycleBin}
-            className="rounded-xl bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-500/25 disabled:opacity-40 dark:text-emerald-300 cursor-pointer"
+            className="rounded-xl wdi-accent-chip wdi-accent-chip-hover px-3 py-1.5 text-xs font-semibold transition disabled:opacity-40 cursor-pointer"
           >
             Svuota Cestino
           </button>
@@ -142,7 +142,7 @@ export const QuickActionsSettingsSection: React.FC<{ ctx: SettingsSectionsContex
             <button
               type="button"
               onClick={() => runSystemAction("lock")}
-              className="rounded-xl bg-indigo-500/15 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-500/25 dark:text-indigo-300 cursor-pointer"
+              className="rounded-xl wdi-accent-chip wdi-accent-chip-hover px-3 py-1.5 text-xs font-semibold transition cursor-pointer"
             >
               Blocca PC
             </button>

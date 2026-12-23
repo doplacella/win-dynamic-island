@@ -1312,13 +1312,17 @@ pub async fn fetch_radio_now_playing(
     let client = streaming_http_client();
     let mut resp = client
         .get(&url)
-        .timeout(Duration::from_secs(8))
+        .timeout(Duration::from_secs(5))
         .header("Icy-MetaData", "1")
         .header("Accept", "*/*")
         .header("Connection", "close")
         .send()
         .await
         .map_err(|e| format!("Errore lettura metadati stream: {e}"))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("HTTP {} sul probe metadati stream", resp.status()));
+    }
 
     let icy_name = resp
         .headers()
@@ -1346,7 +1350,7 @@ pub async fn fetch_radio_now_playing(
         });
     };
 
-    // Parser streaming leggero: legge fino a 5 blocchi metadati (max 512 KB) e chiude subito la socket
+    // Parser streaming leggero: legge fino a 2 blocchi metadati (max 64 KB) e chiude subito la socket
     let mut audio_remaining = metaint;
     let mut meta_bytes_remaining: Option<usize> = None;
     let mut meta_buf: Vec<u8> = Vec::new();
@@ -1376,7 +1380,7 @@ pub async fn fetch_radio_now_playing(
                             found_raw = Some(st_title);
                             return;
                         }
-                        if blocks_checked >= 5 {
+                        if blocks_checked >= 2 {
                             return;
                         }
                     } else {
@@ -1393,7 +1397,7 @@ pub async fn fetch_radio_now_playing(
                     if meta_len == 0 {
                         blocks_checked += 1;
                         audio_remaining = metaint;
-                        if blocks_checked >= 5 {
+                        if blocks_checked >= 2 {
                             return;
                         }
                     } else {
@@ -1403,13 +1407,13 @@ pub async fn fetch_radio_now_playing(
                 }
             }
 
-            if total_read >= 512 * 1024 {
+            if total_read >= 64 * 1024 {
                 return;
             }
         }
     };
 
-    let _ = tokio::time::timeout(Duration::from_secs(7), read_future).await;
+    let _ = tokio::time::timeout(Duration::from_secs(4), read_future).await;
     drop(resp);
 
     let (artist, title) = match found_raw.as_deref() {
@@ -1486,8 +1490,8 @@ pub async fn fetch_radio_lyrics(
 
 const STREAM_USER_AGENT: &str =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
-const PLAIN_STREAM_USER_AGENT: &str =
-    "WinDynamicIsland/0.77.2 (https://github.com/doplacella/win-dynamic-island)";
+const MAX_UPSTREAM_RECONNECTS: usize = 2;
+const RECONNECT_STABLE_BYTES: usize = 128 * 1024;
 const MAX_HLS_PLAYLIST_BYTES: usize = 2 * 1024 * 1024;
 const MAX_CURL_HEADER_BYTES: usize = 32 * 1024;
 const CURL_STREAM_CHUNK_BYTES: usize = 16 * 1024;
@@ -1680,45 +1684,20 @@ async fn open_upstream_stream(
     client: &reqwest::Client,
     target_url: &str,
 ) -> Result<reqwest::Response, String> {
+    // Nessun header Connection: close esplicito: pool_max_idle_per_host(0) evita già socket stantie
+    // e replica il comportamento HTTP/1.1 di Chrome/Edge sui reverse proxy Icecast/nginx.
     let attempt1 = tokio::time::timeout(
-        Duration::from_secs(4),
+        Duration::from_secs(5),
         client
             .get(target_url)
             .header("Icy-MetaData", "1")
             .header("Accept", "*/*")
             .header("Accept-Encoding", "identity")
-            .header("Connection", "close")
             .send(),
     )
     .await;
 
-    match attempt1 {
-        Ok(Ok(r)) if r.status().is_success() => return Ok(r),
-        Ok(Ok(r)) if !should_retry_stream_status(r.status()) => {
-            return Err(format!("HTTP {}", r.status()));
-        }
-        Ok(Err(e)) => {
-            let msg = format_reqwest_stream_error(&e);
-            if is_icy_legacy_error(&msg) {
-                return Err(msg);
-            }
-        }
-        _ => {}
-    }
-
-    // Alcuni server rifiutano Icy-MetaData: 1 o resettano la connessione: ritenta senza ICY
-    let attempt2 = tokio::time::timeout(
-        Duration::from_secs(4),
-        client
-            .get(target_url)
-            .header("Accept", "audio/*,*/*;q=0.8")
-            .header("Accept-Encoding", "identity")
-            .header("Connection", "close")
-            .send(),
-    )
-    .await;
-
-    let last_err = match attempt2 {
+    let first_err = match attempt1 {
         Ok(Ok(r)) if r.status().is_success() => return Ok(r),
         Ok(Ok(r)) if !should_retry_stream_status(r.status()) => {
             return Err(format!("HTTP {}", r.status()));
@@ -1734,24 +1713,22 @@ async fn open_upstream_stream(
         Err(_) => "timeout connessione server".to_string(),
     };
 
-    // Ultimo tentativo reqwest con User-Agent nativo (poi si passa al fallback curl.exe Schannel)
-    let attempt3 = tokio::time::timeout(
-        Duration::from_secs(3),
+    // Alcuni server rifiutano Icy-MetaData: 1 o resettano la connessione: ritenta senza ICY
+    let attempt2 = tokio::time::timeout(
+        Duration::from_secs(4),
         client
             .get(target_url)
-            .header(reqwest::header::USER_AGENT, PLAIN_STREAM_USER_AGENT)
-            .header("Accept", "*/*")
+            .header("Accept", "audio/*,*/*;q=0.8")
             .header("Accept-Encoding", "identity")
-            .header("Connection", "close")
             .send(),
     )
     .await;
 
-    match attempt3 {
+    match attempt2 {
         Ok(Ok(r)) if r.status().is_success() => Ok(r),
         Ok(Ok(r)) => Err(format!("HTTP {}", r.status())),
         Ok(Err(e)) => Err(format_reqwest_stream_error(&e)),
-        Err(_) => Err(last_err),
+        Err(_) => Err(first_err),
     }
 }
 
@@ -1987,11 +1964,11 @@ async fn open_curl_stream(
         "--max-redirs",
         "10",
         "--connect-timeout",
-        "7",
+        "5",
         "--speed-limit",
         "1",
         "--speed-time",
-        "20",
+        "15",
         "-H",
         "Accept: */*",
         "-A",
@@ -2039,7 +2016,7 @@ async fn open_curl_stream(
 
     let mut head_buf: Vec<u8> = Vec::with_capacity(2048);
     loop {
-        let next = tokio::time::timeout(Duration::from_secs(9), rx.recv()).await;
+        let next = tokio::time::timeout(Duration::from_secs(5), rx.recv()).await;
         match next {
             Ok(Some(chunk)) => {
                 head_buf.extend_from_slice(&chunk);
@@ -2135,11 +2112,81 @@ struct StreamRelayMeta {
     metaint: Option<usize>,
 }
 
+fn should_reset_reconnect_budget(bytes_since_reconnect: usize) -> bool {
+    bytes_since_reconnect >= RECONNECT_STABLE_BYTES
+}
+
+async fn open_upstream_for_reconnect(
+    client: &reqwest::Client,
+    target_url: &str,
+) -> Option<(Option<usize>, Option<String>, Vec<u8>, UpstreamChunkReader)> {
+    match open_upstream_stream(client, target_url).await {
+        Ok(resp) => {
+            let final_url = resp.url().to_string();
+            let content_type = resp
+                .headers()
+                .get(reqwest::header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "audio/mpeg".to_string());
+            if !is_html_content_type(&content_type)
+                && !is_hls_content_type_or_url(&content_type, &final_url)
+            {
+                let icy_name = resp
+                    .headers()
+                    .get("icy-name")
+                    .and_then(|v| v.to_str().ok())
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty());
+                let metaint_opt = resp
+                    .headers()
+                    .get("icy-metaint")
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|s| s.trim().parse::<usize>().ok())
+                    .filter(|&n| n > 0 && n <= 262_144);
+                let mut reader = UpstreamChunkReader::Reqwest(resp);
+                if let Some(first_chunk) = reader.next_chunk(Duration::from_secs(4)).await {
+                    if metaint_opt.is_some() || !looks_like_hls_manifest(&first_chunk) {
+                        return Some((metaint_opt, icy_name, first_chunk, reader));
+                    }
+                }
+            }
+        }
+        Err(err) => {
+            if matches!(err.as_str(), "HTTP 404" | "HTTP 410") {
+                return None;
+            }
+        }
+    }
+
+    if let Ok((headers, initial_body, rx, guard)) = open_curl_stream(target_url).await {
+        if !is_html_content_type(&headers.content_type)
+            && !is_hls_content_type_or_url(&headers.content_type, &headers.final_url)
+        {
+            let mut reader = UpstreamChunkReader::Curl { rx, _guard: guard };
+            let first_opt = if !initial_body.is_empty() {
+                Some(initial_body)
+            } else {
+                reader.next_chunk(Duration::from_secs(5)).await
+            };
+            if let Some(first_chunk) = first_opt {
+                if headers.metaint.is_some() || !looks_like_hls_manifest(&first_chunk) {
+                    return Some((headers.metaint, headers.icy_name, first_chunk, reader));
+                }
+            }
+        }
+    }
+
+    None
+}
+
 async fn relay_audio_stream(
     socket: &mut TcpStream,
     reader: &mut UpstreamChunkReader,
     first_chunk: Vec<u8>,
     meta: StreamRelayMeta,
+    client: &reqwest::Client,
     app_opt: Option<AppHandle>,
 ) {
     let sid_opt = if meta.station_id.is_empty() {
@@ -2147,37 +2194,65 @@ async fn relay_audio_stream(
     } else {
         Some(meta.station_id)
     };
+    let mut active_metaint = meta.metaint;
+    let mut active_icy_name = meta.icy_name;
 
-    if let Some(metaint) = meta.metaint {
-        emit_now_playing(
-            app_opt.as_ref(),
-            &RadioNowPlayingPayload {
-                station_id: sid_opt.clone(),
-                stream_url: meta.target_url.clone(),
-                raw_title: None,
-                title: None,
-                artist: None,
-                supports_icy: true,
-                icy_name: meta.icy_name.clone(),
-            },
-        );
+    emit_now_playing(
+        app_opt.as_ref(),
+        &RadioNowPlayingPayload {
+            station_id: sid_opt.clone(),
+            stream_url: meta.target_url.clone(),
+            raw_title: None,
+            title: None,
+            artist: None,
+            supports_icy: active_metaint.is_some(),
+            icy_name: active_icy_name.clone(),
+        },
+    );
 
-        let mut audio_remaining = metaint;
-        let mut meta_bytes_remaining: Option<usize> = None;
-        let mut meta_buf: Vec<u8> = Vec::new();
-        let mut last_emitted_raw: Option<String> = None;
-        let mut pending_first = Some(first_chunk);
+    let mut audio_remaining = active_metaint.unwrap_or(0);
+    let mut meta_bytes_remaining: Option<usize> = None;
+    let mut meta_buf: Vec<u8> = Vec::new();
+    let mut last_emitted_raw: Option<String> = None;
+    let mut pending_first = Some(first_chunk);
+    let mut wrote_initial = false;
+    let mut reconnect_attempts = 0usize;
+    let mut bytes_since_reconnect = 0usize;
 
-        loop {
-            let chunk = if let Some(c) = pending_first.take() {
-                c
-            } else {
-                match reader.next_chunk(Duration::from_secs(15)).await {
-                    Some(c) => c,
-                    None => break,
+    loop {
+        let chunk = if let Some(c) = pending_first.take() {
+            c
+        } else {
+            match reader.next_chunk(Duration::from_secs(12)).await {
+                Some(c) => c,
+                None => {
+                    if reconnect_attempts >= MAX_UPSTREAM_RECONNECTS {
+                        break;
+                    }
+                    reconnect_attempts += 1;
+                    let delay_ms = if reconnect_attempts == 1 { 400 } else { 900 };
+                    tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+                    let Some((next_metaint, next_icy_name, next_first, next_reader)) =
+                        open_upstream_for_reconnect(client, &meta.target_url).await
+                    else {
+                        break;
+                    };
+                    active_metaint = next_metaint;
+                    if next_icy_name.is_some() {
+                        active_icy_name = next_icy_name;
+                    }
+                    audio_remaining = active_metaint.unwrap_or(0);
+                    meta_bytes_remaining = None;
+                    meta_buf.clear();
+                    bytes_since_reconnect = 0;
+                    *reader = next_reader;
+                    pending_first = Some(next_first);
+                    continue;
                 }
-            };
+            }
+        };
 
+        if let Some(metaint) = active_metaint {
             let mut offset = 0usize;
             while offset < chunk.len() {
                 if let Some(rem_meta) = meta_bytes_remaining {
@@ -2213,7 +2288,7 @@ async fn relay_audio_stream(
                                         title,
                                         artist,
                                         supports_icy: true,
-                                        icy_name: meta.icy_name.clone(),
+                                        icy_name: active_icy_name.clone(),
                                     },
                                 );
                             }
@@ -2226,7 +2301,12 @@ async fn relay_audio_stream(
                     if !write_chunked_bytes(socket, &chunk[offset..offset + take]).await {
                         return;
                     }
+                    if !wrote_initial {
+                        wrote_initial = true;
+                        let _ = socket.flush().await;
+                    }
                     audio_remaining -= take;
+                    bytes_since_reconnect = bytes_since_reconnect.saturating_add(take);
                     offset += take;
                 } else {
                     let length_byte = chunk[offset] as usize;
@@ -2240,32 +2320,22 @@ async fn relay_audio_stream(
                     }
                 }
             }
-        }
-        write_chunked_end(socket).await;
-    } else {
-        emit_now_playing(
-            app_opt.as_ref(),
-            &RadioNowPlayingPayload {
-                station_id: sid_opt,
-                stream_url: meta.target_url,
-                raw_title: None,
-                title: None,
-                artist: None,
-                supports_icy: false,
-                icy_name: meta.icy_name,
-            },
-        );
-
-        if !write_chunked_bytes(socket, &first_chunk).await {
-            return;
-        }
-        while let Some(chunk) = reader.next_chunk(Duration::from_secs(15)).await {
+        } else {
             if !write_chunked_bytes(socket, &chunk).await {
                 return;
             }
+            if !wrote_initial {
+                wrote_initial = true;
+                let _ = socket.flush().await;
+            }
+            bytes_since_reconnect = bytes_since_reconnect.saturating_add(chunk.len());
         }
-        write_chunked_end(socket).await;
+
+        if reconnect_attempts > 0 && should_reset_reconnect_budget(bytes_since_reconnect) {
+            reconnect_attempts = 0;
+        }
     }
+    write_chunked_end(socket).await;
 }
 
 fn format_chunked_frame(data: &[u8]) -> Vec<u8> {
@@ -2553,7 +2623,7 @@ async fn handle_proxy_stream(
             }
 
             let mut reader = UpstreamChunkReader::Reqwest(resp);
-            if let Some(first_chunk) = reader.next_chunk(Duration::from_secs(6)).await {
+            if let Some(first_chunk) = reader.next_chunk(Duration::from_secs(4)).await {
                 prepared = Some(PreparedUpstreamStream {
                     final_url,
                     content_type,
@@ -2621,7 +2691,7 @@ async fn handle_proxy_stream(
                 let first_opt = if !initial_body.is_empty() {
                     Some(initial_body)
                 } else {
-                    reader.next_chunk(Duration::from_secs(7)).await
+                    reader.next_chunk(Duration::from_secs(5)).await
                 };
                 if let Some(first_chunk) = first_opt {
                     prepared = Some(PreparedUpstreamStream {
@@ -2709,6 +2779,7 @@ Connection: close\r\n\r\n"
             icy_name,
             metaint: metaint_opt,
         },
+        client,
         app_opt,
     )
     .await;
@@ -3524,5 +3595,14 @@ variant/audio.m3u8?q=1
         .unwrap();
         assert!(explicit.https_only);
         assert!(!explicit.allow_live_search);
+    }
+
+    #[test]
+    fn resets_upstream_reconnect_budget_only_after_stable_audio_bytes() {
+        assert!(!should_reset_reconnect_budget(0));
+        assert!(!should_reset_reconnect_budget(64 * 1024));
+        assert!(!should_reset_reconnect_budget(RECONNECT_STABLE_BYTES - 1));
+        assert!(should_reset_reconnect_budget(RECONNECT_STABLE_BYTES));
+        assert!(should_reset_reconnect_budget(RECONNECT_STABLE_BYTES + 4096));
     }
 }

@@ -180,7 +180,6 @@ export interface MediaPreferences {
   karaokeHighlightMode: KaraokeHighlightMode;
   karaokeFontSize: KaraokeFontSize;
   lyricsOffsetMs: number;
-  showCompactLyricLine: boolean;
 }
 
 export interface WebRadioStation {

@@ -189,7 +189,7 @@ export const DashboardSettingsSection: React.FC<{
                 onClick={() => updateDashboardPrefs({ activeProfile: item.id })}
                 className={`rounded-xl border p-2.5 text-left transition cursor-pointer ${
                   active
-                    ? "border-sky-500 bg-sky-500/8 ring-1 ring-sky-500"
+                    ? "wdi-accent-border-strong wdi-accent-soft wdi-accent-ring"
                     : "border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/60"
                 }`}
               >
@@ -296,13 +296,13 @@ export const DashboardSettingsSection: React.FC<{
             value={urlDraft}
             onChange={(e) => setUrlDraft(e.target.value)}
             placeholder="Oppure aggiungi URL https://..."
-            className="min-w-0 flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs outline-none focus:border-sky-500 dark:border-zinc-800 dark:bg-zinc-950"
+            className="min-w-0 flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs outline-none wdi-accent-border-focus dark:border-zinc-800 dark:bg-zinc-950"
           />
           <button
             type="button"
             disabled={customItems.length >= MAX_CUSTOM_LAUNCHER_ITEMS}
             onClick={addCustomUrl}
-            className="shrink-0 rounded-xl bg-sky-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-sky-600 disabled:opacity-45 cursor-pointer"
+            className="shrink-0 rounded-xl wdi-accent-solid px-3 py-1.5 text-xs font-semibold transition disabled:opacity-45 cursor-pointer"
           >
             Aggiungi URL
           </button>

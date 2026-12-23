@@ -78,7 +78,7 @@ export const AppearanceThemeTab: React.FC<AppearanceThemeTabProps> = ({
               onClick={() => updateAppearance({ themeMode: item.id })}
               className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition last:col-span-2 md:last:col-span-1 cursor-pointer ${
                 selected
-                  ? "border-sky-500 bg-sky-500/6 ring-1 ring-sky-500"
+                  ? "wdi-accent-border-strong wdi-accent-soft wdi-accent-ring"
                   : "border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/60"
               }`}
             >
@@ -216,7 +216,7 @@ export const AppearanceThemeTab: React.FC<AppearanceThemeTabProps> = ({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-bold">{skin.label}</span>
-                <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[9.5px] font-bold text-sky-700 dark:text-sky-300">
+                <span className="rounded-full wdi-accent-chip px-2 py-0.5 text-[9.5px] font-bold">
                   Adattivo · Ottico
                 </span>
               </div>

@@ -65,7 +65,7 @@ export const FocusSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
                   }}
                   className={`rounded-xl py-1.5 text-xs font-semibold transition cursor-pointer ${
                     notesPrefs.defaultIsTodo === opt.id
-                      ? "bg-yellow-500 text-zinc-950 shadow-sm"
+                      ? "wdi-accent-solid shadow-sm"
                       : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
                   }`}
                 >
@@ -111,7 +111,7 @@ export const FocusSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
           <button
             type="button"
             onClick={() => setNewNoteIsTodo((v) => !v)}
-            className="shrink-0 rounded-xl border border-yellow-500/40 bg-yellow-500/15 px-2.5 py-1.5 text-xs font-bold text-yellow-800 dark:text-yellow-300 cursor-pointer"
+            className="shrink-0 rounded-xl border wdi-accent-tile border px-2.5 py-1.5 text-xs font-bold transition cursor-pointer"
           >
             {newNoteIsTodo ? "☑ To-Do" : "✎ Nota"}
           </button>
@@ -120,12 +120,12 @@ export const FocusSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
             value={newNoteDraft}
             onChange={(e) => setNewNoteDraft(e.target.value)}
             placeholder="Scrivi una nota o un'attività..."
-            className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs outline-none focus:border-yellow-500 dark:border-zinc-700 dark:bg-zinc-950"
+            className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs outline-none wdi-accent-border-focus dark:border-zinc-700 dark:bg-zinc-950"
           />
           <button
             type="submit"
             disabled={!newNoteDraft.trim()}
-            className="shrink-0 rounded-xl bg-yellow-500 px-3.5 py-1.5 text-xs font-bold text-zinc-950 transition hover:bg-yellow-400 disabled:opacity-40 cursor-pointer"
+            className="shrink-0 rounded-xl wdi-accent-solid px-3.5 py-1.5 text-xs font-bold transition disabled:opacity-40 cursor-pointer"
           >
             Aggiungi
           </button>
@@ -160,7 +160,7 @@ export const FocusSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
                 key={item.id}
                 className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 ${
                   item.pinned
-                    ? "border-yellow-500/40 bg-yellow-500/6"
+                    ? "wdi-accent-border-strong wdi-accent-soft"
                     : "border-zinc-200/80 bg-zinc-50/70 dark:border-zinc-800 dark:bg-zinc-950/50"
                 }`}
               >
@@ -183,7 +183,7 @@ export const FocusSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
                       {item.done ? "✓" : ""}
                     </span>
                   ) : (
-                    <span className="h-2 w-2 shrink-0 rounded-full bg-yellow-500" />
+                    <span className="h-2 w-2 shrink-0 rounded-full wdi-accent-bg" />
                   )}
 
                   <div className="min-w-0 flex-1">
@@ -206,7 +206,7 @@ export const FocusSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
                     onClick={() => toggleNotePin(item.id)}
                     className={`rounded-lg border px-2 py-1 text-[11px] font-semibold transition cursor-pointer ${
                       item.pinned
-                        ? "border-yellow-500/40 bg-yellow-500/15 text-yellow-700 dark:text-yellow-300"
+                        ? "wdi-accent-tile border"
                         : "border-zinc-200 bg-white opacity-75 hover:opacity-100 dark:border-zinc-700 dark:bg-zinc-800"
                     }`}
                   >
@@ -242,7 +242,7 @@ export const FocusSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
                 }
                 className={`rounded-xl py-2 text-xs font-semibold transition cursor-pointer ${
                   pomodoroPrefs.focusMinutes === mins
-                    ? "bg-rose-500 text-white shadow-sm"
+                    ? "wdi-accent-solid shadow-sm"
                     : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
                 }`}
               >
@@ -265,7 +265,7 @@ export const FocusSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
                   }
                   className={`rounded-xl py-1.5 text-xs font-semibold transition cursor-pointer ${
                     pomodoroPrefs.shortBreakMinutes === mins
-                      ? "bg-rose-500 text-white shadow-sm"
+                      ? "wdi-accent-solid shadow-sm"
                       : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
                   }`}
                 >
@@ -287,7 +287,7 @@ export const FocusSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = 
                   }
                   className={`rounded-xl py-1.5 text-xs font-semibold transition cursor-pointer ${
                     pomodoroPrefs.longBreakMinutes === mins
-                      ? "bg-rose-500 text-white shadow-sm"
+                      ? "wdi-accent-solid shadow-sm"
                       : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
                   }`}
                 >

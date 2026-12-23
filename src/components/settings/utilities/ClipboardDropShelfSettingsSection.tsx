@@ -119,7 +119,7 @@ export const ClipboardDropShelfSettingsSection: React.FC<{ ctx: SettingsSections
                 onClick={() => setClipboardMaxItems(count)}
                 className={`rounded-xl py-2 text-xs font-semibold transition cursor-pointer ${
                   clipboard.maxItems === count
-                    ? "bg-orange-500 text-white shadow-sm"
+                    ? "wdi-accent-solid shadow-sm"
                     : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
                 }`}
               >
@@ -155,7 +155,7 @@ export const ClipboardDropShelfSettingsSection: React.FC<{ ctx: SettingsSections
                   }
                   className={`rounded-xl py-2 text-xs font-semibold transition cursor-pointer ${
                     active
-                      ? "bg-sky-500 text-white shadow-sm"
+                      ? "wdi-accent-solid shadow-sm"
                       : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
                   }`}
                 >

@@ -208,7 +208,7 @@ export const ContactsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }>
             </div>
           </div>
           {googleContacts.truncated && (
-            <div className="rounded-xl border border-sky-500/25 bg-sky-500/10 px-2.5 py-1.5 text-[10.5px] font-medium text-sky-900 dark:text-sky-200">
+            <div className="rounded-xl border wdi-accent-card wdi-accent-text px-2.5 py-1.5 text-[10.5px] font-medium">
               Limite di sicurezza raggiunto: mostrati i primi{" "}
               <span className="font-bold">
                 {googleContacts.items.length.toLocaleString("it-IT")}
@@ -287,7 +287,7 @@ export const ContactsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }>
                 onClick={() => updateWhatsAppPrefs({ maxItems: count })}
                 className={`rounded-xl py-2 text-xs font-semibold transition cursor-pointer ${
                   whatsappPrefs.maxItems === count
-                    ? "bg-emerald-500 text-white shadow-sm"
+                    ? "wdi-accent-solid shadow-sm"
                     : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
                 }`}
               >
@@ -338,7 +338,7 @@ export const ContactsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }>
               <button
                 type="button"
                 onClick={markAllWhatsAppRead}
-                className="rounded-xl bg-emerald-500/15 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-500/25 dark:text-emerald-300 cursor-pointer"
+                className="rounded-xl wdi-accent-chip wdi-accent-chip-hover px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer"
               >
                 Segna letti
               </button>
@@ -355,7 +355,7 @@ export const ContactsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }>
             <button
               type="button"
               onClick={() => openWhatsApp(null)}
-              className="rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-400 cursor-pointer"
+              className="rounded-xl wdi-accent-solid px-3 py-1.5 text-xs font-semibold transition cursor-pointer"
             >
               Apri WhatsApp
             </button>

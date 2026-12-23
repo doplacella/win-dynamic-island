@@ -158,11 +158,11 @@ export const TelemetrySettingsSection: React.FC<{ ctx: SettingsSectionsContext }
                     value={pingHostDraft}
                     onChange={(e) => setPingHostDraft(e.target.value)}
                     placeholder="Es. 1.1.1.1 oppure 8.8.8.8"
-                    className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs outline-none focus:border-blue-500 dark:border-zinc-700 dark:bg-zinc-950"
+                    className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs outline-none wdi-accent-border-focus dark:border-zinc-700 dark:bg-zinc-950"
                   />
                   <button
                     type="submit"
-                    className="shrink-0 rounded-xl bg-blue-500 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-400 cursor-pointer"
+                    className="shrink-0 rounded-xl wdi-accent-solid px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer"
                   >
                     Salva
                   </button>

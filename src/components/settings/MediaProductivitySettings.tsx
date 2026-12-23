@@ -92,7 +92,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
 
               <div className="flex items-center justify-between gap-3 border-t border-zinc-200 pt-3 dark:border-zinc-800">
                 <span className="text-[11px] opacity-65">
-                  La visibilità della pillola Media e del verso Karaoke in Ultra-compatta si gestisce nella sezione <span className="font-semibold">Pillole Ultra-compatta</span>.
+                  La visibilità della pillola Media in Ultra-compatta si gestisce nella sezione <span className="font-semibold">Pillole Ultra-compatta</span>.
                 </span>
                 <button
                   type="button"
@@ -262,7 +262,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                 <button
                   type="button"
                   onClick={refreshDetectedApps}
-                  className="rounded-xl bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-500/25 dark:text-emerald-300 cursor-pointer"
+                  className="wdi-accent-chip wdi-accent-chip-hover rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer"
                 >
                   Scansiona ora
                 </button>
@@ -328,7 +328,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
               <div>
                 <div className="mb-1.5 flex items-center justify-between text-xs">
                   <span className="font-semibold">Livello Audio Master</span>
-                  <span className="font-bold tabular-nums text-sky-600 dark:text-sky-400">
+                  <span className="font-bold tabular-nums wdi-accent-text">
                     {volume ? (volume.isMuted ? "Muto" : `${volume.volumePercent}%`) : "--%"}
                   </span>
                 </div>
@@ -337,7 +337,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                     type="button"
                     disabled={!volume}
                     onClick={toggleMute}
-                    className="rounded-xl bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-600 transition hover:bg-sky-500/25 dark:text-sky-300 cursor-pointer"
+                    className="wdi-accent-chip wdi-accent-chip-hover rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer"
                   >
                     {volume?.isMuted ? "Riattiva" : "Muto"}
                   </button>
@@ -347,7 +347,6 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                     disabled={!volume}
                     value={volume ? (volume.isMuted ? 0 : volume.volumePercent) : 0}
                     onChange={setVolumePercent}
-                    accentColor="#0ea5e9"
                     size="md"
                     formatValue={(v) => `${v}%`}
                     ariaLabel="Volume master Windows"
@@ -368,7 +367,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                       onClick={() => updateVolumePrefs({ wheelStep: step })}
                       className={`rounded-xl py-2 text-xs font-semibold transition cursor-pointer ${
                         volumePrefs.wheelStep === step
-                          ? "bg-sky-500 text-white shadow-sm"
+                          ? "wdi-accent-solid shadow-sm"
                           : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
                       }`}
                     >
@@ -437,7 +436,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                   className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition disabled:opacity-40 cursor-pointer ${
                     meetings.micMuted
                       ? "bg-rose-500 text-white hover:bg-rose-600"
-                      : "bg-violet-500/15 text-violet-700 hover:bg-violet-500/25 dark:text-violet-300"
+                      : "wdi-accent-chip wdi-accent-chip-hover"
                   }`}
                 >
                   {meetings.micMuted ? "Riattiva Microfono" : "Silenzia Microfono"}
@@ -452,21 +451,21 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                   <button
                     type="button"
                     onClick={() => launchMeetingPlatform("zoom")}
-                    className="rounded-xl border border-blue-500/25 bg-blue-500/10 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-500/20 dark:text-blue-300 cursor-pointer"
+                    className="rounded-xl border wdi-accent-tile border py-2 text-xs font-semibold transition cursor-pointer"
                   >
                     Apri Zoom
                   </button>
                   <button
                     type="button"
                     onClick={() => launchMeetingPlatform("meet")}
-                    className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300 cursor-pointer"
+                    className="rounded-xl border wdi-accent-tile border py-2 text-xs font-semibold transition cursor-pointer"
                   >
                     Nuovo Google Meet
                   </button>
                   <button
                     type="button"
                     onClick={() => launchMeetingPlatform("teams")}
-                    className="rounded-xl border border-indigo-500/25 bg-indigo-500/10 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300 cursor-pointer"
+                    className="rounded-xl border wdi-accent-tile border py-2 text-xs font-semibold transition cursor-pointer"
                   >
                     Apri Teams
                   </button>
@@ -531,7 +530,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                       onClick={() => updateCalendarPrefs({ maxItems: count })}
                       className={`rounded-xl py-2 text-xs font-semibold transition cursor-pointer ${
                         calendarPrefs.maxItems === count
-                          ? "bg-indigo-500 text-white shadow-sm"
+                          ? "wdi-accent-solid shadow-sm"
                           : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
                       }`}
                     >
@@ -551,7 +550,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                       Quanti minuti prima espandere automaticamente la linguetta per una riunione.
                     </div>
                   </div>
-                  <span className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10.5px] font-bold text-indigo-700 dark:text-indigo-300">
+                  <span className="rounded-full wdi-accent-chip px-2 py-0.5 text-[10.5px] font-bold">
                     {calendarPrefs.reminderMinutes ?? 2} min
                   </span>
                 </div>
@@ -563,7 +562,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                       onClick={() => updateCalendarPrefs({ reminderMinutes: mins })}
                       className={`rounded-xl py-2 text-xs font-semibold transition cursor-pointer ${
                         (calendarPrefs.reminderMinutes ?? 2) === mins
-                          ? "bg-indigo-500 text-white shadow-sm"
+                          ? "wdi-accent-solid shadow-sm"
                           : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
                       }`}
                     >
@@ -613,7 +612,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                                 {cal.summary}
                               </span>
                               {cal.primary && (
-                                <span className="shrink-0 rounded bg-indigo-500/15 px-1.5 py-0.2 text-[9px] font-bold text-indigo-700 dark:text-indigo-300">
+                                <span className="shrink-0 rounded wdi-accent-chip px-1.5 py-0.2 text-[9px] font-bold">
                                   Principale
                                 </span>
                               )}
@@ -662,7 +661,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                     Applicato in modo identico sia ai file recenti Windows sia a Google Drive.
                   </div>
                 </div>
-                <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-sky-700 dark:text-sky-300">
+                <span className="rounded-full wdi-accent-chip px-2.5 py-0.5 text-[11px] font-bold tabular-nums">
                   {recentFilesPrefs.maxItems} file
                 </span>
               </div>
@@ -682,7 +681,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                       }}
                       className={`rounded-xl py-2 text-xs font-semibold transition cursor-pointer ${
                         active
-                          ? "bg-sky-500 text-white shadow-sm"
+                          ? "wdi-accent-solid shadow-sm"
                           : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
                       }`}
                     >
@@ -743,7 +742,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                     <button
                       type="button"
                       onClick={refreshRecentFiles}
-                      className="rounded-xl bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/25 dark:text-sky-300 cursor-pointer"
+                      className="rounded-xl wdi-accent-chip wdi-accent-chip-hover px-3 py-1.5 text-xs font-semibold transition cursor-pointer"
                     >
                       {isRefreshingRecentFiles ? "Aggiorno..." : "Aggiorna"}
                     </button>
@@ -799,7 +798,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                           connectGoogle();
                         }
                       }}
-                      className="shrink-0 rounded-xl bg-violet-500/15 px-3 py-1.5 text-xs font-semibold text-violet-700 transition hover:bg-violet-500/25 dark:text-violet-300 cursor-pointer"
+                      className="shrink-0 rounded-xl wdi-accent-chip wdi-accent-chip-hover px-3 py-1.5 text-xs font-semibold transition cursor-pointer"
                     >
                       Connetti Google
                     </button>
@@ -847,7 +846,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                               onClick={() =>
                                 updateDrivePrefs({ enabledSharedDriveIds: null })
                               }
-                              className="rounded-lg bg-violet-500/15 px-2.5 py-1 text-[11px] font-semibold text-violet-700 transition hover:bg-violet-500/25 dark:text-violet-300 cursor-pointer"
+                              className="rounded-lg wdi-accent-chip wdi-accent-chip-hover px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer"
                             >
                               Seleziona tutti
                             </button>
@@ -893,7 +892,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                               onClick={() => toggleSingleSharedDrive(sd.id)}
                               className={`flex items-center justify-between gap-2.5 rounded-xl border px-3 py-2 transition cursor-pointer ${
                                 isChecked
-                                  ? "border-violet-500/35 bg-violet-500/6 dark:bg-violet-400/8"
+                                  ? "wdi-accent-border-strong wdi-accent-soft"
                                   : "border-zinc-200/80 bg-zinc-50/70 opacity-75 hover:opacity-100 dark:border-zinc-800 dark:bg-zinc-950/50"
                               }`}
                             >
@@ -933,7 +932,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                   <button
                     type="button"
                     onClick={() => openUrl("https://drive.google.com")}
-                    className="rounded-xl bg-violet-500/15 px-3 py-1.5 text-xs font-semibold text-violet-600 transition hover:bg-violet-500/25 dark:text-violet-300 cursor-pointer"
+                    className="rounded-xl wdi-accent-chip wdi-accent-chip-hover px-3 py-1.5 text-xs font-semibold transition cursor-pointer"
                   >
                     Apri Drive
                   </button>
@@ -1041,7 +1040,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                     }
                     className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
                       fileToolsPrefs.defaultPdfPageMode === "a4"
-                        ? "bg-sky-500 text-white"
+                        ? "wdi-accent-solid"
                         : "border border-zinc-200 dark:border-zinc-700"
                     }`}
                   >
@@ -1054,7 +1053,7 @@ export const MediaProductivitySettings: React.FC<{ ctx: SettingsSectionsContext 
                     }
                     className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
                       fileToolsPrefs.defaultPdfPageMode === "fit"
-                        ? "bg-sky-500 text-white"
+                        ? "wdi-accent-solid"
                         : "border border-zinc-200 dark:border-zinc-700"
                     }`}
                   >

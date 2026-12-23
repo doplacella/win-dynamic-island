@@ -3052,11 +3052,6 @@ export const DynamicIsland: React.FC<{
     setPendingTelemetryTabAfterWake(null);
   }, []);
 
-  const ultraMediaPrefs = useMemo<MediaPreferences>(
-    () => ({ ...mediaPrefs, showCompactLyricLine: false }),
-    [mediaPrefs]
-  );
-
   if (ultraCompact) {
     return (
       <UltraCompactPill
@@ -3064,7 +3059,6 @@ export const DynamicIsland: React.FC<{
         appearancePrefs={appearancePrefs}
         compactPrefs={compactPrefs}
         barBehaviorPrefs={rootBarBehaviorPrefs}
-        mediaPrefs={ultraMediaPrefs}
         weatherPrefs={weatherPrefs}
         pomodoro={pomodoro}
         radioName={

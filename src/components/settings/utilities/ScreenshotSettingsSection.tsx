@@ -55,7 +55,7 @@ export const ScreenshotSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
             <button
               type="button"
               onClick={captureNow}
-              className="rounded-xl bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-cyan-400 cursor-pointer"
+              className="rounded-xl wdi-accent-solid px-3 py-1.5 text-xs font-semibold shadow-sm transition cursor-pointer"
             >
               Cattura ora
             </button>
@@ -81,11 +81,11 @@ export const ScreenshotSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
             value={folderDraft}
             onChange={(e) => setFolderDraft(e.target.value)}
             placeholder="Percorso personalizzato (vuoto = cartella Screenshot di Windows)"
-            className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs outline-none focus:border-cyan-500 dark:border-zinc-700 dark:bg-zinc-950"
+            className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs outline-none wdi-accent-border-focus dark:border-zinc-700 dark:bg-zinc-950"
           />
           <button
             type="submit"
-            className="shrink-0 rounded-xl bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-700 transition hover:bg-cyan-500/25 dark:text-cyan-300 cursor-pointer"
+            className="shrink-0 rounded-xl wdi-accent-chip wdi-accent-chip-hover px-3 py-1.5 text-xs font-semibold transition cursor-pointer"
           >
             Applica
           </button>
@@ -122,7 +122,7 @@ export const ScreenshotSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                   }
                   className={`rounded-xl py-1.5 text-xs font-semibold transition cursor-pointer ${
                     screenshotPrefs.maxItems === count
-                      ? "bg-cyan-500 text-white shadow-sm"
+                      ? "wdi-accent-solid shadow-sm"
                       : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
                   }`}
                 >
@@ -151,7 +151,7 @@ export const ScreenshotSettingsSection: React.FC<{ ctx: SettingsSectionsContext 
                   }
                   className={`rounded-xl py-1.5 text-xs font-semibold transition cursor-pointer ${
                     screenshotPrefs.defaultCoverAction === opt.id
-                      ? "bg-cyan-500 text-white shadow-sm"
+                      ? "wdi-accent-solid shadow-sm"
                       : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
                   }`}
                 >

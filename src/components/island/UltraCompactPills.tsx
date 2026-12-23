@@ -1,7 +1,6 @@
 import React from "react";
 import type {
   AppearancePreferences,
-  MediaPreferences,
   PomodoroState,
   WeatherPreferences,
 } from "../../types/plugins";
@@ -62,15 +61,14 @@ export const UltraPrivacyPill: React.FC<{
 };
 
 export const UltraMediaPill: React.FC<{
-  mediaPrefs: MediaPreferences;
   radioName: string | null;
   radioPlaying: boolean;
   slotRef?: UltraSlotRefFn;
   slotStyle?: React.CSSProperties;
   onWakeToMedia: () => void;
-}> = ({ mediaPrefs, radioName, radioPlaying, slotRef, slotStyle, onWakeToMedia }) => {
-  const { media, lyrics, livePositionMs } = useSmtcMedia({
-    positionTickMs: !radioPlaying && mediaPrefs.showCompactLyricLine ? 200 : 0,
+}> = ({ radioName, radioPlaying, slotRef, slotStyle, onWakeToMedia }) => {
+  const { media } = useSmtcMedia({
+    positionTickMs: 0,
     skipApps: true,
   });
 
@@ -119,29 +117,6 @@ export const UltraMediaPill: React.FC<{
     return null;
   }
 
-  let activeCompactLyric: string | null = null;
-  if (
-    mediaPrefs.showCompactLyricLine &&
-    lyrics.status === "synced" &&
-    !lyrics.instrumental &&
-    lyrics.lines.length > 0
-  ) {
-    const effPos = Math.max(0, livePositionMs + (mediaPrefs.lyricsOffsetMs ?? 0));
-    if (effPos + 140 >= lyrics.lines[0].timeMs) {
-      let found = lyrics.lines[0].text;
-      for (let i = 0; i < lyrics.lines.length; i++) {
-        if (effPos + 140 >= lyrics.lines[i].timeMs) {
-          found = lyrics.lines[i].text;
-        } else {
-          break;
-        }
-      }
-      activeCompactLyric = found;
-    }
-  }
-
-  const displayText = activeCompactLyric || media.title;
-
   return (
     <button
       ref={slotRef}
@@ -151,12 +126,8 @@ export const UltraMediaPill: React.FC<{
         e.stopPropagation();
         onWakeToMedia();
       }}
-      title={`${media.title}${media.artist ? ` · ${media.artist}` : ""}${
-        activeCompactLyric ? `\n♪ ${activeCompactLyric}` : ""
-      } · Clicca per aprire Media Control`}
-      className={`mx-[3px] flex h-4.5 ${
-        activeCompactLyric ? "max-w-42" : "max-w-32.5"
-      } shrink-0 items-center gap-1 rounded-full bg-black/6 px-1.5 text-[9.5px] transition hover:bg-black/12 dark:bg-white/9 dark:hover:bg-white/15 cursor-pointer`}
+      title={`${media.title}${media.artist ? ` · ${media.artist}` : ""} · Clicca per aprire Media Control`}
+      className="mx-[3px] flex h-4.5 max-w-32.5 shrink-0 items-center gap-1 rounded-full bg-black/6 px-1.5 text-[9.5px] transition hover:bg-black/12 dark:bg-white/9 dark:hover:bg-white/15 cursor-pointer"
     >
       {media.thumbnail ? (
         <img
@@ -167,11 +138,8 @@ export const UltraMediaPill: React.FC<{
       ) : (
         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
       )}
-      <span
-        style={activeCompactLyric ? { color: "var(--wdi-accent)" } : undefined}
-        className="min-w-0 truncate font-semibold leading-none"
-      >
-        {displayText}
+      <span className="min-w-0 truncate font-semibold leading-none">
+        {media.title}
       </span>
       <span
         aria-hidden="true"

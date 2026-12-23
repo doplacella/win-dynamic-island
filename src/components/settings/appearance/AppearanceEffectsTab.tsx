@@ -62,7 +62,7 @@ export const AppearanceEffectsTab: React.FC<AppearanceEffectsTabProps> = ({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold">
-                Sfocatura Acrylic reale dietro la barra (DWM Win32)
+                Sfocatura Acrylic reale dietro la barra (DirectComposition)
               </span>
               {acrylicStatus && (
                 <span
@@ -78,14 +78,30 @@ export const AppearanceEffectsTab: React.FC<AppearanceEffectsTabProps> = ({
                     ? "Disattivato"
                     : acrylicStatus.supported
                     ? acrylicStatus.active
-                      ? `${acrylicStatus.backend === "dwm-blur" ? "Blur DWM" : "Acrylic DWM"} · Attivo`
-                      : `${acrylicStatus.backend === "dwm-blur" ? "Blur DWM" : "Acrylic DWM"} · Pronto`
+                      ? `${
+                          acrylicStatus.backend === "directcomposition-blur"
+                            ? "Acrylic Blur"
+                            : acrylicStatus.backend === "directcomposition"
+                            ? "DirectComp"
+                            : acrylicStatus.backend === "dwm-blur"
+                            ? "Blur DWM"
+                            : "Acrylic DWM"
+                        } · Attivo`
+                      : `${
+                          acrylicStatus.backend === "directcomposition-blur"
+                            ? "Acrylic Blur"
+                            : acrylicStatus.backend === "directcomposition"
+                            ? "DirectComp"
+                            : acrylicStatus.backend === "dwm-blur"
+                            ? "Blur DWM"
+                            : "Acrylic DWM"
+                        } · Pronto`
                     : "Fallback SVG"}
                 </span>
               )}
             </div>
             <div className="mt-0.5 text-[11px] opacity-60">
-              Sfoca realmente il desktop e le finestre dietro la silhouette curva della notch tramite Acrylic/Blur DWM e maschera di regione Win32.
+              Sfoca realmente il desktop e le finestre dietro la silhouette curva della notch tramite DirectComposition (HostBackdropBrush + GaussianBlur GPU + clip geometrica antialiasata).
             </div>
           </div>
           <button
@@ -108,7 +124,7 @@ export const AppearanceEffectsTab: React.FC<AppearanceEffectsTabProps> = ({
         )}
 
         {nativeAcrylicOn && !acrylicOpacityActive && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-500/25 bg-sky-500/8 px-2.5 py-1.5 text-[10.5px]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border wdi-accent-card px-2.5 py-1.5 text-[10.5px]">
             <span className="min-w-0 flex-1 opacity-85">
               {curTransPct < 2
                 ? "Con trasparenza 0%–1% (quasi opaca) il riempimento copre la sfocatura reale: imposta 2%–95% (consigliato 25%–75%) per vederla."

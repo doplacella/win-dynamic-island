@@ -45,7 +45,7 @@ export const WeatherSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> 
         <div>
           <div className="mb-1.5 flex items-center justify-between">
             <label className="text-xs font-semibold">Località</label>
-            <span className="text-[11px] font-medium text-amber-600 dark:text-amber-300">
+            <span className="text-[11px] font-medium wdi-accent-text">
               Attiva:{" "}
               {weather
                 ? weather.city
@@ -64,11 +64,11 @@ export const WeatherSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> 
               value={cityDraft}
               onChange={(e) => setCityDraft(e.target.value)}
               placeholder="Inserisci città (es. Torino, Milano) o lascia vuoto per Auto"
-              className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs outline-none focus:border-amber-500 dark:border-zinc-700 dark:bg-zinc-950"
+              className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs outline-none wdi-accent-border-focus dark:border-zinc-700 dark:bg-zinc-950"
             />
             <button
               type="submit"
-              className="shrink-0 rounded-xl bg-amber-500 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-amber-400 cursor-pointer"
+              className="shrink-0 rounded-xl wdi-accent-solid px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer"
             >
               Salva
             </button>
@@ -112,7 +112,7 @@ export const WeatherSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> 
                   savedCities: [...(weatherPrefs.savedCities ?? []), clean].slice(0, 3),
                 });
               }}
-              className="shrink-0 rounded-lg bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-700 transition hover:bg-amber-500/25 disabled:opacity-40 dark:text-amber-300 cursor-pointer"
+              className="shrink-0 rounded-lg wdi-accent-chip wdi-accent-chip-hover px-2.5 py-1 text-[11px] font-semibold transition disabled:opacity-40 cursor-pointer"
             >
               + Salva attuale
             </button>
@@ -122,7 +122,7 @@ export const WeatherSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> 
               {(weatherPrefs.savedCities ?? []).map((cityItem) => (
                 <div
                   key={cityItem}
-                  className="flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-xs font-semibold"
+                  className="flex items-center gap-1 rounded-lg border wdi-accent-tile border px-2 py-1 text-xs font-semibold transition"
                 >
                   <button
                     type="button"
@@ -165,7 +165,7 @@ export const WeatherSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> 
                 onClick={() => updateWeatherPrefs({ unit })}
                 className={`rounded-xl py-2 text-xs font-semibold transition cursor-pointer ${
                   weatherPrefs.unit === unit
-                    ? "bg-amber-500 text-white shadow-sm"
+                    ? "wdi-accent-solid shadow-sm"
                     : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
                 }`}
               >

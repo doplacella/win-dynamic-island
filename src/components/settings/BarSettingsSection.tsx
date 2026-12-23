@@ -32,7 +32,7 @@ export const BarSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = ({
                   Scegli quali icone mostrare, il loro ordine nella barra e lo schermo su cui ancorare la linguetta.
                 </p>
               </div>
-              <span className="shrink-0 rounded-full bg-sky-500/15 px-2.5 py-1 text-[11px] font-bold text-sky-700 dark:text-sky-300">
+              <span className="shrink-0 rounded-full wdi-accent-chip px-2.5 py-1 text-[11px] font-bold">
                 {activeWidgetsCount}/{plugins.length} attivi
               </span>
             </div>
@@ -53,7 +53,7 @@ export const BarSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = ({
                     <button
                       type="button"
                       onClick={enableAllPlugins}
-                      className="rounded-lg bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-700 transition hover:bg-sky-500/25 dark:text-sky-300 cursor-pointer"
+                      className="rounded-lg wdi-accent-chip wdi-accent-chip-hover px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer"
                     >
                       Attiva tutti
                     </button>
@@ -182,14 +182,14 @@ export const BarSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = ({
                           onClick={() => selectMonitor(mon.id)}
                           className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs font-medium transition cursor-pointer ${
                             active
-                              ? "border-sky-500 bg-sky-500/10 text-sky-700 font-semibold dark:text-sky-300"
+                              ? "wdi-accent-border-strong wdi-accent-soft wdi-accent-text font-semibold"
                               : "border-zinc-200 hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-800"
                           }`}
                         >
                           <span className="truncate">{mon.label}</span>
                           <span
                             className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                              active ? "bg-sky-500" : "border border-zinc-400"
+                              active ? "wdi-accent-bg" : "border border-zinc-400"
                             }`}
                           />
                         </button>

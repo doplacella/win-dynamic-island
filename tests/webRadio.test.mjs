@@ -19,6 +19,8 @@ const {
   filterHttpsRadioBrowserUrls,
   buildWaterfallCandidateQueue,
   enqueueHttpsFallbackUrls,
+  prioritizeStreamUrlsHttpsFirst,
+  enqueueFallbackUrlsHttpsFirst,
 } = require("../.tmp-tests/src/utils/webRadioCore.js");
 
 test("DEFAULT_ITALIAN_RADIOS has unique IDs and valid hex accent colors", () => {
@@ -377,4 +379,42 @@ test("mergeWebRadioPrefs preserves fallbackUrls and mergeBackgroundRadioUrls res
   const httpOnlyMatch = [{ stationId: "r-test", urlResolved: "http://plain.example/live.mp3" }];
   assert.equal(mergeBackgroundRadioUrls(emptyStations, httpOnlyMatch, true, true).updatedCount, 0);
   assert.equal(mergeBackgroundRadioUrls(emptyStations, httpOnlyMatch, true, false).updatedCount, 1);
+});
+
+test("prioritizeStreamUrlsHttpsFirst ranks HTTPS ahead of HTTP and rejects loopback/invalid URLs", () => {
+  const res = prioritizeStreamUrlsHttpsFirst([
+    "http://plain-1.example/live.mp3",
+    "https://secure-1.example/live.mp3",
+    "http://127.0.0.1:8080/local.mp3",
+    "ftp://bad.example/live.mp3",
+    "HTTPS://SECURE-1.EXAMPLE/live.mp3",
+    "https://secure-2.example/live.m3u8",
+    "HTTP://PLAIN-1.EXAMPLE/live.mp3",
+    "http://plain-2.example/live.aac",
+  ]);
+  assert.deepEqual(res, [
+    "https://secure-1.example/live.mp3",
+    "https://secure-2.example/live.m3u8",
+    "http://plain-1.example/live.mp3",
+    "http://plain-2.example/live.aac",
+  ]);
+});
+
+test("enqueueFallbackUrlsHttpsFirst appends untried HTTPS first then HTTP without duplicates", () => {
+  const res = enqueueFallbackUrlsHttpsFirst(
+    ["https://main.example/live.mp3"],
+    [
+      "http://http-fb.example/live.mp3",
+      "https://main.example/live.mp3",
+      "https://tried.example/live.mp3",
+      "https://new-https.example/live.mp3",
+    ],
+    ["https://TRIED.EXAMPLE/live.mp3"]
+  );
+  assert.equal(res.addedCount, 2);
+  assert.deepEqual(res.nextQueue, [
+    "https://main.example/live.mp3",
+    "https://new-https.example/live.mp3",
+    "http://http-fb.example/live.mp3",
+  ]);
 });

@@ -345,7 +345,7 @@ export const WebRadioSettingsCard: React.FC = () => {
             type="button"
             disabled={isRefreshingStreams}
             onClick={() => refreshStreamsFromDirectory(false, true)}
-            className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-500/20 disabled:opacity-45 dark:text-rose-300 cursor-pointer"
+            className="rounded-xl border wdi-accent-tile border px-2.5 py-1.5 text-[11px] font-semibold transition disabled:opacity-45 cursor-pointer"
           >
             {isRefreshingStreams
               ? "Aggiorno flussi..."
@@ -361,7 +361,7 @@ export const WebRadioSettingsCard: React.FC = () => {
             aria-pressed={showCatalogExplorer}
             className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
               showCatalogExplorer
-                ? "border-sky-500 bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                ? "wdi-accent-border-strong wdi-accent-soft wdi-accent-text"
                 : "border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800"
             }`}
           >
@@ -380,7 +380,7 @@ export const WebRadioSettingsCard: React.FC = () => {
           </button>
         </div>
 
-        <span className="rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[10.5px] font-bold tabular-nums text-rose-700 dark:text-rose-300">
+        <span className="rounded-full wdi-accent-chip px-2.5 py-0.5 text-[10.5px] font-bold tabular-nums">
           {enabledCount}/{prefs.stations.length} visibili
         </span>
       </div>
@@ -422,7 +422,7 @@ export const WebRadioSettingsCard: React.FC = () => {
                 aria-pressed={catalogItalyOnly}
                 className={`rounded-lg border px-2 py-0.5 text-[10px] font-bold transition cursor-pointer ${
                   catalogItalyOnly
-                    ? "border-sky-500 bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                    ? "wdi-accent-border-strong wdi-accent-soft wdi-accent-text"
                     : "border-zinc-300 bg-white opacity-75 hover:opacity-100 dark:border-zinc-700 dark:bg-zinc-900"
                 }`}
               >
@@ -448,7 +448,7 @@ export const WebRadioSettingsCard: React.FC = () => {
                 ? "Cerca radio italiana per nome o genere (es. rock, jazz, deejay)..."
                 : "Cerca radio internazionale (es. BBC, FIP, jazz)..."
             }
-            className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-sky-500 dark:border-zinc-700 dark:bg-zinc-900"
+            className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs outline-none wdi-accent-border-focus dark:border-zinc-700 dark:bg-zinc-900"
           />
 
           {catalogError && (
@@ -511,7 +511,7 @@ export const WebRadioSettingsCard: React.FC = () => {
                           )}
                           {item.bitrate > 0 && <span>{item.bitrate} kbps</span>}
                           {item.isHls && (
-                            <span className="rounded bg-sky-500/15 px-1 font-bold text-sky-700 dark:text-sky-300">
+                            <span className="rounded wdi-accent-chip px-1 font-bold">
                               HLS
                             </span>
                           )}
@@ -533,7 +533,7 @@ export const WebRadioSettingsCard: React.FC = () => {
                         onClick={() =>
                           applyCatalogUrlToStation(emptyNameMatch.id, item)
                         }
-                        className="shrink-0 rounded-lg border border-sky-500/40 bg-sky-500/12 px-2 py-1 text-[10px] font-bold text-sky-700 transition hover:bg-sky-500/20 dark:text-sky-300 cursor-pointer"
+                        className="shrink-0 rounded-lg border wdi-accent-tile border px-2 py-1 text-[10px] font-bold transition cursor-pointer"
                       >
                         Usa URL
                       </button>
@@ -698,14 +698,14 @@ export const WebRadioSettingsCard: React.FC = () => {
                         {station.name}
                       </span>
                       {station.isCustom && (
-                        <span className="rounded bg-violet-500/15 px-1 py-0.2 text-[8.5px] font-bold text-violet-700 dark:text-violet-300">
+                        <span className="rounded wdi-accent-chip px-1 py-0.2 text-[8.5px] font-bold">
                           Custom
                         </span>
                       )}
                       {!station.isCustom && station.isCustomStream && hasStream && (
                         <span
                           title="URL stream modificato manualmente (protetto dal refresh automatico)"
-                          className="rounded bg-sky-500/15 px-1 py-0.2 text-[8.5px] font-bold text-sky-700 dark:text-sky-300"
+                          className="rounded wdi-accent-chip px-1 py-0.2 text-[8.5px] font-bold"
                         >
                           Manuale
                         </span>
@@ -733,7 +733,7 @@ export const WebRadioSettingsCard: React.FC = () => {
                     title="Modifica URL flusso o scegli icona da TVITALIA"
                     className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold cursor-pointer ${
                       isEditing
-                        ? "border-sky-500 bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                        ? "wdi-accent-border-strong wdi-accent-soft wdi-accent-text"
                         : "border-zinc-200 bg-white opacity-75 hover:opacity-100 dark:border-zinc-700 dark:bg-zinc-800"
                     }`}
                   >
@@ -810,7 +810,7 @@ export const WebRadioSettingsCard: React.FC = () => {
                             title={ic.path}
                             className={`flex flex-col items-center rounded-md border p-1 transition cursor-pointer ${
                               editIconDraft === ic.url
-                                ? "border-sky-500 bg-sky-500/15"
+                                ? "wdi-accent-border-strong wdi-accent-soft"
                                 : "border-transparent bg-white hover:border-zinc-300 dark:bg-zinc-900"
                             }`}
                           >

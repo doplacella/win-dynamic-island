@@ -252,7 +252,7 @@ export const AppearanceSurfaceTab: React.FC<AppearanceSurfaceTabProps> = ({
       </div>
 
       {shadowIntensity > 0 && curTransPct >= 96 && (
-        <div className="rounded-xl border border-sky-500/25 bg-sky-500/8 px-2.5 py-1.5 text-[10.5px] opacity-85">
+        <div className="rounded-xl border wdi-accent-card px-2.5 py-1.5 text-[10.5px] opacity-85">
           Con trasparenza superiore al 95% l'ombra viene attenuata automaticamente per evitare aloni dietro il vetro trasparente.
         </div>
       )}
@@ -333,7 +333,7 @@ export const AppearanceSurfaceTab: React.FC<AppearanceSurfaceTabProps> = ({
       </div>
 
       {curBarZoomPct > 110 && (
-        <div className="rounded-xl border border-sky-500/25 bg-sky-500/8 px-2.5 py-1.5 text-[10.5px] opacity-85">
+        <div className="rounded-xl border wdi-accent-card px-2.5 py-1.5 text-[10.5px] opacity-85">
           Su schermi piccoli o con scaling Windows elevato (150%–175%) i pannelli larghi a 3 colonne come Media vengono limitati automaticamente alla larghezza del monitor per evitare tagli ai lati.
         </div>
       )}
