@@ -161,6 +161,8 @@ export const NotchBackdropSvg: React.FC<NotchBackdropSvgProps> = ({
     isLiquid &&
     glassOn &&
     !suppressCaustic &&
+    !isCollapsingToUltra &&
+    !isEnteringFromUltra &&
     (appearancePrefs.liquidMorph ?? true) &&
     appearancePrefs.animationsEnabled;
   const causticKey = isEnteringFromUltra
@@ -449,7 +451,7 @@ export const NotchBackdropSvg: React.FC<NotchBackdropSvgProps> = ({
                   <feDisplacementMap
                     in="SourceGraphic"
                     in2="warp"
-                    scale="7"
+                    scale="3.5"
                     xChannelSelector="R"
                     yChannelSelector="G"
                   />

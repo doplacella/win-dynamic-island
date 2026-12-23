@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Emitter};
 
-const CURVE_STEPS: usize = 28;
+const CURVE_STEPS: usize = 12;
 
 #[cfg(any(windows, test))]
 fn compute_blur_sigma_px(scale_factor: f64) -> f32 {
@@ -11,7 +11,7 @@ fn compute_blur_sigma_px(scale_factor: f64) -> f32 {
     } else {
         1.0
     };
-    (14.0 * s).clamp(8.0, 40.0)
+    (10.0 * s).clamp(6.0, 26.0)
 }
 
 /// Normalizza l'opacità richiesta dal frontend in `[0.0, 1.0]` (`None` → `1.0` retrocompatibile).
@@ -46,6 +46,8 @@ pub struct NotchBackdropGeometry {
     pub bottom_radius: f64,
     #[serde(default)]
     pub opacity: Option<f64>,
+    #[serde(default)]
+    pub fade_in: Option<bool>,
     pub visible: bool,
 }
 
@@ -415,6 +417,7 @@ mod win {
         NotchBackdropGeometry,
     };
     use std::ffi::c_void;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::{mpsc, Mutex, OnceLock};
     use tauri::AppHandle;
     use windows::core::{implement, w, Interface, HSTRING};
@@ -479,8 +482,10 @@ mod win {
     const GAUSSIAN_BLUR_PROP_STD_DEV: u32 = 0;
     const GAUSSIAN_BLUR_PROP_OPTIMIZATION: u32 = 1;
     const GAUSSIAN_BLUR_PROP_BORDER_MODE: u32 = 2;
-    const GAUSSIAN_BLUR_OPT_BALANCED: u32 = 1;
+    const GAUSSIAN_BLUR_OPT_SPEED: u32 = 0;
     const BORDER_MODE_HARD: u32 = 1;
+    const FADE_IN_STEPS: [f32; 6] = [0.16, 0.36, 0.56, 0.76, 0.90, 1.00];
+    const FADE_IN_STEP_MS: u64 = 18;
 
     #[link(name = "dwmapi")]
     extern "system" {
@@ -592,7 +597,7 @@ mod win {
             match index {
                 GAUSSIAN_BLUR_PROP_STD_DEV => PropertyValue::CreateSingle(self.blur_amount)?.cast(),
                 GAUSSIAN_BLUR_PROP_OPTIMIZATION => {
-                    PropertyValue::CreateUInt32(GAUSSIAN_BLUR_OPT_BALANCED)?.cast()
+                    PropertyValue::CreateUInt32(GAUSSIAN_BLUR_OPT_SPEED)?.cast()
                 }
                 GAUSSIAN_BLUR_PROP_BORDER_MODE => {
                     PropertyValue::CreateUInt32(BORDER_MODE_HARD)?.cast()
@@ -672,6 +677,7 @@ mod win {
         Geometry(NotchBackdropGeometry),
         FullscreenHidden(bool),
         IdleShrink(u64),
+        FadeStep(u64, f32),
     }
 
     struct BackdropSenderHandle {
@@ -710,10 +716,13 @@ mod win {
         idle_shrink_gen: u64,
         shrink_scheduled: bool,
         idle_shrink_ready: bool,
+        fade_target_op: f32,
+        fade_active: bool,
     }
 
     static BACKDROP_HANDLE: OnceLock<Mutex<Option<BackdropSenderHandle>>> = OnceLock::new();
     static PENDING_GEOM: OnceLock<Mutex<Option<NotchBackdropGeometry>>> = OnceLock::new();
+    static FADE_GEN: AtomicU64 = AtomicU64::new(0);
 
     fn handle_cell() -> &'static Mutex<Option<BackdropSenderHandle>> {
         BACKDROP_HANDLE.get_or_init(|| Mutex::new(None))
@@ -1061,6 +1070,44 @@ mod win {
         st.idle_shrink_ready = false;
     }
 
+    fn cancel_pending_fade(st: &mut BackdropSyncState) {
+        if st.fade_active {
+            FADE_GEN.fetch_add(1, Ordering::AcqRel);
+            st.fade_active = false;
+        }
+    }
+
+    fn start_fade_in(target_op: f32, st: &mut BackdropSyncState) {
+        let my_gen = FADE_GEN.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
+        st.fade_target_op = target_op;
+        st.fade_active = true;
+        std::thread::spawn(move || {
+            for factor in FADE_IN_STEPS {
+                std::thread::sleep(std::time::Duration::from_millis(FADE_IN_STEP_MS));
+                if FADE_GEN.load(Ordering::Acquire) != my_gen {
+                    break;
+                }
+                if let Ok(guard) = handle_cell().lock() {
+                    if let Some(h) = guard.as_ref() {
+                        let _ = h.tx.send(BackdropMsg::FadeStep(my_gen, factor));
+                        unsafe {
+                            let _ = PostMessageW(
+                                HWND(h.hwnd_raw as *mut c_void),
+                                WM_APP_PROCESS_QUEUE,
+                                WPARAM(0),
+                                LPARAM(0),
+                            );
+                        }
+                    } else {
+                        break;
+                    }
+                } else {
+                    break;
+                }
+            }
+        });
+    }
+
     unsafe fn refresh_backdrop_zorder(hwnd: HWND, main_hwnd_raw: isize) {
         let insert_after = if main_hwnd_raw != 0 {
             HWND(main_hwnd_raw as *mut c_void)
@@ -1096,6 +1143,7 @@ mod win {
         };
 
         let (Some(local_rect), Some(g)) = (local_rect_opt, geom) else {
+            cancel_pending_fade(st);
             cancel_pending_shrink(st);
             st.hwnd_expanded = false;
             if st.shown {
@@ -1107,6 +1155,7 @@ mod win {
 
         let visual_op = compute_backdrop_visual_opacity(g.opacity);
         if visual_op <= 0.01 {
+            cancel_pending_fade(st);
             cancel_pending_shrink(st);
             st.hwnd_expanded = false;
             if st.shown {
@@ -1196,6 +1245,7 @@ mod win {
         ensure_root_size(pipe, canvas_rect.width, canvas_rect.height);
         ensure_blur_visual_rect(pipe, local_rect);
         if !update_geometric_clip(pipe, local_rect, &g, tf.scale_factor, &mut st.last_clip_key) {
+            cancel_pending_fade(st);
             cancel_pending_shrink(st);
             st.hwnd_expanded = false;
             if st.shown {
@@ -1206,14 +1256,23 @@ mod win {
         }
 
         refresh_blur_brush(pipe, tf.scale_factor, g.opacity);
-        if (pipe.last_visual_opacity - visual_op).abs() >= 0.005 {
-            let _ = pipe.blur_visual.SetOpacity(visual_op);
-            pipe.last_visual_opacity = visual_op;
-        }
-
-        if !st.shown {
+        let want_fade_in = g.fade_in.unwrap_or(false) && !st.shown;
+        if want_fade_in {
+            let _ = pipe.blur_visual.SetOpacity(0.0);
+            pipe.last_visual_opacity = 0.0;
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             st.shown = true;
+            start_fade_in(visual_op, st);
+        } else {
+            cancel_pending_fade(st);
+            if (pipe.last_visual_opacity - visual_op).abs() >= 0.005 {
+                let _ = pipe.blur_visual.SetOpacity(visual_op);
+                pipe.last_visual_opacity = visual_op;
+            }
+            if !st.shown {
+                let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                st.shown = true;
+            }
         }
         true
     }
@@ -1352,6 +1411,8 @@ mod win {
                 idle_shrink_gen: 0,
                 shrink_scheduled: false,
                 idle_shrink_ready: false,
+                fade_target_op: 1.0,
+                fade_active: false,
             };
 
             let is_active = sync_backdrop_window_state(
@@ -1421,6 +1482,21 @@ mod win {
                                     sync_st.shrink_scheduled = false;
                                     sync_st.idle_shrink_ready = true;
                                     dirty = true;
+                                }
+                            }
+                            BackdropMsg::FadeStep(fade_gen, factor) => {
+                                if sync_st.shown
+                                    && sync_st.fade_active
+                                    && fade_gen == FADE_GEN.load(Ordering::Acquire)
+                                {
+                                    let step_op = (sync_st.fade_target_op * factor).clamp(0.0, 1.0);
+                                    if (pipe.last_visual_opacity - step_op).abs() >= 0.004 {
+                                        let _ = pipe.blur_visual.SetOpacity(step_op);
+                                        pipe.last_visual_opacity = step_op;
+                                    }
+                                    if factor >= 0.999 {
+                                        sync_st.fade_active = false;
+                                    }
                                 }
                             }
                         }
@@ -1617,6 +1693,7 @@ mod tests {
             ear_radius: 16.0,
             bottom_radius: 20.0,
             opacity: None,
+            fade_in: None,
             visible: false,
         };
         assert_eq!(compute_tight_backdrop_rect(&hidden, canvas, 1.0), None);
@@ -1649,6 +1726,7 @@ mod tests {
             ear_radius: 16.0,
             bottom_radius: 20.0,
             opacity: Some(0.5),
+            fade_in: Some(true),
             visible: true,
         };
         assert_eq!(
@@ -1669,6 +1747,7 @@ mod tests {
             ear_radius: 16.0,
             bottom_radius: 20.0,
             opacity: Some(0.25),
+            fade_in: None,
             visible: true,
         };
         assert_eq!(
@@ -1716,12 +1795,12 @@ mod tests {
 
     #[test]
     fn computes_dpi_scaled_blur_sigma_within_bounds() {
-        assert!((compute_blur_sigma_px(0.5) - 8.0).abs() < 0.01);
-        assert!((compute_blur_sigma_px(1.0) - 14.0).abs() < 0.01);
-        assert!((compute_blur_sigma_px(1.5) - 21.0).abs() < 0.01);
-        assert!((compute_blur_sigma_px(2.25) - 31.5).abs() < 0.01);
-        assert!((compute_blur_sigma_px(4.0) - 40.0).abs() < 0.01);
-        assert!((compute_blur_sigma_px(f64::NAN) - 14.0).abs() < 0.01);
+        assert!((compute_blur_sigma_px(0.5) - 6.0).abs() < 0.01);
+        assert!((compute_blur_sigma_px(1.0) - 10.0).abs() < 0.01);
+        assert!((compute_blur_sigma_px(1.5) - 15.0).abs() < 0.01);
+        assert!((compute_blur_sigma_px(2.25) - 22.5).abs() < 0.01);
+        assert!((compute_blur_sigma_px(4.0) - 26.0).abs() < 0.01);
+        assert!((compute_blur_sigma_px(f64::NAN) - 10.0).abs() < 0.01);
     }
 
     #[test]
@@ -1739,7 +1818,7 @@ mod tests {
         let low = compute_effective_blur_sigma_px(1.0, Some(0.25));
         let min_s = compute_effective_blur_sigma_px(1.0, Some(0.0));
         assert!(full > mid && mid > low && low > min_s);
-        assert!((full - 14.0).abs() < 0.01);
+        assert!((full - 10.0).abs() < 0.01);
         assert!(min_s >= 1.0);
         // Quantizzazione a passi da 0.05: valori vicini ricadono nello stesso bucket
         assert!(
@@ -1760,6 +1839,7 @@ mod tests {
             ear_radius: 26.0,
             bottom_radius: 28.0,
             opacity: Some(0.65),
+            fade_in: Some(true),
             visible: true,
         };
         assert_eq!(

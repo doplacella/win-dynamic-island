@@ -506,6 +506,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const expandedClipRef = useRef<HTMLDivElement>(null);
   const lastLiveGeomRef = useRef<NotchBackdropDomGeom | null>(null);
   const isAnimatingGeomRef = useRef<boolean>(false);
+  const didHideBackdropForMotionRef = useRef<boolean>(false);
+  const blurSettledFramesRef = useRef<number>(0);
   const syncLiveFrameRef = useRef<((forceCommitState?: boolean) => boolean) | null>(null);
   const prevActivePluginRef = useRef<PluginId | null>(initialOpenPlugin);
   const switchedWhileOpenRef = useRef<boolean>(false);
@@ -573,20 +575,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           wheelTransformResetTimerRef.current = null;
           if (notchRef.current && !wheelSqueezeActiveRef.current) {
             notchRef.current.style.transition = "";
-            if (lastSentBackdropRef.current.visible) {
-              invoke("update_notch_backdrop_geometry", {
-                geom: {
-                  x: lastSentBackdropRef.current.x,
-                  y: 0,
-                  width: lastSentBackdropRef.current.width,
-                  height: lastSentBackdropRef.current.height,
-                  earRadius: lastSentBackdropRef.current.ear,
-                  bottomRadius: lastSentBackdropRef.current.bot,
-                  opacity: Math.max(0, lastSentBackdropRef.current.opacity),
-                  visible: true,
-                },
-              }).catch(() => {});
-            }
+            syncLiveFrameRef.current?.(true);
           }
         }, 230);
       }
@@ -1693,44 +1682,100 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       }).catch(() => {});
     }
 
-    const prevA = lastSentBackdropRef.current;
-    if (
-      prevA.visible !== nativeAcrylicVisible ||
-      (nativeAcrylicVisible &&
-        (Math.abs(prevA.x - nextX) >= 1 ||
-          Math.abs(prevA.width - nextW) >= 1 ||
-          Math.abs(prevA.height - roundedH) >= 1 ||
-          Math.abs(prevA.ear - curEarR) >= 0.5 ||
-          Math.abs(prevA.bot - curBotR) >= 0.5 ||
-          Math.abs(prevA.opacity - currentFillOpacity) >= 0.01))
-    ) {
-      lastSentBackdropRef.current = {
-        x: nextX,
-        width: nextW,
-        height: roundedH,
-        ear: curEarR,
-        bot: curBotR,
-        opacity: currentFillOpacity,
-        visible: nativeAcrylicVisible,
-      };
-      invoke("update_notch_backdrop_geometry", {
-        geom: {
-          x: nextX,
-          y: 0,
-          width: nextW,
-          height: roundedH,
-          earRadius: curEarR,
-          bottomRadius: curBotR,
-          opacity: currentFillOpacity,
-          visible: nativeAcrylicVisible,
-        },
-      }).catch(() => {});
-    }
-
     const settled =
       Math.abs(rect.height - targetHeight) < 0.5 &&
       Math.abs(rect.width - targetWidth) < 0.5;
+    const nearSettled =
+      Math.abs(rect.height - targetHeight) <= 1.5 &&
+      Math.abs(rect.width - targetWidth) <= 1.5 &&
+      !wheelSqueezeActiveRef.current;
     isAnimatingGeomRef.current = !settled;
+
+    if (nearSettled) {
+      blurSettledFramesRef.current = Math.min(12, blurSettledFramesRef.current + 1);
+    } else {
+      blurSettledFramesRef.current = 0;
+    }
+
+    const prevA = lastSentBackdropRef.current;
+    if (!nativeAcrylicVisible || !nearSettled) {
+      // Sospende la sfocatura nativa durante l'animazione (zero IPC/SetPath per-frame, zero GPU spike)
+      if (prevA.visible) {
+        if (nativeAcrylicVisible) {
+          didHideBackdropForMotionRef.current = true;
+        } else {
+          didHideBackdropForMotionRef.current = false;
+        }
+        lastSentBackdropRef.current = {
+          ...prevA,
+          visible: false,
+        };
+        invoke("update_notch_backdrop_geometry", {
+          geom: {
+            x: nextX,
+            y: 0,
+            width: nextW,
+            height: roundedH,
+            earRadius: curEarR,
+            bottomRadius: curBotR,
+            opacity: 0,
+            fadeIn: false,
+            visible: false,
+          },
+        }).catch(() => {});
+      }
+    } else {
+      const finalH = Math.max(minH, Math.round(targetHeight));
+      const finalInnerW = Math.max(74, Math.round(targetWidth));
+      const finalEarR = interpolateNotchWingWidth(finalH);
+      const finalBotR = finalH > COLLAPSED_HEIGHT ? BOTTOM_RADIUS : 0;
+      const finalW = Math.round(finalInnerW + finalEarR * 2);
+      const finalX = Math.round(rect.left + rect.width / 2 - finalW / 2);
+
+      const readyToShow =
+        prevA.visible ||
+        !appearancePrefs.animationsEnabled ||
+        forceCommitState ||
+        blurSettledFramesRef.current >= 2;
+      const changed =
+        !prevA.visible ||
+        Math.abs(prevA.x - finalX) >= 1 ||
+        Math.abs(prevA.width - finalW) >= 1 ||
+        Math.abs(prevA.height - finalH) >= 1 ||
+        Math.abs(prevA.ear - finalEarR) >= 0.5 ||
+        Math.abs(prevA.bot - finalBotR) >= 0.5 ||
+        Math.abs(prevA.opacity - currentFillOpacity) >= 0.01;
+
+      if (readyToShow && changed) {
+        const shouldFadeIn =
+          !prevA.visible &&
+          appearancePrefs.animationsEnabled &&
+          didHideBackdropForMotionRef.current;
+        didHideBackdropForMotionRef.current = false;
+        lastSentBackdropRef.current = {
+          x: finalX,
+          width: finalW,
+          height: finalH,
+          ear: finalEarR,
+          bot: finalBotR,
+          opacity: currentFillOpacity,
+          visible: true,
+        };
+        invoke("update_notch_backdrop_geometry", {
+          geom: {
+            x: finalX,
+            y: 0,
+            width: finalW,
+            height: finalH,
+            earRadius: finalEarR,
+            bottomRadius: finalBotR,
+            opacity: currentFillOpacity,
+            fadeIn: shouldFadeIn,
+            visible: true,
+          },
+        }).catch(() => {});
+      }
+    }
 
     if (settled || forceCommitState) {
       setLiveHeight((prev) =>
@@ -2123,20 +2168,23 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 const shiftY = -progress * 1.5;
                 notchRef.current.style.transition = "transform 70ms linear";
                 notchRef.current.style.transform = `translateY(${shiftY.toFixed(2)}px) scale(${scaleX.toFixed(3)}, ${scaleY.toFixed(3)})`;
-                if (nativeAcrylicVisible) {
-                  const sRect = notchRef.current.getBoundingClientRect();
-                  const sW = sRect.width + activeEarR * 2;
-                  const sX = sRect.left - activeEarR;
+                if (nativeAcrylicVisible && lastSentBackdropRef.current.visible) {
+                  didHideBackdropForMotionRef.current = true;
+                  lastSentBackdropRef.current = {
+                    ...lastSentBackdropRef.current,
+                    visible: false,
+                  };
                   invoke("update_notch_backdrop_geometry", {
                     geom: {
-                      x: Math.round(sX * 2) / 2,
+                      x: lastSentBackdropRef.current.x,
                       y: 0,
-                      width: Math.round(sW * 2) / 2,
-                      height: Math.round(sRect.height * 2) / 2,
+                      width: lastSentBackdropRef.current.width,
+                      height: lastSentBackdropRef.current.height,
                       earRadius: activeEarR,
                       bottomRadius: activeBotR,
-                      opacity: currentFillOpacity,
-                      visible: true,
+                      opacity: 0,
+                      fadeIn: false,
+                      visible: false,
                     },
                   }).catch(() => {});
                 }

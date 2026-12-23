@@ -559,8 +559,8 @@ html.dark .wdi-bar-icons .wdi-bar-divider,
 .wdi-surface-liquid.wdi-surface-dark .wdi-accent-card {
   background-color: rgba(15, 23, 42, calc(0.08 + var(--wdi-bar-fill-opacity, 1) * 0.36));
   border-color: rgba(224, 242, 254, 0.22);
-  backdrop-filter: blur(calc(4px + var(--wdi-bar-fill-opacity, 1) * 14px)) saturate(175%);
-  -webkit-backdrop-filter: blur(calc(4px + var(--wdi-bar-fill-opacity, 1) * 14px)) saturate(175%);
+  backdrop-filter: blur(calc(2px + var(--wdi-bar-fill-opacity, 1) * 8px)) saturate(135%);
+  -webkit-backdrop-filter: blur(calc(2px + var(--wdi-bar-fill-opacity, 1) * 8px)) saturate(135%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.22),
     inset 0 -1px 0 rgba(129, 140, 248, 0.14),
@@ -570,8 +570,8 @@ html.dark .wdi-bar-icons .wdi-bar-divider,
 .wdi-surface-liquid.wdi-surface-light .wdi-accent-card {
   background-color: rgba(255, 255, 255, calc(0.12 + var(--wdi-bar-fill-opacity, 1) * 0.44));
   border-color: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(calc(4px + var(--wdi-bar-fill-opacity, 1) * 14px)) saturate(175%);
-  -webkit-backdrop-filter: blur(calc(4px + var(--wdi-bar-fill-opacity, 1) * 14px)) saturate(175%);
+  backdrop-filter: blur(calc(2px + var(--wdi-bar-fill-opacity, 1) * 8px)) saturate(135%);
+  -webkit-backdrop-filter: blur(calc(2px + var(--wdi-bar-fill-opacity, 1) * 8px)) saturate(135%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.94),
     inset 0 -1px 0 rgba(14, 165, 233, 0.14),
@@ -593,8 +593,8 @@ html.dark .wdi-bar-icons .wdi-bar-divider,
 }
 
 .wdi-surface-liquid .wdi-accent-tile {
-  backdrop-filter: blur(12px) saturate(165%);
-  -webkit-backdrop-filter: blur(12px) saturate(165%);
+  backdrop-filter: blur(6px) saturate(130%);
+  -webkit-backdrop-filter: blur(6px) saturate(130%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.34),
     0 2px 8px rgba(15, 23, 42, 0.1);
@@ -622,8 +622,8 @@ html.dark .wdi-bar-icons .wdi-bar-divider,
 }
 
 .wdi-surface-liquid .wdi-accent-dashed {
-  backdrop-filter: blur(10px) saturate(150%);
-  -webkit-backdrop-filter: blur(10px) saturate(150%);
+  backdrop-filter: blur(6px) saturate(125%);
+  -webkit-backdrop-filter: blur(6px) saturate(125%);
 }
 
 .wdi-surface-liquid .wdi-bar-icons .wdi-icon-chip:hover {

@@ -116,6 +116,8 @@ export const UltraCompactPill: React.FC<{
     strokeD: string;
   } | null>(null);
   const isPillAnimatingRef = useRef<boolean>(false);
+  const didHideUltraBackdropRef = useRef<boolean>(false);
+  const ultraBlurSettledFramesRef = useRef<number>(0);
   const syncPillFrameRef = useRef<((forceCommit?: boolean) => boolean) | null>(null);
   const startW = morphFromBar ? Math.max(74, Math.min(720, morphFromBar.width)) : 74;
   const [ultraLayout, setUltraLayout] = useState<{
@@ -565,44 +567,91 @@ export const UltraCompactPill: React.FC<{
       }).catch(() => {});
     }
 
-    const prevA = lastUltraBackdropRef.current;
-    if (
-      prevA.visible !== ultraAcrylicVisible ||
-      (ultraAcrylicVisible &&
-        (Math.abs(prevA.x - nextX) >= 0.5 ||
-          Math.abs(prevA.width - nextW) >= 0.5 ||
-          Math.abs(prevA.height - roundedH) >= 0.5 ||
-          Math.abs(prevA.ear - curEar) >= 0.25 ||
-          Math.abs(prevA.bot - curBot) >= 0.25 ||
-          Math.abs(prevA.opacity - currentFillOpacity) >= 0.01))
-    ) {
-      lastUltraBackdropRef.current = {
-        x: nextX,
-        width: nextW,
-        height: roundedH,
-        ear: curEar,
-        bot: curBot,
-        opacity: currentFillOpacity,
-        visible: ultraAcrylicVisible,
-      };
-      invoke("update_notch_backdrop_geometry", {
-        geom: {
-          x: nextX,
-          y: 0,
-          width: nextW,
-          height: roundedH,
-          earRadius: curEar,
-          bottomRadius: curBot,
-          opacity: currentFillOpacity,
-          visible: ultraAcrylicVisible,
-        },
-      }).catch(() => {});
-    }
-
     const settled =
       Math.abs(rect.width - targetPillW) < 0.5 &&
       Math.abs(rect.height - targetPillH) < 0.35;
+    const nearSettled =
+      Math.abs(rect.width - targetPillW) <= 1.5 &&
+      Math.abs(rect.height - targetPillH) <= 1.0 &&
+      !wheelStretchActiveRef.current;
     isPillAnimatingRef.current = !settled;
+
+    if (nearSettled) {
+      ultraBlurSettledFramesRef.current = Math.min(8, ultraBlurSettledFramesRef.current + 1);
+    } else {
+      ultraBlurSettledFramesRef.current = 0;
+    }
+
+    const prevA = lastUltraBackdropRef.current;
+    if (!ultraAcrylicVisible || !nearSettled) {
+      if (prevA.visible) {
+        didHideUltraBackdropRef.current = ultraAcrylicVisible;
+        lastUltraBackdropRef.current = { ...prevA, visible: false };
+        invoke("update_notch_backdrop_geometry", {
+          geom: {
+            x: nextX,
+            y: 0,
+            width: nextW,
+            height: roundedH,
+            earRadius: curEar,
+            bottomRadius: curBot,
+            opacity: 0,
+            fadeIn: false,
+            visible: false,
+          },
+        }).catch(() => {});
+      }
+    } else {
+      const finalPH = Math.max(ULTRA_COMPACT_HEIGHT, Math.round(targetPillH * 2) / 2);
+      const finalPW = Math.max(74, Math.round(targetPillW * 2) / 2);
+      const finalEar = interpolateNotchWingWidth(finalPH);
+      const finalW = Math.round((finalPW + finalEar * 2) * 2) / 2;
+      const finalX = Math.round((rect.left + rect.width / 2 - finalW / 2) * 2) / 2;
+
+      const readyToShow =
+        prevA.visible ||
+        !appearancePrefs.animationsEnabled ||
+        forceCommit ||
+        ultraBlurSettledFramesRef.current >= 2;
+      const changed =
+        !prevA.visible ||
+        Math.abs(prevA.x - finalX) >= 0.5 ||
+        Math.abs(prevA.width - finalW) >= 0.5 ||
+        Math.abs(prevA.height - finalPH) >= 0.5 ||
+        Math.abs(prevA.ear - finalEar) >= 0.25 ||
+        Math.abs(prevA.bot - curBot) >= 0.25 ||
+        Math.abs(prevA.opacity - currentFillOpacity) >= 0.01;
+
+      if (readyToShow && changed) {
+        const shouldFadeIn =
+          !prevA.visible &&
+          appearancePrefs.animationsEnabled &&
+          didHideUltraBackdropRef.current;
+        didHideUltraBackdropRef.current = false;
+        lastUltraBackdropRef.current = {
+          x: finalX,
+          width: finalW,
+          height: finalPH,
+          ear: finalEar,
+          bot: curBot,
+          opacity: currentFillOpacity,
+          visible: true,
+        };
+        invoke("update_notch_backdrop_geometry", {
+          geom: {
+            x: finalX,
+            y: 0,
+            width: finalW,
+            height: finalPH,
+            earRadius: finalEar,
+            bottomRadius: curBot,
+            opacity: currentFillOpacity,
+            fadeIn: shouldFadeIn,
+            visible: true,
+          },
+        }).catch(() => {});
+      }
+    }
 
     if (settled || forceCommit) {
       setLiveW((prevW) => (Math.abs(prevW - roundedW) > 0.4 ? roundedW : prevW));
