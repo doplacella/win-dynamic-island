@@ -355,6 +355,9 @@ export function isNativeAcrylicOpacityActive(barOpacity: number): boolean {
 export const BAR_ZOOM_MIN = 0.75;
 export const BAR_ZOOM_MAX = 1.5;
 export const BAR_ZOOM_DEFAULT = 1.0;
+export const BAR_ZOOM_AUTO_MIN_HIDPI = 0.85;
+export const BAR_ZOOM_AUTO_MIN_STD = 1.0;
+export const BAR_ZOOM_AUTO_MAX = 1.35;
 
 export interface ZoomPreset {
   value: number;
@@ -380,6 +383,31 @@ export function clampBarZoom(raw: number | undefined): number {
 
 export function resolveBarZoomPercent(barZoom: number | undefined): number {
   return Math.round(clampBarZoom(barZoom) * 100);
+}
+
+/**
+ * Calcola lo zoom automatico della barra specchiato sul backend Rust (`src-tauri/src/lib.rs`).
+ * Sui display standard (< 125% DPI) non scende sotto il 100% per preservare i font >= 10px;
+ * sui portatili/schermi HiDPI (>= 125% DPI) scala fino a 85%–95%.
+ */
+export function computeAutoBarZoom(
+  widthPx: number,
+  heightPx: number,
+  scaleFactor: number
+): number {
+  const sf =
+    Number.isFinite(scaleFactor) && scaleFactor > 0
+      ? Math.max(0.5, scaleFactor)
+      : 1.0;
+  const lw = widthPx / sf;
+  const lh = heightPx / sf;
+  if (!Number.isFinite(lw) || !Number.isFinite(lh) || lw <= 0 || lh <= 0) {
+    return BAR_ZOOM_DEFAULT;
+  }
+  const raw = Math.min(Math.sqrt(lw / 1920), Math.sqrt(lh / 1080));
+  const minAuto = sf >= 1.25 ? BAR_ZOOM_AUTO_MIN_HIDPI : BAR_ZOOM_AUTO_MIN_STD;
+  const stepped = Math.round(raw * 20) / 20;
+  return Math.round(Math.min(BAR_ZOOM_AUTO_MAX, Math.max(minAuto, stepped)) * 100) / 100;
 }
 
 export interface ShadowPreset {

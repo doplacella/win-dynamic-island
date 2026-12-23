@@ -107,7 +107,7 @@ use serde::{Deserialize, Serialize};
 use std::ffi::c_void;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{
     AppHandle, DragDropEvent, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, RunEvent,
@@ -134,6 +134,9 @@ const CANVAS_WIDTH_LOGICAL: f64 = 960.0;
 const CANVAS_HEIGHT_LOGICAL: f64 = 560.0;
 const BAR_ZOOM_MIN: f64 = 0.75;
 const BAR_ZOOM_MAX: f64 = 1.5;
+const BAR_ZOOM_AUTO_MIN_HIDPI: f64 = 0.85;
+const BAR_ZOOM_AUTO_MIN_STD: f64 = 1.0;
+const BAR_ZOOM_AUTO_MAX: f64 = 1.35;
 
 fn default_bar_zoom() -> f64 {
     1.0
@@ -146,6 +149,44 @@ fn clamp_bar_zoom(raw: f64) -> f64 {
     (raw.clamp(BAR_ZOOM_MIN, BAR_ZOOM_MAX) * 100.0).round() / 100.0
 }
 
+/// Calcola lo zoom automatico della barra in base alla risoluzione logica del monitor attivo.
+/// Sui display a DPI standard (< 125%) mantiene un minimo di 1.0 per preservare nitidi i font
+/// da 10px; sui portatili/schermi HiDPI (>= 125%) consente 0.85–0.95 per bilanciare gli ingombri.
+fn compute_auto_bar_zoom(width_px: u32, height_px: u32, scale_factor: f64) -> f64 {
+    let sf = if scale_factor.is_finite() && scale_factor > 0.0 {
+        scale_factor.max(0.5)
+    } else {
+        1.0
+    };
+    let lw = (width_px as f64) / sf;
+    let lh = (height_px as f64) / sf;
+    if !lw.is_finite() || !lh.is_finite() || lw <= 0.0 || lh <= 0.0 {
+        return 1.0;
+    }
+    let raw = (lw / 1920.0).sqrt().min((lh / 1080.0).sqrt());
+    let min_auto = if sf >= 1.25 {
+        BAR_ZOOM_AUTO_MIN_HIDPI
+    } else {
+        BAR_ZOOM_AUTO_MIN_STD
+    };
+    (((raw * 20.0).round() / 20.0).clamp(min_auto, BAR_ZOOM_AUTO_MAX) * 100.0).round() / 100.0
+}
+
+fn resolve_effective_bar_zoom(
+    bar_zoom: f64,
+    bar_zoom_auto: bool,
+    width_px: u32,
+    height_px: u32,
+    scale_factor: f64,
+) -> f64 {
+    if bar_zoom_auto {
+        compute_auto_bar_zoom(width_px, height_px, scale_factor)
+    } else {
+        clamp_bar_zoom(bar_zoom)
+    }
+}
+
+static LAST_APPLIED_BAR_ZOOM_BITS: AtomicU64 = AtomicU64::new(0);
 static LOCK_ACTIVE: AtomicBool = AtomicBool::new(false);
 static LOCKED_X: AtomicI32 = AtomicI32::new(0);
 static LOCKED_Y: AtomicI32 = AtomicI32::new(0);
@@ -667,6 +708,8 @@ struct PersistedSettings {
     hotkey_bindings: HotkeyBindings,
     #[serde(default = "default_bar_zoom")]
     bar_zoom: f64,
+    #[serde(default)]
+    bar_zoom_auto: bool,
 }
 
 impl Default for PersistedSettings {
@@ -678,6 +721,7 @@ impl Default for PersistedSettings {
             global_hotkeys_enabled: true,
             hotkey_bindings: HotkeyBindings::default(),
             bar_zoom: 1.0,
+            bar_zoom_auto: false,
         }
     }
 }
@@ -704,6 +748,8 @@ pub struct SystemSettingsPayload {
     pub active_monitor_id: String,
     pub monitors: Vec<MonitorItem>,
     pub bar_zoom: f64,
+    pub bar_zoom_auto: bool,
+    pub effective_bar_zoom: f64,
 }
 
 struct AppState {
@@ -772,6 +818,22 @@ fn build_system_payload(
         })
         .collect();
 
+    let effective_bar_zoom = monitors_list
+        .iter()
+        .find(|(id, _, _)| id == &active_id)
+        .or_else(|| monitors_list.first())
+        .map(|(_, mon, _)| {
+            let sz = mon.size();
+            resolve_effective_bar_zoom(
+                persisted.bar_zoom,
+                persisted.bar_zoom_auto,
+                sz.width,
+                sz.height,
+                mon.scale_factor(),
+            )
+        })
+        .unwrap_or_else(|| clamp_bar_zoom(persisted.bar_zoom));
+
     SystemSettingsPayload {
         autostart: is_autostart_enabled(),
         start_in_ultra_compact: persisted.start_in_ultra_compact,
@@ -782,6 +844,8 @@ fn build_system_payload(
         active_monitor_id: active_id,
         monitors: items,
         bar_zoom: clamp_bar_zoom(persisted.bar_zoom),
+        bar_zoom_auto: persisted.bar_zoom_auto,
+        effective_bar_zoom,
     }
 }
 
@@ -801,17 +865,33 @@ fn apply_monitor_layout(
         .unwrap_or(0);
 
     let (active_id, target_mon, _) = &monitors_list[selected_idx];
-    let bar_zoom = clamp_bar_zoom(state.settings.lock().unwrap().bar_zoom);
+    let (bar_zoom, bar_zoom_auto) = {
+        let s = state.settings.lock().unwrap();
+        (clamp_bar_zoom(s.bar_zoom), s.bar_zoom_auto)
+    };
     let monitor_scale = target_mon.scale_factor();
-    let effective_scale = monitor_scale * bar_zoom;
     let mon_pos = target_mon.position();
     let mon_size = target_mon.size();
+    let effective_bar_zoom = resolve_effective_bar_zoom(
+        bar_zoom,
+        bar_zoom_auto,
+        mon_size.width,
+        mon_size.height,
+        monitor_scale,
+    );
+    let zoom_bits = effective_bar_zoom.to_bits();
+    if LAST_APPLIED_BAR_ZOOM_BITS.load(Ordering::Relaxed) != zoom_bits
+        && window.set_zoom(effective_bar_zoom).is_ok()
+    {
+        LAST_APPLIED_BAR_ZOOM_BITS.store(zoom_bits, Ordering::Relaxed);
+    }
+    let effective_scale = monitor_scale * effective_bar_zoom;
 
-    let canvas_width_px = ((CANVAS_WIDTH_LOGICAL * bar_zoom) * monitor_scale)
+    let canvas_width_px = ((CANVAS_WIDTH_LOGICAL * effective_bar_zoom) * monitor_scale)
         .round()
         .min(mon_size.width as f64)
         .max(320.0) as i32;
-    let canvas_height_px = ((CANVAS_HEIGHT_LOGICAL * bar_zoom) * monitor_scale)
+    let canvas_height_px = ((CANVAS_HEIGHT_LOGICAL * effective_bar_zoom) * monitor_scale)
         .round()
         .min(mon_size.height as f64)
         .max(120.0) as i32;
@@ -1030,6 +1110,7 @@ fn set_target_monitor(
 #[tauri::command]
 fn set_bar_zoom(
     zoom: f64,
+    auto_mode: Option<bool>,
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<SystemSettingsPayload, String> {
@@ -1039,16 +1120,22 @@ fn set_bar_zoom(
         .ok_or_else(|| "Finestra principale non trovata".to_string())?;
     let preferred_id = {
         let mut settings = state.settings.lock().unwrap();
-        if (settings.bar_zoom - safe_zoom).abs() >= 0.001 {
+        let mut changed = false;
+        let next_auto = auto_mode.unwrap_or(settings.bar_zoom_auto);
+        if settings.bar_zoom_auto != next_auto {
+            settings.bar_zoom_auto = next_auto;
+            changed = true;
+        }
+        if !next_auto && (settings.bar_zoom - safe_zoom).abs() >= 0.001 {
             settings.bar_zoom = safe_zoom;
+            changed = true;
+        }
+        if changed {
             persist_settings_to_disk(&state, &settings);
         }
         settings.preferred_monitor_id.clone()
     };
 
-    main_win
-        .set_zoom(safe_zoom)
-        .map_err(|e| format!("Impossibile applicare lo zoom della barra: {e}"))?;
     let payload = apply_monitor_layout(&main_win, &state, preferred_id.as_deref())?;
     let _ = app.emit("system:settings", &payload);
     Ok(payload)
@@ -1341,7 +1428,6 @@ pub fn run() {
                 .unwrap_or_default();
 
             let preferred_id = saved_settings.preferred_monitor_id.clone();
-            let initial_bar_zoom = clamp_bar_zoom(saved_settings.bar_zoom);
 
             WIDGETS_PAUSED.store(saved_settings.start_in_ultra_compact, Ordering::SeqCst);
             set_hide_in_fullscreen(saved_settings.hide_in_fullscreen);
@@ -1410,7 +1496,6 @@ pub fn run() {
                 .expect("Finestra 'main' non trovata");
 
             let state = app.state::<AppState>();
-            let _ = window.set_zoom(initial_bar_zoom);
             let _ = apply_monitor_layout(&window, &state, preferred_id.as_deref());
             // Azzerato dopo l'hook WNDPROC e prima di show() così nessun percorso Win32 può disegnare il titolo
             let _ = window.set_title("");
@@ -1432,7 +1517,11 @@ pub fn run() {
                 if let Some(webview) = window.app_handle().get_webview_window("main") {
                     let state = window.app_handle().state::<AppState>();
                     let preferred = state.settings.lock().unwrap().preferred_monitor_id.clone();
-                    let _ = apply_monitor_layout(&webview, &state, preferred.as_deref());
+                    if let Ok(payload) =
+                        apply_monitor_layout(&webview, &state, preferred.as_deref())
+                    {
+                        let _ = window.app_handle().emit("system:settings", &payload);
+                    }
                 }
             }
             WindowEvent::ThemeChanged(_) if window.label() == "main" => {
@@ -1511,6 +1600,34 @@ mod tests {
         assert_eq!(clamp_bar_zoom(2.4), 1.5);
         assert_eq!(clamp_bar_zoom(1.154), 1.15);
         assert_eq!(clamp_bar_zoom(1.25), 1.25);
+    }
+
+    #[test]
+    fn computes_auto_bar_zoom_for_standard_hidpi_and_4k_monitors() {
+        use super::{compute_auto_bar_zoom, resolve_effective_bar_zoom};
+
+        // Display standard 100% DPI: mai sotto 1.0 per preservare la nitidezza dei font >= 10px
+        assert_eq!(compute_auto_bar_zoom(1366, 768, 1.0), 1.0);
+        assert_eq!(compute_auto_bar_zoom(1920, 1080, 1.0), 1.0);
+        assert_eq!(compute_auto_bar_zoom(2560, 1440, 1.0), 1.15);
+        assert_eq!(compute_auto_bar_zoom(3440, 1440, 1.0), 1.15);
+        assert_eq!(compute_auto_bar_zoom(3840, 2160, 1.0), 1.35);
+
+        // Portatili e schermi HiDPI (>= 125%): riduzione controllata 0.85-0.95
+        assert_eq!(compute_auto_bar_zoom(1920, 1080, 1.25), 0.9);
+        assert_eq!(compute_auto_bar_zoom(1920, 1080, 1.5), 0.85);
+        assert_eq!(compute_auto_bar_zoom(2880, 1800, 2.0), 0.85);
+        assert_eq!(compute_auto_bar_zoom(3840, 2160, 1.5), 1.15);
+        assert_eq!(compute_auto_bar_zoom(3840, 2160, 2.0), 1.0);
+        assert_eq!(compute_auto_bar_zoom(3840, 2160, 2.25), 0.95);
+
+        // Valori degeneri
+        assert_eq!(compute_auto_bar_zoom(0, 1080, 1.0), 1.0);
+        assert_eq!(compute_auto_bar_zoom(1920, 1080, f64::NAN), 1.0);
+
+        // Risoluzione effettiva in modalità manuale vs auto
+        assert_eq!(resolve_effective_bar_zoom(1.25, false, 1920, 1080, 1.25), 1.25);
+        assert_eq!(resolve_effective_bar_zoom(1.25, true, 1920, 1080, 1.25), 0.9);
     }
 
     #[test]

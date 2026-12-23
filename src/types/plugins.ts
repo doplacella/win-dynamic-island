@@ -113,6 +113,7 @@ export interface AppearancePreferences {
   motionPreset: MotionPreset;
   barOpacity: number;
   barZoom?: number;
+  barZoomAuto?: boolean;
   barShadowIntensity?: number;
   barShadowBlur?: number;
   glassEffects?: boolean;

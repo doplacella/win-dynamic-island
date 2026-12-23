@@ -87,7 +87,7 @@ export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
   <section className="rounded-2xl border border-zinc-200 bg-white p-3 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
     <div className="mb-2 flex items-center justify-between gap-2">
       <span className="text-[11px] font-semibold opacity-70">
-        Anteprima live · {skinMeta.label} · {curTransPct}%{curBarZoomPct !== 100 ? ` · Zoom ${curBarZoomPct}%` : ""}
+        Anteprima live · {skinMeta.label} · {curTransPct}%{appearance.barZoomAuto ? " · Zoom Auto" : curBarZoomPct !== 100 ? ` · Zoom ${curBarZoomPct}%` : ""}
       </span>
       <button
         type="button"

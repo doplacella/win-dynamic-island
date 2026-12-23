@@ -43,7 +43,7 @@ export function useWindowsTheme() {
   const [appearance, setAppearance] = useState<AppearancePreferences>(() =>
     loadSavedJson(APPEARANCE_PREFS_KEY, DEFAULT_APPEARANCE_PREFS)
   );
-  const lastAppliedZoomRef = useRef<number | null>(null);
+  const lastAppliedZoomKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     const appWindow = getCurrentWindow();
@@ -157,10 +157,14 @@ export function useWindowsTheme() {
           mode: "solid",
         }).catch(() => {});
       } else {
+        const isAutoZoom = Boolean(appearance.barZoomAuto);
         const nextZoom = clampBarZoom(appearance.barZoom);
-        if (lastAppliedZoomRef.current !== nextZoom) {
-          lastAppliedZoomRef.current = nextZoom;
-          invoke("set_bar_zoom", { zoom: nextZoom }).catch(() => {});
+        const nextKey = isAutoZoom ? "auto" : `manual:${nextZoom.toFixed(2)}`;
+        if (lastAppliedZoomKeyRef.current !== nextKey) {
+          lastAppliedZoomKeyRef.current = nextKey;
+          invoke("set_bar_zoom", { zoom: nextZoom, autoMode: isAutoZoom }).catch(
+            () => {}
+          );
         }
       }
     } catch {
@@ -175,6 +179,7 @@ export function useWindowsTheme() {
     appearance.animationsEnabled,
     appearance.glassEffects,
     appearance.barZoom,
+    appearance.barZoomAuto,
   ]);
 
   const updateAppearance = useCallback((patch: Partial<AppearancePreferences>) => {

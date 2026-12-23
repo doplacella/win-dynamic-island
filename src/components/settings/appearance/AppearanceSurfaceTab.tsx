@@ -1,4 +1,6 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import type { AppearancePreferences } from "../../../types/plugins";
 import {
   BAR_SHADOW_PRESETS,
@@ -14,6 +16,12 @@ import {
 import { GlassSlider } from "../../ui/GlassSlider";
 import { ToggleSwitch } from "../shared";
 
+interface SystemZoomInfoPayload {
+  activeMonitorId?: string;
+  monitors?: { id: string; label: string; width: number; height: number }[];
+  effectiveBarZoom?: number;
+}
+
 interface AppearanceSurfaceTabProps {
   appearance: AppearancePreferences;
   updateAppearance: (patch: Partial<AppearancePreferences>) => void;
@@ -23,9 +31,55 @@ export const AppearanceSurfaceTab: React.FC<AppearanceSurfaceTabProps> = ({
   appearance,
   updateAppearance,
 }) => {
+  const [liveZoomInfo, setLiveZoomInfo] = useState<{
+    effectiveZoom: number | null;
+    monitorRes: string | null;
+  }>({ effectiveZoom: null, monitorRes: null });
+
+  useEffect(() => {
+    let cancelled = false;
+    const applyPayload = (payload: SystemZoomInfoPayload | null | undefined) => {
+      if (cancelled || !payload) return;
+      const activeMon =
+        payload.monitors?.find((m) => m.id === payload.activeMonitorId) ??
+        payload.monitors?.[0] ??
+        null;
+      setLiveZoomInfo({
+        effectiveZoom:
+          typeof payload.effectiveBarZoom === "number" &&
+          Number.isFinite(payload.effectiveBarZoom)
+            ? payload.effectiveBarZoom
+            : null,
+        monitorRes: activeMon ? `${activeMon.width}×${activeMon.height}` : null,
+      });
+    };
+
+    invoke<SystemZoomInfoPayload>("get_system_settings")
+      .then(applyPayload)
+      .catch(() => {});
+
+    let unlisten: (() => void) | undefined;
+    listen<SystemZoomInfoPayload>("system:settings", (event) => {
+      applyPayload(event.payload);
+    }).then((fn) => {
+      unlisten = fn;
+    });
+
+    return () => {
+      cancelled = true;
+      if (unlisten) unlisten();
+    };
+  }, []);
+
   const curTransPct = opacityToTransparencyPercent(appearance.barOpacity);
+  const isBarZoomAuto = Boolean(appearance.barZoomAuto);
   const curBarZoom = clampBarZoom(appearance.barZoom);
   const curBarZoomPct = resolveBarZoomPercent(appearance.barZoom);
+  const displayBarZoomPct = isBarZoomAuto
+    ? liveZoomInfo.effectiveZoom !== null
+      ? Math.round(liveZoomInfo.effectiveZoom * 100)
+      : curBarZoomPct
+    : curBarZoomPct;
   const shadowIntensity =
     appearance.barShadowIntensity !== undefined &&
     Number.isFinite(appearance.barShadowIntensity)
@@ -269,10 +323,10 @@ export const AppearanceSurfaceTab: React.FC<AppearanceSurfaceTabProps> = ({
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          {curBarZoomPct !== 100 && (
+          {!isBarZoomAuto && curBarZoomPct !== 100 && (
             <button
               type="button"
-              onClick={() => updateAppearance({ barZoom: 1.0 })}
+              onClick={() => updateAppearance({ barZoomAuto: false, barZoom: 1.0 })}
               className="rounded-lg border border-zinc-200 px-2 py-0.5 text-[10.5px] font-semibold opacity-80 transition hover:bg-zinc-100 hover:opacity-100 dark:border-zinc-700 dark:hover:bg-zinc-800 cursor-pointer"
             >
               Reset
@@ -285,7 +339,7 @@ export const AppearanceSurfaceTab: React.FC<AppearanceSurfaceTabProps> = ({
             }}
             className="rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums"
           >
-            {curBarZoomPct}%
+            {isBarZoomAuto ? `Auto · ${displayBarZoomPct}%` : `${curBarZoomPct}%`}
           </span>
         </div>
       </div>
@@ -298,9 +352,12 @@ export const AppearanceSurfaceTab: React.FC<AppearanceSurfaceTabProps> = ({
           min={Math.round(BAR_ZOOM_MIN * 100)}
           max={Math.round(BAR_ZOOM_MAX * 100)}
           step={5}
-          value={curBarZoomPct}
+          value={displayBarZoomPct}
           onChange={(val) =>
-            updateAppearance({ barZoom: clampBarZoom(val / 100) })
+            updateAppearance({
+              barZoomAuto: false,
+              barZoom: clampBarZoom(val / 100),
+            })
           }
           size="md"
           formatValue={(v) => `${v}%`}
@@ -312,14 +369,28 @@ export const AppearanceSurfaceTab: React.FC<AppearanceSurfaceTabProps> = ({
         </span>
       </div>
 
-      <div className="grid grid-cols-3 gap-1.5 md:grid-cols-6">
+      <div className="grid grid-cols-4 gap-1.5 md:grid-cols-7">
+        <button
+          type="button"
+          onClick={() => updateAppearance({ barZoomAuto: true })}
+          className={`rounded-xl px-1.5 py-1.5 text-center text-[10.5px] font-semibold transition cursor-pointer ${
+            isBarZoomAuto
+              ? "wdi-accent-solid shadow-sm"
+              : "border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
+          }`}
+        >
+          Auto
+        </button>
         {BAR_ZOOM_PRESETS.map((preset) => {
-          const active = Math.abs(curBarZoom - preset.value) < 0.005;
+          const active =
+            !isBarZoomAuto && Math.abs(curBarZoom - preset.value) < 0.005;
           return (
             <button
               key={preset.label}
               type="button"
-              onClick={() => updateAppearance({ barZoom: preset.value })}
+              onClick={() =>
+                updateAppearance({ barZoomAuto: false, barZoom: preset.value })
+              }
               className={`rounded-xl px-1.5 py-1.5 text-center text-[10.5px] font-semibold tabular-nums transition cursor-pointer ${
                 active
                   ? "wdi-accent-solid shadow-sm"
@@ -332,9 +403,15 @@ export const AppearanceSurfaceTab: React.FC<AppearanceSurfaceTabProps> = ({
         })}
       </div>
 
-      {curBarZoomPct > 110 && (
+      {isBarZoomAuto && (
         <div className="rounded-xl border wdi-accent-card px-2.5 py-1.5 text-[10.5px] opacity-85">
-          Su schermi piccoli o con scaling Windows elevato (150%–175%) i pannelli larghi a 3 colonne come Media vengono limitati automaticamente alla larghezza del monitor per evitare tagli ai lati.
+          Modalità Auto attiva{liveZoomInfo.monitorRes ? ` (${liveZoomInfo.monitorRes})` : ""}: scala all'85%–95% sui portatili/schermi HiDPI (≥125%), resta almeno al 100% sui display standard per mantenere nitidi i font da 10px e sale fino al 135% su 4K. Sposta lo slider o scegli una percentuale per passare al manuale.
+        </div>
+      )}
+
+      {displayBarZoomPct > 110 && (
+        <div className="rounded-xl border wdi-accent-card px-2.5 py-1.5 text-[10.5px] opacity-85">
+          Su schermi piccoli o con scaling Windows elevato (150%–175%) i pannelli larghi a 3 colonne come Media Player vengono limitati automaticamente alla larghezza del monitor per evitare tagli ai lati.
         </div>
       )}
     </section>

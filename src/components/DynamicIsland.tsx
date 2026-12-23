@@ -1843,7 +1843,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", handleResize);
     };
-  }, [targetWidth, targetHeight, activePlugin, nativeAcrylicVisible, currentFillOpacity, viewportWidth, appearancePrefs.barZoom]);
+  }, [targetWidth, targetHeight, activePlugin, nativeAcrylicVisible, currentFillOpacity, viewportWidth, appearancePrefs.barZoom, appearancePrefs.barZoomAuto]);
 
   const todayIsoStr = (() => {
     const d = new Date();

@@ -703,7 +703,7 @@ export const UltraCompactPill: React.FC<{
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", handleResize);
     };
-  }, [targetPillW, targetPillH, ultraAcrylicVisible, currentFillOpacity, appearancePrefs.barZoom]);
+  }, [targetPillW, targetPillH, ultraAcrylicVisible, currentFillOpacity, appearancePrefs.barZoom, appearancePrefs.barZoomAuto]);
 
   const surfaceVisuals = resolveSurfaceVisuals(
     appearancePrefs.surfaceTheme,
