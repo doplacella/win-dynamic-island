@@ -187,11 +187,12 @@ test("removeTranslatorHistoryItem deletes only the target id", () => {
 });
 
 test("formatHistoryPairBadge and formatHistoryTimestamp format compact labels", () => {
+  const now = 1_700_000_000_000;
   assert.equal(formatHistoryPairBadge("en", "it"), "EN → IT");
   assert.equal(formatHistoryPairBadge("auto", "de"), "AUTO → DE");
-  assert.equal(formatHistoryTimestamp(0, 100000), "");
-  assert.equal(formatHistoryTimestamp(100000 - 10_000, 100000), "ora");
-  assert.equal(formatHistoryTimestamp(100000 - 5 * 60_000, 100000), "5m");
-  assert.equal(formatHistoryTimestamp(100000 - 3 * 3600_000, 100000), "3h");
-  assert.equal(formatHistoryTimestamp(100000 - 26 * 3600_000, 100000), "ieri");
+  assert.equal(formatHistoryTimestamp(0, now), "");
+  assert.equal(formatHistoryTimestamp(now - 10_000, now), "ora");
+  assert.equal(formatHistoryTimestamp(now - 5 * 60_000, now), "5m");
+  assert.equal(formatHistoryTimestamp(now - 3 * 3600_000, now), "3h");
+  assert.equal(formatHistoryTimestamp(now - 26 * 3600_000, now), "ieri");
 });
