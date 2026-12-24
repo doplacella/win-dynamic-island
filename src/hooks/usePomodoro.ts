@@ -3,6 +3,19 @@ import { PomodoroPhase, PomodoroPreferences, PomodoroState } from "../types/plug
 
 const POMODORO_DAILY_KEY = "wdi_pomodoro_daily_v1";
 
+export const POMODORO_MIN_MINUTES = 5;
+export const POMODORO_MAX_MINUTES = 60;
+
+export function clampPomodoroMinutes(raw: number): number {
+  if (!Number.isFinite(raw)) {
+    return 25;
+  }
+  return Math.min(
+    POMODORO_MAX_MINUTES,
+    Math.max(POMODORO_MIN_MINUTES, Math.round(raw))
+  );
+}
+
 function todayIsoKey(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
@@ -155,7 +168,7 @@ export function usePomodoro(prefs: PomodoroPreferences) {
 
   const resetTimer = useCallback(() => {
     setState((prev) => {
-      const total = getPhaseSec(prev.phase);
+      const total = prev.totalSeconds > 0 ? prev.totalSeconds : getPhaseSec(prev.phase);
       return {
         ...prev,
         secondsLeft: total,
@@ -179,5 +192,28 @@ export function usePomodoro(prefs: PomodoroPreferences) {
     [getPhaseSec]
   );
 
-  return { pomodoro: state, toggleRunning, resetTimer, switchPhase };
+  const setCustomMinutes = useCallback((minutes: number) => {
+    const safeMinutes = clampPomodoroMinutes(minutes);
+    const total = safeMinutes * 60;
+    setState((prev) => {
+      if (prev.isRunning) return prev;
+      if (prev.totalSeconds === total && prev.secondsLeft === total) {
+        return prev;
+      }
+      return {
+        ...prev,
+        secondsLeft: total,
+        totalSeconds: total,
+        isRunning: false,
+      };
+    });
+  }, []);
+
+  return {
+    pomodoro: state,
+    toggleRunning,
+    resetTimer,
+    switchPhase,
+    setCustomMinutes,
+  };
 }

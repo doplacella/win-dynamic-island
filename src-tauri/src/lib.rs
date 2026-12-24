@@ -43,7 +43,9 @@ use plugins::lan_share::{
     get_lan_share_status, init_lan_share, shutdown_lan_share_on_exit, start_lan_share_session,
     stop_lan_share_session,
 };
-use plugins::launcher::{launch_custom_target, pick_launcher_target};
+use plugins::launcher::{
+    get_launcher_icons, launch_custom_target, list_suggested_launcher_apps, pick_launcher_target,
+};
 use plugins::meetings::{
     get_meetings_state, init_meetings, launch_meeting_platform, refresh_meetings_state,
     set_meetings_detailed_active, set_meetings_live_in_ultra, set_microphone_volume,
@@ -1418,6 +1420,8 @@ pub fn run() {
             get_bluetooth_battery_devices,
             pick_launcher_target,
             launch_custom_target,
+            list_suggested_launcher_apps,
+            get_launcher_icons,
             get_translator_config_status,
             save_translator_deepl_key,
             save_translator_mymemory_email,

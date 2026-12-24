@@ -168,6 +168,7 @@ interface ActiveWorkspaceProps {
   onPomodoroToggleRunning: () => void;
   onPomodoroReset: () => void;
   onPomodoroSwitchPhase: (phase: PomodoroState["phase"]) => void;
+  onPomodoroSetCustomMinutes: (minutes: number) => void;
   webRadio: ReturnType<typeof useWebRadio>;
   volumeState: ReturnType<typeof useVolume>;
   systemHud: SystemHudEvent | null;
@@ -200,6 +201,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   onPomodoroToggleRunning,
   onPomodoroReset,
   onPomodoroSwitchPhase,
+  onPomodoroSetCustomMinutes,
   webRadio,
   volumeState,
   systemHud,
@@ -2596,7 +2598,6 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 whatsapp,
                 meetings,
                 quickActions,
-                pomodoro,
                 onOpenPlugin: (pluginId) => {
                   clearLiveActivityTimer();
                   setLiveActivityPlugin(null);
@@ -2621,9 +2622,6 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 onToggleWifi: toggleWifi,
                 onToggleBluetooth: toggleBluetooth,
                 onRunSystemAction: runSystemAction,
-                onPomodoroToggleRunning,
-                onPomodoroReset,
-                onPomodoroSwitchPhase,
                 onRefreshWeather: refresh,
               }}
               mediaProps={{
@@ -2888,6 +2886,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 onPomodoroToggleRunning,
                 onPomodoroReset,
                 onPomodoroSwitchPhase,
+                onPomodoroSetCustomMinutes,
               }}
               translatorProps={{
                 prefs: translatorPrefs,
@@ -2917,6 +2916,13 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                   void translator.triggerVoiceDictation(el),
                 onOcrImage: () => void translator.pickImageAndOcr(),
                 onOpenSettings: () => openSettings("translator"),
+                history: translator.history,
+                copiedHistoryId: translator.copiedHistoryId,
+                onRestoreHistoryItem: translator.restoreHistoryItem,
+                onCopyHistoryItem: (entry) =>
+                  void translator.copyHistoryItem(entry),
+                onRemoveHistoryItem: translator.removeHistoryItem,
+                onClearHistory: translator.clearHistory,
               }}
               weatherProps={{
                 weather,
@@ -3055,8 +3061,13 @@ export const DynamicIsland: React.FC<{
   );
 
   // Timer Pomodoro, Web Radio, Volume e HUD sollevati qui così restano attivi anche in modalità Ultra-compatta
-  const { pomodoro, toggleRunning, resetTimer, switchPhase } =
-    usePomodoro(pomodoroPrefs);
+  const {
+    pomodoro,
+    toggleRunning,
+    resetTimer,
+    switchPhase,
+    setCustomMinutes,
+  } = usePomodoro(pomodoroPrefs);
   const webRadio = useWebRadio({ enableAudio: true });
   const volumeState = useVolume();
   const { volume } = volumeState;
@@ -3380,6 +3391,7 @@ export const DynamicIsland: React.FC<{
       onPomodoroToggleRunning={toggleRunning}
       onPomodoroReset={resetTimer}
       onPomodoroSwitchPhase={switchPhase}
+      onPomodoroSetCustomMinutes={setCustomMinutes}
       webRadio={webRadio}
       volumeState={volumeState}
       systemHud={systemHud}

@@ -6,8 +6,6 @@ import type {
   MeetingsStatePayload,
   NotesStatePayload,
   PluginId,
-  PomodoroPhase,
-  PomodoroState,
   QuickActionsPayload,
   WeatherIconStyle,
   WeatherPayload,
@@ -15,23 +13,19 @@ import type {
   WhatsAppStatePayload,
 } from "../../types/plugins";
 import {
+  MAX_CUSTOM_LAUNCHER_ITEMS,
   computeDayProgress,
-  formatPomodoroClock,
-  getLauncherShortcuts,
+  computeLauncherFanMetrics,
+  getLauncherFanTransform,
   normalizeDashboardPrefs,
   pickDashboardMeetings,
   pickDashboardMessages,
   pickDashboardTodos,
+  sanitizeCustomLauncherItems,
+  splitLauncherRows,
 } from "../../utils/dashboardCore";
+import { useLauncherIcons } from "../../hooks/useLauncherIcons";
 import { WeatherConditionGraphic } from "../WeatherConditionGraphic";
-import { SidebarStaticPluginIcon } from "../settings/shared";
-
-const PHASE_ORDER: PomodoroPhase[] = ["focus", "shortBreak", "longBreak"];
-const PHASE_LABELS: Record<PomodoroPhase, string> = {
-  focus: "FOCUS",
-  shortBreak: "PAUSA",
-  longBreak: "LUNGA",
-};
 
 function toLocalIsoDate(d: Date): string {
   const y = d.getFullYear();
@@ -64,7 +58,6 @@ export interface DashboardExpandedCardProps {
   whatsapp: WhatsAppStatePayload;
   meetings: MeetingsStatePayload;
   quickActions: QuickActionsPayload;
-  pomodoro: PomodoroState;
   onOpenPlugin: (pluginId: PluginId) => void;
   onLaunchCustomTarget?: (targetPath: string) => void;
   onOpenUrl: (url: string | null) => void;
@@ -76,9 +69,6 @@ export interface DashboardExpandedCardProps {
   onToggleWifi: () => void;
   onToggleBluetooth: () => void;
   onRunSystemAction: (action: string) => void;
-  onPomodoroToggleRunning: () => void;
-  onPomodoroReset: () => void;
-  onPomodoroSwitchPhase: (phase: PomodoroPhase) => void;
   onRefreshWeather: () => void;
 }
 
@@ -93,7 +83,6 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
   whatsapp,
   meetings,
   quickActions,
-  pomodoro,
   onOpenPlugin,
   onLaunchCustomTarget,
   onOpenUrl,
@@ -105,13 +94,10 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
   onToggleWifi,
   onToggleBluetooth,
   onRunSystemAction,
-  onPomodoroToggleRunning,
-  onPomodoroReset,
-  onPomodoroSwitchPhase,
   onRefreshWeather,
 }) => {
   const [now, setNow] = useState<Date>(() => new Date());
-  const [launcherMode, setLauncherMode] = useState<"widgets" | "apps">("widgets");
+  const [hoveredLauncherId, setHoveredLauncherId] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
@@ -159,11 +145,25 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
     [whatsapp.items]
   );
 
-  const launcherItems = useMemo(
-    () => getLauncherShortcuts(profile),
-    [profile]
+  const customLauncherItems = useMemo(
+    () => sanitizeCustomLauncherItems(safePrefs.customLauncherItems ?? []),
+    [safePrefs.customLauncherItems]
   );
-  const customLauncherItems = safePrefs.customLauncherItems ?? [];
+
+  const launcherIconPaths = useMemo(
+    () => customLauncherItems.map((item) => item.path),
+    [customLauncherItems]
+  );
+  const launcherIcons = useLauncherIcons(launcherIconPaths);
+  const launcherRows = useMemo(
+    () => splitLauncherRows(customLauncherItems),
+    [customLauncherItems]
+  );
+  const isTwoRowLauncher = launcherRows.length > 1;
+  const hoveredLauncherItem = useMemo(
+    () => customLauncherItems.find((i) => i.id === hoveredLauncherId) ?? null,
+    [customLauncherItems, hoveredLauncherId]
+  );
 
   const timeString = useMemo(
     () =>
@@ -174,31 +174,12 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
     [now]
   );
 
-  const stepPhase = (delta: -1 | 1) => {
-    const idx = PHASE_ORDER.indexOf(pomodoro.phase);
-    const nextIdx = (idx + delta + PHASE_ORDER.length) % PHASE_ORDER.length;
-    onPomodoroSwitchPhase(PHASE_ORDER[nextIdx]);
-  };
-
-  const pomodoroPct =
-    pomodoro.totalSeconds > 0
-      ? Math.min(
-          100,
-          Math.max(
-            0,
-            ((pomodoro.totalSeconds - pomodoro.secondsLeft) /
-              pomodoro.totalSeconds) *
-              100
-          )
-        )
-      : 0;
-
   return (
     <div
       onClick={(e) => e.stopPropagation()}
       className="flex flex-col px-0.5 py-0.5"
     >
-      {/* Header compatto: Dashboard + profilo Work/Personal a sinistra, meteo/ora/azioni a destra */}
+      {/* Header compatto: Dashboard + profilo a sinistra; meteo e Spotlight a destra */}
       <div className="mb-2.5 flex items-center justify-between gap-2 border-b wdi-accent-divider pb-2">
         <div className="flex min-w-0 items-center gap-2">
           <span className="text-[13px] font-extrabold tracking-tight text-zinc-950 dark:text-white">
@@ -229,7 +210,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
           </span>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
           {weather && (
             <button
               type="button"
@@ -247,14 +228,16 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
               <span>{formatTemp(weather.tempC, weatherPrefs.unit)}°</span>
             </button>
           )}
+
           <button
             type="button"
             onClick={() => onOpenPlugin("spotlight")}
             title="Apri Ricerca Spotlight"
             aria-label="Apri Ricerca Spotlight"
-            className="flex h-6 w-6 items-center justify-center rounded-full opacity-70 transition wdi-accent-row-hover hover:opacity-100 cursor-pointer"
+            className="flex h-6 w-6 items-center justify-center rounded-full opacity-75 transition wdi-accent-row-hover hover:opacity-100 cursor-pointer"
           >
             <svg
+              aria-hidden="true"
               className="h-3.5 w-3.5"
               fill="none"
               stroke="currentColor"
@@ -265,32 +248,11 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
               <path strokeLinecap="round" d="m20 20-3.5-3.5" />
             </svg>
           </button>
-          <button
-            type="button"
-            onClick={() => onOpenSettings("dashboard")}
-            title="Configura Dashboard"
-            aria-label="Configura Dashboard"
-            className="flex h-6 w-6 items-center justify-center rounded-full opacity-70 transition wdi-accent-row-hover hover:opacity-100 cursor-pointer"
-          >
-            <svg
-              className="h-3.5 w-3.5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-            >
-              <circle cx="12" cy="12" r="3" />
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
-              />
-            </svg>
-          </button>
+
         </div>
       </div>
 
-      {/* BENTO GRID 3×2 borderless (solo linee divisorie hairline) */}
+      {/* RIGA 1 (3 colonne): Riunioni | To-Do | Meteo & Day Progress */}
       <div className="grid grid-cols-3">
         {/* RIGA 1, COL 1: PROSSIME RIUNIONI */}
         <div className="flex min-w-0 flex-col justify-between border-r wdi-accent-divider pr-3 pb-2.5">
@@ -331,7 +293,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
                       style={{
                         backgroundColor: ev.calendarColor || "var(--wdi-accent)",
                       }}
-                      className="w-[2.5px] shrink-0 self-stretch rounded-full"
+                      className="w-0.5 shrink-0 self-stretch rounded-full"
                     />
                     <div className="min-w-0 leading-tight">
                       <div className="truncate text-[10px] font-semibold wdi-group-hover-accent-text">
@@ -343,7 +305,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
                     </div>
                   </div>
                   {ev.meetLink && (
-                    <span className="shrink-0 rounded bg-emerald-500/20 px-1 py-0.2 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                    <span className="shrink-0 rounded bg-emerald-500/20 px-1 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
                       Meet
                     </span>
                   )}
@@ -441,6 +403,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
               className="shrink-0 rounded-full p-1 opacity-55 transition hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10 cursor-pointer"
             >
               <svg
+                aria-hidden="true"
                 className="h-3 w-3"
                 fill="none"
                 stroke="currentColor"
@@ -473,7 +436,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
                 {dayProgress.percent}%
               </span>
             </div>
-            <div className="mt-1 h-[3.5px] w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/14">
+            <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/14">
               <div
                 style={{
                   width: `${dayProgress.percent}%`,
@@ -490,7 +453,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
         </div>
       </div>
 
-      {/* Divisorio orizzontale centrale bento */}
+      {/* RIGA 2 (1/3 Messaggi + 2/3 Launcher a ventaglio + colonna destra 4 toggle) */}
       <div className="grid grid-cols-3 border-t wdi-accent-divider">
         {/* RIGA 2, COL 1: MESSAGGI RECENTI */}
         <div className="flex min-w-0 flex-col justify-between border-r wdi-accent-divider pr-3 pt-2.5">
@@ -554,113 +517,197 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
           )}
         </div>
 
-        {/* RIGA 2, COL 2: LAUNCHER CONTESTUALE + 4 TOGGLE RAPIDI */}
-        <div className="flex min-w-0 flex-col justify-between border-r wdi-accent-divider px-3 pt-2.5">
-          <div>
-            <div className="mb-1.5 flex items-center justify-between gap-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider opacity-55">
-                Launcher
-              </span>
-              <div className="flex items-center gap-0.5 rounded-md bg-black/5 p-0.5 text-[10px] font-bold dark:bg-white/10">
-                <button
-                  type="button"
-                  onClick={() => setLauncherMode("widgets")}
-                  className={`rounded px-1 py-0.2 transition cursor-pointer ${
-                    launcherMode === "widgets" ? "wdi-accent-solid" : "opacity-65 hover:opacity-100"
-                  }`}
+        {/* RIGA 2, COL 2–3: LAUNCHER A VENTAGLIO (icone sovrapposte) + MINI-COLONNA DESTRA 4 TOGGLE (32 px) */}
+        <div className="col-span-2 flex min-w-0 items-stretch gap-2.5 pl-3 pt-2.5">
+          {/* Area Launcher principale */}
+          <div className="flex min-w-0 flex-1 flex-col justify-between">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <svg
+                  aria-hidden="true"
+                  className="h-3.5 w-3.5 shrink-0 opacity-65"
+                  fill="currentColor"
+                  viewBox="0 0 24 24"
                 >
-                  Widget
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLauncherMode("apps")}
-                  className={`rounded px-1 py-0.2 transition cursor-pointer ${
-                    launcherMode === "apps" ? "wdi-accent-solid" : "opacity-65 hover:opacity-100"
-                  }`}
-                >
-                  App
-                </button>
+                  <rect x="3" y="3" width="8" height="8" rx="2" />
+                  <rect x="13" y="3" width="8" height="8" rx="2" />
+                  <rect x="3" y="13" width="8" height="8" rx="2" />
+                  <rect x="13" y="13" width="8" height="8" rx="2" />
+                </svg>
+                <span className="text-[10px] font-bold uppercase tracking-wider opacity-65">
+                  Launcher
+                </span>
+                {customLauncherItems.length > 0 && (
+                  <span className="text-[10px] font-semibold tabular-nums opacity-45">
+                    {customLauncherItems.length}/{MAX_CUSTOM_LAUNCHER_ITEMS}
+                  </span>
+                )}
               </div>
+              <button
+                type="button"
+                onClick={() => onOpenSettings("dashboard")}
+                className="wdi-accent-text text-[10px] font-bold hover:underline cursor-pointer"
+              >
+                Configura ›
+              </button>
             </div>
-            {launcherMode === "widgets" ? (
-              <div className="grid grid-cols-5 gap-1.5">
-                {launcherItems.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onOpenPlugin(item.id)}
-                    title={`Apri ${item.label}`}
-                    className="group flex flex-col items-center gap-0.5 cursor-pointer"
-                  >
-                    <span
-                      className={`flex h-7 w-7 items-center justify-center rounded-[9px] transition group-hover:scale-105 ${item.accentBg}`}
-                    >
-                      <SidebarStaticPluginIcon
-                        id={item.id}
-                        className="h-3.5 w-3.5"
-                      />
-                    </span>
-                    <span className="max-w-full truncate text-[10px] font-semibold opacity-65 group-hover:opacity-100">
-                      {item.label}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ) : customLauncherItems.length === 0 ? (
-              <div className="flex h-10.5 items-center justify-between gap-2 rounded-lg border border-dashed wdi-accent-dashed px-2 text-[10px]">
-                <span className="opacity-65">Nessuna app esterna</span>
+
+            {customLauncherItems.length === 0 ? (
+              <div className="my-auto flex items-center justify-between gap-3 rounded-xl border border-dashed wdi-accent-dashed px-3 py-3 text-[10px]">
+                <div className="min-w-0">
+                  <div className="font-semibold opacity-85">
+                    Nessun collegamento configurato
+                  </div>
+                  <div className="mt-0.5 opacity-60">
+                    Aggiungi fino a {MAX_CUSTOM_LAUNCHER_ITEMS} app, file o cartelle dal tuo PC.
+                  </div>
+                </div>
                 <button
                   type="button"
                   onClick={() => onOpenSettings("dashboard")}
-                  className="shrink-0 font-bold wdi-accent-text hover:underline cursor-pointer"
+                  className="wdi-accent-solid shrink-0 rounded-lg px-2.5 py-1 text-[10px] font-bold shadow-xs cursor-pointer"
                 >
                   Configura →
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-5 gap-1.5">
-                {customLauncherItems.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() =>
-                      item.kind === "url"
-                        ? onOpenUrl(item.path)
-                        : onLaunchCustomTarget?.(item.path)
-                    }
-                    title={`${item.label} · ${item.path}`}
-                    className="group flex flex-col items-center gap-0.5 cursor-pointer"
-                  >
-                    <span
-                      className={`flex h-7 w-7 items-center justify-center rounded-[9px] text-[10px] font-bold uppercase transition group-hover:scale-105 ${
-                        item.kind === "folder"
-                          ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
-                          : item.kind === "url"
-                          ? "wdi-accent-chip"
-                          : "wdi-accent-soft wdi-accent-text"
-                      }`}
-                    >
-                      {item.label.slice(0, 2)}
+              <>
+                <div
+                  onMouseLeave={() => setHoveredLauncherId(null)}
+                  className={`flex flex-1 flex-col items-center justify-center py-1 ${
+                    isTwoRowLauncher ? "gap-0" : ""
+                  }`}
+                >
+                  {launcherRows.map((rowItems, rowIdx) => {
+                    const hoveredRowIdx = rowItems.findIndex(
+                      (item) => item.id === hoveredLauncherId
+                    );
+                    const rowHasHover = hoveredRowIdx !== -1;
+                    const metrics = computeLauncherFanMetrics(
+                      rowItems.length,
+                      isTwoRowLauncher,
+                      316
+                    );
+                    return (
+                      <div
+                        key={rowIdx}
+                        className={`relative flex items-center justify-center ${
+                          rowHasHover ? "z-30" : rowIdx === 0 ? "z-20" : "z-10"
+                        } ${rowIdx > 0 ? "-mt-1" : ""}`}
+                      >
+                        {rowItems.map((item, idx) => {
+                          const isHovered = hoveredLauncherId === item.id;
+                          const tx = getLauncherFanTransform(
+                            idx,
+                            rowItems.length,
+                            rowHasHover ? hoveredRowIdx : null
+                          );
+                          const iconUrl = launcherIcons[item.path];
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onMouseEnter={() => setHoveredLauncherId(item.id)}
+                              onFocus={() => setHoveredLauncherId(item.id)}
+                              onBlur={() =>
+                                setHoveredLauncherId((cur) =>
+                                  cur === item.id ? null : cur
+                                )
+                              }
+                              onClick={() =>
+                                item.kind === "url"
+                                  ? onOpenUrl(item.path)
+                                  : onLaunchCustomTarget?.(item.path)
+                              }
+                              title={`${item.label} · ${item.path}`}
+                              aria-label={`Apri ${item.label}`}
+                              style={{
+                                width: `${metrics.tilePx}px`,
+                                height: `${metrics.tilePx}px`,
+                                marginLeft:
+                                  idx === 0 ? "0px" : `-${metrics.overlapPx}px`,
+                                zIndex: tx.zIndex,
+                                transform: `translate(${tx.translateX}px, ${tx.translateY}px) rotate(${tx.rotateDeg}deg) scale(${tx.scale})`,
+                              }}
+                              className={`relative flex shrink-0 items-center justify-center border transition-[transform,box-shadow,border-color] duration-150 ease-out cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-current/40 ${
+                                isTwoRowLauncher ? "rounded-[11px]" : "rounded-xl"
+                              } ${
+                                isHovered
+                                  ? "border-black/25 bg-white shadow-[0_8px_18px_rgba(0,0,0,0.22)] dark:border-white/30 dark:bg-zinc-800 dark:shadow-[0_10px_22px_rgba(0,0,0,0.65)]"
+                                  : "border-black/12 bg-white/95 shadow-[0_4px_12px_rgba(0,0,0,0.14)] dark:border-white/14 dark:bg-zinc-900 dark:shadow-[0_6px_14px_rgba(0,0,0,0.52)]"
+                              }`}
+                            >
+                              {iconUrl ? (
+                                <img
+                                  src={iconUrl}
+                                  alt=""
+                                  draggable={false}
+                                  style={{
+                                    width: `${metrics.iconPx}px`,
+                                    height: `${metrics.iconPx}px`,
+                                  }}
+                                  className="shrink-0 object-contain"
+                                />
+                              ) : (
+                                <span
+                                  style={{
+                                    width: `${metrics.iconPx}px`,
+                                    height: `${metrics.iconPx}px`,
+                                  }}
+                                  className={`flex shrink-0 items-center justify-center rounded-lg text-[10px] font-bold uppercase ${
+                                    item.kind === "folder"
+                                      ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
+                                      : item.kind === "url"
+                                      ? "wdi-accent-chip"
+                                      : "bg-black/8 text-zinc-700 dark:bg-white/10 dark:text-zinc-200"
+                                  }`}
+                                >
+                                  {item.label.slice(0, 2)}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Etichetta fissa (nessun salto d'altezza in hover) */}
+                <div className="flex h-4 items-center justify-center">
+                  {hoveredLauncherItem ? (
+                    <span className="max-w-full truncate rounded-full bg-black/6 px-2 py-0.5 text-[10px] font-semibold leading-none text-zinc-900 dark:bg-white/10 dark:text-white">
+                      {hoveredLauncherItem.label}
+                      {hoveredLauncherItem.kind === "folder"
+                        ? " · Cartella"
+                        : hoveredLauncherItem.kind === "file"
+                        ? " · File"
+                        : hoveredLauncherItem.kind === "url"
+                        ? " · URL"
+                        : ""}
                     </span>
-                    <span className="max-w-full truncate text-[10px] font-semibold opacity-65 group-hover:opacity-100">
-                      {item.label}
+                  ) : (
+                    <span className="text-[10px] font-medium leading-none opacity-45">
+                      Passa sopra un'icona per il nome
                     </span>
-                  </button>
-                ))}
-              </div>
+                  )}
+                </div>
+              </>
             )}
           </div>
 
-          <div className="mt-2 flex items-center justify-between border-t wdi-accent-divider pt-1.5">
+          {/* Mini-colonna verticale destra: 4 pulsanti circolari impilati (32 px) */}
+          <div className="flex shrink-0 flex-col items-center justify-center gap-1 border-l wdi-accent-divider pl-2.5">
             <button
               type="button"
               onClick={() => onRunSystemAction("settings_focus")}
               title="Apri impostazioni Non disturbare (Windows)"
               aria-label="Apri impostazioni Non disturbare"
-              className="flex h-6.5 w-6.5 items-center justify-center rounded-full bg-black/6 opacity-80 transition hover:bg-black/12 hover:opacity-100 dark:bg-white/8 dark:hover:bg-white/15 cursor-pointer"
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-black/6 opacity-80 transition hover:bg-black/12 hover:opacity-100 dark:bg-white/8 dark:hover:bg-white/15 cursor-pointer"
             >
               <svg
-                className="h-3.5 w-3.5"
+                aria-hidden="true"
+                className="h-4 w-4"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="1.9"
@@ -679,14 +726,15 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
               onClick={onToggleMicMute}
               title={meetings.micMuted ? "Riattiva microfono" : "Silenzia microfono"}
               aria-label={meetings.micMuted ? "Riattiva microfono" : "Silenzia microfono"}
-              className={`flex h-6.5 w-6.5 items-center justify-center rounded-full transition cursor-pointer ${
+              className={`flex h-8 w-8 items-center justify-center rounded-full transition cursor-pointer ${
                 meetings.micMuted
                   ? "bg-rose-500/25 text-rose-600 ring-1 ring-rose-500/40 dark:text-rose-300"
                   : "bg-black/6 opacity-80 hover:bg-black/12 hover:opacity-100 dark:bg-white/8 dark:hover:bg-white/15"
               }`}
             >
               <svg
-                className="h-3.5 w-3.5"
+                aria-hidden="true"
+                className="h-4 w-4"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="1.9"
@@ -704,14 +752,15 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
               onClick={onToggleWifi}
               title={quickActions.wifiEnabled ? "Disattiva Wi-Fi" : "Attiva Wi-Fi"}
               aria-label="Attiva o disattiva Wi-Fi"
-              className={`flex h-6.5 w-6.5 items-center justify-center rounded-full transition disabled:opacity-35 cursor-pointer ${
+              className={`flex h-8 w-8 items-center justify-center rounded-full transition disabled:opacity-35 cursor-pointer ${
                 quickActions.wifiEnabled
                   ? "wdi-accent-solid shadow-xs"
                   : "bg-black/6 opacity-80 hover:bg-black/12 hover:opacity-100 dark:bg-white/8 dark:hover:bg-white/15"
               }`}
             >
               <svg
-                className="h-3.5 w-3.5"
+                aria-hidden="true"
+                className="h-4 w-4"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="1.9"
@@ -734,14 +783,15 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
                   : "Attiva Bluetooth"
               }
               aria-label="Attiva o disattiva Bluetooth"
-              className={`flex h-6.5 w-6.5 items-center justify-center rounded-full transition disabled:opacity-35 cursor-pointer ${
+              className={`flex h-8 w-8 items-center justify-center rounded-full transition disabled:opacity-35 cursor-pointer ${
                 quickActions.bluetoothEnabled
                   ? "wdi-accent-solid shadow-xs"
                   : "bg-black/6 opacity-80 hover:bg-black/12 hover:opacity-100 dark:bg-white/8 dark:hover:bg-white/15"
               }`}
             >
               <svg
-                className="h-3.5 w-3.5"
+                aria-hidden="true"
+                className="h-4 w-4"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="1.9"
@@ -754,108 +804,6 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
                 />
               </svg>
             </button>
-          </div>
-        </div>
-
-        {/* RIGA 2, COL 3: MINI POMODORO */}
-        <div className="flex min-w-0 flex-col justify-between pl-3 pt-2.5">
-          <div className="flex items-center justify-between gap-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider opacity-55">
-              Pomodoro
-            </span>
-            <div className="flex items-center gap-0.5">
-              <button
-                type="button"
-                onClick={() => stepPhase(-1)}
-                title="Fase precedente"
-                className="flex h-4 w-4 items-center justify-center rounded text-[10px] opacity-65 hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/15 cursor-pointer"
-              >
-                ‹
-              </button>
-              <button
-                type="button"
-                onClick={() => stepPhase(1)}
-                title="Fase successiva"
-                className="flex h-4 w-4 items-center justify-center rounded text-[10px] opacity-65 hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/15 cursor-pointer"
-              >
-                ›
-              </button>
-            </div>
-          </div>
-
-          <div className="mt-1">
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-[19px] font-extrabold leading-none tracking-tight tabular-nums text-zinc-950 dark:text-white">
-                {formatPomodoroClock(pomodoro.secondsLeft)}
-              </span>
-              <span className="text-[10px] font-bold uppercase tracking-wider opacity-55">
-                {PHASE_LABELS[pomodoro.phase]}
-              </span>
-            </div>
-            <div className="mt-1 h-[3px] w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/14">
-              <div
-                style={{
-                  width: `${pomodoroPct}%`,
-                  backgroundColor:
-                    pomodoro.phase === "focus" ? "var(--wdi-accent)" : "#10b981",
-                }}
-                className="h-full rounded-full transition-all duration-300"
-              />
-            </div>
-          </div>
-
-          <div className="mt-2 flex items-center justify-between gap-1.5">
-            <span className="text-[10px] font-medium opacity-55">
-              {pomodoro.isRunning
-                ? "In corso"
-                : pomodoro.completedSessions > 0
-                ? `${pomodoro.completedSessions} sess. oggi`
-                : "In pausa"}
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={onPomodoroReset}
-                title="Azzera timer"
-                aria-label="Azzera timer Pomodoro"
-                className="flex h-6 w-6 items-center justify-center rounded-full bg-black/6 opacity-75 transition hover:bg-black/12 hover:opacity-100 dark:bg-white/8 dark:hover:bg-white/15 cursor-pointer"
-              >
-                <svg
-                  className="h-3 w-3"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"
-                  />
-                </svg>
-              </button>
-              <button
-                type="button"
-                onClick={onPomodoroToggleRunning}
-                title={pomodoro.isRunning ? "Metti in pausa" : "Avvia timer"}
-                aria-label={pomodoro.isRunning ? "Metti in pausa Pomodoro" : "Avvia Pomodoro"}
-                className="wdi-accent-solid flex h-6 w-6 items-center justify-center rounded-full shadow-xs transition hover:scale-105 cursor-pointer"
-              >
-                {pomodoro.isRunning ? (
-                  <svg className="h-3 w-3" fill="currentColor" viewBox="0 0 24 24">
-                    <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
-                  </svg>
-                ) : (
-                  <svg
-                    className="h-3 w-3 translate-x-[0.5px]"
-                    fill="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path d="M8 5v14l11-7z" />
-                  </svg>
-                )}
-              </button>
-            </div>
           </div>
         </div>
       </div>

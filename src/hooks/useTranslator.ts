@@ -4,13 +4,38 @@ import type {
   DetectLangResult,
   TranslateResult,
   TranslatorConfigStatus,
+  TranslatorHistoryEntry,
   TranslatorPreferences,
 } from "../types/plugins";
 import {
   TRANSLATOR_MAX_CHARS,
   canSwapLanguages,
+  normalizeHistoryEntries,
+  pushTranslatorHistory,
+  removeTranslatorHistoryItem,
   resolveInitialTargetLang,
 } from "../utils/translatorCore";
+
+const TRANSLATOR_HISTORY_KEY = "wdi_translator_history_v1";
+
+function loadSavedHistory(): TranslatorHistoryEntry[] {
+  try {
+    const raw = localStorage.getItem(TRANSLATOR_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return normalizeHistoryEntries(parsed);
+  } catch {
+    return [];
+  }
+}
+
+function saveHistory(entries: TranslatorHistoryEntry[]): void {
+  try {
+    localStorage.setItem(TRANSLATOR_HISTORY_KEY, JSON.stringify(entries));
+  } catch {
+    // Ignora errori storage o quota piena
+  }
+}
 
 interface OcrExtractResult {
   filePath: string;
@@ -43,13 +68,18 @@ export function useTranslator(
   const [isTranslating, setIsTranslating] = useState<boolean>(false);
   const [isExtractingOcr, setIsExtractingOcr] = useState<boolean>(false);
   const [copiedFeedback, setCopiedFeedback] = useState<boolean>(false);
+  const [history, setHistory] = useState<TranslatorHistoryEntry[]>(loadSavedHistory);
+  const [copiedHistoryId, setCopiedHistoryId] = useState<string | null>(null);
 
   const reqSeqRef = useRef<number>(0);
   const detectSeqRef = useRef<number>(0);
   const copyTimerRef = useRef<number | null>(null);
+  const historyCopyTimerRef = useRef<number | null>(null);
   const autoTranslateTimerRef = useRef<number | null>(null);
   const detectTimerRef = useRef<number | null>(null);
   const initializedLocaleRef = useRef<boolean>(false);
+  const skipAutoKeyRef = useRef<string | null>(null);
+  const skipDetectTextRef = useRef<string | null>(null);
 
   const refreshConfigStatus = useCallback(async () => {
     try {
@@ -81,6 +111,9 @@ export function useTranslator(
   useEffect(() => {
     return () => {
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      if (historyCopyTimerRef.current !== null) {
+        window.clearTimeout(historyCopyTimerRef.current);
+      }
       if (autoTranslateTimerRef.current !== null) {
         window.clearTimeout(autoTranslateTimerRef.current);
       }
@@ -105,6 +138,10 @@ export function useTranslator(
     const trimmed = sourceText.trim();
     if (!trimmed) {
       setDetectedLang(null);
+      return;
+    }
+    if (skipDetectTextRef.current === trimmed) {
+      skipDetectTextRef.current = null;
       return;
     }
     if (prefs.sourceLang !== "auto") {
@@ -161,6 +198,20 @@ export function useTranslator(
         setAutoFlipped(res.autoFlipped);
         setEngineUsed(res.engineUsed);
         setWarning(res.warning);
+        setHistory((prev) => {
+          const next = pushTranslatorHistory(prev, {
+            sourceText: textToTranslate,
+            translatedText: res.translatedText,
+            effectiveSourceLang: res.effectiveSourceLang,
+            effectiveTargetLang: res.effectiveTargetLang,
+            autoFlipped: res.autoFlipped,
+            engineUsed: res.engineUsed,
+          });
+          if (next !== prev) {
+            saveHistory(next);
+          }
+          return next;
+        });
       } catch (err) {
         if (seq !== reqSeqRef.current) return;
         setErrorMsg(String(err));
@@ -189,10 +240,16 @@ export function useTranslator(
     }
     const trimmed = sourceText.trim();
     if (!trimmed) {
+      skipAutoKeyRef.current = null;
       setTranslatedText("");
       setWarning(null);
       setErrorMsg(null);
       setAutoFlipped(false);
+      return;
+    }
+    const curAutoKey = `${trimmed}|${prefs.sourceLang}|${resolvedTargetLang}|${prefs.engine}|${prefs.autoFlip}`;
+    if (skipAutoKeyRef.current === curAutoKey) {
+      skipAutoKeyRef.current = null;
       return;
     }
     autoTranslateTimerRef.current = window.setTimeout(() => {
@@ -203,6 +260,8 @@ export function useTranslator(
 
   const clearAll = useCallback(() => {
     reqSeqRef.current += 1;
+    skipAutoKeyRef.current = null;
+    skipDetectTextRef.current = null;
     setSourceText("");
     setTranslatedText("");
     setDetectedLang(null);
@@ -217,14 +276,19 @@ export function useTranslator(
     const nextSource = effectiveTargetLang;
     const nextTarget =
       prefs.sourceLang === "auto" ? detectedLang ?? "en" : prefs.sourceLang;
-    const nextText = translatedText.trim() ? translatedText : sourceText;
+    const hasOut = Boolean(translatedText.trim());
+    const nextText = hasOut ? translatedText : sourceText;
+    if (hasOut) {
+      skipAutoKeyRef.current = `${nextText.trim()}|${nextSource}|${nextTarget}|${prefs.engine}|${prefs.autoFlip}`;
+      skipDetectTextRef.current = nextText.trim();
+    }
     onUpdatePrefs({ sourceLang: nextSource, targetLang: nextTarget });
     setSourceText(nextText);
     setTranslatedText(translatedText.trim() ? sourceText : "");
     setDetectedLang(nextSource);
     setEffectiveTargetLang(nextTarget);
     setAutoFlipped(false);
-  }, [detectedLang, effectiveTargetLang, onUpdatePrefs, prefs.sourceLang, sourceText, translatedText]);
+  }, [detectedLang, effectiveTargetLang, onUpdatePrefs, prefs.autoFlip, prefs.engine, prefs.sourceLang, sourceText, translatedText]);
 
   const copyTranslation = useCallback(async () => {
     const out = translatedText.trim();
@@ -294,6 +358,76 @@ export function useTranslator(
     return status;
   }, []);
 
+  const restoreHistoryItem = useCallback(
+    (entry: TranslatorHistoryEntry) => {
+      reqSeqRef.current += 1;
+      if (autoTranslateTimerRef.current !== null) {
+        window.clearTimeout(autoTranslateTimerRef.current);
+        autoTranslateTimerRef.current = null;
+      }
+      if (detectTimerRef.current !== null) {
+        window.clearTimeout(detectTimerRef.current);
+        detectTimerRef.current = null;
+      }
+      const cleanSource = entry.sourceText.trim();
+      const nextTargetPref = !entry.autoFlipped
+        ? entry.effectiveTargetLang
+        : resolvedTargetLang;
+
+      skipAutoKeyRef.current = `${cleanSource}|${prefs.sourceLang}|${nextTargetPref}|${prefs.engine}|${prefs.autoFlip}`;
+      skipDetectTextRef.current = cleanSource;
+
+      setIsTranslating(false);
+      setErrorMsg(null);
+      setWarning(null);
+      setSourceText(entry.sourceText);
+      setTranslatedText(entry.translatedText);
+      setDetectedLang(
+        entry.effectiveSourceLang === "auto" ? null : entry.effectiveSourceLang
+      );
+      setEffectiveTargetLang(entry.effectiveTargetLang);
+      setAutoFlipped(entry.autoFlipped);
+      setEngineUsed(entry.engineUsed);
+
+      if (!entry.autoFlipped && entry.effectiveTargetLang !== resolvedTargetLang) {
+        onUpdatePrefs({ targetLang: entry.effectiveTargetLang });
+      }
+    },
+    [onUpdatePrefs, prefs.autoFlip, prefs.engine, prefs.sourceLang, resolvedTargetLang]
+  );
+
+  const copyHistoryItem = useCallback(async (entry: TranslatorHistoryEntry) => {
+    const out = entry.translatedText.trim();
+    if (!out) return;
+    try {
+      await invoke("copy_translation_to_clipboard", { text: out });
+      setCopiedHistoryId(entry.id);
+      if (historyCopyTimerRef.current !== null) {
+        window.clearTimeout(historyCopyTimerRef.current);
+      }
+      historyCopyTimerRef.current = window.setTimeout(() => {
+        setCopiedHistoryId(null);
+        historyCopyTimerRef.current = null;
+      }, 1500);
+    } catch (err) {
+      setErrorMsg(String(err));
+    }
+  }, []);
+
+  const removeHistoryItem = useCallback((id: string) => {
+    setHistory((prev) => {
+      const next = removeTranslatorHistoryItem(prev, id);
+      saveHistory(next);
+      return next;
+    });
+  }, []);
+
+  const clearHistory = useCallback(() => {
+    setHistory([]);
+    saveHistory([]);
+    setCopiedHistoryId(null);
+  }, []);
+
   return {
     configStatus,
     sourceText,
@@ -316,6 +450,12 @@ export function useTranslator(
     triggerVoiceDictation,
     pickImageAndOcr,
     refreshConfigStatus,
+    history,
+    copiedHistoryId,
+    restoreHistoryItem,
+    copyHistoryItem,
+    removeHistoryItem,
+    clearHistory,
     saveDeepLApiKey,
     saveMyMemoryEmail,
   };

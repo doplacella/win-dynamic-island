@@ -18,13 +18,21 @@ export type PluginId =
 
 export type DashboardProfile = "work" | "personal";
 
-export type CustomLauncherKind = "app" | "folder" | "url";
+export type CustomLauncherKind = "app" | "file" | "folder" | "url";
 
 export interface CustomLauncherItem {
   id: string;
   label: string;
   path: string;
   kind: CustomLauncherKind;
+}
+
+export interface SuggestedLauncherApp {
+  id: string;
+  label: string;
+  path: string;
+  kind: "app" | "folder";
+  category: string;
 }
 
 export interface DashboardPreferences {
@@ -913,4 +921,15 @@ export interface TranslateResult {
 export interface DetectLangResult {
   code: string | null;
   confidence: number;
+}
+
+export interface TranslatorHistoryEntry {
+  id: string;
+  sourceText: string;
+  translatedText: string;
+  effectiveSourceLang: string;
+  effectiveTargetLang: string;
+  autoFlipped: boolean;
+  engineUsed: TranslatorEngine;
+  createdAt: number;
 }

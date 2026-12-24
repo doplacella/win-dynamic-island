@@ -24,6 +24,7 @@ interface FocusExpandedCardProps {
   onPomodoroToggleRunning: () => void;
   onPomodoroReset: () => void;
   onPomodoroSwitchPhase: (phase: PomodoroPhase) => void;
+  onPomodoroSetCustomMinutes?: (minutes: number) => void;
 }
 
 export const FocusExpandedCard: React.FC<FocusExpandedCardProps> = ({
@@ -40,6 +41,7 @@ export const FocusExpandedCard: React.FC<FocusExpandedCardProps> = ({
   onPomodoroToggleRunning,
   onPomodoroReset,
   onPomodoroSwitchPhase,
+  onPomodoroSetCustomMinutes,
 }) => {
   const firstActiveTodo =
     notes.items.find((i) => i.isTodo && !i.done)?.text ?? null;
@@ -69,6 +71,7 @@ export const FocusExpandedCard: React.FC<FocusExpandedCardProps> = ({
         onToggleRunning={onPomodoroToggleRunning}
         onReset={onPomodoroReset}
         onSwitchPhase={onPomodoroSwitchPhase}
+        onSetCustomMinutes={onPomodoroSetCustomMinutes}
       />
     </div>
   );

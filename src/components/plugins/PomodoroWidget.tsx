@@ -1,4 +1,9 @@
-import React, { useMemo } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
+import {
+  POMODORO_MAX_MINUTES,
+  POMODORO_MIN_MINUTES,
+  clampPomodoroMinutes,
+} from "../../hooks/usePomodoro";
 import { PomodoroPhase, PomodoroPreferences, PomodoroState } from "../../types/plugins";
 
 function formatClock(totalSec: number): string {
@@ -8,6 +13,7 @@ function formatClock(totalSec: number): string {
   return `${m < 10 ? "0" : ""}${m}:${s < 10 ? "0" : ""}${s}`;
 }
 
+const DIAL_MAX_SECONDS = POMODORO_MAX_MINUTES * 60;
 const PHASE_ORDER: PomodoroPhase[] = ["focus", "shortBreak", "longBreak"];
 
 const PHASE_LABELS: Record<PomodoroPhase, string> = {
@@ -47,6 +53,46 @@ const DIAL_TICKS: DialTick[] = Array.from({ length: 60 }, (_, idx) => {
   };
 });
 
+/**
+ * Converte la posizione del puntatore rispetto al centro del quadrante in minuti [5, 60].
+ * In modalità drag (`isDragging === true`) evita il salto 60 <-> 5 attraversando ore 12.
+ */
+function pointerToDialMinutes(
+  clientX: number,
+  clientY: number,
+  rect: DOMRect,
+  prevMinutes: number,
+  isDragging: boolean,
+  snapFiveMinutes: boolean
+): number {
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const dx = clientX - cx;
+  const dy = clientY - cy;
+
+  // 0 alle ore 12, crescente in senso orario fino a 1
+  const angle = Math.atan2(dy, dx) + Math.PI / 2;
+  const angle01 = ((angle / (Math.PI * 2)) % 1 + 1) % 1;
+  const step = snapFiveMinutes ? 5 : 1;
+  let rawMin = Math.round((angle01 * 60) / step) * step;
+
+  if (isDragging) {
+    if (rawMin === 0) {
+      rawMin = prevMinutes >= 30 ? POMODORO_MAX_MINUTES : POMODORO_MIN_MINUTES;
+    } else if (prevMinutes >= 45 && rawMin <= 15) {
+      rawMin = POMODORO_MAX_MINUTES;
+    } else if (prevMinutes <= 15 && rawMin >= 45) {
+      rawMin = POMODORO_MIN_MINUTES;
+    }
+  } else if (rawMin === 0) {
+    rawMin = prevMinutes >= 30 ? POMODORO_MAX_MINUTES : POMODORO_MIN_MINUTES;
+  } else if (angle01 > 0.96) {
+    rawMin = POMODORO_MAX_MINUTES;
+  }
+
+  return clampPomodoroMinutes(rawMin);
+}
+
 export const PomodoroCompact: React.FC<{ pomodoro: PomodoroState }> = ({
   pomodoro,
 }) => {
@@ -78,6 +124,7 @@ interface PomodoroExpandedCardProps {
   onToggleRunning: () => void;
   onReset: () => void;
   onSwitchPhase: (phase: PomodoroPhase) => void;
+  onSetCustomMinutes?: (minutes: number) => void;
 }
 
 export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
@@ -87,27 +134,169 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
   onToggleRunning,
   onReset,
   onSwitchPhase,
+  onSetCustomMinutes,
 }) => {
   const isFocusPhase = pomodoro.phase === "focus";
   const phaseColor = isFocusPhase ? "var(--wdi-accent)" : "#10b981";
+  const canAdjust = Boolean(onSetCustomMinutes) && !pomodoro.isRunning;
 
-  const progressRatio = useMemo(() => {
-    if (pomodoro.totalSeconds <= 0) return 0;
-    return Math.min(
-      1,
-      Math.max(0, (pomodoro.totalSeconds - pomodoro.secondsLeft) / pomodoro.totalSeconds)
-    );
-  }, [pomodoro.totalSeconds, pomodoro.secondsLeft]);
+  const dialRef = useRef<HTMLDivElement>(null);
+  const dragPointerIdRef = useRef<number | null>(null);
+  const dragMinutesRef = useRef<number>(clampPomodoroMinutes(pomodoro.secondsLeft / 60));
+  const [dragMinutes, setDragMinutes] = useState<number | null>(null);
+  const isDragging = dragMinutes !== null;
 
-  const progressPct = progressRatio * 100;
+  const displayedSeconds = isDragging ? dragMinutes * 60 : pomodoro.secondsLeft;
+  const displayedMinutes = isDragging
+    ? dragMinutes
+    : clampPomodoroMinutes(pomodoro.secondsLeft / 60);
+
+  const dialRatio = useMemo(() => {
+    return Math.min(1, Math.max(0, displayedSeconds / DIAL_MAX_SECONDS));
+  }, [displayedSeconds]);
+
+  const dialPct = dialRatio * 100;
 
   const knobPos = useMemo(() => {
-    const angle = -Math.PI / 2 + progressRatio * Math.PI * 2;
+    const angle = -Math.PI / 2 + dialRatio * Math.PI * 2;
     return {
       x: Number((DIAL_CENTER + DIAL_ARC_R * Math.cos(angle)).toFixed(2)),
       y: Number((DIAL_CENTER + DIAL_ARC_R * Math.sin(angle)).toFixed(2)),
     };
-  }, [progressRatio]);
+  }, [dialRatio]);
+
+  const presetMinutes =
+    pomodoro.phase === "focus"
+      ? prefs.focusMinutes
+      : pomodoro.phase === "shortBreak"
+      ? prefs.shortBreakMinutes
+      : prefs.longBreakMinutes;
+
+  const isCustomDuration = pomodoro.totalSeconds !== presetMinutes * 60;
+
+  const applyMinutes = useCallback(
+    (next: number) => {
+      const clamped = clampPomodoroMinutes(next);
+      dragMinutesRef.current = clamped;
+      setDragMinutes(clamped);
+      onSetCustomMinutes?.(clamped);
+    },
+    [onSetCustomMinutes]
+  );
+
+  const handleDialPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!canAdjust || e.button !== 0) return;
+      const el = dialRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const dist = Math.hypot(e.clientX - cx, e.clientY - cy);
+      const normR = dist / (rect.width / 2);
+
+      // Consente il trascinamento su tutta la corona circolare e sul pomello
+      if (normR < 0.58 || normR > 1.15) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      const startMinutes = clampPomodoroMinutes(pomodoro.secondsLeft / 60);
+      dragPointerIdRef.current = e.pointerId;
+      dragMinutesRef.current = startMinutes;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Fallback silenzioso se la cattura puntatore non è disponibile
+      }
+
+      const next = pointerToDialMinutes(
+        e.clientX,
+        e.clientY,
+        rect,
+        startMinutes,
+        false,
+        e.shiftKey
+      );
+      dragMinutesRef.current = next;
+      setDragMinutes(next);
+      if (next !== startMinutes || pomodoro.secondsLeft !== next * 60) {
+        onSetCustomMinutes?.(next);
+      }
+    },
+    [canAdjust, onSetCustomMinutes, pomodoro.secondsLeft]
+  );
+
+  const handleDialPointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (dragPointerIdRef.current !== e.pointerId) return;
+      const el = dialRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      if (Math.hypot(e.clientX - cx, e.clientY - cy) < rect.width * 0.08) {
+        return;
+      }
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      const prev = dragMinutesRef.current;
+      const next = pointerToDialMinutes(
+        e.clientX,
+        e.clientY,
+        rect,
+        prev,
+        true,
+        e.shiftKey
+      );
+      if (next !== prev) {
+        applyMinutes(next);
+      }
+    },
+    [applyMinutes]
+  );
+
+  const finishDrag = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragPointerIdRef.current !== e.pointerId) return;
+    dragPointerIdRef.current = null;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignora eventuale rilascio ridondante
+    }
+    setDragMinutes(null);
+  }, []);
+
+  const handleDialKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (!canAdjust) return;
+      const step = e.shiftKey ? 5 : 1;
+      let next: number | null = null;
+      if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+        next = clampPomodoroMinutes(displayedMinutes + step);
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+        next = clampPomodoroMinutes(displayedMinutes - step);
+      } else if (e.key === "Home") {
+        next = POMODORO_MIN_MINUTES;
+      } else if (e.key === "End") {
+        next = POMODORO_MAX_MINUTES;
+      }
+      if (next !== null) {
+        e.preventDefault();
+        e.stopPropagation();
+        onSetCustomMinutes?.(next);
+      }
+    },
+    [canAdjust, displayedMinutes, onSetCustomMinutes]
+  );
 
   const nextPhase: PomodoroPhase =
     PHASE_ORDER[(PHASE_ORDER.indexOf(pomodoro.phase) + 1) % PHASE_ORDER.length];
@@ -120,14 +309,39 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
       : prefs.longBreakMinutes;
 
   const phaseTabs: { id: PomodoroPhase; label: string; title: string }[] = [
-    { id: "focus", label: `${prefs.focusMinutes}m`, title: "Focus" },
-    { id: "shortBreak", label: `${prefs.shortBreakMinutes}m`, title: "Pausa breve" },
-    { id: "longBreak", label: `${prefs.longBreakMinutes}m`, title: "Pausa lunga" },
+    {
+      id: "focus",
+      label: `${prefs.focusMinutes}m`,
+      title:
+        pomodoro.phase === "focus" && isCustomDuration
+          ? `Ripristina preset Focus (${prefs.focusMinutes}m)`
+          : "Focus",
+    },
+    {
+      id: "shortBreak",
+      label: `${prefs.shortBreakMinutes}m`,
+      title:
+        pomodoro.phase === "shortBreak" && isCustomDuration
+          ? `Ripristina preset Pausa breve (${prefs.shortBreakMinutes}m)`
+          : "Pausa breve",
+    },
+    {
+      id: "longBreak",
+      label: `${prefs.longBreakMinutes}m`,
+      title:
+        pomodoro.phase === "longBreak" && isCustomDuration
+          ? `Ripristina preset Pausa lunga (${prefs.longBreakMinutes}m)`
+          : "Pausa lunga",
+    },
   ];
 
   const targetTitle = activeTaskTitle?.trim() || "Nessun To-Do attivo";
   const targetSubtitle = activeTaskTitle?.trim()
-    ? "Collegato automaticamente dalle Note"
+    ? isDragging
+      ? `Durata personalizzata · ${dragMinutes}m (Shift: scatti da 5m)`
+      : "Collegato automaticamente dalle Note"
+    : isDragging
+    ? `Durata personalizzata · ${dragMinutes}m (Shift: scatti da 5m)`
     : "Aggiungi un To-Do nella colonna Note";
 
   return (
@@ -167,12 +381,16 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
         </div>
       </div>
 
-      {/* Quadrante circolare centrale con pulsanti laterali Reset / Cambia fase */}
+      {/* Quadrante circolare centrale (scala 60m) con pomello trascinabile */}
       <div className="my-2 flex items-center justify-center gap-4">
         <button
           type="button"
           onClick={onReset}
-          title="Azzera timer"
+          title={
+            isCustomDuration
+              ? `Azzera a ${Math.round(pomodoro.totalSeconds / 60)}m`
+              : "Azzera timer"
+          }
           aria-label="Azzera timer"
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/6 text-zinc-800 transition hover:bg-black/12 active:scale-95 dark:bg-white/10 dark:text-zinc-100 dark:hover:bg-white/16 cursor-pointer"
         >
@@ -191,13 +409,40 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
           </svg>
         </button>
 
-        <div className="relative h-[124px] w-[124px] shrink-0">
+        <div
+          ref={dialRef}
+          role="slider"
+          tabIndex={canAdjust ? 0 : -1}
+          aria-label="Durata timer Pomodoro in minuti"
+          aria-valuemin={POMODORO_MIN_MINUTES}
+          aria-valuemax={POMODORO_MAX_MINUTES}
+          aria-valuenow={displayedMinutes}
+          aria-valuetext={`${displayedMinutes} minuti`}
+          aria-disabled={!canAdjust}
+          title={
+            canAdjust
+              ? "Trascina il pomello sulla ghiera (5–60 min, Shift per scatti da 5m)"
+              : "Metti in pausa per regolare la durata"
+          }
+          onPointerDown={handleDialPointerDown}
+          onPointerMove={handleDialPointerMove}
+          onPointerUp={finishDrag}
+          onPointerCancel={finishDrag}
+          onKeyDown={handleDialKeyDown}
+          className={`relative h-[124px] w-[124px] shrink-0 rounded-full select-none touch-none outline-none focus-visible:ring-2 focus-visible:ring-sky-500/60 ${
+            canAdjust
+              ? isDragging
+                ? "cursor-grabbing"
+                : "cursor-grab"
+              : "cursor-default"
+          }`}
+        >
           <svg
             width="124"
             height="124"
             viewBox={`0 0 ${DIAL_SIZE} ${DIAL_SIZE}`}
             aria-hidden="true"
-            className="block h-[124px] w-[124px]"
+            className="block h-[124px] w-[124px] overflow-visible"
           >
             {/* Fondo circolare del quadrante adattivo al tema chiaro/scuro */}
             <circle
@@ -217,7 +462,7 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
               strokeWidth="7"
             />
 
-            {/* 60 tacche radiali (principali ogni 5) */}
+            {/* 60 tacche radiali (1 tacca = 1 minuto, principali ogni 5) */}
             <g stroke="currentColor" strokeLinecap="round">
               {DIAL_TICKS.map((tick, idx) => (
                 <line
@@ -232,8 +477,8 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
               ))}
             </g>
 
-            {/* Arco di progresso arrotondato a partire dalle ore 12 */}
-            {progressRatio > 0.002 && (
+            {/* Arco durata residua (scala analogica 60m a partire dalle ore 12) */}
+            {dialRatio > 0.002 && (
               <circle
                 cx={DIAL_CENTER}
                 cy={DIAL_CENTER}
@@ -244,25 +489,37 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
                 strokeLinecap="round"
                 pathLength="100"
                 strokeDasharray="100 100"
-                strokeDashoffset={100 - progressPct}
+                strokeDashoffset={100 - dialPct}
                 transform={`rotate(-90 ${DIAL_CENTER} ${DIAL_CENTER})`}
               />
             )}
 
-            {/* Indicatore circolare ad alto contrasto sulla punta dell'arco */}
+            {/* Alone discreto sul pomello durante il trascinamento */}
+            {isDragging && (
+              <circle
+                cx={knobPos.x}
+                cy={knobPos.y}
+                r="9"
+                fill={phaseColor}
+                fillOpacity="0.22"
+              />
+            )}
+
+            {/* Pomello circolare trascinabile saldato alla punta dell'arco */}
             <circle
               cx={knobPos.x}
               cy={knobPos.y}
-              r="5.5"
+              r={isDragging ? 6.2 : 5.5}
               fill="#ffffff"
               stroke={phaseColor}
-              strokeWidth="2.4"
+              strokeWidth={isDragging ? 2.8 : 2.4}
             />
           </svg>
 
           {/* Tempo residuo + comando Play/Pausa centrati nel quadrante */}
           <button
             type="button"
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={onToggleRunning}
             title={
               pomodoro.isRunning
@@ -272,10 +529,10 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
             aria-label={
               pomodoro.isRunning ? "Metti in pausa timer" : "Avvia timer"
             }
-            className="absolute inset-0 m-auto flex h-[72px] w-[82px] flex-col items-center justify-center gap-1 rounded-full transition hover:opacity-80 active:scale-95 cursor-pointer"
+            className="absolute inset-0 z-10 m-auto flex h-[68px] w-[68px] flex-col items-center justify-center gap-1 rounded-full transition hover:opacity-80 active:scale-95 cursor-pointer"
           >
             <span className="text-[18px] font-bold leading-none tracking-tight tabular-nums">
-              {formatClock(pomodoro.secondsLeft)}
+              {formatClock(displayedSeconds)}
             </span>
             {pomodoro.isRunning ? (
               <svg

@@ -5,7 +5,11 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const {
   computeDayProgress,
+  computeLauncherFanMetrics,
+  getLauncherFanTransform,
+  LAUNCHER_SINGLE_ROW_MAX,
   MAX_CUSTOM_LAUNCHER_ITEMS,
+  splitLauncherRows,
   formatPomodoroClock,
   getLauncherShortcuts,
   inferLauncherLabelFromPath,
@@ -128,7 +132,7 @@ test("inferLauncherLabelFromPath extracts clean labels from URLs and Windows pat
   assert.equal(inferLauncherLabelFromPath("   "), "App");
 });
 
-test("sanitizeCustomLauncherItems filters unsafe schemes, deduplicates, and caps at 5", () => {
+test("sanitizeCustomLauncherItems filters unsafe schemes, keeps file kind, deduplicates, and caps at 16", () => {
   const cleaned = sanitizeCustomLauncherItems([
     { id: "a", label: "GitHub", path: "https://github.com", kind: "url" },
     { id: "dup", label: "Dup", path: "HTTPS://GITHUB.COM", kind: "url" },
@@ -136,14 +140,61 @@ test("sanitizeCustomLauncherItems filters unsafe schemes, deduplicates, and caps
     { id: "bad2", label: "File", path: "file:///C:/Windows/win.ini", kind: "url" },
     { id: "b", label: "", path: "C:\\Tools\\App1.exe", kind: "app" },
     { id: "c", label: "Docs", path: "C:\\Docs", kind: "folder" },
-    { id: "d", label: "App2", path: "C:\\Tools\\App2.exe", kind: "app" },
-    { id: "e", label: "App3", path: "C:\\Tools\\App3.exe", kind: "app" },
-    { id: "f", label: "Overflow", path: "C:\\Tools\\App4.exe", kind: "app" },
+    { id: "f1", label: "Report.pdf", path: "C:\\Docs\\Report.pdf", kind: "file" },
+    ...Array.from({ length: 12 }, (_, idx) => ({
+      id: `extra-${idx}`,
+      label: idx === 11 ? "Overflow" : `App${idx + 2}`,
+      path: `C:\\Tools\\App${idx + 2}.exe`,
+      kind: "app",
+    })),
   ]);
-  assert.equal(MAX_CUSTOM_LAUNCHER_ITEMS, 5);
-  assert.equal(cleaned.length, 5);
+  assert.equal(MAX_CUSTOM_LAUNCHER_ITEMS, 16);
+  assert.equal(cleaned.length, 16);
   assert.equal(cleaned[0].kind, "url");
   assert.equal(cleaned[1].label, "App1");
   assert.equal(cleaned[2].kind, "folder");
+  assert.equal(cleaned[3].kind, "file");
+  assert.equal(cleaned[3].label, "Report.pdf");
   assert.ok(!cleaned.some((item) => item.label === "Overflow"));
+});
+
+test("splitLauncherRows and computeLauncherFanMetrics keep rows balanced inside width", () => {
+  assert.equal(LAUNCHER_SINGLE_ROW_MAX, 8);
+  assert.deepEqual(splitLauncherRows([]), []);
+  assert.deepEqual(splitLauncherRows([1, 2, 3, 4, 5, 6]), [[1, 2, 3, 4, 5, 6]]);
+  assert.deepEqual(splitLauncherRows([1, 2, 3, 4, 5, 6, 7, 8, 9]), [
+    [1, 2, 3, 4, 5],
+    [6, 7, 8, 9],
+  ]);
+  assert.deepEqual(
+    splitLauncherRows(Array.from({ length: 16 }, (_, i) => i)).map((r) => r.length),
+    [8, 8]
+  );
+
+  const single = computeLauncherFanMetrics(1, false, 316);
+  assert.equal(single.overlapPx, 0);
+  const six = computeLauncherFanMetrics(6, false, 316);
+  assert.equal(six.tilePx, 46);
+  assert.equal(six.iconPx, 30);
+  assert.ok(six.tilePx + 5 * (six.tilePx - six.overlapPx) <= 316);
+  const eightTwoRow = computeLauncherFanMetrics(8, true, 316);
+  assert.equal(eightTwoRow.tilePx, 42);
+  assert.ok(eightTwoRow.tilePx + 7 * (eightTwoRow.tilePx - eightTwoRow.overlapPx) <= 316);
+});
+
+test("getLauncherFanTransform elevates center card when idle and parts neighbors on hover", () => {
+  const idle = [0, 1, 2, 3, 4, 5].map((i) => getLauncherFanTransform(i, 6, null));
+  assert.equal(idle[3].zIndex, 20);
+  assert.equal(idle[3].rotateDeg, 0);
+  assert.ok(idle[0].zIndex < idle[3].zIndex);
+  assert.ok(idle[0].rotateDeg < 0);
+  assert.ok(idle[5].rotateDeg > 0);
+
+  const hovered = [0, 1, 2, 3, 4, 5].map((i) => getLauncherFanTransform(i, 6, 1));
+  assert.equal(hovered[1].zIndex, 50);
+  assert.equal(hovered[1].rotateDeg, 0);
+  assert.equal(hovered[1].scale, 1.14);
+  assert.ok(hovered[0].translateX < 0);
+  assert.ok(hovered[2].translateX > 0);
+  assert.equal(getLauncherFanTransform(0, 1, null).rotateDeg, 0);
 });

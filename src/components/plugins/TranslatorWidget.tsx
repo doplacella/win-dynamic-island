@@ -1,13 +1,16 @@
-import React, { useRef } from "react";
+import React, { useRef, useState } from "react";
 import type {
   TranslateResult,
   TranslatorConfigStatus,
+  TranslatorHistoryEntry,
   TranslatorPreferences,
 } from "../../types/plugins";
 import {
   TRANSLATOR_LANGUAGES,
   TRANSLATOR_MAX_CHARS,
   canSwapLanguages,
+  formatHistoryPairBadge,
+  formatHistoryTimestamp,
   formatSourcePillLabel,
   getTranslatorLangOption,
 } from "../../utils/translatorCore";
@@ -37,6 +40,12 @@ interface TranslatorExpandedCardProps {
   onVoiceDictation: (el: HTMLTextAreaElement | null) => void;
   onOcrImage: () => void;
   onOpenSettings: () => void;
+  history: TranslatorHistoryEntry[];
+  copiedHistoryId: string | null;
+  onRestoreHistoryItem: (entry: TranslatorHistoryEntry) => void;
+  onCopyHistoryItem: (entry: TranslatorHistoryEntry) => void;
+  onRemoveHistoryItem: (id: string) => void;
+  onClearHistory: () => void;
 }
 
 export const TranslatorExpandedCard: React.FC<TranslatorExpandedCardProps> = ({
@@ -64,8 +73,15 @@ export const TranslatorExpandedCard: React.FC<TranslatorExpandedCardProps> = ({
   onVoiceDictation,
   onOcrImage,
   onOpenSettings,
+  history,
+  copiedHistoryId,
+  onRestoreHistoryItem,
+  onCopyHistoryItem,
+  onRemoveHistoryItem,
+  onClearHistory,
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [historyOpen, setHistoryOpen] = useState<boolean>(false);
   const canSwap = canSwapLanguages(prefs.sourceLang, detectedLang);
   const sourcePillText = formatSourcePillLabel(prefs.sourceLang, detectedLang);
   const targetBadge = getTranslatorLangOption(effectiveTargetLang).label;
@@ -137,6 +153,37 @@ export const TranslatorExpandedCard: React.FC<TranslatorExpandedCardProps> = ({
         </div>
 
         <div className="flex min-w-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setHistoryOpen((v) => !v)}
+            aria-expanded={historyOpen}
+            aria-controls="wdi-translator-history"
+            title="Cronologia ultime traduzioni"
+            aria-label="Cronologia ultime traduzioni"
+            className={`flex h-6 items-center gap-1 rounded-full px-2 text-[10px] font-bold transition cursor-pointer ${
+              historyOpen
+                ? "wdi-accent-chip"
+                : "bg-black/6 text-zinc-800 hover:bg-black/12 dark:bg-white/10 dark:text-zinc-100 dark:hover:bg-white/16"
+            }`}
+          >
+            <svg
+              aria-hidden="true"
+              className="h-3 w-3 shrink-0"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              viewBox="0 0 24 24"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v5l3 2" />
+            </svg>
+            {history.length > 0 && (
+              <span className="tabular-nums">{history.length}</span>
+            )}
+          </button>
+
           <button
             type="button"
             onClick={onCopy}
@@ -379,6 +426,154 @@ export const TranslatorExpandedCard: React.FC<TranslatorExpandedCardProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Cronologia rapida richiudibile delle ultime traduzioni */}
+      {historyOpen && (
+        <div
+          id="wdi-translator-history"
+          className="border-t border-black/8 pt-2 dark:border-white/10"
+        >
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider opacity-60">
+              Ultime traduzioni{history.length > 0 ? ` (${history.length})` : ""}
+            </span>
+            {history.length > 0 && (
+              <button
+                type="button"
+                onClick={onClearHistory}
+                className="rounded-lg bg-black/5 px-2 py-0.5 text-[10px] font-semibold opacity-75 transition hover:bg-black/10 hover:opacity-100 dark:bg-white/8 dark:hover:bg-white/14 cursor-pointer"
+              >
+                Svuota
+              </button>
+            )}
+          </div>
+
+          {history.length === 0 ? (
+            <div className="rounded-xl bg-black/3 px-3 py-2 text-[11px] opacity-65 dark:bg-white/4">
+              Nessuna traduzione salvata finora. Le traduzioni riuscite compaiono qui automaticamente.
+            </div>
+          ) : (
+            <div className="max-h-36 space-y-1 overflow-y-auto pr-0.5">
+              {history.map((entry) => {
+                const isCopied = copiedHistoryId === entry.id;
+                const pairLabel = formatHistoryPairBadge(
+                  entry.effectiveSourceLang,
+                  entry.effectiveTargetLang
+                );
+                const timeLabel = formatHistoryTimestamp(entry.createdAt);
+                return (
+                  <div
+                    key={entry.id}
+                    onClick={() => {
+                      onRestoreHistoryItem(entry);
+                      setHistoryOpen(false);
+                      textareaRef.current?.focus();
+                    }}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onRestoreHistoryItem(entry);
+                        setHistoryOpen(false);
+                        textareaRef.current?.focus();
+                      }
+                    }}
+                    title="Clicca per ripristinare questa traduzione"
+                    className="group flex items-center gap-2 rounded-xl bg-black/3 px-2.5 py-1.5 transition hover:bg-black/7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/30 dark:bg-white/4 dark:hover:bg-white/9 cursor-pointer"
+                  >
+                    <span className="wdi-accent-chip shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums">
+                      {pairLabel}
+                    </span>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[11px] font-semibold leading-tight text-zinc-950 dark:text-white">
+                        {entry.sourceText}
+                      </div>
+                      <div className="truncate text-[10px] leading-tight opacity-70">
+                        {entry.translatedText}
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1">
+                      {timeLabel && (
+                        <span className="mr-0.5 text-[10px] tabular-nums opacity-55">
+                          {timeLabel}
+                        </span>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onCopyHistoryItem(entry);
+                        }}
+                        title="Copia traduzione"
+                        aria-label="Copia traduzione dalla cronologia"
+                        className={`flex h-5 w-5 items-center justify-center rounded-md transition cursor-pointer ${
+                          isCopied
+                            ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                            : "bg-black/6 text-zinc-800 hover:bg-black/14 dark:bg-white/10 dark:text-zinc-100 dark:hover:bg-white/18"
+                        }`}
+                      >
+                        {isCopied ? (
+                          <svg
+                            aria-hidden="true"
+                            className="h-3 w-3"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.4"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            viewBox="0 0 24 24"
+                          >
+                            <path d="m5 12 4 4 10-10" />
+                          </svg>
+                        ) : (
+                          <svg
+                            aria-hidden="true"
+                            className="h-3 w-3"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            viewBox="0 0 24 24"
+                          >
+                            <rect x="9" y="9" width="12" height="12" rx="2" />
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                          </svg>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onRemoveHistoryItem(entry.id);
+                        }}
+                        title="Rimuovi dalla cronologia"
+                        aria-label="Rimuovi voce dalla cronologia"
+                        className="flex h-5 w-5 items-center justify-center rounded-md bg-black/6 text-zinc-700 transition hover:bg-rose-500/20 hover:text-rose-600 dark:bg-white/10 dark:text-zinc-200 dark:hover:bg-rose-500/25 dark:hover:text-rose-300 cursor-pointer"
+                      >
+                        <svg
+                          aria-hidden="true"
+                          className="h-3 w-3"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                          viewBox="0 0 24 24"
+                        >
+                          <path d="M18 6 6 18M6 6l12 12" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

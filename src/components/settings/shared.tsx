@@ -214,8 +214,14 @@ export const SidebarStaticPluginIcon: React.FC<{
     case "translator":
       return (
         <svg className={cls} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
-          <rect x="3.5" y="3.5" width="17" height="17" rx="3" fill="currentColor" fillOpacity="0.12" />
-          <path d="M8.5 16 12 7.5 15.5 16M9.6 13.5h4.8" />
+          <path
+            fill="currentColor"
+            fillOpacity="0.12"
+            d="M4 19.25V4.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2V17H6.25A2.25 2.25 0 0 0 4 19.25Z"
+          />
+          <path d="M4 19.25A2.25 2.25 0 0 0 6.25 21.5H20Q18.4 19.25 20 17" />
+          <path d="M8 2.5V17" />
+          <path d="M11.1 13.6 14 5.9l2.9 7.7M12 11.4h4" />
         </svg>
       );
     case "spotlight":

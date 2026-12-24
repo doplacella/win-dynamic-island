@@ -9,7 +9,22 @@ import type {
   WhatsAppMessageItem,
 } from "../types/plugins";
 
-export const MAX_CUSTOM_LAUNCHER_ITEMS = 5;
+export const MAX_CUSTOM_LAUNCHER_ITEMS = 16;
+export const LAUNCHER_SINGLE_ROW_MAX = 8;
+
+export interface LauncherFanMetrics {
+  tilePx: number;
+  iconPx: number;
+  overlapPx: number;
+}
+
+export interface LauncherFanTransform {
+  zIndex: number;
+  rotateDeg: number;
+  translateX: number;
+  translateY: number;
+  scale: number;
+}
 
 export interface DayProgressResult {
   percent: number;
@@ -152,7 +167,7 @@ export function sanitizeCustomLauncherItems(
 
     const kind: CustomLauncherKind = /^https?:\/\//i.test(rawPath)
       ? "url"
-      : entry.kind === "folder" || entry.kind === "app"
+      : entry.kind === "folder" || entry.kind === "file" || entry.kind === "app"
       ? entry.kind
       : "app";
 
@@ -352,4 +367,101 @@ export function getLauncherShortcuts(profile: DashboardProfile): LauncherShortcu
     { id: "filetools", label: "File", accentBg: "bg-indigo-500/20 text-indigo-600 dark:text-indigo-300" },
     { id: "sysmon", label: "Sistema", accentBg: "bg-cyan-500/20 text-cyan-600 dark:text-cyan-300" },
   ];
+}
+
+/**
+ * Distribuisce gli elementi del Launcher su 1 riga sovrapposta (fino a 8)
+ * oppure su 2 righe bilanciate (da 9 a 16).
+ */
+export function splitLauncherRows<T>(items: T[]): T[][] {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  if (items.length <= LAUNCHER_SINGLE_ROW_MAX) {
+    return [items];
+  }
+  const topCount = Math.ceil(items.length / 2);
+  return [items.slice(0, topCount), items.slice(topCount)];
+}
+
+/**
+ * Calcola dimensioni delle card e sovrapposizione orizzontale per il Launcher a ventaglio.
+ */
+export function computeLauncherFanMetrics(
+  rowCount: number,
+  isTwoRowMode: boolean,
+  containerWidthPx: number = 316
+): LauncherFanMetrics {
+  const tilePx = isTwoRowMode ? 42 : 46;
+  const iconPx = isTwoRowMode ? 28 : 30;
+  if (rowCount <= 1) {
+    return { tilePx, iconPx, overlapPx: 0 };
+  }
+  const baseOverlap = isTwoRowMode ? 10 : 12;
+  const maxOverlap = isTwoRowMode ? 18 : 22;
+  const safeWidth = Math.max(tilePx + 8, containerWidthPx);
+  const neededOverlap = (rowCount * tilePx - safeWidth) / (rowCount - 1);
+  const overlapPx = Math.round(
+    clamp(Math.max(baseOverlap, neededOverlap), baseOverlap, maxOverlap)
+  );
+  return { tilePx, iconPx, overlapPx };
+}
+
+/**
+ * Calcola profondità (z-index), leggera inclinazione e scala di ogni card nel ventaglio Launcher.
+ */
+export function getLauncherFanTransform(
+  index: number,
+  total: number,
+  hoveredIndex: number | null
+): LauncherFanTransform {
+  if (total <= 1) {
+    return {
+      zIndex: hoveredIndex === index ? 50 : 20,
+      rotateDeg: 0,
+      translateX: 0,
+      translateY: hoveredIndex === index ? -4 : 0,
+      scale: hoveredIndex === index ? 1.14 : 1.04,
+    };
+  }
+
+  const centerIdx = Math.floor(total / 2);
+  const centerSpan = Math.max(1, Math.max(centerIdx, total - 1 - centerIdx));
+  const offsetFromCenter = index - centerIdx;
+  const distFromCenter = Math.abs(offsetFromCenter);
+  const baseRotate =
+    Math.round(((offsetFromCenter / centerSpan) * 3.5) * 10) / 10;
+  const baseTranslateY =
+    Math.round(Math.min(4, distFromCenter * 1.1) * 10) / 10;
+
+  if (hoveredIndex === null) {
+    return {
+      zIndex: 20 - Math.min(18, distFromCenter * 2),
+      rotateDeg: baseRotate,
+      translateX: 0,
+      translateY: baseTranslateY,
+      scale: Math.round(Math.max(0.92, 1.05 - distFromCenter * 0.03) * 100) / 100,
+    };
+  }
+
+  if (index === hoveredIndex) {
+    return {
+      zIndex: 50,
+      rotateDeg: 0,
+      translateX: 0,
+      translateY: -4,
+      scale: 1.14,
+    };
+  }
+
+  const offsetFromHover = index - hoveredIndex;
+  const dir = offsetFromHover < 0 ? -1 : 1;
+  const distFromHover = Math.abs(offsetFromHover);
+  const pushPx = distFromHover === 1 ? 6 : 3;
+
+  return {
+    zIndex: 20 - Math.min(18, distFromHover * 2),
+    rotateDeg: baseRotate,
+    translateX: dir * pushPx,
+    translateY: baseTranslateY,
+    scale: Math.round(Math.max(0.9, 0.99 - distFromHover * 0.02) * 100) / 100,
+  };
 }
