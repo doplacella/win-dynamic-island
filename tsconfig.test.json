@@ -22,6 +22,7 @@
     "src/utils/qrCodeCore.ts",
     "src/utils/translatorCore.ts",
     "src/utils/pomodoroCore.ts",
+    "src/utils/mediaAccentCore.ts",
     "src/components/plugins/media/mediaUtils.ts"
   ]
 }

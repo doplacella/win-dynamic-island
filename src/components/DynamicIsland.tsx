@@ -99,6 +99,7 @@ import {
 } from "../utils/notchGeometry";
 import {
   getAccentMeta,
+  hexToRgba,
   isNativeAcrylicOpacityActive,
   opacityToTransparencyPercent,
   resolveBarShadowFilter,
@@ -1990,17 +1991,24 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const notchStrokePath = notchGeom.strokePath;
   const innerNotchRimPath = notchGeom.innerRimPath;
 
+  const accentMeta = getAccentMeta(appearancePrefs.accentColor);
   const surfaceVisuals = resolveSurfaceVisuals(
     appearancePrefs.surfaceTheme,
     effectiveTheme,
     appearancePrefs.barOpacity
   );
-  const notchShadowFilter = resolveBarShadowFilter(
+  const baseNotchShadowFilter = resolveBarShadowFilter(
     appearancePrefs.barShadowIntensity,
     appearancePrefs.barShadowBlur,
     surfaceVisuals.fillOpacity,
     "main"
   );
+  const notchShadowFilter = isDragOverBar
+    ? `${baseNotchShadowFilter ? `${baseNotchShadowFilter} ` : ""}drop-shadow(0 6px 18px ${hexToRgba(
+        accentMeta.hex,
+        0.52
+      )})`
+    : baseNotchShadowFilter;
   const barTransparencyPct = opacityToTransparencyPercent(
     appearancePrefs.barOpacity
   );
@@ -2036,7 +2044,6 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       }) as React.CSSProperties,
     [iconVisibility, surfaceVisuals.isDarkSurface]
   );
-  const accentMeta = getAccentMeta(appearancePrefs.accentColor);
   const notchScrollVars = resolveScrollbarVars(
     appearancePrefs.surfaceTheme,
     effectiveTheme,
@@ -2547,7 +2554,49 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           )}
         </div>
 
+        {isDragOverBar && !isCollapsingToUltra && !isEnteringFromUltra && (
+          <motion.div
+            role="status"
+            aria-live="polite"
+            initial={
+              appearancePrefs.animationsEnabled
+                ? { opacity: 0, y: -6, scale: 0.94 }
+                : false
+            }
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={
+              appearancePrefs.animationsEnabled
+                ? { duration: 0.16, ease: [0.22, 1, 0.36, 1] }
+                : { duration: 0 }
+            }
+            style={{
+              top: "calc(100% + 8px)",
+              borderColor: hexToRgba(accentMeta.hex, 0.85),
+            }}
+            className="pointer-events-none absolute left-1/2 z-40 flex w-max max-w-68 -translate-x-1/2 items-center gap-1.5 rounded-full border border-dashed bg-white/95 px-3 py-1 text-[10px] font-bold text-zinc-900 shadow-lg dark:bg-zinc-900/95 dark:text-zinc-100"
+          >
+            <svg
+              aria-hidden="true"
+              className="wdi-accent-icon h-3.5 w-3.5 shrink-0 animate-bounce"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              viewBox="0 0 24 24"
+            >
+              <path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+            </svg>
+            <span className="truncate">
+              {activePlugin === "filetools"
+                ? "Rilascia in Strumenti File"
+                : "Rilascia nell'Area di Appoggio"}
+            </span>
+          </motion.div>
+        )}
+
         {systemHud &&
+          !isDragOverBar &&
           activePlugin !== "volume" &&
           !isCollapsingToUltra &&
           !isEnteringFromUltra && (

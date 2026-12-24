@@ -51,7 +51,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
 ```
 
-Il workflow `.github/workflows/build-windows.yml` esegue `typecheck`, test unitari frontend (`tests/`, 86 test) e Rust (`#[cfg(test)]`, 89 test), controllo di formattazione `cargo fmt --check` (advisory), analisi `clippy --all-targets -- -D warnings` (bloccante) e build release Windows su push e pull request verso `main`.
+Il workflow `.github/workflows/build-windows.yml` esegue `typecheck`, test unitari frontend (`tests/`, 94 test) e Rust (`#[cfg(test)]`, 89 test), controllo di formattazione `cargo fmt --check` (advisory), analisi `clippy --all-targets -- -D warnings` (bloccante) e build release Windows su push e pull request verso `main`.
 
 ### Lockfile e build riproducibili (`npm ci` + `cargo --locked`)
 Quando `package-lock.json` e `src-tauri/Cargo.lock` sono committati nel repository, il workflow abilita automaticamente `npm ci`, `cargo fetch --locked`, `cargo test --locked` e `cargo clippy --locked`. Se mancano, emette un avviso, esegue il fallback e carica l'artifact **`win-dynamic-island-lockfiles`** con i file generati su `windows-latest`.
@@ -76,6 +76,7 @@ git commit -m "chore(ci): commit lockfiles for reproducible builds"
 - **`src-tauri/src/plugins/lan_share.rs`:** server HTTP LAN temporaneo su porta effimera per trasferimento file Telefono ↔ PC via QR con token random nel percorso, auto-scadenza, limite 250 MB e sanitizzazione nomi Windows.
 - **`src/utils/clipboardCore.ts`:** logica pura di rilevamento/mascheramento elementi sensibili negli Appunti (OTP, chiavi API, token JWT/Bearer, password, carte Luhn) e filtri rapidi (`tests/clipboard.test.mjs`).
 - **`src/components/ui/PanelErrorBoundary.tsx`:** isolamento errori React per pannello e finestra Impostazioni.
+- **`src/utils/mediaAccentCore.ts`:** estrazione del colore dominante della copertina e adattamento di contrasto chiaro/scuro per *Media Player* e mini-waveform *Ultra-compatta* (`tests/mediaAccent.test.mjs`).
 - **`src/utils/pomodoroCore.ts`:** logica pura del *Target Focus* e del promemoria *Eye Break* `20-20-20` del Timer Pomodoro (`tests/pomodoroCore.test.mjs`).
 - **`src/utils/dashboardCore.ts`:** logica pura della Dashboard bento (`computeDayProgress`, `normalizeDashboardPrefs`, selezione riunioni/To-Do/messaggi, timer Pomodoro e scorciatoie Launcher per profilo).
 - **`src/utils/preferencesCore.ts` + `src/utils/preferences.ts`:** costanti predefinite, chiavi di storage, migrazione ID legacy e merge sicuro JSON separati da `localStorage` ed eventi Tauri.

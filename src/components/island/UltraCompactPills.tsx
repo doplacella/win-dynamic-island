@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useCallback, useState } from "react";
 import type {
   AppearancePreferences,
   PomodoroState,
@@ -11,7 +11,16 @@ import { useMeetings } from "../../hooks/useMeetings";
 import { useWhatsApp } from "../../hooks/useWhatsApp";
 import { useGoogleWorkspace } from "../../hooks/useGoogleWorkspace";
 import { useBattery } from "../../hooks/useBattery";
+import { useCoverAccent, useIsDarkSurface } from "../../hooks/useCoverAccent";
 import type { UltraSlotRefFn } from "./constants";
+
+const COMPACT_WAVEFORM_BARS: { hClass: string; delay: number }[] = [
+  { hClass: "h-1.5", delay: 0 },
+  { hClass: "h-2", delay: 0.14 },
+  { hClass: "h-2.5", delay: 0.28 },
+  { hClass: "h-2", delay: 0.42 },
+  { hClass: "h-1.5", delay: 0.2 },
+];
 
 // Sotto-pillole modulari in modalità Ultra-compatta: ogni hook si attiva SOLO se la relativa pillola è abilitata
 export const UltraPrivacyPill: React.FC<{
@@ -71,11 +80,30 @@ export const UltraMediaPill: React.FC<{
     positionTickMs: 0,
     skipApps: true,
   });
+  const [btnNode, setBtnNode] = useState<HTMLButtonElement | null>(null);
+  const isDarkSurface = useIsDarkSurface(btnNode);
+  const coverAccentPair = useCoverAccent(
+    radioPlaying ? null : media?.thumbnail
+  );
+  const smtcBarColor = coverAccentPair
+    ? isDarkSurface
+      ? coverAccentPair.dark
+      : coverAccentPair.light
+    : "#10b981";
+  const setCombinedRef = useCallback(
+    (el: HTMLButtonElement | null) => {
+      setBtnNode(el);
+      if (typeof slotRef === "function") {
+        slotRef(el);
+      }
+    },
+    [slotRef]
+  );
 
   if (radioPlaying && radioName) {
     return (
       <button
-        ref={slotRef}
+        ref={setCombinedRef}
         style={slotStyle}
         type="button"
         onClick={(e) => {
@@ -83,7 +111,7 @@ export const UltraMediaPill: React.FC<{
           onWakeToMedia();
         }}
         title={`${radioName} · In diretta · Clicca per aprire Media Player`}
-        className="mx-[3px] flex h-4.5 max-w-35 shrink-0 items-center gap-1 rounded-full bg-rose-500/15 px-1.5 text-[10px] text-rose-700 transition hover:bg-rose-500/25 dark:text-rose-300 cursor-pointer"
+        className="mx-[3px] flex h-4.5 max-w-36 shrink-0 items-center gap-1 rounded-full bg-rose-500/15 px-1.5 text-[10px] text-rose-700 transition hover:bg-rose-500/25 dark:text-rose-300 cursor-pointer"
       >
         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
         <span className="min-w-0 truncate font-semibold leading-none">
@@ -91,16 +119,16 @@ export const UltraMediaPill: React.FC<{
         </span>
         <span
           aria-hidden="true"
-          className="flex h-2 shrink-0 items-end gap-[1.5px]"
+          className="flex h-2.5 shrink-0 items-end gap-[1.5px]"
         >
-          {[0, 0.22, 0.44].map((delay, idx) => (
+          {COMPACT_WAVEFORM_BARS.map((bar, idx) => (
             <span
               key={idx}
               style={{
-                animationDelay: `${delay}s`,
+                animationDelay: `${bar.delay}s`,
                 backgroundColor: "#f43f5e",
               }}
-              className="wdi-eq-active h-2 w-[1.5px] rounded-full"
+              className={`wdi-eq-active ${bar.hClass} w-[1.5px] rounded-full`}
             />
           ))}
         </span>
@@ -119,7 +147,7 @@ export const UltraMediaPill: React.FC<{
 
   return (
     <button
-      ref={slotRef}
+      ref={setCombinedRef}
       style={slotStyle}
       type="button"
       onClick={(e) => {
@@ -127,7 +155,7 @@ export const UltraMediaPill: React.FC<{
         onWakeToMedia();
       }}
       title={`${media.title}${media.artist ? ` · ${media.artist}` : ""} · Clicca per aprire Media Player`}
-      className="mx-[3px] flex h-4.5 max-w-32.5 shrink-0 items-center gap-1 rounded-full bg-black/6 px-1.5 text-[10px] transition hover:bg-black/12 dark:bg-white/9 dark:hover:bg-white/15 cursor-pointer"
+      className="mx-[3px] flex h-4.5 max-w-34 shrink-0 items-center gap-1 rounded-full bg-black/6 px-1.5 text-[10px] transition hover:bg-black/12 dark:bg-white/9 dark:hover:bg-white/15 cursor-pointer"
     >
       {media.thumbnail ? (
         <img
@@ -136,23 +164,26 @@ export const UltraMediaPill: React.FC<{
           className="h-3 w-3 shrink-0 rounded-sm object-cover ring-1 ring-black/10 dark:ring-white/15"
         />
       ) : (
-        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+        <span
+          style={{ backgroundColor: smtcBarColor }}
+          className="h-1.5 w-1.5 shrink-0 rounded-full"
+        />
       )}
       <span className="min-w-0 truncate font-semibold leading-none">
         {media.title}
       </span>
       <span
         aria-hidden="true"
-        className="flex h-2 shrink-0 items-end gap-[1.5px]"
+        className="flex h-2.5 shrink-0 items-end gap-[1.5px]"
       >
-        {[0, 0.22, 0.44].map((delay, idx) => (
+        {COMPACT_WAVEFORM_BARS.map((bar, idx) => (
           <span
             key={idx}
             style={{
-              animationDelay: `${delay}s`,
-              backgroundColor: "#10b981",
+              animationDelay: `${bar.delay}s`,
+              backgroundColor: smtcBarColor,
             }}
-            className="wdi-eq-active h-2 w-[1.5px] rounded-full"
+            className={`wdi-eq-active ${bar.hClass} w-[1.5px] rounded-full`}
           />
         ))}
       </span>

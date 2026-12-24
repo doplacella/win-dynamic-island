@@ -193,3 +193,42 @@ test("BAR_ZOOM_PRESETS stay sorted inside [BAR_ZOOM_MIN, BAR_ZOOM_MAX] and inclu
     if (i > 0) assert.ok(val > BAR_ZOOM_PRESETS[i - 1].value);
   }
 });
+
+test("computeAutoBarZoom keeps standard DPI monitors at >= 100% and caps at 135%", () => {
+  const {
+    BAR_ZOOM_AUTO_MIN_STD,
+    BAR_ZOOM_AUTO_MAX,
+    computeAutoBarZoom,
+  } = require("../.tmp-tests/src/utils/themeSkins.js");
+  assert.equal(BAR_ZOOM_AUTO_MIN_STD, 1.0);
+  assert.equal(BAR_ZOOM_AUTO_MAX, 1.35);
+  assert.equal(computeAutoBarZoom(1280, 720, 1.0), 1.0);
+  assert.equal(computeAutoBarZoom(1920, 1080, 1.0), 1.0);
+  assert.equal(computeAutoBarZoom(2560, 1440, 1.0), 1.15);
+  assert.equal(computeAutoBarZoom(3840, 2160, 1.0), 1.35);
+});
+
+test("computeAutoBarZoom scales down HiDPI displays within [85%, 135%] in 5% steps", () => {
+  const {
+    BAR_ZOOM_AUTO_MIN_HIDPI,
+    computeAutoBarZoom,
+  } = require("../.tmp-tests/src/utils/themeSkins.js");
+  assert.equal(BAR_ZOOM_AUTO_MIN_HIDPI, 0.85);
+  assert.equal(computeAutoBarZoom(1920, 1080, 1.25), 0.9);
+  assert.equal(computeAutoBarZoom(1920, 1080, 1.5), 0.85);
+  assert.equal(computeAutoBarZoom(2880, 1800, 1.5), 1.0);
+  assert.equal(computeAutoBarZoom(3840, 2160, 1.5), 1.15);
+  assert.equal(computeAutoBarZoom(3840, 2160, 2.0), 1.0);
+});
+
+test("computeAutoBarZoom falls back safely on invalid dimensions or scale factor", () => {
+  const {
+    BAR_ZOOM_DEFAULT,
+    computeAutoBarZoom,
+  } = require("../.tmp-tests/src/utils/themeSkins.js");
+  assert.equal(computeAutoBarZoom(0, 1080, 1.0), BAR_ZOOM_DEFAULT);
+  assert.equal(computeAutoBarZoom(1920, -50, 1.25), BAR_ZOOM_DEFAULT);
+  assert.equal(computeAutoBarZoom(Number.NaN, 1080, 1.5), BAR_ZOOM_DEFAULT);
+  assert.equal(computeAutoBarZoom(2560, 1440, 0), 1.15);
+  assert.equal(computeAutoBarZoom(2560, 1440, Number.NaN), 1.15);
+});
