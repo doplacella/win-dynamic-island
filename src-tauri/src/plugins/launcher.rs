@@ -79,6 +79,7 @@ fn validate_custom_launcher_target(raw: &str) -> Result<String, String> {
     Ok(trimmed.to_string())
 }
 
+#[cfg(test)]
 fn infer_label_from_path(raw: &str) -> String {
     infer_label_from_path_with_kind(raw, "app")
 }
@@ -773,7 +774,7 @@ mod win_shell {
                 return None;
             }
 
-            let has_alpha = bgra.chunks_exact(4).any(|px| px[3] != 0);
+            let has_alpha = bgra.as_chunks::<4>().0.iter().any(|px| px[3] != 0);
             if !has_alpha {
                 let mut mask_applied = false;
                 if !info.hbm_mask.is_null() {
@@ -789,7 +790,12 @@ mod win_shell {
                         DIB_RGB_COLORS,
                     ) != 0
                     {
-                        for (px, mpx) in bgra.chunks_exact_mut(4).zip(mask_buf.chunks_exact(4)) {
+                        for (px, mpx) in bgra
+                            .as_chunks_mut::<4>()
+                            .0
+                            .iter_mut()
+                            .zip(mask_buf.as_chunks::<4>().0)
+                        {
                             px[3] = if mpx[0] == 0 && mpx[1] == 0 && mpx[2] == 0 {
                                 255
                             } else {
@@ -800,13 +806,13 @@ mod win_shell {
                     }
                 }
                 if !mask_applied {
-                    for px in bgra.chunks_exact_mut(4) {
+                    for px in bgra.as_chunks_mut::<4>().0 {
                         px[3] = 255;
                     }
                 }
             }
 
-            for px in bgra.chunks_exact_mut(4) {
+            for px in bgra.as_chunks_mut::<4>().0 {
                 px.swap(0, 2);
             }
             (w as u32, h as u32, bgra)
@@ -855,9 +861,11 @@ mod win_shell {
             let xor_plane = &mask_buf[half_bytes..half_bytes * 2];
             let mut out_rgba = vec![0u8; half_bytes];
             for ((dst, and_px), xor_px) in out_rgba
-                .chunks_exact_mut(4)
-                .zip(and_plane.chunks_exact(4))
-                .zip(xor_plane.chunks_exact(4))
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(and_plane.as_chunks::<4>().0)
+                .zip(xor_plane.as_chunks::<4>().0)
             {
                 let and_set = and_px[0] != 0 || and_px[1] != 0 || and_px[2] != 0;
                 let xor_set = xor_px[0] != 0 || xor_px[1] != 0 || xor_px[2] != 0;
