@@ -173,113 +173,93 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
   );
   const visibleDriveFiles = filteredDriveSource.slice(0, drivePrefs.maxItems);
 
-  const selectedSharedDrives =
-    !drivePrefs.includeSharedDrives
-      ? []
-      : drivePrefs.enabledSharedDriveIds === null
-      ? google.sharedDrives
-      : google.sharedDrives.filter((d) =>
-          drivePrefs.enabledSharedDriveIds?.includes(d.id)
-        );
+  const isAnyRefreshing = isRefreshingRecent || isSyncingGoogle;
 
-  const hasAnySharedEnabled =
-    drivePrefs.includeSharedDrives &&
-    (drivePrefs.enabledSharedDriveIds === null
-      ? google.sharedDrivesCount > 0 ||
-        visibleDriveFiles.some((f) => f.isSharedDrive)
-      : selectedSharedDrives.length > 0 ||
-        visibleDriveFiles.some((f) => f.isSharedDrive));
-
-  const sharedHeaderTag =
-    selectedSharedDrives.length === 1
-      ? selectedSharedDrives[0].name
-      : "+ Condivisi";
+  const handleRefreshAll = () => {
+    onRefreshRecent();
+    if (google.authenticated) {
+      onRefreshGoogle();
+    }
+  };
 
   return (
     <div onClick={(e) => e.stopPropagation()} className="space-y-2">
-      <div className="relative">
-        <svg
-          className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 opacity-60"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          viewBox="0 0 24 24"
-        >
-          <circle cx="11" cy="11" r="7" />
-          <path strokeLinecap="round" d="M20 20l-3.5-3.5" />
-        </svg>
-        <input
-          type="text"
-          value={searchFilter}
-          onChange={(e) => setSearchFilter(e.target.value)}
-          placeholder="Filtra file locali e Google Drive..."
-          className="w-full rounded-xl border border-transparent bg-black/5 py-1 pl-7 pr-6 text-[10px] font-medium outline-none transition wdi-accent-border-focus dark:bg-white/8"
-        />
-        {searchFilter && (
-          <button
-            type="button"
-            onClick={() => setSearchFilter("")}
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold opacity-60 hover:opacity-100 cursor-pointer"
+      <div className="flex items-center gap-1.5">
+        <div className="relative min-w-0 flex-1">
+          <svg
+            aria-hidden="true"
+            className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 opacity-60"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
           >
-            ×
-          </button>
-        )}
+            <circle cx="11" cy="11" r="7" />
+            <path strokeLinecap="round" d="M20 20l-3.5-3.5" />
+          </svg>
+          <input
+            type="text"
+            value={searchFilter}
+            onChange={(e) => setSearchFilter(e.target.value)}
+            placeholder="Filtra file locali e Google Drive..."
+            aria-label="Filtra file locali e Google Drive"
+            className="h-7 w-full rounded-xl border border-transparent bg-black/5 pl-7 pr-6 text-[10px] font-medium outline-none transition wdi-accent-border-focus dark:bg-white/8"
+          />
+          {searchFilter && (
+            <button
+              type="button"
+              onClick={() => setSearchFilter("")}
+              aria-label="Svuota ricerca file"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold opacity-60 hover:opacity-100 cursor-pointer"
+            >
+              ×
+            </button>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={handleRefreshAll}
+          aria-label={
+            google.authenticated
+              ? "Aggiorna file locali e Google Drive"
+              : "Aggiorna file locali"
+          }
+          title={
+            google.authenticated
+              ? "Aggiorna file locali e Google Drive"
+              : "Aggiorna file locali"
+          }
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-black/5 opacity-80 transition wdi-accent-row-hover hover:opacity-100 dark:bg-white/8 cursor-pointer"
+        >
+          <svg
+            aria-hidden="true"
+            className={`h-3.5 w-3.5 ${
+              isAnyRefreshing ? "animate-spin wdi-accent-icon" : ""
+            }`}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0 0 19.95 13M18.36 5.64A9 9 0 0 0 4.05 11"
+            />
+          </svg>
+        </button>
       </div>
 
       <div className="grid grid-cols-2 items-stretch">
       {/* SEZIONE DI SINISTRA: File recenti aperti sul dispositivo */}
-      <div className="flex min-w-0 flex-col justify-between border-r wdi-accent-divider pr-3">
-        <div>
-          <div className="mb-1.5 flex items-center justify-between gap-1">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <svg
-                role="img"
-                aria-label="File locali recenti"
-                className="wdi-accent-icon h-3.5 w-3.5 shrink-0"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-              >
-                <title>File recenti sul dispositivo</title>
-                <rect x="3" y="4" width="18" height="12" rx="2" />
-                <path strokeLinecap="round" d="M2 20h20" />
-              </svg>
-              <span className="rounded wdi-accent-chip px-1.5 py-0.2 text-[10px] font-bold tabular-nums">
-                {visibleLocalFiles.length}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={onRefreshRecent}
-              title="Aggiorna file recenti del dispositivo"
-              className="rounded-full p-0.5 opacity-75 transition wdi-accent-row-hover hover:opacity-100 cursor-pointer"
-            >
-              <svg
-                className={`h-3 w-3 ${
-                  isRefreshingRecent ? "animate-spin wdi-accent-icon" : ""
-                }`}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0 0 19.95 13M18.36 5.64A9 9 0 0 0 4.05 11"
-                />
-              </svg>
-            </button>
+      <div className="flex min-w-0 flex-col border-r wdi-accent-divider pr-3">
+        {visibleLocalFiles.length === 0 ? (
+          <div className="flex flex-1 items-center justify-center rounded-xl bg-black/3 px-2 py-3 text-center text-[10px] opacity-70 dark:bg-white/4">
+            Nessun file recente rilevato sul PC.
           </div>
-
-          {visibleLocalFiles.length === 0 ? (
-            <div className="my-2 rounded-xl bg-black/3 px-2 py-3 text-center text-[10px] opacity-70 dark:bg-white/4">
-              Nessun file recente rilevato sul PC.
-            </div>
-          ) : (
-            <div className="max-h-41 space-y-1 overflow-y-auto pr-0.5">
+        ) : (
+          <div className="max-h-47 space-y-1 overflow-y-auto pr-0.5">
               {visibleLocalFiles.map((file) => {
                 const badge = localFileBadge(file);
                 return (
@@ -291,7 +271,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span
-                        className={`shrink-0 rounded px-1 py-0.2 text-[10px] font-bold ${badge.color}`}
+                        className={`shrink-0 rounded px-1 py-0.5 text-[10px] font-bold ${badge.color}`}
                       >
                         {badge.label}
                       </span>
@@ -317,7 +297,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
                             onAddToShelf(file.filePath);
                           }}
                           title="Aggiungi alla mensola Appunti & Area di Appoggio"
-                          className="rounded px-1 py-0.2 text-[10px] font-bold wdi-accent-text wdi-accent-soft-hover opacity-0 transition group-hover:opacity-90 hover:opacity-100! cursor-pointer"
+                          className="rounded px-1 py-0.5 text-[10px] font-bold wdi-accent-text wdi-accent-soft-hover opacity-0 transition group-hover:opacity-90 hover:opacity-100! cursor-pointer"
                         >
                           +
                         </button>
@@ -349,110 +329,40 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
                   </div>
                 );
               })}
-            </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* SEZIONE DI DESTRA: File recenti Google Drive & Drive Condivisi */}
-      <div className="flex min-w-0 flex-col justify-between pl-3">
-        <div>
-          <div className="mb-1.5 flex items-center justify-between gap-1">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <svg
-                role="img"
-                aria-label="Google Drive"
-                className="wdi-accent-icon h-3.5 w-3.5 shrink-0"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-              >
-                <title>Google Drive &amp; Drive condivisi</title>
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M7 18a4.5 4.5 0 0 1-.9-8.91A5.5 5.5 0 0 1 17 7.5a4 4 0 0 1 .5 7.97H7z"
-                />
-              </svg>
-              {google.authenticated && (
-                <span className="rounded wdi-accent-chip px-1.5 py-0.2 text-[10px] font-bold tabular-nums">
-                  {visibleDriveFiles.length}
-                </span>
-              )}
-              {google.authenticated && hasAnySharedEnabled && (
-                <span
-                  title="Drive condivisi attivi"
-                  className="truncate max-w-23 rounded wdi-accent-chip px-1.5 py-0.2 text-[10px] font-semibold"
-                >
-                  {sharedHeaderTag}
-                </span>
-              )}
+      <div className="flex min-w-0 flex-col pl-3">
+        {!google.authenticated ? (
+          <div className="flex flex-1 flex-col items-start justify-center gap-1.5 rounded-xl bg-black/3 p-2.5 dark:bg-white/4">
+            <div className="text-[10px] opacity-75">
+              Collega Google per visualizzare i file Drive e i Drive condivisi.
             </div>
-
-            {google.authenticated ? (
-              <button
-                type="button"
-                onClick={onRefreshGoogle}
-                title="Aggiorna file Google Drive e Drive condivisi"
-                className="rounded-full p-0.5 opacity-75 transition wdi-accent-row-hover hover:opacity-100 cursor-pointer"
-              >
-                <svg
-                  className={`h-3 w-3 ${
-                    isSyncingGoogle ? "animate-spin wdi-accent-icon" : ""
-                  }`}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 0 0 19.95 13M18.36 5.64A9 9 0 0 0 4.05 11"
-                  />
-                </svg>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onOpenDriveSettings}
-                title="Configura Google Drive nelle impostazioni"
-                className="wdi-accent-text text-[10px] font-semibold opacity-80 hover:opacity-100 cursor-pointer"
-              >
-                Configura
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={
+                google.hasClientCredentials
+                  ? onConnectGoogle
+                  : onOpenDriveSettings
+              }
+              disabled={google.authInProgress}
+              className="rounded-lg wdi-accent-solid px-2 py-1 text-[10px] font-semibold shadow-xs transition disabled:opacity-50 cursor-pointer"
+            >
+              {google.authInProgress
+                ? "Browser..."
+                : google.hasClientCredentials
+                ? "Connetti Google"
+                : "Apri Impostazioni"}
+            </button>
           </div>
-
-          {!google.authenticated ? (
-            <div className="my-2 flex flex-col items-start gap-1.5 rounded-xl bg-black/3 p-2.5 dark:bg-white/4">
-              <div className="text-[10px] opacity-75">
-                Collega Google per visualizzare i file Drive e i Drive condivisi.
-              </div>
-              <button
-                type="button"
-                onClick={
-                  google.hasClientCredentials
-                    ? onConnectGoogle
-                    : onOpenDriveSettings
-                }
-                disabled={google.authInProgress}
-                className="rounded-lg wdi-accent-solid px-2 py-0.5 text-[10px] font-semibold shadow-xs transition disabled:opacity-50 cursor-pointer"
-              >
-                {google.authInProgress
-                  ? "Browser..."
-                  : google.hasClientCredentials
-                  ? "Connetti Google"
-                  : "Apri Impostazioni"}
-              </button>
-            </div>
-          ) : visibleDriveFiles.length === 0 ? (
-            <div className="my-2 rounded-xl bg-black/3 px-2 py-3 text-center text-[10px] opacity-75 dark:bg-white/4">
-              {google.driveError || "Nessun file recente sui Drive selezionati."}
-            </div>
-          ) : (
-            <div className="max-h-41 space-y-1 overflow-y-auto pr-0.5">
+        ) : visibleDriveFiles.length === 0 ? (
+          <div className="flex flex-1 items-center justify-center rounded-xl bg-black/3 px-2 py-3 text-center text-[10px] opacity-75 dark:bg-white/4">
+            {google.driveError || "Nessun file recente sui Drive selezionati."}
+          </div>
+        ) : (
+          <div className="max-h-47 space-y-1 overflow-y-auto pr-0.5">
               {visibleDriveFiles.map((file) => {
                 const badge = driveFileBadge(file.fileType);
                 const sharedLabel = file.isSharedDrive
@@ -477,7 +387,7 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
                   >
                     <div className="flex items-center gap-1.5 min-w-0 flex-1">
                       <span
-                        className={`shrink-0 rounded px-1 py-0.2 text-[10px] font-bold ${badge.color}`}
+                        className={`shrink-0 rounded px-1 py-0.5 text-[10px] font-bold ${badge.color}`}
                       >
                         {badge.label}
                       </span>
@@ -504,9 +414,8 @@ export const DriveExpandedCard: React.FC<DriveExpandedCardProps> = ({
                   </div>
                 );
               })}
-            </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
       </div>
     </div>

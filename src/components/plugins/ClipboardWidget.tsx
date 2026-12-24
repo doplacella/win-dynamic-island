@@ -4,7 +4,6 @@ import {
   ClipboardStatePayload,
 } from "../../types/plugins";
 import {
-  ClipboardFilterId,
   ClipboardSensitivityKind,
   detectSensitiveClipboardText,
   filterClipboardItems,
@@ -36,7 +35,6 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
   onSendImageToShelf,
 }) => {
   const [query, setQuery] = useState("");
-  const [activeFilter, setActiveFilter] = useState<ClipboardFilterId>("all");
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
 
   const sensitivityMap = useMemo(() => {
@@ -49,18 +47,9 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
     return map;
   }, [clipboard.items]);
 
-  const sensitiveCount = useMemo(() => {
-    let count = 0;
-    for (const kind of sensitivityMap.values()) {
-      if (kind) count += 1;
-    }
-    return count;
-  }, [sensitivityMap]);
-
   const filteredItems = useMemo(
-    () =>
-      filterClipboardItems(clipboard.items, activeFilter, query, sensitivityMap),
-    [clipboard.items, activeFilter, query, sensitivityMap]
+    () => filterClipboardItems(clipboard.items, "all", query, sensitivityMap),
+    [clipboard.items, query, sensitivityMap]
   );
 
   const toggleReveal = (id: string) => {
@@ -68,116 +57,107 @@ export const ClipboardExpandedCard: React.FC<ClipboardExpandedCardProps> = ({
   };
 
   const q = query.trim();
-  const filterButtons: Array<{ id: ClipboardFilterId; label: string }> = [
-    { id: "all", label: "Tutti" },
-    { id: "text", label: "Testo" },
-    { id: "url", label: "Link" },
-    { id: "image", label: "Img" },
-  ];
-  if (sensitiveCount > 0 || activeFilter === "sensitive") {
-    filterButtons.push({ id: "sensitive", label: `OTP/Key (${sensitiveCount})` });
-  }
+  const showStatusBadges =
+    !clipboard.trackingEnabled || (prefs.autoClearSensitiveMinutes ?? 0) > 0;
 
   return (
     <div
       onClick={(e) => e.stopPropagation()}
       className="flex h-full min-w-0 flex-col justify-between border-r wdi-accent-divider pr-3"
     >
-      {/* Intestazione minimale */}
-      <div className="flex items-center justify-between gap-1.5">
+      {/* Barra ricerca + icona cestino Svuota (senza titolo, conteggio o categorie) */}
+      {(clipboard.items.length > 0 || q.length > 0) && (
         <div className="flex items-center gap-1.5">
-          <span className="text-[10px] font-bold uppercase tracking-wider opacity-55">
-            Appunti
-          </span>
-          <span
-            title="Elementi salvati negli Appunti"
-            className="rounded wdi-accent-chip px-1.5 py-0.2 text-[10px] font-bold tabular-nums"
-          >
-            {clipboard.items.length}/{clipboard.maxItems}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1">
-          {(prefs.autoClearSensitiveMinutes ?? 0) > 0 && (
-            <span
-              title={`Rimozione automatica di OTP, chiavi e password dopo ${prefs.autoClearSensitiveMinutes} min`}
-              className="rounded bg-amber-500/15 px-1.5 py-0.2 text-[10px] font-bold text-amber-800 dark:text-amber-300"
+          <div className="relative min-w-0 flex-1">
+            <svg
+              aria-hidden="true"
+              className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 opacity-55"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
             >
-              Auto {prefs.autoClearSensitiveMinutes}m
-            </span>
-          )}
-          {!clipboard.trackingEnabled && (
-            <span className="rounded bg-amber-500/20 px-1.5 py-0.2 text-[10px] font-bold text-amber-700 dark:text-amber-300">
-              In pausa
-            </span>
-          )}
+              <circle cx="11" cy="11" r="7" />
+              <path strokeLinecap="round" d="M20 20l-3.5-3.5" />
+            </svg>
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filtra appunti, link o 'img'..."
+              aria-label="Filtra cronologia appunti"
+              className="h-7 w-full rounded-lg border border-transparent wdi-accent-border-focus bg-black/5 pl-7 pr-6 text-[11px] outline-none placeholder:opacity-55 dark:bg-white/8"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                aria-label="Svuota ricerca appunti"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold opacity-60 hover:opacity-100 cursor-pointer"
+              >
+                ×
+              </button>
+            )}
+          </div>
+
           {clipboard.items.length > 0 && (
             <button
               type="button"
               onClick={onClearHistory}
               title="Svuota cronologia non fissata"
-              className="rounded-lg px-1.5 py-0.5 text-[10px] font-semibold text-rose-600 opacity-80 transition hover:bg-rose-500/15 hover:opacity-100 dark:text-rose-400 cursor-pointer"
+              aria-label="Svuota cronologia appunti non fissata"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-rose-600 opacity-80 transition hover:bg-rose-500/15 hover:opacity-100 dark:text-rose-400 cursor-pointer"
             >
-              Svuota
+              <svg
+                aria-hidden="true"
+                className="h-3.5 w-3.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                viewBox="0 0 24 24"
+              >
+                <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6" />
+              </svg>
             </button>
           )}
         </div>
-      </div>
+      )}
 
-      {/* Filtri rapidi + campo ricerca */}
-      {clipboard.items.length > 0 && (
-        <div className="mt-1.5 space-y-1">
-          <div className="flex flex-wrap items-center gap-1">
-            {filterButtons.map((btn) => {
-              const active = activeFilter === btn.id;
-              return (
-                <button
-                  key={btn.id}
-                  type="button"
-                  onClick={() => setActiveFilter(btn.id)}
-                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold transition cursor-pointer ${
-                    active
-                      ? btn.id === "sensitive"
-                        ? "bg-amber-500 text-zinc-950 shadow-2xs"
-                        : "wdi-accent-solid shadow-2xs"
-                      : "bg-black/5 opacity-70 hover:opacity-100 dark:bg-white/10"
-                  }`}
-                >
-                  {btn.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {(clipboard.items.length >= 2 || q.length > 0) && (
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filtra testi, link o 'img'..."
-              aria-label="Filtra cronologia appunti"
-              className="w-full rounded-lg border border-transparent wdi-accent-border-focus bg-black/5 px-2 py-1 text-[11px] outline-none placeholder:opacity-55 dark:bg-white/8"
-            />
+      {/* Badge di stato discreti solo se tracciamento in pausa o auto-rimozione attiva */}
+      {showStatusBadges && (
+        <div className="mt-1 flex flex-wrap items-center gap-1">
+          {(prefs.autoClearSensitiveMinutes ?? 0) > 0 && (
+            <span
+              title={`Rimozione automatica di OTP, chiavi e password dopo ${prefs.autoClearSensitiveMinutes} min`}
+              className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300"
+            >
+              Auto {prefs.autoClearSensitiveMinutes}m
+            </span>
+          )}
+          {!clipboard.trackingEnabled && (
+            <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+              In pausa
+            </span>
           )}
         </div>
       )}
 
       {/* Elenco testi e immagini salvati */}
       {filteredItems.length === 0 ? (
-        <div className="my-1.5 flex flex-1 flex-col items-center justify-center rounded-xl bg-black/3 px-3 py-4 text-center dark:bg-white/4">
+        <div className={`${clipboard.items.length > 0 || q.length > 0 || showStatusBadges ? "mt-1.5" : ""} flex flex-1 flex-col items-center justify-center rounded-xl bg-black/3 px-3 py-4 text-center dark:bg-white/4`}>
           <div className="text-[11px] font-semibold opacity-80">
-            {q || activeFilter !== "all"
-              ? "Nessun risultato"
-              : "Cronologia appunti vuota"}
+            {q ? "Nessun risultato" : "Cronologia appunti vuota"}
           </div>
           <div className="mt-0.5 text-[10px] opacity-75">
-            {q || activeFilter !== "all"
-              ? "Prova con un altro filtro o termine di ricerca."
+            {q
+              ? "Prova con un altro termine di ricerca."
               : "Copia un testo o un'immagine (Ctrl + C) per salvarli qui automaticamente."}
           </div>
         </div>
       ) : (
-        <div className="mt-1.5 max-h-44 flex-1 space-y-1 overflow-y-auto pr-0.5">
+        <div className="mt-1.5 max-h-47 flex-1 space-y-1 overflow-y-auto pr-0.5">
           {filteredItems.map((item) => {
             const isFeedback = feedbackId === item.id;
             const isImage = item.itemType === "image";
