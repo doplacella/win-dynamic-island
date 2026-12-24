@@ -20,6 +20,7 @@ import {
   NotesPreferences,
   PluginConfig,
   PluginId,
+  PomodoroFocusTarget,
   PomodoroPreferences,
   PomodoroState,
   QuickActionsPreferences,
@@ -111,6 +112,7 @@ import { useWebRadio } from "../hooks/useWebRadio";
 import { useSysMon } from "../hooks/useSysMon";
 import { useVolume } from "../hooks/useVolume";
 import { usePomodoro } from "../hooks/usePomodoro";
+import { pickTodayCalendarEvents } from "../utils/pomodoroCore";
 import { useWeather } from "../hooks/useWeather";
 import { useMeetings } from "../hooks/useMeetings";
 import { useWhatsApp } from "../hooks/useWhatsApp";
@@ -169,6 +171,14 @@ interface ActiveWorkspaceProps {
   onPomodoroReset: () => void;
   onPomodoroSwitchPhase: (phase: PomodoroState["phase"]) => void;
   onPomodoroSetCustomMinutes: (minutes: number) => void;
+  pomodoroFocusTarget: PomodoroFocusTarget;
+  onPomodoroSelectTarget: (target: PomodoroFocusTarget) => void;
+  pomodoroEyeBreakEnabled: boolean;
+  onPomodoroToggleEyeBreak: () => void;
+  pomodoroEyeBreakDue: boolean;
+  pomodoroEyeBreakSecondsLeft: number | null;
+  onPomodoroStartEyeBreak: () => void;
+  onPomodoroDismissEyeBreak: () => void;
   webRadio: ReturnType<typeof useWebRadio>;
   volumeState: ReturnType<typeof useVolume>;
   systemHud: SystemHudEvent | null;
@@ -202,6 +212,14 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   onPomodoroReset,
   onPomodoroSwitchPhase,
   onPomodoroSetCustomMinutes,
+  pomodoroFocusTarget,
+  onPomodoroSelectTarget,
+  pomodoroEyeBreakEnabled,
+  onPomodoroToggleEyeBreak,
+  pomodoroEyeBreakDue,
+  pomodoroEyeBreakSecondsLeft,
+  onPomodoroStartEyeBreak,
+  onPomodoroDismissEyeBreak,
   webRadio,
   volumeState,
   systemHud,
@@ -1902,6 +1920,14 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       null
     : null;
 
+  const todayPomodoroEvents = useMemo(
+    () =>
+      google.authenticated
+        ? pickTodayCalendarEvents(google.events, todayIsoStr, 8)
+        : [],
+    [google.authenticated, google.events, todayIsoStr]
+  );
+
   const pendingNotesCount = notes.items.filter(
     (i) => i.isTodo && !i.done
   ).length;
@@ -2887,6 +2913,16 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 onPomodoroReset,
                 onPomodoroSwitchPhase,
                 onPomodoroSetCustomMinutes,
+                todayEvents: todayPomodoroEvents,
+                googleAuthenticated: google.authenticated,
+                pomodoroTarget: pomodoroFocusTarget,
+                onPomodoroSelectTarget,
+                eyeBreakEnabled: pomodoroEyeBreakEnabled,
+                onToggleEyeBreak: onPomodoroToggleEyeBreak,
+                eyeBreakDue: pomodoroEyeBreakDue,
+                eyeBreakSecondsLeft: pomodoroEyeBreakSecondsLeft,
+                onStartEyeBreak: onPomodoroStartEyeBreak,
+                onDismissEyeBreak: onPomodoroDismissEyeBreak,
               }}
               translatorProps={{
                 prefs: translatorPrefs,
@@ -3063,10 +3099,18 @@ export const DynamicIsland: React.FC<{
   // Timer Pomodoro, Web Radio, Volume e HUD sollevati qui così restano attivi anche in modalità Ultra-compatta
   const {
     pomodoro,
+    focusTarget,
+    eyeBreakEnabled,
+    eyeBreakDue,
+    eyeBreakSecondsLeft,
     toggleRunning,
     resetTimer,
     switchPhase,
     setCustomMinutes,
+    selectFocusTarget,
+    toggleEyeBreak,
+    startEyeBreak,
+    dismissEyeBreak,
   } = usePomodoro(pomodoroPrefs);
   const webRadio = useWebRadio({ enableAudio: true });
   const volumeState = useVolume();
@@ -3392,6 +3436,14 @@ export const DynamicIsland: React.FC<{
       onPomodoroReset={resetTimer}
       onPomodoroSwitchPhase={switchPhase}
       onPomodoroSetCustomMinutes={setCustomMinutes}
+      pomodoroFocusTarget={focusTarget}
+      onPomodoroSelectTarget={selectFocusTarget}
+      pomodoroEyeBreakEnabled={eyeBreakEnabled}
+      onPomodoroToggleEyeBreak={toggleEyeBreak}
+      pomodoroEyeBreakDue={eyeBreakDue}
+      pomodoroEyeBreakSecondsLeft={eyeBreakSecondsLeft}
+      onPomodoroStartEyeBreak={startEyeBreak}
+      onPomodoroDismissEyeBreak={dismissEyeBreak}
       webRadio={webRadio}
       volumeState={volumeState}
       systemHud={systemHud}

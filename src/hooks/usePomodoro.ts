@@ -1,7 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PomodoroPhase, PomodoroPreferences, PomodoroState } from "../types/plugins";
+import {
+  PomodoroFocusTarget,
+  PomodoroPhase,
+  PomodoroPreferences,
+  PomodoroState,
+} from "../types/plugins";
+import {
+  EYE_BREAK_DURATION_SECONDS,
+  getEyeBreakDueMilestone,
+  normalizePomodoroTarget,
+} from "../utils/pomodoroCore";
 
 const POMODORO_DAILY_KEY = "wdi_pomodoro_daily_v1";
+const POMODORO_TARGET_KEY = "wdi_pomodoro_target_v1";
+const POMODORO_EYEBREAK_KEY = "wdi_pomodoro_eyebreak_v1";
 
 export const POMODORO_MIN_MINUTES = 5;
 export const POMODORO_MAX_MINUTES = 60;
@@ -45,6 +57,63 @@ function saveDailyCompletedSessions(completed: number): void {
     );
   } catch {
     // Ignora errori storage
+  }
+}
+
+function loadSavedFocusTarget(): PomodoroFocusTarget {
+  try {
+    const raw = localStorage.getItem(POMODORO_TARGET_KEY);
+    if (!raw) return { kind: "auto" };
+    return normalizePomodoroTarget(JSON.parse(raw));
+  } catch {
+    return { kind: "auto" };
+  }
+}
+
+function saveFocusTarget(target: PomodoroFocusTarget): void {
+  try {
+    localStorage.setItem(POMODORO_TARGET_KEY, JSON.stringify(target));
+  } catch {
+    // Ignora errori storage
+  }
+}
+
+function loadEyeBreakEnabled(): boolean {
+  try {
+    return localStorage.getItem(POMODORO_EYEBREAK_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function saveEyeBreakEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(POMODORO_EYEBREAK_KEY, enabled ? "1" : "0");
+  } catch {
+    // Ignora errori storage
+  }
+}
+
+function playEyeBreakChime() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = 523.25;
+    const startAt = ctx.currentTime;
+    gain.gain.setValueAtTime(0.001, startAt);
+    gain.gain.exponentialRampToValueAtTime(0.08, startAt + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.38);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(startAt);
+    osc.stop(startAt + 0.4);
+  } catch {
+    // Ignora se l'audio non è disponibile
   }
 }
 
@@ -92,7 +161,25 @@ export function usePomodoro(prefs: PomodoroPreferences) {
     completedSessions: loadDailyCompletedSessions(),
   }));
 
+  const [focusTarget, setFocusTarget] =
+    useState<PomodoroFocusTarget>(loadSavedFocusTarget);
+  const [eyeBreakEnabled, setEyeBreakEnabled] =
+    useState<boolean>(loadEyeBreakEnabled);
+  const [eyeBreakDue, setEyeBreakDue] = useState<boolean>(false);
+  const [eyeBreakSecondsLeft, setEyeBreakSecondsLeft] = useState<number | null>(
+    null
+  );
+
   const intervalRef = useRef<number | null>(null);
+  const eyeBreakTimerRef = useRef<number | null>(null);
+  const lastEyeBreakMilestoneRef = useRef<number>(0);
+  const prevEyeBreakCountingRef = useRef<boolean>(false);
+
+  const resetEyeBreakState = useCallback(() => {
+    lastEyeBreakMilestoneRef.current = 0;
+    setEyeBreakDue(false);
+    setEyeBreakSecondsLeft(null);
+  }, []);
 
   useEffect(() => {
     setState((prev) => {
@@ -162,11 +249,89 @@ export function usePomodoro(prefs: PomodoroPreferences) {
     };
   }, [state.isRunning, prefs.soundEnabled, getPhaseSec]);
 
+  // Controllo milestone Eye Break (regola 20-20-20) fuori dallo state updater
+  useEffect(() => {
+    if (!eyeBreakEnabled) {
+      resetEyeBreakState();
+      return;
+    }
+    if (state.phase !== "focus") {
+      resetEyeBreakState();
+      return;
+    }
+    if (
+      state.secondsLeft === state.totalSeconds &&
+      !state.isRunning &&
+      lastEyeBreakMilestoneRef.current > 0
+    ) {
+      resetEyeBreakState();
+      return;
+    }
+    if (!state.isRunning) return;
+    const dueMilestone = getEyeBreakDueMilestone(
+      state.phase,
+      state.totalSeconds,
+      state.secondsLeft,
+      lastEyeBreakMilestoneRef.current
+    );
+    if (dueMilestone !== null) {
+      lastEyeBreakMilestoneRef.current = dueMilestone;
+      setEyeBreakDue(true);
+      if (prefs.soundEnabled) {
+        playEyeBreakChime();
+      }
+    }
+  }, [
+    eyeBreakEnabled,
+    prefs.soundEnabled,
+    resetEyeBreakState,
+    state.isRunning,
+    state.phase,
+    state.secondsLeft,
+    state.totalSeconds,
+  ]);
+
+  const eyeBreakCounting = eyeBreakSecondsLeft !== null;
+
+  // Countdown opzionale 20s per la pausa occhi (attivo solo quando avviato)
+  useEffect(() => {
+    if (!eyeBreakCounting) {
+      if (eyeBreakTimerRef.current !== null) {
+        window.clearInterval(eyeBreakTimerRef.current);
+        eyeBreakTimerRef.current = null;
+      }
+      return;
+    }
+
+    eyeBreakTimerRef.current = window.setInterval(() => {
+      setEyeBreakSecondsLeft((prev) => {
+        if (prev === null) return null;
+        if (prev <= 1) return null;
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => {
+      if (eyeBreakTimerRef.current !== null) {
+        window.clearInterval(eyeBreakTimerRef.current);
+        eyeBreakTimerRef.current = null;
+      }
+    };
+  }, [eyeBreakCounting]);
+
+  useEffect(() => {
+    if (prevEyeBreakCountingRef.current && !eyeBreakCounting && eyeBreakEnabled && prefs.soundEnabled && state.isRunning) {
+      playEyeBreakChime();
+    }
+    prevEyeBreakCountingRef.current = eyeBreakCounting;
+  }, [eyeBreakCounting, eyeBreakEnabled, prefs.soundEnabled, state.isRunning]);
+
   const toggleRunning = useCallback(() => {
     setState((prev) => ({ ...prev, isRunning: !prev.isRunning }));
   }, []);
 
   const resetTimer = useCallback(() => {
+    resetEyeBreakState();
     setState((prev) => {
       const total = prev.totalSeconds > 0 ? prev.totalSeconds : getPhaseSec(prev.phase);
       return {
@@ -176,10 +341,11 @@ export function usePomodoro(prefs: PomodoroPreferences) {
         isRunning: false,
       };
     });
-  }, [getPhaseSec]);
+  }, [getPhaseSec, resetEyeBreakState]);
 
   const switchPhase = useCallback(
     (phase: PomodoroPhase) => {
+      resetEyeBreakState();
       const total = getPhaseSec(phase);
       setState((prev) => ({
         ...prev,
@@ -189,31 +355,67 @@ export function usePomodoro(prefs: PomodoroPreferences) {
         isRunning: false,
       }));
     },
-    [getPhaseSec]
+    [getPhaseSec, resetEyeBreakState]
   );
 
-  const setCustomMinutes = useCallback((minutes: number) => {
-    const safeMinutes = clampPomodoroMinutes(minutes);
-    const total = safeMinutes * 60;
-    setState((prev) => {
-      if (prev.isRunning) return prev;
-      if (prev.totalSeconds === total && prev.secondsLeft === total) {
-        return prev;
-      }
-      return {
-        ...prev,
-        secondsLeft: total,
-        totalSeconds: total,
-        isRunning: false,
-      };
+  const setCustomMinutes = useCallback(
+    (minutes: number) => {
+      const safeMinutes = clampPomodoroMinutes(minutes);
+      const total = safeMinutes * 60;
+      setState((prev) => {
+        if (prev.isRunning) return prev;
+        if (prev.totalSeconds === total && prev.secondsLeft === total) {
+          return prev;
+        }
+        return {
+          ...prev,
+          secondsLeft: total,
+          totalSeconds: total,
+          isRunning: false,
+        };
+      });
+      resetEyeBreakState();
+    },
+    [resetEyeBreakState]
+  );
+
+  const selectFocusTarget = useCallback((target: PomodoroFocusTarget) => {
+    const clean = normalizePomodoroTarget(target);
+    setFocusTarget(clean);
+    saveFocusTarget(clean);
+  }, []);
+
+  const toggleEyeBreak = useCallback(() => {
+    setEyeBreakEnabled((prev) => {
+      const next = !prev;
+      saveEyeBreakEnabled(next);
+      return next;
     });
+  }, []);
+
+  const startEyeBreak = useCallback(() => {
+    setEyeBreakDue(false);
+    setEyeBreakSecondsLeft(EYE_BREAK_DURATION_SECONDS);
+  }, []);
+
+  const dismissEyeBreak = useCallback(() => {
+    setEyeBreakDue(false);
+    setEyeBreakSecondsLeft(null);
   }, []);
 
   return {
     pomodoro: state,
+    focusTarget,
+    eyeBreakEnabled,
+    eyeBreakDue,
+    eyeBreakSecondsLeft,
     toggleRunning,
     resetTimer,
     switchPhase,
     setCustomMinutes,
+    selectFocusTarget,
+    toggleEyeBreak,
+    startEyeBreak,
+    dismissEyeBreak,
   };
 }

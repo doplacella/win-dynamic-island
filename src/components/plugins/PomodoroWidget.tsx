@@ -1,10 +1,21 @@
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   POMODORO_MAX_MINUTES,
   POMODORO_MIN_MINUTES,
   clampPomodoroMinutes,
 } from "../../hooks/usePomodoro";
-import { PomodoroPhase, PomodoroPreferences, PomodoroState } from "../../types/plugins";
+import {
+  CalendarEventItem,
+  NoteItem,
+  PomodoroFocusTarget,
+  PomodoroPhase,
+  PomodoroPreferences,
+  PomodoroState,
+} from "../../types/plugins";
+import {
+  formatEyeBreakRemaining,
+  resolvePomodoroTargetDisplay,
+} from "../../utils/pomodoroCore";
 
 function formatClock(totalSec: number): string {
   const safe = Math.max(0, Math.floor(totalSec));
@@ -121,6 +132,17 @@ interface PomodoroExpandedCardProps {
   pomodoro: PomodoroState;
   prefs: PomodoroPreferences;
   activeTaskTitle?: string | null;
+  noteItems?: NoteItem[];
+  todayEvents?: CalendarEventItem[];
+  googleAuthenticated?: boolean;
+  focusTarget?: PomodoroFocusTarget;
+  onSelectFocusTarget?: (target: PomodoroFocusTarget) => void;
+  eyeBreakEnabled?: boolean;
+  onToggleEyeBreak?: () => void;
+  eyeBreakDue?: boolean;
+  eyeBreakSecondsLeft?: number | null;
+  onStartEyeBreak?: () => void;
+  onDismissEyeBreak?: () => void;
   onToggleRunning: () => void;
   onReset: () => void;
   onSwitchPhase: (phase: PomodoroPhase) => void;
@@ -131,6 +153,17 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
   pomodoro,
   prefs,
   activeTaskTitle = null,
+  noteItems = [],
+  todayEvents = [],
+  googleAuthenticated = false,
+  focusTarget = { kind: "auto" },
+  onSelectFocusTarget,
+  eyeBreakEnabled = false,
+  onToggleEyeBreak,
+  eyeBreakDue = false,
+  eyeBreakSecondsLeft = null,
+  onStartEyeBreak,
+  onDismissEyeBreak,
   onToggleRunning,
   onReset,
   onSwitchPhase,
@@ -141,10 +174,35 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
   const canAdjust = Boolean(onSetCustomMinutes) && !pomodoro.isRunning;
 
   const dialRef = useRef<HTMLDivElement>(null);
+  const targetMenuWrapRef = useRef<HTMLDivElement>(null);
   const dragPointerIdRef = useRef<number | null>(null);
   const dragMinutesRef = useRef<number>(clampPomodoroMinutes(pomodoro.secondsLeft / 60));
   const [dragMinutes, setDragMinutes] = useState<number | null>(null);
+  const [targetMenuOpen, setTargetMenuOpen] = useState<boolean>(false);
   const isDragging = dragMinutes !== null;
+
+  useEffect(() => {
+    if (!targetMenuOpen) return;
+    const handlePointerDownOutside = (e: MouseEvent) => {
+      if (
+        targetMenuWrapRef.current &&
+        !targetMenuWrapRef.current.contains(e.target as Node)
+      ) {
+        setTargetMenuOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setTargetMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handlePointerDownOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDownOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [targetMenuOpen]);
 
   const displayedSeconds = isDragging ? dragMinutes * 60 : pomodoro.secondsLeft;
   const displayedMinutes = isDragging
@@ -335,22 +393,49 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
     },
   ];
 
-  const targetTitle = activeTaskTitle?.trim() || "Nessun To-Do attivo";
-  const targetSubtitle = activeTaskTitle?.trim()
-    ? isDragging
-      ? `Durata personalizzata · ${dragMinutes}m (Shift: scatti da 5m)`
-      : "Collegato automaticamente dalle Note"
-    : isDragging
+  const activeTodos = useMemo(
+    () => noteItems.filter((item) => item.isTodo && !item.done),
+    [noteItems]
+  );
+
+  const resolvedTarget = useMemo(() => {
+    if (noteItems.length > 0 || todayEvents.length > 0 || focusTarget.kind !== "auto") {
+      return resolvePomodoroTargetDisplay(focusTarget, noteItems, todayEvents);
+    }
+    const fallbackTitle = activeTaskTitle?.trim() || "Nessun To-Do attivo";
+    return {
+      mode: "auto" as const,
+      title: fallbackTitle,
+      subtitle: activeTaskTitle?.trim()
+        ? "Automatico dalle Note · clicca per cambiare"
+        : "Clicca per scegliere un task o evento",
+      isEvent: false,
+      isFreeFocus: false,
+    };
+  }, [activeTaskTitle, focusTarget, noteItems, todayEvents]);
+
+  const targetTitle = resolvedTarget.title;
+  const targetSubtitle = isDragging
     ? `Durata personalizzata · ${dragMinutes}m (Shift: scatti da 5m)`
-    : "Aggiungi un To-Do nella colonna Note";
+    : resolvedTarget.subtitle;
+
+  const showTargetPicker = Boolean(onSelectFocusTarget);
+  const showEyeBreakBanner = eyeBreakDue || eyeBreakSecondsLeft !== null;
+
+  const handleChooseTarget = (next: PomodoroFocusTarget) => {
+    onSelectFocusTarget?.(next);
+    setTargetMenuOpen(false);
+  };
 
   return (
     <div
       onClick={(e) => e.stopPropagation()}
       className="flex h-full min-w-0 flex-col justify-between pl-3"
     >
-      {/* Preset rapidi fase (pillola segmentata superiore) */}
-      <div className="flex justify-center">
+      {/* Preset rapidi fase (centrati) + toggle opzionale Eye Break 20-20-20 a destra */}
+      <div className="flex items-center justify-between gap-1">
+        <span aria-hidden="true" className="h-6 w-6 shrink-0" />
+
         <div
           role="tablist"
           aria-label="Fasi Timer Pomodoro"
@@ -379,6 +464,41 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
             );
           })}
         </div>
+
+        {onToggleEyeBreak ? (
+          <button
+            type="button"
+            onClick={onToggleEyeBreak}
+            aria-pressed={eyeBreakEnabled}
+            title={
+              eyeBreakEnabled
+                ? "Eye Break 20-20-20 attivo (clicca per disattivare)"
+                : "Attiva promemoria Eye Break (20s ogni 20 min di Focus)"
+            }
+            aria-label="Attiva o disattiva promemoria Eye Break"
+            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition cursor-pointer ${
+              eyeBreakEnabled
+                ? "wdi-accent-chip"
+                : "text-zinc-700 opacity-50 hover:bg-black/8 hover:opacity-90 dark:text-zinc-200 dark:hover:bg-white/12"
+            }`}
+          >
+            <svg
+              aria-hidden="true"
+              className="h-3.5 w-3.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              viewBox="0 0 24 24"
+            >
+              <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" />
+              <circle cx="12" cy="12" r="2.5" />
+            </svg>
+          </button>
+        ) : (
+          <span aria-hidden="true" className="h-6 w-6 shrink-0" />
+        )}
       </div>
 
       {/* Quadrante circolare centrale (scala 60m) con pomello trascinabile */}
@@ -576,40 +696,293 @@ export const PomodoroExpandedCard: React.FC<PomodoroExpandedCardProps> = ({
         </button>
       </div>
 
-      {/* Riga target attivo + contatore cicli giornalieri */}
-      <div className="flex items-center gap-2 border-t wdi-accent-divider pt-2">
-        <svg
-          aria-hidden="true"
-          className="h-4.5 w-4.5 shrink-0"
-          style={{ color: phaseColor }}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.9"
-          viewBox="0 0 24 24"
+      {/* Pillola discreta Eye Break 20-20-20 (visibile solo quando attiva/scaduta) */}
+      {showEyeBreakBanner && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="mb-1.5 flex items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-1 text-[10px] text-emerald-900 dark:text-emerald-200"
         >
-          <circle cx="12" cy="12" r="9" />
-          <circle cx="12" cy="12" r="5" />
-          <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
-        </svg>
-
-        <div className="min-w-0 flex-1">
-          <div
-            title={targetTitle}
-            className="truncate text-[11px] font-bold leading-tight"
-          >
-            {targetTitle}
+          <div className="flex min-w-0 items-center gap-1.5 font-semibold">
+            <svg
+              aria-hidden="true"
+              className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              viewBox="0 0 24 24"
+            >
+              <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" />
+              <circle cx="12" cy="12" r="2.5" />
+            </svg>
+            <span className="truncate">
+              {eyeBreakSecondsLeft !== null
+                ? `Guarda lontano · ${formatEyeBreakRemaining(eyeBreakSecondsLeft)}`
+                : "Pausa occhi · guarda lontano 20s"}
+            </span>
           </div>
-          <div className="truncate text-[10px] leading-tight opacity-65">
-            {targetSubtitle}
+
+          <div className="flex shrink-0 items-center gap-1">
+            {eyeBreakSecondsLeft === null && onStartEyeBreak && (
+              <button
+                type="button"
+                onClick={onStartEyeBreak}
+                className="rounded-md bg-emerald-500 px-1.5 py-0.5 text-[10px] font-bold text-zinc-950 transition hover:bg-emerald-400 cursor-pointer"
+              >
+                20s
+              </button>
+            )}
+            {onDismissEyeBreak && (
+              <button
+                type="button"
+                onClick={onDismissEyeBreak}
+                aria-label="Chiudi promemoria pausa occhi"
+                title="Chiudi promemoria"
+                className="flex h-4 w-4 items-center justify-center rounded text-[11px] font-bold opacity-70 transition hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/15 cursor-pointer"
+              >
+                ×
+              </button>
+            )}
           </div>
         </div>
+      )}
 
-        <span
-          title="Cicli di focus completati oggi"
-          className="shrink-0 rounded-full bg-black/6 px-2 py-0.5 text-[10px] font-semibold tabular-nums opacity-80 dark:bg-white/10"
-        >
-          {pomodoro.completedSessions} {pomodoro.completedSessions === 1 ? "ciclo" : "cicli"}
-        </span>
+      {/* Riga target Focus cliccabile + menu verso l'alto + contatore cicli giornalieri */}
+      <div
+        ref={targetMenuWrapRef}
+        className="relative border-t wdi-accent-divider pt-2"
+      >
+        {targetMenuOpen && showTargetPicker && (
+          <div
+            role="listbox"
+            aria-label="Seleziona Target Focus"
+            className="absolute bottom-full left-0 right-0 z-30 mb-1.5 max-h-44 overflow-y-auto rounded-2xl border border-black/12 bg-white p-1.5 shadow-xl dark:border-white/15 dark:bg-zinc-900"
+          >
+            <button
+              type="button"
+              role="option"
+              aria-selected={focusTarget.kind === "auto"}
+              onClick={() => handleChooseTarget({ kind: "auto" })}
+              className={`flex w-full items-center justify-between gap-2 rounded-xl px-2 py-1.5 text-left text-[11px] transition cursor-pointer ${
+                focusTarget.kind === "auto"
+                  ? "wdi-accent-soft font-bold"
+                  : "hover:bg-black/5 dark:hover:bg-white/8"
+              }`}
+            >
+              <span className="truncate">Automatico (primo To-Do)</span>
+              {focusTarget.kind === "auto" && (
+                <span className="wdi-accent-text shrink-0 text-[10px] font-bold">
+                  ✓
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              role="option"
+              aria-selected={focusTarget.kind === "none"}
+              onClick={() => handleChooseTarget({ kind: "none" })}
+              className={`mt-0.5 flex w-full items-center justify-between gap-2 rounded-xl px-2 py-1.5 text-left text-[11px] transition cursor-pointer ${
+                focusTarget.kind === "none"
+                  ? "wdi-accent-soft font-bold"
+                  : "hover:bg-black/5 dark:hover:bg-white/8"
+              }`}
+            >
+              <span className="truncate">Nessun target (Focus libero)</span>
+              {focusTarget.kind === "none" && (
+                <span className="wdi-accent-text shrink-0 text-[10px] font-bold">
+                  ✓
+                </span>
+              )}
+            </button>
+
+            {activeTodos.length > 0 && (
+              <div className="mt-1.5 border-t border-black/8 pt-1 dark:border-white/10">
+                <div className="px-2 pb-0.5 text-[10px] font-bold uppercase tracking-wider opacity-50">
+                  To-Do attivi
+                </div>
+                {activeTodos.map((todo) => {
+                  const selected =
+                    focusTarget.kind === "todo" && focusTarget.id === todo.id;
+                  return (
+                    <button
+                      key={todo.id}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onClick={() =>
+                        handleChooseTarget({ kind: "todo", id: todo.id })
+                      }
+                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-2 py-1.5 text-left text-[11px] transition cursor-pointer ${
+                        selected
+                          ? "wdi-accent-soft font-bold"
+                          : "hover:bg-black/5 dark:hover:bg-white/8"
+                      }`}
+                    >
+                      <span className="min-w-0 flex-1 truncate">
+                        {todo.pinned ? "★ " : ""}
+                        {todo.text}
+                      </span>
+                      {selected ? (
+                        <span className="wdi-accent-text shrink-0 text-[10px] font-bold">
+                          ✓
+                        </span>
+                      ) : todo.tag && todo.tag !== "none" ? (
+                        <span className="shrink-0 text-[10px] capitalize opacity-55">
+                          {todo.tag}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {todayEvents.length > 0 ? (
+              <div className="mt-1.5 border-t border-black/8 pt-1 dark:border-white/10">
+                <div className="px-2 pb-0.5 text-[10px] font-bold uppercase tracking-wider opacity-50">
+                  Eventi di oggi
+                </div>
+                {todayEvents.map((ev) => {
+                  const selected =
+                    focusTarget.kind === "event" && focusTarget.id === ev.id;
+                  const evTime = ev.isAllDay ? "Tutto il giorno" : ev.timeRange;
+                  return (
+                    <button
+                      key={ev.id}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onClick={() =>
+                        handleChooseTarget({
+                          kind: "event",
+                          id: ev.id,
+                          title: ev.title,
+                          timeRange: evTime,
+                        })
+                      }
+                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-2 py-1.5 text-left transition cursor-pointer ${
+                        selected
+                          ? "wdi-accent-soft"
+                          : "hover:bg-black/5 dark:hover:bg-white/8"
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[11px] font-semibold leading-tight">
+                          {ev.title}
+                        </div>
+                        <div className="truncate text-[10px] tabular-nums opacity-60">
+                          {evTime}
+                        </div>
+                      </div>
+                      {selected ? (
+                        <span className="wdi-accent-text shrink-0 text-[10px] font-bold">
+                          ✓
+                        </span>
+                      ) : ev.meetLink ? (
+                        <span className="shrink-0 rounded bg-emerald-500/20 px-1 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                          Meet
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : !googleAuthenticated ? (
+              <div className="mt-1.5 border-t border-black/8 px-2 pt-1.5 text-[10px] opacity-55 dark:border-white/10">
+                Collega Google Calendar per scegliere anche gli eventi di oggi.
+              </div>
+            ) : null}
+          </div>
+        )}
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={!showTargetPicker}
+            aria-expanded={showTargetPicker ? targetMenuOpen : undefined}
+            aria-haspopup={showTargetPicker ? "listbox" : undefined}
+            onClick={() => {
+              if (showTargetPicker) setTargetMenuOpen((v) => !v);
+            }}
+            title={
+              showTargetPicker
+                ? `${targetTitle} — clicca per cambiare Target Focus`
+                : targetTitle
+            }
+            className={`group flex min-w-0 flex-1 items-center gap-2 rounded-xl px-1 py-0.5 text-left transition ${
+              showTargetPicker
+                ? "hover:bg-black/5 dark:hover:bg-white/8 cursor-pointer"
+                : "cursor-default"
+            }`}
+          >
+            {resolvedTarget.isEvent ? (
+              <svg
+                aria-hidden="true"
+                className="h-4.5 w-4.5 shrink-0"
+                style={{ color: phaseColor }}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                viewBox="0 0 24 24"
+              >
+                <rect x="3" y="4" width="18" height="17" rx="3" />
+                <path d="M16 2v4M8 2v4M3 10h18" />
+              </svg>
+            ) : (
+              <svg
+                aria-hidden="true"
+                className="h-4.5 w-4.5 shrink-0"
+                style={{ color: resolvedTarget.isFreeFocus ? undefined : phaseColor }}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                viewBox="0 0 24 24"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <circle cx="12" cy="12" r="5" />
+                <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
+              </svg>
+            )}
+
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[11px] font-bold leading-tight">
+                {targetTitle}
+              </div>
+              <div className="truncate text-[10px] leading-tight opacity-65">
+                {targetSubtitle}
+              </div>
+            </div>
+
+            {showTargetPicker && (
+              <svg
+                aria-hidden="true"
+                className={`h-3.5 w-3.5 shrink-0 opacity-50 transition-transform group-hover:opacity-90 ${
+                  targetMenuOpen ? "rotate-180" : ""
+                }`}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                viewBox="0 0 24 24"
+              >
+                <path d="m6 15 6-6 6 6" />
+              </svg>
+            )}
+          </button>
+
+          <span
+            title="Cicli di focus completati oggi"
+            className="shrink-0 rounded-full bg-black/6 px-2 py-0.5 text-[10px] font-semibold tabular-nums opacity-80 dark:bg-white/10"
+          >
+            {pomodoro.completedSessions} {pomodoro.completedSessions === 1 ? "ciclo" : "cicli"}
+          </span>
+        </div>
       </div>
     </div>
   );

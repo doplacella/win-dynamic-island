@@ -1,8 +1,10 @@
 import React from "react";
 import {
+  CalendarEventItem,
   NoteTag,
   NotesPreferences,
   NotesStatePayload,
+  PomodoroFocusTarget,
   PomodoroPhase,
   PomodoroPreferences,
   PomodoroState,
@@ -25,6 +27,16 @@ interface FocusExpandedCardProps {
   onPomodoroReset: () => void;
   onPomodoroSwitchPhase: (phase: PomodoroPhase) => void;
   onPomodoroSetCustomMinutes?: (minutes: number) => void;
+  todayEvents?: CalendarEventItem[];
+  googleAuthenticated?: boolean;
+  pomodoroTarget?: PomodoroFocusTarget;
+  onPomodoroSelectTarget?: (target: PomodoroFocusTarget) => void;
+  eyeBreakEnabled?: boolean;
+  onToggleEyeBreak?: () => void;
+  eyeBreakDue?: boolean;
+  eyeBreakSecondsLeft?: number | null;
+  onStartEyeBreak?: () => void;
+  onDismissEyeBreak?: () => void;
 }
 
 export const FocusExpandedCard: React.FC<FocusExpandedCardProps> = ({
@@ -42,6 +54,16 @@ export const FocusExpandedCard: React.FC<FocusExpandedCardProps> = ({
   onPomodoroReset,
   onPomodoroSwitchPhase,
   onPomodoroSetCustomMinutes,
+  todayEvents = [],
+  googleAuthenticated = false,
+  pomodoroTarget,
+  onPomodoroSelectTarget,
+  eyeBreakEnabled,
+  onToggleEyeBreak,
+  eyeBreakDue,
+  eyeBreakSecondsLeft,
+  onStartEyeBreak,
+  onDismissEyeBreak,
 }) => {
   const firstActiveTodo =
     notes.items.find((i) => i.isTodo && !i.done)?.text ?? null;
@@ -63,11 +85,22 @@ export const FocusExpandedCard: React.FC<FocusExpandedCardProps> = ({
         onClearCompleted={onClearCompletedNotes}
       />
 
-      {/* SEZIONE DI DESTRA: Timer Pomodoro collegato al primo To-Do attivo */}
+      {/* SEZIONE DI DESTRA: Timer Pomodoro con selettore Target Focus e Eye Break */}
       <PomodoroExpandedCard
         pomodoro={pomodoro}
         prefs={pomodoroPrefs}
         activeTaskTitle={firstActiveTodo}
+        noteItems={notes.items}
+        todayEvents={todayEvents}
+        googleAuthenticated={googleAuthenticated}
+        focusTarget={pomodoroTarget}
+        onSelectFocusTarget={onPomodoroSelectTarget}
+        eyeBreakEnabled={eyeBreakEnabled}
+        onToggleEyeBreak={onToggleEyeBreak}
+        eyeBreakDue={eyeBreakDue}
+        eyeBreakSecondsLeft={eyeBreakSecondsLeft}
+        onStartEyeBreak={onStartEyeBreak}
+        onDismissEyeBreak={onDismissEyeBreak}
         onToggleRunning={onPomodoroToggleRunning}
         onReset={onPomodoroReset}
         onSwitchPhase={onPomodoroSwitchPhase}

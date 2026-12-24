@@ -357,6 +357,12 @@ export interface PomodoroState {
   completedSessions: number;
 }
 
+export type PomodoroFocusTarget =
+  | { kind: "auto" }
+  | { kind: "none" }
+  | { kind: "todo"; id: string }
+  | { kind: "event"; id: string; title: string; timeRange: string };
+
 export type WeatherCondition =
   | "clear"
   | "partly-cloudy"
