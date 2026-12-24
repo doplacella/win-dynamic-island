@@ -396,6 +396,9 @@ export const SettingsWindow: React.FC = () => {
       setQuickActionsPrefs(loadSavedJson(QUICKACTIONS_PREFS_KEY, DEFAULT_QUICKACTIONS_PREFS));
       setBatteryPrefs(loadSavedJson(BATTERY_PREFS_KEY, DEFAULT_BATTERY_PREFS));
       setTranslatorPrefs(loadSavedJson(TRANSLATOR_PREFS_KEY, DEFAULT_TRANSLATOR_PREFS));
+      setMediaPrefs(loadSavedJson(MEDIA_PREFS_KEY, DEFAULT_MEDIA_PREFS));
+      setDropShelfPrefs(loadSavedJson(DROPSHELF_PREFS_KEY, DEFAULT_DROPSHELF_PREFS));
+      setFileToolsPrefs(loadSavedJson(FILETOOLS_PREFS_KEY, DEFAULT_FILETOOLS_PREFS));
     }).then((fn) => {
       unlistenPrefs = fn;
     });
@@ -708,7 +711,9 @@ export const SettingsWindow: React.FC = () => {
       if (
         !parsed ||
         parsed.app !== "WinDynamicIsland" ||
-        typeof parsed.localStorage !== "object"
+        !parsed.localStorage ||
+        typeof parsed.localStorage !== "object" ||
+        Array.isArray(parsed.localStorage)
       ) {
         setBackupStatus("File di backup non valido.");
         return;
@@ -722,8 +727,15 @@ export const SettingsWindow: React.FC = () => {
       setLiveActivityPrefs(
         loadSavedJson(LIVE_ACTIVITY_PREFS_KEY, DEFAULT_LIVE_ACTIVITY_PREFS)
       );
-      setWeatherPrefs(loadSavedJson(WEATHER_PREFS_KEY, DEFAULT_WEATHER_PREFS));
+      const importedWeather = loadSavedJson(
+        WEATHER_PREFS_KEY,
+        DEFAULT_WEATHER_PREFS
+      );
+      setWeatherPrefs(importedWeather);
+      setCityDraft(importedWeather.city);
+      setCity(importedWeather.city.trim() || null);
       setCalendarPrefs(loadSavedJson(CALENDAR_PREFS_KEY, DEFAULT_CALENDAR_PREFS));
+      setMediaPrefs(loadSavedJson(MEDIA_PREFS_KEY, DEFAULT_MEDIA_PREFS));
       const importedDrive = loadSavedJson(DRIVE_PREFS_KEY, DEFAULT_DRIVE_PREFS);
       const importedRecent = loadSavedJson(
         RECENT_FILES_PREFS_KEY,
@@ -741,14 +753,30 @@ export const SettingsWindow: React.FC = () => {
       });
       syncSharedDriveFilter(nextIncludeShared, nextEnabledSharedIds);
       setRecentFilesPrefs({ maxItems: unifiedFilesMax });
+      setDropShelfPrefs(
+        loadSavedJson(DROPSHELF_PREFS_KEY, DEFAULT_DROPSHELF_PREFS)
+      );
+      setFileToolsPrefs(
+        loadSavedJson(FILETOOLS_PREFS_KEY, DEFAULT_FILETOOLS_PREFS)
+      );
       setScreenshotPrefs(
         loadSavedJson(SCREENSHOT_PREFS_KEY, DEFAULT_SCREENSHOT_PREFS)
       );
       setClipboardPrefs(
         loadSavedJson(CLIPBOARD_PREFS_KEY, DEFAULT_CLIPBOARD_PREFS)
       );
-      setNetworkPrefs(loadSavedJson(NETWORK_PREFS_KEY, DEFAULT_NETWORK_PREFS));
-      setNotesPrefs(loadSavedJson(NOTES_PREFS_KEY, DEFAULT_NOTES_PREFS));
+      const importedNetwork = loadSavedJson(
+        NETWORK_PREFS_KEY,
+        DEFAULT_NETWORK_PREFS
+      );
+      setNetworkPrefs(importedNetwork);
+      setPingHostDraft(importedNetwork.pingHost);
+      if (importedNetwork.pingHost.trim()) {
+        setPingTarget(importedNetwork.pingHost.trim());
+      }
+      const importedNotes = loadSavedJson(NOTES_PREFS_KEY, DEFAULT_NOTES_PREFS);
+      setNotesPrefs(importedNotes);
+      setNewNoteIsTodo(importedNotes.defaultIsTodo);
       setSysMonPrefs(loadSavedJson(SYSMON_PREFS_KEY, DEFAULT_SYSMON_PREFS));
       setVolumePrefs(loadSavedJson(VOLUME_PREFS_KEY, DEFAULT_VOLUME_PREFS));
       setPomodoroPrefs(loadSavedJson(POMODORO_PREFS_KEY, DEFAULT_POMODORO_PREFS));
@@ -758,6 +786,12 @@ export const SettingsWindow: React.FC = () => {
       setDashboardPrefs(loadSavedJson(DASHBOARD_PREFS_KEY, DEFAULT_DASHBOARD_PREFS));
       setQuickActionsPrefs(loadSavedJson(QUICKACTIONS_PREFS_KEY, DEFAULT_QUICKACTIONS_PREFS));
       setBatteryPrefs(loadSavedJson(BATTERY_PREFS_KEY, DEFAULT_BATTERY_PREFS));
+      setCompactPrefs(
+        loadSavedJson(
+          COMPACT_INDICATORS_PREFS_KEY,
+          DEFAULT_COMPACT_INDICATORS_PREFS
+        )
+      );
       setTranslatorPrefs(loadSavedJson(TRANSLATOR_PREFS_KEY, DEFAULT_TRANSLATOR_PREFS));
 
       if (parsed.system && typeof parsed.system === "object") {

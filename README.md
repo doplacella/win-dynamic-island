@@ -51,7 +51,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
 ```
 
-Il workflow `.github/workflows/build-windows.yml` esegue `typecheck`, test unitari frontend (`tests/`, 102 test) e Rust (`#[cfg(test)]`, 130 test), controllo di formattazione `cargo fmt --check` (advisory), analisi `clippy --all-targets -- -D warnings` (bloccante) e build release Windows su push e pull request verso `main`.
+Il workflow `.github/workflows/build-windows.yml` esegue `typecheck`, test unitari frontend (`tests/`, 110 test) e Rust (`#[cfg(test)]`, 130 test), controllo di formattazione `cargo fmt --check` (advisory), analisi `clippy --all-targets -- -D warnings` (bloccante) e build release Windows su push e pull request verso `main`.
 
 ### Lockfile e build riproducibili (`npm ci` + `cargo --locked`)
 Quando `package-lock.json` e `src-tauri/Cargo.lock` sono committati nel repository, il workflow abilita automaticamente `npm ci`, `cargo fetch --locked`, `cargo test --locked` e `cargo clippy --locked`. Se mancano, emette un avviso, esegue il fallback e carica l'artifact **`win-dynamic-island-lockfiles`** con i file generati su `windows-latest`.
@@ -82,6 +82,7 @@ git commit -m "chore(ci): commit lockfiles for reproducible builds"
 - **`src/utils/pomodoroCore.ts`:** logica pura del *Target Focus* e del promemoria *Eye Break* `20-20-20` del Timer Pomodoro (`tests/pomodoroCore.test.mjs`).
 - **`src/utils/dashboardCore.ts`:** logica pura della Dashboard bento (`computeDayProgress`, `normalizeDashboardPrefs`, selezione riunioni/To-Do/messaggi, timer Pomodoro e scorciatoie Launcher per profilo).
 - **`src/utils/preferencesCore.ts` + `src/utils/preferences.ts`:** costanti predefinite, chiavi di storage, migrazione ID legacy e merge sicuro JSON separati da `localStorage` ed eventi Tauri.
+- **`src/utils/mp3FrameCore.ts`:** parser puro dei frame MPEG/ID3v2, buffering allineato e classificazione errori audio estratti da `useWebRadio.ts` (`tests/mp3FrameCore.test.mjs`).
 - **`src/utils/webRadioCore.ts` + `src/utils/webRadio.ts`:** logica pura Web Radio (preset, merge preferenze, normalizzazione e matching icone TVITALIA) separata da `localStorage` ed emissione eventi Tauri.
 
 ## Autore & Repository

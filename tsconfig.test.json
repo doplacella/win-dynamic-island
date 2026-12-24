@@ -24,6 +24,7 @@
     "src/utils/pomodoroCore.ts",
     "src/utils/mediaAccentCore.ts",
     "src/utils/calendarCore.ts",
+    "src/utils/mp3FrameCore.ts",
     "src/components/plugins/media/mediaUtils.ts"
   ]
 }
