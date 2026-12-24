@@ -1150,4 +1150,56 @@ mod tests {
             Some(("VS Code", "Sviluppo"))
         );
     }
+
+    #[test]
+    fn expands_windows_env_vars_safely_without_malformed_token_panics() {
+        assert_eq!(expand_windows_env_vars("plain text"), "plain text");
+        assert_eq!(expand_windows_env_vars("100% done"), "100% done");
+        assert_eq!(expand_windows_env_vars("empty %% token"), "empty %% token");
+        assert_eq!(
+            expand_windows_env_vars(r"%__WDI_MISSING_ENV_VAR_999%\app.exe"),
+            r"%__WDI_MISSING_ENV_VAR_999%\app.exe"
+        );
+        if let Some((key, val)) = std::env::vars().find(|(k, v)| {
+            !k.is_empty()
+                && !v.is_empty()
+                && k.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '(' | ')' | ' '))
+        }) {
+            let input = format!("%{key}%\\bin");
+            assert_eq!(expand_windows_env_vars(&input), format!("{val}\\bin"));
+        }
+    }
+
+    #[test]
+    fn rejects_case_insensitive_unsafe_schemes_nulls_and_missing_paths() {
+        assert!(validate_custom_launcher_target("HTTPS://example.org/docs").is_ok());
+        assert!(validate_custom_launcher_target("JAVASCRIPT:alert(1)").is_err());
+        assert!(validate_custom_launcher_target("VBScript:msgbox(1)").is_err());
+        assert!(validate_custom_launcher_target("https://example.org\0bad").is_err());
+        assert!(validate_custom_launcher_target("https://").is_err());
+        assert!(
+            validate_custom_launcher_target(r"C:\__wdi_nonexistent_folder__\tool.exe").is_err()
+        );
+    }
+
+    #[test]
+    fn infers_labels_for_urls_without_www_folders_and_extensionless_files() {
+        assert_eq!(
+            infer_label_from_path_with_kind("https://example.org/app", "url"),
+            "example.org"
+        );
+        assert_eq!(
+            infer_label_from_path_with_kind(r"C:\Work\Notes", "folder"),
+            "Notes"
+        );
+        assert_eq!(
+            infer_label_from_path_with_kind(r"C:\Work\Makefile", "file"),
+            "Makefile"
+        );
+        assert_eq!(
+            infer_label_from_path_with_kind(r"C:\Tools\script.bat", "app"),
+            "script"
+        );
+    }
 }

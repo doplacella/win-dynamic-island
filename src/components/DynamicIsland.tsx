@@ -135,6 +135,7 @@ import {
 import { useQuickActions } from "../hooks/useQuickActions";
 import { useNotes } from "../hooks/useNotes";
 import { useTranslator } from "../hooks/useTranslator";
+import { useBarDragReorder } from "../hooks/useBarDragReorder";
 import { SystemSettingsPayload } from "../hooks/useSystemSettings";
 import type { TelemetryTab } from "./plugins/SystemTelemetryWidget";
 import {
@@ -247,10 +248,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const [liveActivityPlugin, setLiveActivityPlugin] = useState<PluginId | null>(
     null
   );
-  const [draggingPluginId, setDraggingPluginId] = useState<PluginId | null>(
-    null
-  );
-  const [dragOffsetX, setDragOffsetX] = useState<number>(0);
+
 
   const [iconsRowWidth, setIconsRowWidth] = useState<number>(420);
   const [liveWidth, setLiveWidth] = useState<number>(
@@ -554,17 +552,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const prevCollapsedWidthRef = useRef<number>(420);
   const [isBarWidthResizing, setIsBarWidthResizing] = useState<boolean>(false);
   const barWidthResizeTimerRef = useRef<number | null>(null);
-  const iconButtonRefs = useRef<Partial<Record<PluginId, HTMLButtonElement | null>>>({});
-  const pluginsRef = useRef<PluginConfig[]>(plugins);
-  pluginsRef.current = plugins;
-  const dragSessionRef = useRef<{
-    id: PluginId;
-    startX: number;
-    activated: boolean;
-    didReorder: boolean;
-  } | null>(null);
-  const dragOffsetXRef = useRef<number>(0);
-  const suppressClickRef = useRef<boolean>(false);
+
   const lastContactsRetryRef = useRef<number>(0);
   const suppressHoverUntilRef = useRef<number>(
     initialOpenPlugin ? Date.now() + 750 : 0
@@ -1105,8 +1093,27 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     }
   };
 
+  const {
+    draggingPluginId,
+    dragOffsetX,
+    registerIconButton,
+    beginDragPointerDown,
+    isDragActivated,
+    consumeSuppressedClick,
+  } = useBarDragReorder({
+    plugins,
+    onSetPlugins: setPlugins,
+    onSavePlugins: savePluginsList,
+    onDragActivated: () => {
+      clearCloseTimer();
+      clearLiveActivityTimer();
+      setLiveActivityPlugin(null);
+      setHoveredPlugin(null);
+    },
+  });
+
   const scheduleCloseExpanded = () => {
-    if (dragSessionRef.current?.activated) return;
+    if (isDragActivated()) return;
     clearCloseTimer();
     closeTimerRef.current = window.setTimeout(() => {
       setHoveredPlugin(null);
@@ -1117,7 +1124,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
 
   const handleIconEnter = (id: PluginId) => {
     if (isCollapsingRef.current) return;
-    if (dragSessionRef.current?.activated) return;
+    if (isDragActivated()) return;
     if (Date.now() < suppressHoverUntilRef.current) return;
     clearCloseTimer();
     // Se un pannello è aperto e fissato, il passaggio del mouse sulle altre icone non deve chiuderlo né aprirle
@@ -1126,123 +1133,6 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     setLiveActivityPlugin(null);
     setHoveredPlugin(id);
   };
-
-  // Trascinamento orizzontale delle icone sulla barra principale per riordinarle
-  useEffect(() => {
-    const resetDrag = () => {
-      dragSessionRef.current = null;
-      dragOffsetXRef.current = 0;
-      setDraggingPluginId(null);
-      setDragOffsetX(0);
-    };
-
-    const handleWindowPointerMove = (e: PointerEvent) => {
-      const session = dragSessionRef.current;
-      if (!session) return;
-
-      if (e.buttons === 0) {
-        resetDrag();
-        return;
-      }
-
-      const deltaX = e.clientX - session.startX;
-      if (!session.activated) {
-        if (Math.abs(deltaX) < 5) return;
-        session.activated = true;
-        clearCloseTimer();
-        clearLiveActivityTimer();
-        setLiveActivityPlugin(null);
-        setHoveredPlugin(null);
-        setDraggingPluginId(session.id);
-      }
-
-      const currentPlugins = pluginsRef.current;
-      const enabledList = currentPlugins.filter((p) => p.enabled);
-      const fromEnabledIdx = enabledList.findIndex((p) => p.id === session.id);
-      if (fromEnabledIdx === -1) return;
-
-      const draggedEl = iconButtonRefs.current[session.id];
-      const baseCenterX = draggedEl
-        ? draggedEl.getBoundingClientRect().left +
-          draggedEl.getBoundingClientRect().width / 2 -
-          dragOffsetXRef.current
-        : session.startX;
-
-      let targetEnabledIdx = fromEnabledIdx;
-      for (let i = 0; i < enabledList.length; i++) {
-        if (i === fromEnabledIdx) continue;
-        const candidate = enabledList[i];
-        const el = iconButtonRefs.current[candidate.id];
-        if (!el) continue;
-        const rect = el.getBoundingClientRect();
-        const midX = rect.left + rect.width / 2;
-        if (i < fromEnabledIdx && e.clientX < midX) {
-          targetEnabledIdx = i;
-          break;
-        }
-        if (i > fromEnabledIdx && e.clientX > midX) {
-          targetEnabledIdx = i;
-        }
-      }
-
-      if (targetEnabledIdx !== fromEnabledIdx) {
-        const targetPluginId = enabledList[targetEnabledIdx].id;
-        const fullFromIdx = currentPlugins.findIndex((p) => p.id === session.id);
-        const fullToIdx = currentPlugins.findIndex((p) => p.id === targetPluginId);
-        if (fullFromIdx !== -1 && fullToIdx !== -1) {
-          const next = [...currentPlugins];
-          const [moved] = next.splice(fullFromIdx, 1);
-          next.splice(fullToIdx, 0, moved);
-          pluginsRef.current = next;
-          session.didReorder = true;
-          setPlugins(next);
-
-          const targetEl = iconButtonRefs.current[targetPluginId];
-          if (targetEl) {
-            const tRect = targetEl.getBoundingClientRect();
-            const newSlotCenter = tRect.left + tRect.width / 2;
-            const updatedOff = e.clientX - newSlotCenter;
-            dragOffsetXRef.current = updatedOff;
-            setDragOffsetX(updatedOff);
-            return;
-          }
-        }
-      }
-
-      const clampedOff = Math.max(-160, Math.min(160, e.clientX - baseCenterX));
-      dragOffsetXRef.current = clampedOff;
-      setDragOffsetX(clampedOff);
-    };
-
-    const handleWindowPointerUp = () => {
-      const session = dragSessionRef.current;
-      if (!session) return;
-
-      if (session.activated) {
-        suppressClickRef.current = true;
-        window.setTimeout(() => {
-          suppressClickRef.current = false;
-        }, 60);
-        if (session.didReorder) {
-          savePluginsList(pluginsRef.current);
-        }
-      }
-
-      resetDrag();
-    };
-
-    window.addEventListener("pointermove", handleWindowPointerMove);
-    window.addEventListener("pointerup", handleWindowPointerUp);
-    window.addEventListener("pointercancel", handleWindowPointerUp);
-    window.addEventListener("blur", resetDrag);
-
-    return () => {
-      window.removeEventListener("pointermove", handleWindowPointerMove);
-      window.removeEventListener("pointerup", handleWindowPointerUp);
-      window.removeEventListener("pointercancel", handleWindowPointerUp);
-      window.removeEventListener("blur", resetDrag);
-    };
-  }, [clearLiveActivityTimer]);
 
   const openSettings = (section = "bar") => {
     clearCloseTimer();
@@ -2279,9 +2169,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
               return (
                 <button
                   key={plugin.id}
-                  ref={(el) => {
-                    iconButtonRefs.current[plugin.id] = el;
-                  }}
+                  ref={(el) => registerIconButton(plugin.id, el)}
                   type="button"
                   title={
                     plugin.id === "sysmon" && battery
@@ -2295,12 +2183,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                   aria-label={plugin.label}
                   onPointerDown={(e) => {
                     if (e.button !== 0) return;
-                    dragSessionRef.current = {
-                      id: plugin.id,
-                      startX: e.clientX,
-                      activated: false,
-                      didReorder: false,
-                    };
+                    beginDragPointerDown(plugin.id, e.clientX);
                   }}
                   onMouseEnter={() => handleIconEnter(plugin.id)}
                   onContextMenu={(e) => {
@@ -2320,8 +2203,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                   }}
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (suppressClickRef.current) {
-                      suppressClickRef.current = false;
+                    if (consumeSuppressedClick()) {
                       return;
                     }
                     suppressHoverUntilRef.current = 0;

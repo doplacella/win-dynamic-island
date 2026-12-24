@@ -23,6 +23,7 @@
     "src/utils/translatorCore.ts",
     "src/utils/pomodoroCore.ts",
     "src/utils/mediaAccentCore.ts",
+    "src/utils/calendarCore.ts",
     "src/components/plugins/media/mediaUtils.ts"
   ]
 }
