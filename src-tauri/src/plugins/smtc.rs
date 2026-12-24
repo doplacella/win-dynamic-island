@@ -1021,3 +1021,130 @@ pub fn media_prev_track(state: State<'_, SmtcState>) {
 pub fn media_seek_ms(position_ms: u64, state: State<'_, SmtcState>) {
     let _ = state.cmd_tx.send(MediaCommand::SeekMs(position_ms));
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_media(title: &str, is_playing: bool, position_ms: u64) -> MediaPayload {
+        MediaPayload {
+            app_id: "spotify".to_string(),
+            app_name: "Spotify".to_string(),
+            title: title.to_string(),
+            artist: "Artista".to_string(),
+            album: "Album".to_string(),
+            is_playing,
+            position_sec: position_ms / 1000,
+            duration_sec: 180,
+            position_ms,
+            duration_ms: 180_000,
+            thumbnail: None,
+        }
+    }
+
+    #[test]
+    fn normalizes_known_and_custom_media_app_ids() {
+        assert_eq!(
+            normalize_media_app("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"),
+            ("spotify".to_string(), "Spotify".to_string())
+        );
+        assert_eq!(
+            normalize_media_app("vlc.exe"),
+            ("vlc".to_string(), "VLC Media Player".to_string())
+        );
+        assert_eq!(
+            normalize_media_app("MSEdge"),
+            ("msedge".to_string(), "Microsoft Edge".to_string())
+        );
+        assert_eq!(
+            normalize_media_app("AppleInc.AppleMusicWin"),
+            ("applemusic".to_string(), "Apple Music".to_string())
+        );
+        assert_eq!(
+            normalize_media_app(r"C:\Tools\CustomPlayer.exe"),
+            (
+                r"c:\tools\customplayer.exe".to_string(),
+                "CustomPlayer".to_string()
+            )
+        );
+        assert_eq!(
+            normalize_media_app(""),
+            (String::new(), "Lettore multimediale".to_string())
+        );
+    }
+
+    #[test]
+    fn identifies_self_aumid_and_self_media_props_accurately() {
+        assert!(is_self_aumid("com.architect.dynamicisland"));
+        assert!(is_self_aumid("Microsoft.Edge.WebView2"));
+        assert!(!is_self_aumid("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"));
+
+        assert!(!is_self_media_props(
+            "spotify",
+            "Dynamic Island",
+            "Win Dynamic Island",
+            "Win Dynamic Island"
+        ));
+        assert!(is_self_media_props("chrome", "Dynamic Island", "Web Radio", ""));
+        assert!(is_self_media_props(
+            "msedge",
+            "Traccia",
+            "Artista",
+            "Win Dynamic Island"
+        ));
+        assert!(is_self_media_props(
+            "chrome",
+            "Impostazioni · Dynamic Island",
+            "",
+            ""
+        ));
+        assert!(!is_self_media_props("chrome", "Tutorial Rust", "Canale", "Corso"));
+    }
+
+    #[test]
+    fn emits_media_update_on_metadata_and_playback_changes() {
+        let now = Instant::now();
+        assert!(!should_emit_media_update(&None, &None, now));
+        let track = sample_media("Brano A", true, 10_000);
+        assert!(should_emit_media_update(&None, &Some(track.clone()), now));
+        assert!(should_emit_media_update(&Some(track.clone()), &None, now));
+        assert!(should_emit_media_update(
+            &Some(track.clone()),
+            &Some(sample_media("Brano B", true, 10_000)),
+            now
+        ));
+        assert!(should_emit_media_update(
+            &Some(track),
+            &Some(sample_media("Brano A", false, 10_000)),
+            now
+        ));
+    }
+
+    #[test]
+    fn throttles_minor_position_drift_while_emitting_large_seeks() {
+        let now = Instant::now();
+        let paused = sample_media("Brano A", false, 10_000);
+        assert!(!should_emit_media_update(
+            &Some(paused.clone()),
+            &Some(sample_media("Brano A", false, 10_500)),
+            now
+        ));
+        assert!(should_emit_media_update(
+            &Some(paused),
+            &Some(sample_media("Brano A", false, 12_000)),
+            now
+        ));
+
+        let playing = sample_media("Brano A", true, 10_000);
+        assert!(!should_emit_media_update(
+            &Some(playing.clone()),
+            &Some(sample_media("Brano A", true, 10_500)),
+            now
+        ));
+        assert!(should_emit_media_update(
+            &Some(playing),
+            &Some(sample_media("Brano A", true, 15_000)),
+            now
+        ));
+    }
+}

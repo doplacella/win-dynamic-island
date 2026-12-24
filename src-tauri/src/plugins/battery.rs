@@ -377,8 +377,7 @@ unsafe fn set_ddcci_brightness(percent: u8) -> Result<(), String> {
     }
 }
 
-/// Fallback universale GDI Gamma Ramp quando il monitor/driver non espone WMI né DDC/CI
-unsafe fn apply_software_gamma_brightness(percent: u8) -> Result<(), String> {
+fn build_software_gamma_ramp(percent: u8) -> (u8, [[u16; 256]; 3]) {
     let clamped = percent.min(100);
     // Mappa 0..100% su una scala sicura [0.38 .. 1.0] così lo schermo resta sempre leggibile
     let scale = 0.38 + (clamped as f64 / 100.0) * 0.62;
@@ -391,6 +390,13 @@ unsafe fn apply_software_gamma_brightness(percent: u8) -> Result<(), String> {
         ramp[1][i] = val;
         ramp[2][i] = val;
     }
+
+    (clamped, ramp)
+}
+
+/// Fallback universale GDI Gamma Ramp quando il monitor/driver non espone WMI né DDC/CI
+unsafe fn apply_software_gamma_brightness(percent: u8) -> Result<(), String> {
+    let (clamped, ramp) = build_software_gamma_ramp(percent);
 
     // Applica la rampa gamma a tutti i monitor collegati tramite CreateDCW per dispositivo
     let mut applied_any = false;
@@ -464,6 +470,18 @@ unsafe fn read_monitor_brightness_cached(
     Some(SOFTWARE_BRIGHTNESS_PERCENT.load(Ordering::SeqCst))
 }
 
+fn classify_power_profile_guid(active_guid: GUID) -> (&'static str, &'static str) {
+    if active_guid == GUID_POWER_SAVER {
+        ("power-saver", "Risparmio energia")
+    } else if active_guid == GUID_HIGH_PERFORMANCE {
+        ("high-performance", "Prestazioni elevate")
+    } else if active_guid == GUID_BALANCED {
+        ("balanced", "Bilanciato")
+    } else {
+        ("custom", "Personalizzato")
+    }
+}
+
 unsafe fn read_active_power_profile() -> (String, String) {
     let mut active_ptr: *mut GUID = std::ptr::null_mut();
     let err = PowerGetActiveScheme(None, &mut active_ptr);
@@ -474,18 +492,8 @@ unsafe fn read_active_power_profile() -> (String, String) {
     let active_guid = *active_ptr;
     let _ = LocalFree(HLOCAL(active_ptr as *mut c_void));
 
-    if active_guid == GUID_POWER_SAVER {
-        ("power-saver".to_string(), "Risparmio energia".to_string())
-    } else if active_guid == GUID_HIGH_PERFORMANCE {
-        (
-            "high-performance".to_string(),
-            "Prestazioni elevate".to_string(),
-        )
-    } else if active_guid == GUID_BALANCED {
-        ("balanced".to_string(), "Bilanciato".to_string())
-    } else {
-        ("custom".to_string(), "Personalizzato".to_string())
-    }
+    let (id, label) = classify_power_profile_guid(active_guid);
+    (id.to_string(), label.to_string())
 }
 
 unsafe fn read_battery_payload(brightness_percent: Option<u8>) -> Option<BatteryPayload> {
@@ -760,4 +768,92 @@ pub fn set_monitor_brightness(
     }
 
     Ok(updated)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn load_brightness_config_clamps_percent_and_disables_active_at_100() {
+        let unique = format!(
+            "wdi_battery_cfg_test_{}_{}.json",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        );
+        let path = std::env::temp_dir().join(unique);
+
+        let fallback = load_brightness_config(&path);
+        assert!(!fallback.software_active);
+        assert_eq!(fallback.software_percent, 100);
+
+        save_brightness_config(
+            &path,
+            &StoredBrightnessConfig {
+                software_active: true,
+                software_percent: 140,
+            },
+        );
+        let loaded_clamped = load_brightness_config(&path);
+        assert_eq!(loaded_clamped.software_percent, 100);
+        assert!(!loaded_clamped.software_active);
+
+        save_brightness_config(
+            &path,
+            &StoredBrightnessConfig {
+                software_active: true,
+                software_percent: 60,
+            },
+        );
+        let loaded_active = load_brightness_config(&path);
+        assert_eq!(loaded_active.software_percent, 60);
+        assert!(loaded_active.software_active);
+
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn builds_monotonic_software_gamma_ramp_within_safe_bounds() {
+        let (clamped_hi, ramp_hi) = build_software_gamma_ramp(150);
+        assert_eq!(clamped_hi, 100);
+        assert_eq!(ramp_hi[0][0], 0);
+        assert_eq!(ramp_hi[0][255], 65535);
+        assert_eq!(ramp_hi[0], ramp_hi[1]);
+        assert_eq!(ramp_hi[1], ramp_hi[2]);
+
+        let (clamped_lo, ramp_lo) = build_software_gamma_ramp(0);
+        assert_eq!(clamped_lo, 0);
+        assert_eq!(ramp_lo[0][0], 0);
+        assert!(ramp_lo[0][255] >= 24_000 && ramp_lo[0][255] <= 26_000);
+        assert!(ramp_lo[0].windows(2).all(|w| w[0] <= w[1]));
+    }
+
+    #[test]
+    fn classifies_windows_power_profile_guids() {
+        assert_eq!(
+            classify_power_profile_guid(GUID_POWER_SAVER),
+            ("power-saver", "Risparmio energia")
+        );
+        assert_eq!(
+            classify_power_profile_guid(GUID_BALANCED),
+            ("balanced", "Bilanciato")
+        );
+        assert_eq!(
+            classify_power_profile_guid(GUID_HIGH_PERFORMANCE),
+            ("high-performance", "Prestazioni elevate")
+        );
+        let custom_guid = GUID::from_values(
+            0x1111_1111,
+            0x2222,
+            0x3333,
+            [0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb],
+        );
+        assert_eq!(
+            classify_power_profile_guid(custom_guid),
+            ("custom", "Personalizzato")
+        );
+    }
 }

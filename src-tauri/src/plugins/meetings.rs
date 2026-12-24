@@ -499,3 +499,33 @@ pub fn launch_meeting_platform(platform: String, custom_url: Option<String>) {
         _ => {}
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prettifies_desktop_paths_and_uwp_package_consent_keys() {
+        assert_eq!(
+            prettify_consent_subkey(r"C:#Program Files#Zoom#bin#Zoom.exe"),
+            "Zoom"
+        );
+        assert_eq!(prettify_consent_subkey("MSTeams_8wekyb3d8bbwe"), "Microsoft Teams");
+        assert_eq!(
+            prettify_consent_subkey("5319275A.WhatsAppDesktop_cv1g1gvanyjgm"),
+            "WhatsApp"
+        );
+        assert_eq!(
+            prettify_consent_subkey(r"C:\Tools\obs64.exe"),
+            "OBS Studio"
+        );
+        assert_eq!(prettify_consent_subkey("msedge"), "Microsoft Edge");
+        assert_eq!(prettify_consent_subkey("ptoneclk"), "Cisco Webex");
+    }
+
+    #[test]
+    fn capitalizes_unknown_app_names_with_safe_empty_fallback() {
+        assert_eq!(prettify_consent_subkey("audacity"), "Audacity");
+        assert_eq!(prettify_consent_subkey("   "), "Applicazione");
+    }
+}

@@ -51,7 +51,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
 ```
 
-Il workflow `.github/workflows/build-windows.yml` esegue `typecheck`, test unitari frontend (`tests/`, 102 test) e Rust (`#[cfg(test)]`, 92 test), controllo di formattazione `cargo fmt --check` (advisory), analisi `clippy --all-targets -- -D warnings` (bloccante) e build release Windows su push e pull request verso `main`.
+Il workflow `.github/workflows/build-windows.yml` esegue `typecheck`, test unitari frontend (`tests/`, 102 test) e Rust (`#[cfg(test)]`, 126 test), controllo di formattazione `cargo fmt --check` (advisory), analisi `clippy --all-targets -- -D warnings` (bloccante) e build release Windows su push e pull request verso `main`.
 
 ### Lockfile e build riproducibili (`npm ci` + `cargo --locked`)
 Quando `package-lock.json` e `src-tauri/Cargo.lock` sono committati nel repository, il workflow abilita automaticamente `npm ci`, `cargo fetch --locked`, `cargo test --locked` e `cargo clippy --locked`. Se mancano, emette un avviso, esegue il fallback e carica l'artifact **`win-dynamic-island-lockfiles`** con i file generati su `windows-latest`.

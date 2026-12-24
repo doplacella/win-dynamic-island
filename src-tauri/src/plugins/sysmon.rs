@@ -68,6 +68,36 @@ fn filetime_to_u64(ft: FILETIME) -> u64 {
     ((ft.dwHighDateTime as u64) << 32) | (ft.dwLowDateTime as u64)
 }
 
+fn bytes_to_gb_rounded(bytes: u64) -> f64 {
+    const BYTES_PER_GB: f64 = 1024.0 * 1024.0 * 1024.0;
+    ((bytes as f64 / BYTES_PER_GB) * 10.0).round() / 10.0
+}
+
+fn compute_cpu_usage_delta(
+    prev: Option<(u64, u64, u64)>,
+    next: Option<(u64, u64, u64)>,
+) -> (f64, u64) {
+    match (prev, next) {
+        (Some((p_idle, p_kernel, p_user)), Some((n_idle, n_kernel, n_user))) => {
+            let d_idle = n_idle.saturating_sub(p_idle);
+            let d_kernel = n_kernel.saturating_sub(p_kernel);
+            let d_user = n_user.saturating_sub(p_user);
+            let total_sys = d_kernel.saturating_add(d_user);
+            if total_sys > 0 {
+                let busy = total_sys.saturating_sub(d_idle);
+                let raw_pct = (busy as f64 / total_sys as f64) * 100.0;
+                (
+                    ((raw_pct.clamp(0.0, 100.0)) * 10.0).round() / 10.0,
+                    total_sys,
+                )
+            } else {
+                (0.0, 0)
+            }
+        }
+        _ => (0.0, 0),
+    }
+}
+
 fn read_cpu_times() -> Option<(u64, u64, u64)> {
     let mut idle = FILETIME::default();
     let mut kernel = FILETIME::default();
@@ -96,9 +126,8 @@ fn read_memory_status() -> Option<(u32, f64, f64)> {
         if GlobalMemoryStatusEx(&mut mem).is_ok() {
             let total_bytes = mem.ullTotalPhys;
             let used_bytes = total_bytes.saturating_sub(mem.ullAvailPhys);
-            let bytes_per_gb = 1024.0 * 1024.0 * 1024.0;
-            let total_gb = ((total_bytes as f64 / bytes_per_gb) * 10.0).round() / 10.0;
-            let used_gb = ((used_bytes as f64 / bytes_per_gb) * 10.0).round() / 10.0;
+            let total_gb = bytes_to_gb_rounded(total_bytes);
+            let used_gb = bytes_to_gb_rounded(used_bytes);
             Some((mem.dwMemoryLoad, used_gb, total_gb))
         } else {
             None
@@ -112,8 +141,6 @@ fn read_all_connected_disks() -> Vec<DiskVolumeInfo> {
     if mask == 0 {
         return list;
     }
-
-    let bytes_per_gb = 1024.0 * 1024.0 * 1024.0;
 
     for bit in 0..26u32 {
         if (mask & (1 << bit)) == 0 {
@@ -189,9 +216,9 @@ fn read_all_connected_disks() -> Vec<DiskVolumeInfo> {
         };
 
         let used_bytes = total_bytes.saturating_sub(free_avail);
-        let total_gb = ((total_bytes as f64 / bytes_per_gb) * 10.0).round() / 10.0;
-        let free_gb = ((free_avail as f64 / bytes_per_gb) * 10.0).round() / 10.0;
-        let used_gb = ((used_bytes as f64 / bytes_per_gb) * 10.0).round() / 10.0;
+        let total_gb = bytes_to_gb_rounded(total_bytes);
+        let free_gb = bytes_to_gb_rounded(free_avail);
+        let used_gb = bytes_to_gb_rounded(used_bytes);
         let pct = ((used_bytes as f64 / total_bytes as f64) * 100.0)
             .round()
             .clamp(0.0, 100.0) as u32;
@@ -360,25 +387,7 @@ pub fn init_sysmon(app: AppHandle) -> SysMonState {
             }
 
             let next_times = read_cpu_times();
-            let (cpu_percent, total_sys_delta) = match (prev_times, next_times) {
-                (Some((p_idle, p_kernel, p_user)), Some((n_idle, n_kernel, n_user))) => {
-                    let d_idle = n_idle.saturating_sub(p_idle);
-                    let d_kernel = n_kernel.saturating_sub(p_kernel);
-                    let d_user = n_user.saturating_sub(p_user);
-                    let total_sys = d_kernel.saturating_add(d_user);
-                    if total_sys > 0 {
-                        let busy = total_sys.saturating_sub(d_idle);
-                        let raw_pct = (busy as f64 / total_sys as f64) * 100.0;
-                        (
-                            ((raw_pct.clamp(0.0, 100.0)) * 10.0).round() / 10.0,
-                            total_sys,
-                        )
-                    } else {
-                        (0.0, 0)
-                    }
-                }
-                _ => (0.0, 0),
-            };
+            let (cpu_percent, total_sys_delta) = compute_cpu_usage_delta(prev_times, next_times);
             prev_times = next_times;
 
             if let Some((ram_percent, ram_used_gb, ram_total_gb)) = read_memory_status() {
@@ -442,5 +451,47 @@ pub fn kill_process(pid: u32) -> Result<(), String> {
         let res = TerminateProcess(hproc, 1);
         let _ = CloseHandle(hproc);
         res.map_err(|e| format!("Impossibile terminare il processo: {e}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn converts_win32_filetime_parts_to_u64() {
+        let ft = FILETIME {
+            dwLowDateTime: 0x1234_5678,
+            dwHighDateTime: 0x0001_0002,
+        };
+        assert_eq!(filetime_to_u64(ft), 0x0001_0002_1234_5678);
+        assert_eq!(filetime_to_u64(FILETIME::default()), 0);
+    }
+
+    #[test]
+    fn computes_cpu_usage_delta_safely_across_normal_idle_and_zero_cases() {
+        assert_eq!(compute_cpu_usage_delta(None, Some((1, 2, 3))), (0.0, 0));
+        assert_eq!(
+            compute_cpu_usage_delta(Some((100, 100, 100)), Some((100, 100, 100))),
+            (0.0, 0)
+        );
+        // 750 idle su 1000 totali -> 25.0% CPU
+        let (pct, total) =
+            compute_cpu_usage_delta(Some((100, 200, 300)), Some((850, 800, 700)));
+        assert_eq!(total, 1000);
+        assert!((pct - 25.0).abs() < 1e-6);
+        // Contatori azzerati o decrescenti -> clamp a 0 senza panic
+        let (pct_rev, total_rev) =
+            compute_cpu_usage_delta(Some((500, 500, 500)), Some((10, 10, 10)));
+        assert_eq!(total_rev, 0);
+        assert!((pct_rev - 0.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn rounds_bytes_to_gb_with_one_decimal_precision() {
+        const GB: u64 = 1024 * 1024 * 1024;
+        assert!((bytes_to_gb_rounded(0) - 0.0).abs() < 1e-6);
+        assert!((bytes_to_gb_rounded(GB) - 1.0).abs() < 1e-6);
+        assert!((bytes_to_gb_rounded(GB + GB / 2) - 1.5).abs() < 1e-6);
     }
 }

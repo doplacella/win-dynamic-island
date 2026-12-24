@@ -1227,3 +1227,124 @@ pub fn set_clipboard_max_items(
     let _ = app.emit("clipboard:update", &payload);
     payload
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_clip(id: &str, text: &str, pinned: bool) -> ClipboardItem {
+        ClipboardItem {
+            id: id.to_string(),
+            item_type: "text".to_string(),
+            text: text.to_string(),
+            preview: text.to_string(),
+            char_count: text.chars().count(),
+            is_multiline: false,
+            is_url: false,
+            image_data_url: None,
+            image_file_path: None,
+            image_width: None,
+            image_height: None,
+            image_hash: None,
+            pinned,
+            copied_at_unix: Utc::now().timestamp(),
+            time_label: "Adesso".to_string(),
+        }
+    }
+
+    #[test]
+    fn sha256_hex_and_make_preview_handle_urls_multiline_and_truncation() {
+        assert_eq!(
+            sha256_hex(b"hello"),
+            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+        );
+
+        let (preview, is_multiline, is_url) =
+            make_preview("  https://example.com/a \n\n  seconda riga  ");
+        assert_eq!(preview, "https://example.com/a ↵ seconda riga");
+        assert!(is_multiline);
+        assert!(is_url);
+
+        let long_text = "x".repeat(220);
+        let (trunc, multi2, url2) = make_preview(&long_text);
+        assert_eq!(trunc.chars().count(), 160);
+        assert!(!multi2);
+        assert!(!url2);
+
+        let now = Utc::now().timestamp();
+        assert_eq!(format_time_label(now - 10), "Adesso");
+        assert_eq!(format_time_label(now - 180), "3m fa");
+        assert_eq!(format_time_label(now - 7200), "2h fa");
+    }
+
+    #[test]
+    fn round_trips_rgba_image_through_dib_bytes_preserving_pixels() {
+        let empty = RgbaImage::new(0, 0);
+        assert!(encode_rgba_to_dib_bytes(&empty).is_err());
+
+        let mut img = RgbaImage::new(2, 2);
+        img.put_pixel(0, 0, image::Rgba([255, 0, 0, 255]));
+        img.put_pixel(1, 0, image::Rgba([0, 255, 0, 255]));
+        img.put_pixel(0, 1, image::Rgba([0, 0, 255, 255]));
+        img.put_pixel(1, 1, image::Rgba([12, 34, 56, 255]));
+
+        let dib = encode_rgba_to_dib_bytes(&img).expect("encode DIB");
+        assert_eq!(dib.len(), 40 + 2 * 2 * 4);
+        let decoded = decode_dib_to_rgba(&dib).expect("decode DIB");
+        assert_eq!(decoded.dimensions(), (2, 2));
+        assert_eq!(decoded.get_pixel(0, 0).0, [255, 0, 0, 255]);
+        assert_eq!(decoded.get_pixel(1, 0).0, [0, 255, 0, 255]);
+        assert_eq!(decoded.get_pixel(0, 1).0, [0, 0, 255, 255]);
+        assert_eq!(decoded.get_pixel(1, 1).0, [12, 34, 56, 255]);
+        assert!(decode_dib_to_rgba(&[0u8; 10]).is_none());
+    }
+
+    #[test]
+    fn trims_history_preserving_pinned_items_and_respects_max_items() {
+        let dummy_dir = std::env::temp_dir().join("wdi_clip_test_nonexistent");
+        let mut items = vec![
+            sample_clip("pin1", "Fissato", true),
+            sample_clip("u1", "Uno", false),
+            sample_clip("u2", "Due", false),
+            sample_clip("u3", "Tre", false),
+        ];
+        trim_history_preserving_pins(&mut items, 2, &dummy_dir);
+        let ids: Vec<&str> = items.iter().map(|i| i.id.as_str()).collect();
+        assert_eq!(ids, vec!["pin1", "u1", "u2"]);
+    }
+
+    #[test]
+    fn records_copied_text_deduplicating_and_skipping_blank_or_paused() {
+        let dummy_dir = std::env::temp_dir().join("wdi_clip_test_nonexistent");
+        let mut data = StoredClipboardData {
+            tracking_enabled: false,
+            save_images: false,
+            max_items: 2,
+            items: Vec::new(),
+        };
+        assert!(!record_copied_text(&mut data, "Ignora".to_string(), &dummy_dir));
+
+        data.tracking_enabled = true;
+        assert!(!record_copied_text(&mut data, "   \n  ".to_string(), &dummy_dir));
+        assert!(record_copied_text(&mut data, "Primo".to_string(), &dummy_dir));
+        data.items[0].pinned = true;
+        assert!(record_copied_text(&mut data, "Secondo".to_string(), &dummy_dir));
+        assert!(record_copied_text(&mut data, "Terzo".to_string(), &dummy_dir));
+        assert_eq!(
+            data.items.iter().map(|i| i.text.as_str()).collect::<Vec<_>>(),
+            vec!["Primo", "Terzo", "Secondo"]
+        );
+
+        // Un terzo elemento non fissato fa uscire "Secondo" ma mantiene "Primo"
+        assert!(record_copied_text(&mut data, "Quarto".to_string(), &dummy_dir));
+        assert_eq!(
+            data.items.iter().map(|i| i.text.as_str()).collect::<Vec<_>>(),
+            vec!["Primo", "Quarto", "Terzo"]
+        );
+
+        // Ricopiare un elemento fissato lo mantiene fissato in testa senza duplicarlo
+        assert!(record_copied_text(&mut data, "Primo".to_string(), &dummy_dir));
+        assert!(data.items[0].pinned);
+        assert_eq!(data.items.len(), 3);
+    }
+}

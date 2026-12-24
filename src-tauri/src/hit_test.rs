@@ -40,6 +40,46 @@ pub struct WindowTransform {
 pub type SharedHitBox = Arc<Mutex<LogicalRect>>;
 pub type SharedWindowTransform = Arc<Mutex<WindowTransform>>;
 
+fn is_shell_window_class(class_name: &str) -> bool {
+    matches!(
+        class_name,
+        "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+    )
+}
+
+fn is_rect_covering_monitor(win: RECT, mon: RECT, tolerance: i32) -> bool {
+    win.left <= mon.left + tolerance
+        && win.top <= mon.top + tolerance
+        && win.right >= mon.right - tolerance
+        && win.bottom >= mon.bottom - tolerance
+}
+
+fn evaluate_cursor_hit(
+    rel_x: f64,
+    rel_y: f64,
+    rect: LogicalRect,
+    is_left_button_down: bool,
+) -> (bool, u64) {
+    let pad_x = if is_left_button_down { 48.0 } else { 6.0 };
+    let pad_y = if is_left_button_down { 36.0 } else { 6.0 };
+    let effective_h = if is_left_button_down {
+        rect.height.max(76.0)
+    } else {
+        rect.height
+    };
+    let inside = rel_x >= (rect.x - pad_x)
+        && rel_x <= (rect.x + rect.width + pad_x)
+        && rel_y >= -4.0
+        && rel_y <= (rect.y + effective_h + pad_y);
+    let near_top_zone = rel_y <= (rect.y + effective_h + 140.0);
+    let sleep_ms = if inside || near_top_zone || is_left_button_down {
+        16
+    } else {
+        48
+    };
+    (inside, sleep_ms)
+}
+
 unsafe fn is_foreground_fullscreen_on_monitor(
     own_hwnd_raw: isize,
     origin_x_px: i32,
@@ -58,10 +98,7 @@ unsafe fn is_foreground_fullscreen_on_monitor(
     let len = GetClassNameW(fg, &mut class_buf) as usize;
     if len > 0 {
         let cls = String::from_utf16_lossy(&class_buf[..len]);
-        if matches!(
-            cls.as_str(),
-            "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
-        ) {
+        if is_shell_window_class(&cls) {
             return false;
         }
     }
@@ -102,12 +139,7 @@ unsafe fn is_foreground_fullscreen_on_monitor(
         return false;
     }
 
-    let m = mon_info.rcMonitor;
-    let tol = 2;
-    win_rect.left <= m.left + tol
-        && win_rect.top <= m.top + tol
-        && win_rect.right >= m.right - tol
-        && win_rect.bottom >= m.bottom - tol
+    is_rect_covering_monitor(win_rect, mon_info.rcMonitor, 2)
 }
 
 pub fn spawn_cursor_hit_tester(
@@ -176,17 +208,8 @@ pub fn spawn_cursor_hit_tester(
             let rect = *hit_box.lock().unwrap();
             let is_left_button_down =
                 unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 };
-            let pad_x = if is_left_button_down { 48.0 } else { 6.0 };
-            let pad_y = if is_left_button_down { 36.0 } else { 6.0 };
-            let effective_h = if is_left_button_down {
-                rect.height.max(76.0)
-            } else {
-                rect.height
-            };
-            let inside = rel_x >= (rect.x - pad_x)
-                && rel_x <= (rect.x + rect.width + pad_x)
-                && rel_y >= -4.0
-                && rel_y <= (rect.y + effective_h + pad_y);
+            let (inside, next_sleep_ms) =
+                evaluate_cursor_hit(rel_x, rel_y, rect, is_left_button_down);
 
             let should_ignore = !inside;
             if should_ignore != currently_ignoring
@@ -196,12 +219,79 @@ pub fn spawn_cursor_hit_tester(
             }
 
             // Cadenza adattiva: 16ms vicino alla barra superiore o durante trascinamenti di file
-            let near_top_zone = rel_y <= (rect.y + effective_h + 140.0);
-            sleep_ms = if !should_ignore || near_top_zone || is_left_button_down {
-                16
-            } else {
-                48
-            };
+            sleep_ms = next_sleep_ms;
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn excludes_known_windows_shell_classes_from_fullscreen_detection() {
+        for cls in [
+            "Progman",
+            "WorkerW",
+            "Shell_TrayWnd",
+            "Shell_SecondaryTrayWnd",
+        ] {
+            assert!(is_shell_window_class(cls));
+        }
+        assert!(!is_shell_window_class("Chrome_WidgetWin_1"));
+        assert!(!is_shell_window_class("CabinetWClass"));
+        assert!(!is_shell_window_class(""));
+    }
+
+    #[test]
+    fn detects_monitor_fullscreen_coverage_within_tolerance() {
+        let mon = RECT {
+            left: 0,
+            top: 0,
+            right: 1920,
+            bottom: 1080,
+        };
+        assert!(is_rect_covering_monitor(mon, mon, 2));
+        assert!(is_rect_covering_monitor(
+            RECT {
+                left: 2,
+                top: 1,
+                right: 1918,
+                bottom: 1079,
+            },
+            mon,
+            2
+        ));
+        assert!(!is_rect_covering_monitor(
+            RECT {
+                left: 0,
+                top: 0,
+                right: 1920,
+                bottom: 1040,
+            },
+            mon,
+            2
+        ));
+    }
+
+    #[test]
+    fn evaluates_hit_box_padding_drag_expansion_and_polling_cadence() {
+        let rect = LogicalRect {
+            x: 200.0,
+            y: 0.0,
+            width: 400.0,
+            height: 36.0,
+        };
+        // Dentro la barra normale -> hit e polling veloce 16ms
+        assert_eq!(evaluate_cursor_hit(350.0, 18.0, rect, false), (true, 16));
+        // Leggermente sotto la barra -> fuori ma in zona alta (16ms)
+        assert_eq!(evaluate_cursor_hit(350.0, 100.0, rect, false), (false, 16));
+        // Lontano in basso -> fuori e polling ridotto 48ms
+        assert_eq!(evaluate_cursor_hit(350.0, 300.0, rect, false), (false, 48));
+        // Durante drag (tasto sinistro premuto): padding e altezza minima 76px
+        assert_eq!(evaluate_cursor_hit(160.0, 90.0, rect, true), (true, 16));
+        assert_eq!(evaluate_cursor_hit(160.0, 90.0, rect, false), (false, 16));
+        // Sopra il margine negativo consentito (-4px)
+        assert_eq!(evaluate_cursor_hit(300.0, -5.0, rect, false), (false, 16));
+    }
 }

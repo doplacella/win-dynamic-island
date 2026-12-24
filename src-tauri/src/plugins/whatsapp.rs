@@ -794,3 +794,94 @@ pub fn open_contact_action(scheme: String, value: String) {
         _ => {}
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trims_id_history_keeping_newest_entries() {
+        let mut ids = vec![
+            "a".to_string(),
+            "b".to_string(),
+            "c".to_string(),
+            "d".to_string(),
+        ];
+        trim_id_history(&mut ids, 2);
+        assert_eq!(ids, vec!["c".to_string(), "d".to_string()]);
+        trim_id_history(&mut ids, 5);
+        assert_eq!(ids.len(), 2);
+    }
+
+    #[test]
+    fn decodes_xml_entities_and_extracts_attributes_and_texts() {
+        assert_eq!(
+            decode_xml_entities("A &amp; B &lt;C&gt; &quot;D&quot; &apos;E&apos; &#65; &#x42;"),
+            "A & B <C> \"D\" 'E' A B"
+        );
+        assert_eq!(decode_xml_entities("raw &unknown; &"), "raw &unknown; &");
+
+        let header = r#"<toast launch="whatsapp://chat?a=1&amp;b=2" displayTimestamp='2026-12-24T10:30:00Z'>"#;
+        assert_eq!(
+            extract_xml_attr(header, "launch").as_deref(),
+            Some("whatsapp://chat?a=1&b=2")
+        );
+        assert_eq!(
+            extract_xml_attr(header, "displayTimestamp").as_deref(),
+            Some("2026-12-24T10:30:00Z")
+        );
+        assert_eq!(extract_xml_attr(header, "missing"), None);
+
+        let xml = r#"<binding><text id="1">  Ciao &amp; benvenuto </text><text/><text>   </text><text>Seconda</text></binding>"#;
+        assert_eq!(
+            extract_text_elements(xml),
+            vec!["Ciao & benvenuto".to_string(), "Seconda".to_string()]
+        );
+    }
+
+    #[test]
+    fn computes_stable_id_bucketed_in_five_second_windows() {
+        let id1 = compute_stable_id("Mario", Some("Team"), "Ciao", 1_700_000_001);
+        let id2 = compute_stable_id("Mario", Some("Team"), "Ciao", 1_700_000_004);
+        let id3 = compute_stable_id("Mario", Some("Team"), "Ciao", 1_700_000_010);
+        assert_eq!(id1.len(), 20);
+        assert_eq!(id1, id2);
+        assert_ne!(id1, id3);
+    }
+
+    #[test]
+    fn parses_direct_group_web_and_non_whatsapp_toast_xml() {
+        let direct_xml = r#"<toast launch="whatsapp://send?jid=123"><visual><binding><text>Mario Rossi</text><text>Ci vediamo alle 10</text></binding></visual></toast>"#;
+        let (sender, group, msg, ts, src) =
+            parse_whatsapp_toast_xml(direct_xml, 1_700_000_000).expect("direct toast");
+        assert_eq!(sender, "Mario Rossi");
+        assert_eq!(group, None);
+        assert_eq!(msg, "Ci vediamo alle 10");
+        assert_eq!(ts, 1_700_000_000);
+        assert_eq!(src, "desktop");
+
+        let group_xml = r#"<toast launch="chat_jid=abc" displayTimestamp="2026-12-24T10:30:00Z"><visual><binding><text>Progetto X</text><text>Luca: Tutto pronto &amp; inviato</text></binding></visual></toast>"#;
+        let expected_ts = DateTime::parse_from_rfc3339("2026-12-24T10:30:00Z")
+            .unwrap()
+            .timestamp();
+        let (g_sender, g_group, g_msg, g_ts, g_src) =
+            parse_whatsapp_toast_xml(group_xml, 0).expect("group toast");
+        assert_eq!(g_sender, "Luca");
+        assert_eq!(g_group.as_deref(), Some("Progetto X"));
+        assert_eq!(g_msg, "Tutto pronto & inviato");
+        assert_eq!(g_ts, expected_ts);
+        assert_eq!(g_src, "desktop");
+
+        let web_xml = r#"<toast><visual><binding><text>web.whatsapp.com</text><text>Anna @ Team</text><text>Ciao a tutti</text><text>Link allegato</text></binding></visual></toast>"#;
+        let (w_sender, w_group, w_msg, w_ts, w_src) =
+            parse_whatsapp_toast_xml(web_xml, 42).expect("web toast");
+        assert_eq!(w_sender, "Anna");
+        assert_eq!(w_group.as_deref(), Some("Team"));
+        assert_eq!(w_msg, "Ciao a tutti · Link allegato");
+        assert_eq!(w_ts, 42);
+        assert_eq!(w_src, "web");
+
+        let other_xml = r#"<toast launch="outlook"><visual><binding><text>Mail</text><text>Oggetto</text></binding></visual></toast>"#;
+        assert!(parse_whatsapp_toast_xml(other_xml, 42).is_none());
+    }
+}

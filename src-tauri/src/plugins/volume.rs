@@ -1018,3 +1018,63 @@ pub fn set_app_audio_volume(pid: u32, percent: u32, state: State<'_, VolumeState
 pub fn toggle_app_audio_mute(pid: u32, state: State<'_, VolumeState>) {
     let _ = state.cmd_tx.send(VolumeCommand::ToggleAppMute(pid));
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_hann_window() -> Vec<f32> {
+        (0..FFT_WINDOW_SIZE)
+            .map(|i| 0.5 * (1.0 - ((2.0 * PI * (i as f32)) / ((FFT_WINDOW_SIZE - 1) as f32)).cos()))
+            .collect()
+    }
+
+    #[test]
+    fn push_sample_ring_bounds_capacity_and_evicts_oldest_sample() {
+        let mut ring = VecDeque::new();
+        for i in 0..(FFT_WINDOW_SIZE + 5) {
+            push_sample_ring(&mut ring, i as f32);
+        }
+        assert_eq!(ring.len(), FFT_WINDOW_SIZE);
+        assert!((*ring.front().expect("front") - 5.0).abs() < 1e-6);
+        assert!((*ring.back().expect("back") - ((FFT_WINDOW_SIZE + 4) as f32)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn compute_goertzel_bands_handles_short_ring_and_silence() {
+        let hann = test_hann_window();
+        let mut smoothed = [0.0f32; BAND_COUNT];
+        let short_ring = VecDeque::from(vec![0.5f32; 16]);
+        let res_short = compute_goertzel_bands(&short_ring, 48_000, &hann, &mut smoothed);
+        assert_eq!(res_short, VolumeSpectrumPayload::default());
+
+        let silent_ring = VecDeque::from(vec![0.0f32; FFT_WINDOW_SIZE]);
+        let res_silent = compute_goertzel_bands(&silent_ring, 48_000, &hann, &mut smoothed);
+        assert_eq!(res_silent.peak_percent, 0);
+        assert!(!res_silent.is_active);
+        assert!(res_silent.bands.iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    fn compute_goertzel_bands_detects_energy_in_930hz_sine_wave() {
+        let hann = test_hann_window();
+        let mut smoothed = [0.0f32; BAND_COUNT];
+        let sr = 48_000.0f32;
+        let ring: VecDeque<f32> = (0..FFT_WINDOW_SIZE)
+            .map(|i| 0.5 * ((2.0 * PI * 930.0 * (i as f32)) / sr).sin())
+            .collect();
+        let res = compute_goertzel_bands(&ring, 48_000, &hann, &mut smoothed);
+        assert_eq!(res.bands.len(), BAND_COUNT);
+        assert!(res.is_active);
+        assert!(res.peak_percent > 50);
+        // Banda 8 corrisponde a 930 Hz in BAND_FREQS_HZ
+        let (max_idx, &max_val) = res
+            .bands
+            .iter()
+            .enumerate()
+            .max_by_key(|(_, &v)| v)
+            .expect("non-empty bands");
+        assert_eq!(max_idx, 8);
+        assert!(max_val > 20);
+    }
+}

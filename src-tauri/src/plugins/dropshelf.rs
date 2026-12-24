@@ -686,3 +686,67 @@ pub async fn zip_drop_shelf_items(app: AppHandle) -> Result<DropShelfStatePayloa
     let payload = append_paths_internal(&app, &[zip_path]);
     Ok(payload)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_item(name: &str, size_bytes: u64) -> DropShelfItem {
+        DropShelfItem {
+            id: stable_path_id(name),
+            name: name.to_string(),
+            file_path: format!(r"C:\Temp\{name}"),
+            folder_name: "Temp".to_string(),
+            extension: "PDF".to_string(),
+            file_type: "pdf".to_string(),
+            size_bytes,
+            size_label: format_size_bytes(size_bytes),
+            is_dir: false,
+            added_at_unix: 1_700_000_000,
+        }
+    }
+
+    #[test]
+    fn generates_stable_case_insensitive_path_ids() {
+        let a = stable_path_id(r"C:\Users\Demo\Report.PDF");
+        let b = stable_path_id(r"c:\users\demo\report.pdf");
+        let c = stable_path_id(r"C:\Users\Demo\Altro.pdf");
+        assert_eq!(a.len(), 16);
+        assert_eq!(a, b);
+        assert_ne!(a, c);
+    }
+
+    #[test]
+    fn formats_file_sizes_across_units_and_classifies_extensions() {
+        assert_eq!(format_size_bytes(0), "0 B");
+        assert_eq!(format_size_bytes(512), "512 B");
+        assert_eq!(format_size_bytes(1024), "1 KB");
+        assert_eq!(format_size_bytes(2 * 1024 * 1024 + 512 * 1024), "2.5 MB");
+        assert_eq!(format_size_bytes(1024 * 1024 * 1024), "1.00 GB");
+
+        assert_eq!(classify_extension("pdf", true), "folder");
+        assert_eq!(classify_extension("docx", false), "doc");
+        assert_eq!(classify_extension("xlsx", false), "sheet");
+        assert_eq!(classify_extension("pptx", false), "slide");
+        assert_eq!(classify_extension("pdf", false), "pdf");
+        assert_eq!(classify_extension("png", false), "image");
+        assert_eq!(classify_extension("mp4", false), "video");
+        assert_eq!(classify_extension("flac", false), "audio");
+        assert_eq!(classify_extension("zip", false), "archive");
+        assert_eq!(classify_extension("rs", false), "code");
+        assert_eq!(classify_extension("bin", false), "file");
+    }
+
+    #[test]
+    fn builds_payload_summing_item_sizes_and_empty_label() {
+        let empty = build_payload(&[]);
+        assert_eq!(empty.total_size_bytes, 0);
+        assert_eq!(empty.total_size_label, "0 B");
+        assert!(empty.items.is_empty());
+
+        let filled = build_payload(&[sample_item("a.pdf", 1024), sample_item("b.pdf", 2048)]);
+        assert_eq!(filled.items.len(), 2);
+        assert_eq!(filled.total_size_bytes, 3072);
+        assert_eq!(filled.total_size_label, "3 KB");
+    }
+}

@@ -628,3 +628,29 @@ pub fn copy_screenshot_to_clipboard(file_path: String) -> Result<(), String> {
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_supported_screenshot_extensions_case_insensitively() {
+        for name in ["shot.png", "SHOT.JPG", "capture.jpeg", "a.BMP", "b.webp"] {
+            assert!(is_supported_image(Path::new(name)), "expected {name}");
+        }
+        for bad in ["shot.gif", "doc.pdf", "notes.txt", "noext"] {
+            assert!(!is_supported_image(Path::new(bad)), "unexpected {bad}");
+        }
+    }
+
+    #[test]
+    fn resolve_screenshots_folder_prefers_existing_custom_directory() {
+        let temp_dir = std::env::temp_dir();
+        let custom_str = temp_dir.to_string_lossy().to_string();
+        assert_eq!(resolve_screenshots_folder(Some(&custom_str)), temp_dir);
+
+        let missing = temp_dir.join("wdi_missing_shots_dir_999");
+        let missing_str = missing.to_string_lossy().to_string();
+        assert_ne!(resolve_screenshots_folder(Some(&missing_str)), missing);
+    }
+}

@@ -206,3 +206,47 @@ pub fn spawn_global_hotkeys(app: AppHandle) {
         }
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_standard_and_italian_key_tokens() {
+        assert_eq!(parse_key_token("a"), Some(u32::from(b'A')));
+        assert_eq!(parse_key_token(" 9 "), Some(u32::from(b'9')));
+        assert_eq!(parse_key_token("F1"), Some(0x70));
+        assert_eq!(parse_key_token("f12"), Some(0x7B));
+        assert_eq!(parse_key_token("F13"), None);
+        assert_eq!(parse_key_token("spazio"), Some(0x20));
+        assert_eq!(parse_key_token("invio"), Some(0x0D));
+        assert_eq!(parse_key_token("canc"), Some(0x2E));
+        assert_eq!(parse_key_token("fine"), Some(0x23));
+        assert_eq!(parse_key_token("arrowup"), Some(0x26));
+        assert_eq!(parse_key_token(""), None);
+        assert_eq!(parse_key_token("sconosciuto"), None);
+    }
+
+    #[test]
+    fn parses_shortcut_combos_with_required_modifiers() {
+        let (mods, vk) = parse_shortcut_combo("Alt+Space").expect("valid Alt+Space");
+        assert_eq!(mods.0, MOD_NOREPEAT.0 | MOD_ALT.0);
+        assert_eq!(vk, 0x20);
+
+        let (mods, vk) = parse_shortcut_combo("Ctrl + Maiusc + s").expect("valid Ctrl+Shift+S");
+        assert_eq!(mods.0, MOD_NOREPEAT.0 | MOD_CONTROL.0 | MOD_SHIFT.0);
+        assert_eq!(vk, u32::from(b'S'));
+
+        let (mods, vk) = parse_shortcut_combo("Win+F5").expect("valid Win+F5");
+        assert_eq!(mods.0, MOD_NOREPEAT.0 | MOD_WIN.0);
+        assert_eq!(vk, 0x74);
+    }
+
+    #[test]
+    fn rejects_combos_without_modifier_or_valid_key() {
+        assert!(parse_shortcut_combo("Space").is_none());
+        assert!(parse_shortcut_combo("Alt+Ctrl").is_none());
+        assert!(parse_shortcut_combo("Alt+NonEsiste").is_none());
+        assert!(parse_shortcut_combo("   ").is_none());
+    }
+}
