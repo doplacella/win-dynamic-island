@@ -79,5 +79,5 @@ test("adaptAccentForTone and deriveCoverAccentPair enforce readable lightness ba
 test("hexToAccentGlow converts valid hex and clamps alpha with safe fallback", () => {
   assert.equal(hexToAccentGlow("#0ea5e9", 0.5), "rgba(14, 165, 233, 0.5)");
   assert.equal(hexToAccentGlow("#f0a", 1.8), "rgba(255, 0, 170, 1)");
-  assert.equal(hexToAccentGlow("bad", -0.2), "rgba(14, 165, 233, 0)");
+  assert.equal(hexToAccentGlow("not-hex", -0.2), "rgba(14, 165, 233, 0)");
 });
