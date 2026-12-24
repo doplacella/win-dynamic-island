@@ -5,6 +5,8 @@ import {
   WebRadioStation,
 } from "../../../types/plugins";
 import { StationIcon } from "../../StationIcon";
+import { useCoverAccent, useIsDarkSurface } from "../../../hooks/useCoverAccent";
+import { hexToAccentGlow } from "../../../utils/mediaAccentCore";
 import { formatTime } from "./mediaUtils";
 
 interface MediaPlayerColumnProps {
@@ -71,6 +73,18 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
   const [curArtSrc, setCurArtSrc] = useState<string | null>(activeArtSrc);
   const [artFadeIn, setArtFadeIn] = useState<boolean>(true);
   const [ambientFailed, setAmbientFailed] = useState<boolean>(false);
+  const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
+  const isDarkSurface = useIsDarkSurface(rootEl);
+  const coverAccentPair = useCoverAccent(ambientFailed ? null : activeArtSrc);
+  const adaptiveCoverHex = coverAccentPair
+    ? isDarkSurface
+      ? coverAccentPair.dark
+      : coverAccentPair.light
+    : null;
+  const trackAccentColor = !isRadioMode ? adaptiveCoverHex : null;
+  const coverGlowHex = isRadioMode
+    ? radioStation?.accentHex?.trim() || adaptiveCoverHex
+    : adaptiveCoverHex;
 
   useEffect(() => {
     setAmbientFailed(false);
@@ -92,7 +106,10 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
   const hasRadioTrackTitle = Boolean(radioNowPlaying?.title?.trim());
 
   return (
-    <div className="wdi-accent-card relative flex h-full min-h-0 min-w-0 flex-col justify-between overflow-hidden rounded-2xl p-2.5">
+    <div
+      ref={setRootEl}
+      className="wdi-accent-card relative flex h-full min-h-0 min-w-0 flex-col justify-between overflow-hidden rounded-2xl p-2.5"
+    >
       {dynamicMediaBackground ? (
         <div
           aria-hidden="true"
@@ -149,7 +166,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
         {isRadioMode && radioStation ? (
           <div className="flex min-w-0 items-center gap-1.5">
             <span
-              className={`flex shrink-0 items-center gap-1 rounded px-1.5 py-0.2 text-[10px] font-bold uppercase tracking-wider ${
+              className={`flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                 radioIsPlaying
                   ? "bg-rose-500/18 text-rose-700 dark:text-rose-300"
                   : radioIsBuffering
@@ -180,17 +197,17 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
               onClick={onStopRadio}
               title="Ferma e chiudi Web Radio"
               aria-label="Ferma Web Radio"
-              className="rounded bg-black/6 px-1.5 py-0.2 text-[10px] font-bold opacity-75 transition hover:bg-rose-500/18 hover:text-rose-600 hover:opacity-100 dark:bg-white/10 dark:hover:text-rose-300 cursor-pointer"
+              className="rounded bg-black/6 px-1.5 py-0.5 text-[10px] font-bold opacity-75 transition hover:bg-rose-500/18 hover:text-rose-600 hover:opacity-100 dark:bg-white/10 dark:hover:text-rose-300 cursor-pointer"
             >
               Stop
             </button>
           )}
           {isRadioMode ? (
-            <span className="max-w-35 truncate rounded bg-black/5 px-1.5 py-0.2 text-[10px] font-semibold opacity-70 dark:bg-white/8">
+            <span className="max-w-35 truncate rounded bg-black/5 px-1.5 py-0.5 text-[10px] font-semibold opacity-70 dark:bg-white/8">
               Web Radio
             </span>
           ) : media?.appName ? (
-            <span className="max-w-35 truncate rounded bg-black/5 px-1.5 py-0.2 text-[10px] font-semibold opacity-70 dark:bg-white/8">
+            <span className="max-w-35 truncate rounded bg-black/5 px-1.5 py-0.5 text-[10px] font-semibold opacity-70 dark:bg-white/8">
               {media.appName}
             </span>
           ) : null}
@@ -200,7 +217,19 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
       {/* Copertina hero / icona stazione e metadati */}
       <div className="relative z-10 flex min-w-0 items-center gap-3">
         {isRadioMode && radioStation ? (
-          <div className="relative shrink-0">
+          <div
+            style={
+              radioIsPlaying && coverGlowHex
+                ? {
+                    boxShadow: `0 8px 20px -6px ${hexToAccentGlow(
+                      coverGlowHex,
+                      isDarkSurface ? 0.5 : 0.36
+                    )}`,
+                  }
+                : undefined
+            }
+            className="relative shrink-0 rounded-2xl transition-shadow duration-300"
+          >
             <StationIcon
               station={radioStation}
               sizeClass="h-16 w-16"
@@ -217,13 +246,25 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
             <img
               src={media.thumbnail}
               alt={media.album || media.title}
+              style={
+                media.isPlaying && coverGlowHex
+                  ? {
+                      boxShadow: `0 8px 20px -6px ${hexToAccentGlow(
+                        coverGlowHex,
+                        isDarkSurface ? 0.56 : 0.4
+                      )}`,
+                    }
+                  : undefined
+              }
               className={`h-16 w-16 rounded-2xl object-cover shadow-md ring-1 ring-black/10 transition-all duration-300 dark:ring-white/15 ${
                 media.isPlaying ? "scale-100" : "scale-94 opacity-85"
               }`}
             />
             {media.isPlaying && (
               <span
-                style={{ backgroundColor: "var(--wdi-accent)" }}
+                style={{
+                  backgroundColor: trackAccentColor ?? "var(--wdi-accent)",
+                }}
                 className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-white dark:ring-zinc-950"
               />
             )}
@@ -299,17 +340,17 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
           >
             <div className="relative h-[3px] w-full rounded-full bg-black/12 transition-[height] duration-150 group-hover:h-1.5 dark:bg-white/15">
               <div
-                className="h-full rounded-full transition-[width] duration-150"
+                className="h-full rounded-full transition-[width,background-color] duration-200"
                 style={{
                   width: `${progressPct}%`,
-                  backgroundColor: "var(--wdi-accent)",
+                  backgroundColor: trackAccentColor ?? "var(--wdi-accent)",
                 }}
               />
               {durationMs > 0 && (
                 <span
                   style={{
                     left: `${progressPct}%`,
-                    backgroundColor: "var(--wdi-accent)",
+                    backgroundColor: trackAccentColor ?? "var(--wdi-accent)",
                   }}
                   className="pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full opacity-0 shadow-sm ring-2 ring-white transition-all duration-150 group-hover:scale-100 group-hover:opacity-100 dark:ring-zinc-950"
                 />
