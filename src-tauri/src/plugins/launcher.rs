@@ -272,8 +272,6 @@ fn push_suggested_if_exists(
     if seen_paths.contains(&path_key) || seen_labels.contains(&label_key) {
         return;
     }
-    seen_paths.insert(path_key);
-    seen_labels.insert(label_key);
     let id = format!(
         "suggested-{}",
         label_key
@@ -281,6 +279,8 @@ fn push_suggested_if_exists(
             .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
             .collect::<String>()
     );
+    seen_paths.insert(path_key);
+    seen_labels.insert(label_key);
     out.push(SuggestedLauncherApp {
         id,
         label: label.to_string(),
@@ -469,7 +469,7 @@ mod win_shell {
             if RegOpenKeyExW(root, PCWSTR(wsub.as_ptr()), 0, KEY_READ, &mut hkey).is_err() {
                 return None;
             }
-            let name_ptr = wval.as_ref().map(|v| PCWSTR(v.as_ptr()));
+            let name_ptr = wval.as_ref().map_or(PCWSTR::null(), |v| PCWSTR(v.as_ptr()));
             let mut reg_type = REG_SZ;
             let mut size: u32 = 0;
             let probe = RegQueryValueExW(
