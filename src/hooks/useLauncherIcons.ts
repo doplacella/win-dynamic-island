@@ -9,8 +9,7 @@ export function useLauncherIcons(paths: string[]): Record<string, string> {
       new Set(paths.map((p) => p.trim()).filter(Boolean))
     );
     unique.sort();
-    return unique.join("
-");
+    return unique.join("\n");
   }, [paths]);
 
   const missingRef = useRef<Set<string>>(new Set());
@@ -25,8 +24,7 @@ export function useLauncherIcons(paths: string[]): Record<string, string> {
 
   useEffect(() => {
     if (!pathKey) return;
-    const requested = pathKey.split("
-").filter(Boolean);
+    const requested = pathKey.split("\n").filter(Boolean);
     const immediate: Record<string, string> = {};
     const toFetch: string[] = [];
 
