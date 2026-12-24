@@ -5,6 +5,7 @@ interface SpectrumCanvasProps {
   muted: boolean;
   volumePercent: number;
   animationsEnabled?: boolean;
+  className?: string;
 }
 
 const BAR_COUNT = 16;
@@ -74,6 +75,7 @@ export const SpectrumCanvas: React.FC<SpectrumCanvasProps> = ({
   muted,
   volumePercent,
   animationsEnabled = true,
+  className = "block h-11.5 w-full",
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const targetRef = useRef<number[]>(new Array(BAR_COUNT).fill(0));
@@ -200,8 +202,8 @@ export const SpectrumCanvas: React.FC<SpectrumCanvasProps> = ({
 
       const baselineY = Math.round(height * 0.74);
       const maxBarH = baselineY - 4;
-      const gap = 3;
-      const barW = Math.max(3, (width - gap * (BAR_COUNT - 1)) / BAR_COUNT);
+      const gap = width < 170 ? 2 : 3;
+      const barW = Math.max(2, (width - gap * (BAR_COUNT - 1)) / BAR_COUNT);
 
       ctx.fillStyle = isDark ? "rgba(255,255,255,0.10)" : "rgba(15,23,42,0.10)";
       ctx.fillRect(0, baselineY, width, 1);
@@ -313,7 +315,7 @@ export const SpectrumCanvas: React.FC<SpectrumCanvasProps> = ({
     <canvas
       ref={canvasRef}
       aria-label="Spettro audio in tempo reale"
-      className="block h-11.5 w-full"
+      className={className}
     />
   );
 };

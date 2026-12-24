@@ -99,225 +99,189 @@ export const VolumeExpandedCard: React.FC<VolumeExpandedCardProps> = ({
     <div
       onClick={(e) => e.stopPropagation()}
       title={`Usa la rotellina del mouse per regolare il volume (±${wheelStep}%)`}
-      className="flex flex-col justify-between px-0.5"
+      className="grid grid-cols-2 items-stretch px-0.5"
     >
-      {/* Intestazione minimale */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <span className="text-[10px] font-bold uppercase tracking-wider opacity-55">
-            Volume
-          </span>
-          <span
-            title="Regola con la rotellina del mouse"
-            className="wdi-accent-chip rounded px-1.5 py-0.2 text-[10px] font-semibold"
-          >
-            ±{wheelStep}%
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1.5">
+      {/* SEZIONE DI SINISTRA: Equalizzatore grafico e volume master */}
+      <div className="flex min-w-0 flex-col justify-between gap-2 border-r wdi-accent-divider pr-2.5">
+        <div className="relative flex min-h-20 flex-1 flex-col rounded-xl bg-black/4 px-2 py-2 dark:bg-white/5">
           {isPlayingStream && (
-            <span className="flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.2 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+            <span
+              aria-label="Audio in riproduzione"
+              className="pointer-events-none absolute right-1.5 top-1.5 z-10 flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold leading-none text-emerald-700 dark:text-emerald-300"
+            >
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-              AUDIO LIVE
+              LIVE
             </span>
           )}
-          <span className="text-[11px] font-bold tabular-nums">
+
+          {dynamicCanvasEffects ? (
+            <div className="relative min-h-16 w-full flex-1">
+              <SpectrumCanvas
+                bands={rawBands}
+                muted={muted}
+                volumePercent={pct}
+                animationsEnabled={animationsEnabled}
+                className="absolute inset-0 block h-full w-full"
+              />
+            </div>
+          ) : (
+            <div className="flex min-h-16 flex-1 items-end justify-between gap-0.5">
+              {rawBands.map((level, idx) => {
+                const effectiveLevel = muted || pct === 0 ? 0 : level;
+                const heightPct = Math.max(8, Math.min(100, effectiveLevel));
+                const isHot = effectiveLevel >= 72;
+                const isMid = effectiveLevel >= 40;
+
+                return (
+                  <div
+                    key={idx}
+                    className="relative flex h-full flex-1 flex-col justify-end"
+                  >
+                    <div
+                      style={{ height: `${heightPct}%` }}
+                      className={`w-full rounded-t-[3px] transition-[height] duration-75 ease-out ${
+                        effectiveLevel <= 2
+                          ? "bg-zinc-400/30 dark:bg-white/15"
+                          : isHot
+                          ? "wdi-accent-bg opacity-100 shadow-sm"
+                          : isMid
+                          ? "wdi-accent-bg opacity-85"
+                          : "wdi-accent-bg opacity-65"
+                      }`}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Slider Master con icona muto e percentuale */}
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={!volume}
+            onClick={onToggleMute}
+            aria-label={muted ? "Riattiva audio" : "Disattiva audio"}
+            title={muted ? "Riattiva audio" : "Disattiva audio"}
+            className="wdi-accent-soft wdi-accent-soft-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition disabled:opacity-30 cursor-pointer"
+          >
+            <SpeakerIcon percent={pct} muted={muted} className="h-3.5 w-3.5" />
+          </button>
+
+          <GlassSlider
+            min={0}
+            max={100}
+            disabled={!volume}
+            value={muted ? 0 : pct}
+            onChange={onSetVolumePercent}
+            size="sm"
+            formatValue={(v) => `${v}%`}
+            ariaLabel="Volume master"
+            className="min-w-0 flex-1"
+          />
+
+          <span className="w-8 shrink-0 text-right text-[10px] font-bold tabular-nums opacity-85">
             {volume ? (muted ? "Muto" : `${pct}%`) : "--%"}
           </span>
         </div>
       </div>
 
-      {/* SELETTORE DISPOSITIVO DI USCITA AUDIO */}
-      {devices.length > 0 && (
-        <div className="mt-1.5 flex items-center gap-1.5">
-          <svg
-            className="wdi-accent-icon h-3.5 w-3.5 shrink-0"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M3 18v-6a9 9 0 0 1 18 0v6"
+      {/* SEZIONE DI DESTRA: Dispositivo di uscita e mixer singole app */}
+      <div className="flex min-w-0 flex-col gap-2 pl-2.5">
+        {devices.length > 0 && (
+          <div className="flex min-w-0 items-center gap-1.5">
+            <svg
+              aria-hidden="true"
+              className="wdi-accent-icon h-3.5 w-3.5 shrink-0"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M3 18v-6a9 9 0 0 1 18 0v6"
+              />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"
+              />
+            </svg>
+            <GlassSelect
+              value={volume?.activeDeviceId ?? ""}
+              onChange={(val) => onSelectOutputDevice?.(val)}
+              options={devices.map((dev) => ({ value: dev.id, label: dev.name }))}
+              ariaLabel="Dispositivo di uscita audio"
+              size="sm"
+              className="min-w-0 flex-1"
             />
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"
-            />
-          </svg>
-          <GlassSelect
-            value={volume?.activeDeviceId ?? ""}
-            onChange={(val) => onSelectOutputDevice?.(val)}
-            options={devices.map((dev) => ({ value: dev.id, label: dev.name }))}
-            ariaLabel="Dispositivo di uscita audio"
-            size="sm"
-            className="w-full"
-          />
-        </div>
-      )}
-
-      {/* EQUALIZZATORE GRAFICO SINCRONIZZATO AL FLUSSO AUDIO */}
-      <div className="mt-2 rounded-xl bg-black/4 px-2.5 pt-2 pb-1.5 dark:bg-white/5">
-        {dynamicCanvasEffects ? (
-          <SpectrumCanvas
-            bands={rawBands}
-            muted={muted}
-            volumePercent={pct}
-            animationsEnabled={animationsEnabled}
-          />
-        ) : (
-          <div className="flex h-9 items-end justify-between gap-[3px]">
-            {rawBands.map((level, idx) => {
-              const effectiveLevel = muted || pct === 0 ? 0 : level;
-              const heightPct = Math.max(8, Math.min(100, effectiveLevel));
-              const isHot = effectiveLevel >= 72;
-              const isMid = effectiveLevel >= 40;
-
-              return (
-                <div
-                  key={idx}
-                  className="relative flex h-full flex-1 flex-col justify-end"
-                >
-                  <div
-                    style={{ height: `${heightPct}%` }}
-                    className={`w-full rounded-t-[3px] transition-[height] duration-75 ease-out ${
-                      effectiveLevel <= 2
-                        ? "bg-zinc-400/30 dark:bg-white/15"
-                        : isHot
-                        ? "wdi-accent-bg opacity-100 shadow-sm"
-                        : isMid
-                        ? "wdi-accent-bg opacity-85"
-                        : "wdi-accent-bg opacity-65"
-                    }`}
-                  />
-                </div>
-              );
-            })}
           </div>
         )}
 
-      </div>
-
-      {/* Slider Master e pulsante Muto */}
-      <div className="my-2 flex items-center gap-2">
-        <button
-          disabled={!volume}
-          onClick={onToggleMute}
-          title={muted ? "Riattiva audio" : "Disattiva audio"}
-          className="wdi-accent-soft wdi-accent-soft-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition disabled:opacity-30 cursor-pointer"
-        >
-          <SpeakerIcon percent={pct} muted={muted} className="h-3.5 w-3.5" />
-        </button>
-
-        <GlassSlider
-          min={0}
-          max={100}
-          disabled={!volume}
-          value={muted ? 0 : pct}
-          onChange={onSetVolumePercent}
-          size="sm"
-          formatValue={(v) => `${v}%`}
-          ariaLabel="Volume master"
-          className="flex-1"
-        />
-      </div>
-
-      {/* Preset rapidi */}
-      <div className="flex items-center justify-between gap-1 text-[10px] font-semibold">
-        {[
-          { label: "Muto", action: onToggleMute, active: muted },
-          {
-            label: "Notte 25%",
-            action: () => onSetVolumePercent(25),
-            active: !muted && pct === 25,
-          },
-          {
-            label: "50%",
-            action: () => onSetVolumePercent(50),
-            active: !muted && pct === 50,
-          },
-          {
-            label: "Call 70%",
-            action: () => onSetVolumePercent(70),
-            active: !muted && pct === 70,
-          },
-          {
-            label: "100%",
-            action: () => onSetVolumePercent(100),
-            active: !muted && pct === 100,
-          },
-        ].map((btn) => (
-          <button
-            key={btn.label}
-            disabled={!volume}
-            onClick={btn.action}
-            className={`flex-1 rounded-md py-0.5 transition cursor-pointer ${
-              btn.active
-                ? "wdi-accent-solid shadow-sm"
-                : "bg-black/5 opacity-80 hover:opacity-100 dark:bg-white/10"
-            }`}
-          >
-            {btn.label}
-          </button>
-        ))}
-      </div>
-
-      {/* MIXER PER SINGOLA APPLICAZIONE */}
-      {sessions.length > 0 && (
-        <div className="wdi-accent-divider mt-2 border-t pt-2">
-          <div className="mb-1 flex items-center justify-end text-[10px] font-bold uppercase tracking-wider opacity-60">
-            <span>{sessions.length} app</span>
-          </div>
-          <div className="max-h-24 space-y-1.5 overflow-y-auto pr-0.5">
+        {sessions.length > 0 ? (
+          <div className="max-h-36 space-y-1.5 overflow-y-auto pr-0.5">
             {sessions.map((app) => (
               <div
                 key={`${app.pid}-${app.name}`}
-                className="flex items-center gap-2 rounded-lg bg-white/55 px-2 py-1 dark:bg-white/4"
+                className="space-y-1 rounded-lg bg-black/4 px-2 py-1.5 dark:bg-white/5"
               >
-                <button
-                  type="button"
-                  onClick={() => onToggleAppMute?.(app.pid)}
-                  title={
-                    app.isMuted
-                      ? `Riattiva ${app.name}`
-                      : `Silenzia ${app.name}`
-                  }
-                  className="shrink-0 cursor-pointer"
-                >
-                  <SpeakerIcon
-                    percent={app.volumePercent}
-                    muted={app.isMuted}
-                    className="h-3 w-3"
-                  />
-                </button>
-                <span
-                  title={app.name}
-                  className="w-24 truncate text-[10px] font-semibold"
-                >
-                  {app.name}
-                </span>
+                <div className="flex min-w-0 items-center justify-between gap-1.5">
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onToggleAppMute?.(app.pid)}
+                      aria-label={
+                        app.isMuted
+                          ? `Riattiva ${app.name}`
+                          : `Silenzia ${app.name}`
+                      }
+                      title={
+                        app.isMuted
+                          ? `Riattiva ${app.name}`
+                          : `Silenzia ${app.name}`
+                      }
+                      className="shrink-0 cursor-pointer"
+                    >
+                      <SpeakerIcon
+                        percent={app.volumePercent}
+                        muted={app.isMuted}
+                        className="h-3.5 w-3.5"
+                      />
+                    </button>
+                    <span
+                      title={app.name}
+                      className="min-w-0 flex-1 truncate text-[10px] font-semibold leading-tight"
+                    >
+                      {app.name}
+                    </span>
+                  </div>
+                  <span className="shrink-0 text-[10px] font-bold tabular-nums opacity-75">
+                    {app.isMuted ? "0%" : `${app.volumePercent}%`}
+                  </span>
+                </div>
+
                 <GlassSlider
                   min={0}
                   max={100}
                   value={app.isMuted ? 0 : app.volumePercent}
                   onChange={(val) => onSetAppVolumePercent?.(app.pid, val)}
-                          size="xs"
+                  size="xs"
                   formatValue={(v) => `${v}%`}
                   ariaLabel={`Volume ${app.name}`}
-                  className="flex-1"
+                  className="w-full"
                 />
-                <span className="w-7 text-right text-[10px] font-bold tabular-nums opacity-75">
-                  {app.isMuted ? "0%" : `${app.volumePercent}%`}
-                </span>
               </div>
             ))}
           </div>
-        </div>
-      )}
+        ) : (
+          <div className="flex flex-1 items-center justify-center rounded-xl bg-black/3 px-2 py-3 text-center text-[10px] opacity-60 dark:bg-white/4">
+            Nessuna app audio attiva.
+          </div>
+        )}
+      </div>
     </div>
   );
 };
