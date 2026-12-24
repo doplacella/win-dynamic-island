@@ -141,9 +141,9 @@ test("sanitizeCustomLauncherItems filters unsafe schemes, keeps file kind, dedup
     { id: "b", label: "", path: "C:\\Tools\\App1.exe", kind: "app" },
     { id: "c", label: "Docs", path: "C:\\Docs", kind: "folder" },
     { id: "f1", label: "Report.pdf", path: "C:\\Docs\\Report.pdf", kind: "file" },
-    ...Array.from({ length: 12 }, (_, idx) => ({
+    ...Array.from({ length: 13 }, (_, idx) => ({
       id: `extra-${idx}`,
-      label: idx === 11 ? "Overflow" : `App${idx + 2}`,
+      label: idx === 12 ? "Overflow" : `App${idx + 2}`,
       path: `C:\\Tools\\App${idx + 2}.exe`,
       kind: "app",
     })),
