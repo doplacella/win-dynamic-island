@@ -4,6 +4,7 @@ import {
   DropShelfStatePayload,
   LanShareStatusPayload,
 } from "../../types/plugins";
+import { useLauncherIcons } from "../../hooks/useLauncherIcons";
 import { beginPointerNativeDrag } from "../../utils/nativeDrag";
 import { buildQrSvgPath, encodeQrMatrix } from "../../utils/qrCodeCore";
 
@@ -114,6 +115,15 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
   const [showQrView, setShowQrView] = useState(false);
   const [durationMins, setDurationMins] = useState<5 | 10 | 30>(10);
   const [urlCopied, setUrlCopied] = useState(false);
+  const [failedPreviewUrls, setFailedPreviewUrls] = useState<Record<string, true>>({});
+
+  const shelfPaths = useMemo(
+    () => shelf.items.map((it) => it.filePath),
+    [shelf.items]
+  );
+  const shelfPreviews = useLauncherIcons(shelfPaths, {
+    includeImageThumbs: true,
+  });
 
   const lanActive = Boolean(lanShareStatus?.active && lanShareStatus?.url);
   const qrData = useMemo(() => {
@@ -157,7 +167,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
                 );
               }}
               title="Trascina fuori tutti i file parcheggiati verso Esplora Risorse o il Desktop"
-              className="select-none rounded wdi-accent-chip wdi-accent-chip-hover px-1.5 py-0.2 text-[10px] font-bold tabular-nums cursor-grab active:cursor-grabbing"
+              className="select-none rounded wdi-accent-chip wdi-accent-chip-hover px-1.5 py-0.5 text-[10px] font-bold tabular-nums cursor-grab active:cursor-grabbing"
             >
               ⋮⋮ {count} · {shelf.totalSizeLabel}
             </button>
@@ -393,6 +403,16 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
           <div className="mt-1.5 max-h-36.5 flex-1 space-y-1 overflow-y-auto pr-0.5">
             {shelf.items.map((item) => {
               const badge = shelfBadgeStyle(item);
+              const trimmedPath = item.filePath.trim();
+              const rawPreviewUrl =
+                shelfPreviews[trimmedPath] ?? shelfPreviews[item.filePath] ?? null;
+              const previewUrl =
+                rawPreviewUrl && !failedPreviewUrls[rawPreviewUrl]
+                  ? rawPreviewUrl
+                  : null;
+              const isOpaquePhotoThumb = Boolean(
+                previewUrl && previewUrl.startsWith("data:image/jpeg;")
+              );
               return (
                 <div
                   key={item.id}
@@ -413,12 +433,30 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
                   title={`${item.filePath}\nTrascina verso Esplora Risorse/Desktop (OLE) o clicca per aprire`}
                   className="wdi-accent-row-hover group flex select-none items-center justify-between gap-1.5 rounded-xl bg-black/3 px-2 py-1 transition dark:bg-white/4 cursor-grab active:cursor-grabbing"
                 >
-                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                    <span
-                      className={`shrink-0 rounded px-1 py-0.2 text-[10px] font-bold ${badge.color}`}
-                    >
-                      {badge.label}
-                    </span>
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    {previewUrl ? (
+                      <img
+                        src={previewUrl}
+                        alt=""
+                        draggable={false}
+                        onError={() =>
+                          setFailedPreviewUrls((prev) =>
+                            prev[previewUrl] ? prev : { ...prev, [previewUrl]: true }
+                          )
+                        }
+                        className={
+                          isOpaquePhotoThumb
+                            ? "h-7 w-7 shrink-0 rounded-lg object-cover ring-1 ring-black/10 dark:ring-white/15"
+                            : "h-7 w-7 shrink-0 rounded-md object-contain"
+                        }
+                      />
+                    ) : (
+                      <span
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg text-[10px] font-bold leading-none ${badge.color}`}
+                      >
+                        {badge.label.slice(0, 3)}
+                      </span>
+                    )}
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[11px] font-semibold leading-tight wdi-group-hover-accent-text">
                         {item.name}

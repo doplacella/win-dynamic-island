@@ -1,8 +1,9 @@
 use super::dropshelf::{pick_files_with_dialog, pick_folder_with_dialog};
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine;
+use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
-use image::{DynamicImage, ImageFormat, RgbaImage};
+use image::{DynamicImage, ImageFormat, ImageReader, RgbaImage};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
@@ -13,9 +14,11 @@ use windows::core::{w, HSTRING};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
-const MAX_ICON_CACHE_ENTRIES: usize = 128;
+const MAX_ICON_CACHE_ENTRIES: usize = 192;
 const MAX_ICON_BATCH_SIZE: usize = 32;
 const MAX_ICON_OUTPUT_PX: u32 = 64;
+const MAX_THUMB_SOURCE_BYTES: u64 = 25 * 1024 * 1024;
+const THUMB_JPEG_QUALITY: u8 = 88;
 
 static ICON_CACHE: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
 
@@ -39,6 +42,88 @@ pub struct SuggestedLauncherApp {
     pub path: String,
     pub kind: String,
     pub category: String,
+}
+
+fn is_thumbnail_image_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|ext| {
+            matches!(
+                ext.to_ascii_lowercase().as_str(),
+                "png" | "jpg" | "jpeg" | "bmp" | "webp"
+            )
+        })
+}
+
+fn build_icon_cache_key(
+    trimmed_path: &str,
+    want_thumb: bool,
+    file_len: u64,
+    mtime_secs: u64,
+) -> String {
+    let lower = trimmed_path.to_lowercase();
+    if want_thumb {
+        format!("thumb:{lower}:{file_len}:{mtime_secs}")
+    } else {
+        format!("icon:{lower}")
+    }
+}
+
+fn encode_photo_thumbnail_data_url(dyn_img: DynamicImage) -> Option<String> {
+    if dyn_img.width() == 0 || dyn_img.height() == 0 {
+        return None;
+    }
+
+    let rgb_img = if dyn_img.color().has_alpha() {
+        let resized = dyn_img.resize(
+            MAX_ICON_OUTPUT_PX,
+            MAX_ICON_OUTPUT_PX,
+            FilterType::Lanczos3,
+        );
+        let rgba = resized.to_rgba8();
+        let has_transparency = rgba.as_raw().as_chunks::<4>().0.iter().any(|px| px[3] < 250);
+        if has_transparency {
+            let mut png_cursor = Cursor::new(Vec::with_capacity(2048));
+            DynamicImage::ImageRgba8(rgba)
+                .write_to(&mut png_cursor, ImageFormat::Png)
+                .ok()?;
+            return Some(format!(
+                "data:image/png;base64,{}",
+                BASE64_STANDARD.encode(png_cursor.into_inner())
+            ));
+        }
+        DynamicImage::ImageRgba8(rgba).to_rgb8()
+    } else {
+        dyn_img
+            .resize_to_fill(
+                MAX_ICON_OUTPUT_PX,
+                MAX_ICON_OUTPUT_PX,
+                FilterType::Lanczos3,
+            )
+            .to_rgb8()
+    };
+
+    let rgb_dyn = DynamicImage::ImageRgb8(rgb_img);
+    let mut jpg_cursor = Cursor::new(Vec::with_capacity(2048));
+    let mut encoder = JpegEncoder::new_with_quality(&mut jpg_cursor, THUMB_JPEG_QUALITY);
+    encoder.encode_image(&rgb_dyn).ok()?;
+    Some(format!(
+        "data:image/jpeg;base64,{}",
+        BASE64_STANDARD.encode(jpg_cursor.into_inner())
+    ))
+}
+
+fn try_extract_photo_thumbnail(path: &Path) -> Option<String> {
+    if !path.is_file() || !is_thumbnail_image_path(path) {
+        return None;
+    }
+    let meta = std::fs::metadata(path).ok()?;
+    if meta.len() == 0 || meta.len() > MAX_THUMB_SOURCE_BYTES {
+        return None;
+    }
+    let reader = ImageReader::open(path).ok()?.with_guessed_format().ok()?;
+    let dyn_img = reader.decode().ok()?;
+    encode_photo_thumbnail_data_url(dyn_img)
 }
 
 fn is_url_scheme_like(raw: &str) -> bool {
@@ -929,7 +1014,10 @@ mod win_shell {
         }
     }
 
-    pub fn extract_icons_batch(paths: Vec<String>) -> HashMap<String, Option<String>> {
+    pub fn extract_icons_batch(
+        paths: Vec<String>,
+        include_image_thumbs: bool,
+    ) -> HashMap<String, Option<String>> {
         let _com = ComGuard::init();
         let mut result = HashMap::new();
         let default_browser = OnceLock::new();
@@ -940,7 +1028,28 @@ mod win_shell {
                 result.insert(raw, None);
                 continue;
             }
-            let cache_key = trimmed.to_lowercase();
+            let is_url = is_url_scheme_like(trimmed);
+            let p = Path::new(trimmed);
+            let is_thumb_candidate =
+                include_image_thumbs && !is_url && p.is_file() && is_thumbnail_image_path(p);
+            let (file_len, mtime_secs) = if is_thumb_candidate {
+                std::fs::metadata(p)
+                    .ok()
+                    .map(|m| {
+                        let secs = m
+                            .modified()
+                            .ok()
+                            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                            .map(|d| d.as_secs())
+                            .unwrap_or(0);
+                        (m.len(), secs)
+                    })
+                    .unwrap_or((0, 0))
+            } else {
+                (0, 0)
+            };
+            let cache_key =
+                build_icon_cache_key(trimmed, is_thumb_candidate, file_len, mtime_secs);
             if let Ok(guard) = icon_cache().lock() {
                 if let Some(hit) = guard.get(&cache_key) {
                     result.insert(raw, hit.clone());
@@ -948,7 +1057,7 @@ mod win_shell {
                 }
             }
 
-            let extracted = if is_url_scheme_like(trimmed) {
+            let extracted = if is_url {
                 let browser_opt = default_browser.get_or_init(resolve_default_browser_path);
                 if let Some(exe) = browser_opt {
                     sh_get_icon(exe, 0, false)
@@ -956,9 +1065,13 @@ mod win_shell {
                 } else {
                     sh_get_icon(".url", FILE_ATTRIBUTE_NORMAL, true)
                 }
-            } else {
-                let p = Path::new(trimmed);
-                if p.exists() {
+            } else if p.exists() {
+                let thumb_opt = if is_thumb_candidate {
+                    try_extract_photo_thumbnail(p)
+                } else {
+                    None
+                };
+                thumb_opt.or_else(|| {
                     let attrs = if p.is_dir() {
                         FILE_ATTRIBUTE_DIRECTORY
                     } else {
@@ -976,11 +1089,11 @@ mod win_shell {
                             sh_get_icon(&ext_hint, FILE_ATTRIBUTE_NORMAL, true)
                         }
                     })
-                } else if let Some(ext) = p.extension().and_then(|e| e.to_str()) {
-                    sh_get_icon(&format!(".{ext}"), FILE_ATTRIBUTE_NORMAL, true)
-                } else {
-                    sh_get_icon("folder", FILE_ATTRIBUTE_DIRECTORY, true)
-                }
+                })
+            } else if let Some(ext) = p.extension().and_then(|e| e.to_str()) {
+                sh_get_icon(&format!(".{ext}"), FILE_ATTRIBUTE_NORMAL, true)
+            } else {
+                sh_get_icon("folder", FILE_ATTRIBUTE_DIRECTORY, true)
             };
 
             if let Ok(mut guard) = icon_cache().lock() {
@@ -1051,15 +1164,20 @@ pub async fn list_suggested_launcher_apps() -> Result<Vec<SuggestedLauncherApp>,
 }
 
 #[tauri::command]
-pub async fn get_launcher_icons(paths: Vec<String>) -> Result<HashMap<String, Option<String>>, String> {
+pub async fn get_launcher_icons(
+    paths: Vec<String>,
+    include_image_thumbs: Option<bool>,
+) -> Result<HashMap<String, Option<String>>, String> {
     #[cfg(windows)]
     {
-        tokio::task::spawn_blocking(move || win_shell::extract_icons_batch(paths))
+        let want_thumbs = include_image_thumbs.unwrap_or(false);
+        tokio::task::spawn_blocking(move || win_shell::extract_icons_batch(paths, want_thumbs))
             .await
             .map_err(|e| format!("Errore estrazione icone launcher: {e}"))
     }
     #[cfg(not(windows))]
     {
+        let _ = (paths, include_image_thumbs);
         Ok(HashMap::new())
     }
 }
@@ -1201,5 +1319,80 @@ mod tests {
             infer_label_from_path_with_kind(r"C:\Tools\script.bat", "app"),
             "script"
         );
+    }
+
+    #[test]
+    fn recognizes_supported_photo_thumbnail_extensions() {
+        for name in ["photo.jpg", "PHOTO.JPEG", "shot.PNG", "img.bmp", "pic.webp"] {
+            assert!(is_thumbnail_image_path(Path::new(name)), "expected {name}");
+        }
+        for name in ["anim.gif", "logo.svg", "app.ico", "doc.pdf", "noext"] {
+            assert!(!is_thumbnail_image_path(Path::new(name)), "unexpected {name}");
+        }
+    }
+
+    #[test]
+    fn namespaces_icon_and_photo_thumbnail_cache_keys_with_mtime() {
+        let icon_k = build_icon_cache_key(r"C:\Foto\Estate.JPG", false, 123, 456);
+        let thumb_k1 = build_icon_cache_key(r"C:\Foto\Estate.JPG", true, 123, 456);
+        let thumb_k2 = build_icon_cache_key(r"c:\foto\estate.jpg", true, 124, 456);
+        assert_eq!(icon_k, r"icon:c:\foto\estate.jpg");
+        assert_eq!(thumb_k1, r"thumb:c:\foto\estate.jpg:123:456");
+        assert_ne!(icon_k, thumb_k1);
+        assert_ne!(thumb_k1, thumb_k2);
+    }
+
+    #[test]
+    fn encodes_opaque_photos_as_jpeg_and_transparent_images_as_png() {
+        let mut opaque_buf = RgbaImage::new(80, 60);
+        for px in opaque_buf.pixels_mut() {
+            *px = image::Rgba([20, 140, 220, 255]);
+        }
+        let jpg_url = encode_photo_thumbnail_data_url(DynamicImage::ImageRgba8(opaque_buf))
+            .expect("opaque thumbnail");
+        assert!(jpg_url.starts_with("data:image/jpeg;base64,"));
+
+        let mut alpha_buf = RgbaImage::new(40, 20);
+        for (x, _y, px) in alpha_buf.enumerate_pixels_mut() {
+            *px = if x < 10 {
+                image::Rgba([0, 0, 0, 0])
+            } else {
+                image::Rgba([240, 90, 40, 255])
+            };
+        }
+        let png_url = encode_photo_thumbnail_data_url(DynamicImage::ImageRgba8(alpha_buf))
+            .expect("transparent thumbnail");
+        assert!(png_url.starts_with("data:image/png;base64,"));
+
+        assert!(encode_photo_thumbnail_data_url(DynamicImage::new_rgba8(0, 0)).is_none());
+    }
+
+    #[test]
+    fn extracts_photo_thumbnail_from_valid_file_and_skips_corrupt_or_missing() {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let pid = std::process::id();
+        let valid_path = std::env::temp_dir().join(format!("wdi_thumb_ok_{pid}_{stamp}.png"));
+        let corrupt_path = std::env::temp_dir().join(format!("wdi_thumb_bad_{pid}_{stamp}.jpg"));
+        let missing_path = std::env::temp_dir().join(format!("wdi_thumb_miss_{pid}_{stamp}.png"));
+
+        let mut rgb = image::RgbImage::new(32, 32);
+        for px in rgb.pixels_mut() {
+            *px = image::Rgb([14, 165, 233]);
+        }
+        DynamicImage::ImageRgb8(rgb)
+            .save_with_format(&valid_path, ImageFormat::Png)
+            .expect("save temp png");
+        let _ = std::fs::write(&corrupt_path, b"not-a-valid-jpeg");
+
+        let ok_url = try_extract_photo_thumbnail(&valid_path);
+        assert!(ok_url.is_some_and(|u| u.starts_with("data:image/jpeg;base64,")));
+        assert!(try_extract_photo_thumbnail(&corrupt_path).is_none());
+        assert!(try_extract_photo_thumbnail(&missing_path).is_none());
+
+        let _ = std::fs::remove_file(&valid_path);
+        let _ = std::fs::remove_file(&corrupt_path);
     }
 }
