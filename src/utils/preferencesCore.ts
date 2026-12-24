@@ -20,6 +20,7 @@ import {
   RecentFilesPreferences,
   ScreenshotPreferences,
   SysMonPreferences,
+  TranslatorPreferences,
   VolumePreferences,
   WeatherPreferences,
   WhatsAppPreferences,
@@ -28,6 +29,7 @@ import {
 export const DEFAULT_PLUGINS: PluginConfig[] = [
   { id: "dashboard", label: "Dashboard", enabled: true },
   { id: "spotlight", label: "Ricerca Spotlight", enabled: true },
+  { id: "translator", label: "Traduttore", enabled: true },
   { id: "media", label: "Media Player", enabled: true },
   { id: "volume", label: "Controlli Volume", enabled: true },
   { id: "meetings", label: "Riunioni & Privacy", enabled: true },
@@ -67,6 +69,7 @@ export const WHATSAPP_PREFS_KEY = "wdi_whatsapp_prefs";
 export const CONTACTS_PREFS_KEY = "wdi_contacts_prefs_v1";
 export const DASHBOARD_PREFS_KEY = "wdi_dashboard_prefs";
 export const QUICKACTIONS_PREFS_KEY = "wdi_quickactions_prefs";
+export const TRANSLATOR_PREFS_KEY = "wdi_translator_prefs";
 
 export const DEFAULT_DASHBOARD_PREFS: DashboardPreferences = {
   activeProfile: "work",
@@ -261,6 +264,15 @@ export const DEFAULT_POMODORO_PREFS: PomodoroPreferences = {
   shortBreakMinutes: 5,
   longBreakMinutes: 15,
   soundEnabled: true,
+};
+
+export const DEFAULT_TRANSLATOR_PREFS: TranslatorPreferences = {
+  engine: "mymemory",
+  sourceLang: "auto",
+  targetLang: "",
+  fallbackTargetLang: "en",
+  autoTranslate: true,
+  autoFlip: true,
 };
 
 const CLIP_LEGACY_GROUP = ["clipboard", "dropshelf"];

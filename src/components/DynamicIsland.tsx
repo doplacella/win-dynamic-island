@@ -26,6 +26,7 @@ import {
   RecentFilesPreferences,
   ScreenshotPreferences,
   SysMonPreferences,
+  TranslatorPreferences,
   VolumePreferences,
   WeatherPreferences,
   WhatsAppPreferences,
@@ -59,6 +60,7 @@ import {
   DEFAULT_RECENT_FILES_PREFS,
   DEFAULT_SCREENSHOT_PREFS,
   DEFAULT_SYSMON_PREFS,
+  DEFAULT_TRANSLATOR_PREFS,
   DEFAULT_VOLUME_PREFS,
   DEFAULT_WEATHER_PREFS,
   DRIVE_PREFS_KEY,
@@ -77,6 +79,7 @@ import {
   savePrefJson,
   SCREENSHOT_PREFS_KEY,
   SYSMON_PREFS_KEY,
+  TRANSLATOR_PREFS_KEY,
   VOLUME_PREFS_KEY,
   WEATHER_PREFS_KEY,
   WHATSAPP_PREFS_KEY,
@@ -128,6 +131,7 @@ import {
 } from "../utils/clipboardCore";
 import { useQuickActions } from "../hooks/useQuickActions";
 import { useNotes } from "../hooks/useNotes";
+import { useTranslator } from "../hooks/useTranslator";
 import { SystemSettingsPayload } from "../hooks/useSystemSettings";
 import type { TelemetryTab } from "./plugins/SystemTelemetryWidget";
 import {
@@ -299,6 +303,10 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   const [quickActionsPrefs, setQuickActionsPrefs] =
     useState<QuickActionsPreferences>(() =>
       loadSavedJson(QUICKACTIONS_PREFS_KEY, DEFAULT_QUICKACTIONS_PREFS)
+    );
+  const [translatorPrefs, setTranslatorPrefs] =
+    useState<TranslatorPreferences>(() =>
+      loadSavedJson(TRANSLATOR_PREFS_KEY, DEFAULT_TRANSLATOR_PREFS)
     );
 
   const activePlugin: PluginId | null =
@@ -485,6 +493,17 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
   } = useLanShare({
     onFileReceived: (fileName) => handleLanFileReceivedRef.current(fileName),
   });
+  const handleUpdateTranslatorPrefs = useCallback(
+    (patch: Partial<TranslatorPreferences>) => {
+      setTranslatorPrefs((prev) => {
+        const next = { ...prev, ...patch };
+        savePrefJson(TRANSLATOR_PREFS_KEY, next);
+        return next;
+      });
+    },
+    []
+  );
+  const translator = useTranslator(translatorPrefs, handleUpdateTranslatorPrefs);
 
   const notchRef = useRef<HTMLDivElement>(null);
   const iconsRowRef = useRef<HTMLDivElement>(null);
@@ -899,6 +918,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       );
       setQuickActionsPrefs(
         loadSavedJson(QUICKACTIONS_PREFS_KEY, DEFAULT_QUICKACTIONS_PREFS)
+      );
+      setTranslatorPrefs(
+        loadSavedJson(TRANSLATOR_PREFS_KEY, DEFAULT_TRANSLATOR_PREFS)
       );
     };
 
@@ -1428,6 +1450,13 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     googleContacts.lastSyncUnix,
     googleContacts.contactsError,
   ]);
+
+  const { refreshConfigStatus: refreshTranslatorConfigStatus } = translator;
+  useEffect(() => {
+    if (activePlugin === "translator") {
+      void refreshTranslatorConfigStatus();
+    }
+  }, [activePlugin, refreshTranslatorConfigStatus]);
 
 
   const getTabWidth = (pluginId: PluginId): number =>
@@ -2198,7 +2227,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
               }, 160);
             }}
             style={iconVisibilityStyle}
-            className={`wdi-bar-icons flex shrink-0 items-center justify-center gap-1 px-4 ${
+            className={`wdi-bar-icons flex shrink-0 items-center justify-center gap-2 px-4 ${
               iconVisibility.duotoneFillOpacity !== undefined ? "wdi-duotone-boosted" : ""
             }`}
           >
@@ -2355,7 +2384,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           )}
 
           {/* Separatore verticale */}
-          <div className="wdi-bar-divider mx-0.5 h-4.5 w-px" />
+          <div className="wdi-bar-divider mx-1.5 h-4.5 w-px" />
 
           {/* Icona Modalità riposo Ultra-compatta (spegne i widget per risparmiare memoria) */}
           <button
@@ -2859,6 +2888,35 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 onPomodoroToggleRunning,
                 onPomodoroReset,
                 onPomodoroSwitchPhase,
+              }}
+              translatorProps={{
+                prefs: translatorPrefs,
+                configStatus: translator.configStatus,
+                sourceText: translator.sourceText,
+                translatedText: translator.translatedText,
+                detectedLang: translator.detectedLang,
+                resolvedTargetLang: translator.resolvedTargetLang,
+                effectiveTargetLang: translator.effectiveTargetLang,
+                autoFlipped: translator.autoFlipped,
+                engineUsed: translator.engineUsed,
+                warning: translator.warning,
+                errorMsg: translator.errorMsg,
+                isTranslating: translator.isTranslating,
+                isExtractingOcr: translator.isExtractingOcr,
+                copiedFeedback: translator.copiedFeedback,
+                onChangeSourceText: translator.setSourceText,
+                onChangeSourceLang: (lang) =>
+                  handleUpdateTranslatorPrefs({ sourceLang: lang }),
+                onChangeTargetLang: (lang) =>
+                  handleUpdateTranslatorPrefs({ targetLang: lang }),
+                onTranslate: () => void translator.translateNow(),
+                onClear: translator.clearAll,
+                onSwap: translator.swapLanguages,
+                onCopy: () => void translator.copyTranslation(),
+                onVoiceDictation: (el) =>
+                  void translator.triggerVoiceDictation(el),
+                onOcrImage: () => void translator.pickImageAndOcr(),
+                onOpenSettings: () => openSettings("translator"),
               }}
               weatherProps={{
                 weather,

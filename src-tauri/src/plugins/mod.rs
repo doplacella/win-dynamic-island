@@ -16,6 +16,7 @@ pub mod recent_files;
 pub mod screenshot;
 pub mod smtc;
 pub mod sysmon;
+pub mod translator;
 pub mod volume;
 pub mod weather;
 pub mod webradio;

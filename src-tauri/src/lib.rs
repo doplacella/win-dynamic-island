@@ -86,6 +86,11 @@ use plugins::smtc::{
 use plugins::sysmon::{
     get_sysmon_state, init_sysmon, kill_process, set_sysmon_detailed_active,
 };
+use plugins::translator::{
+    copy_translation_to_clipboard, detect_translator_language, get_translator_config_status,
+    init_translator, save_translator_deepl_key, save_translator_mymemory_email, translate_text,
+    trigger_voice_dictation,
+};
 use plugins::volume::{
     get_volume_spectrum, get_volume_state, init_volume, set_app_audio_volume,
     set_audio_output_device, set_volume_level, set_volume_live_in_ultra,
@@ -1413,6 +1418,13 @@ pub fn run() {
             get_bluetooth_battery_devices,
             pick_launcher_target,
             launch_custom_target,
+            get_translator_config_status,
+            save_translator_deepl_key,
+            save_translator_mymemory_email,
+            detect_translator_language,
+            translate_text,
+            copy_translation_to_clipboard,
+            trigger_voice_dictation,
         ])
         .setup(move |app| {
             let data_dir = app
@@ -1488,6 +1500,9 @@ pub fn run() {
 
             let clipboard_state = init_clipboard(app.handle());
             app.manage(clipboard_state);
+
+            let translator_state = init_translator(app.handle());
+            app.manage(translator_state);
 
             let _ = setup_system_tray(app.handle());
 

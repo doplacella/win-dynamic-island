@@ -20,6 +20,7 @@
     "src/utils/dashboardCore.ts",
     "src/utils/clipboardCore.ts",
     "src/utils/qrCodeCore.ts",
+    "src/utils/translatorCore.ts",
     "src/components/plugins/media/mediaUtils.ts"
   ]
 }

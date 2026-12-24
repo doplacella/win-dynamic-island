@@ -97,6 +97,37 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
       );
     }
 
+    case "translator": {
+      const colorClass = isHighlighted
+        ? "wdi-accent-icon"
+        : `${MONO_BASE} wdi-group-hover-accent`;
+
+      return (
+        <div className="relative flex items-center justify-center">
+          <svg
+            className={`h-5 w-5 transition-colors duration-200 ${colorClass}`}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            viewBox="0 0 24 24"
+          >
+            <rect
+              x="3.5"
+              y="3.5"
+              width="17"
+              height="17"
+              rx="3"
+              fill="currentColor"
+              fillOpacity={isHighlighted ? "0.20" : "0.08"}
+            />
+            <path d="M8.5 16 12 7.5 15.5 16M9.6 13.5h4.8" />
+          </svg>
+        </div>
+      );
+    }
+
     case "spotlight": {
       const colorClass = isHighlighted
         ? "wdi-accent-icon"

@@ -13,6 +13,7 @@ export type PluginId =
   | "clipboard"
   | "quickactions"
   | "notes"
+  | "translator"
   | "whatsapp";
 
 export type DashboardProfile = "work" | "personal";
@@ -876,4 +877,40 @@ export interface FileToolsPreferences {
   defaultConvertToJpeg: boolean;
   defaultPdfPageMode: "a4" | "fit";
   presets?: FileToolsPreset[];
+}
+
+export type TranslatorEngine = "mymemory" | "deepl";
+
+export interface TranslatorPreferences {
+  engine: TranslatorEngine;
+  sourceLang: string;
+  targetLang: string;
+  fallbackTargetLang: string;
+  autoTranslate: boolean;
+  autoFlip: boolean;
+}
+
+export interface TranslatorConfigStatus {
+  hasDeeplKey: boolean;
+  deeplKeyPreview: string;
+  deeplIsFreeTier: boolean;
+  mymemoryEmail: string;
+  systemLocale: string;
+  defaultTargetLang: string;
+}
+
+export interface TranslateResult {
+  translatedText: string;
+  detectedSourceLang: string | null;
+  effectiveSourceLang: string;
+  effectiveTargetLang: string;
+  autoFlipped: boolean;
+  engineUsed: TranslatorEngine;
+  fromCache: boolean;
+  warning: string | null;
+}
+
+export interface DetectLangResult {
+  code: string | null;
+  confidence: number;
 }

@@ -143,6 +143,20 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     targetLabel: "Configura Strumenti File",
   },
   {
+    id: "translator-guide",
+    category: "Widget",
+    title: "Traduttore istantaneo",
+    summary:
+      "Traduzione rapida con riconoscimento automatico della lingua offline, MyMemory predefinito, DeepL opzionale, dettatura Win+H e OCR da immagine.",
+    steps: [
+      "Inserisci o incolla del testo nel riquadro sinistro: la lingua viene riconosciuta offline mentre scrivi (pillola AUTO · XX) e tradotta automaticamente nel locale di Windows; se scrivi già nella tua lingua, l'auto-scambio passa alla lingua secondaria (es. Inglese).",
+      "Premi il pulsante centrale → (o Ctrl+Invio) per forzare la traduzione, ↔ per scambiare lingue e testi, il microfono per avviare la dettatura vocale nativa di Windows (Win+H) e l'icona scansione per estrarre e tradurre testo da un'immagine via OCR offline.",
+      "In Impostazioni → Traduttore puoi inserire una chiave personale DeepL (Free :fx o Pro, salvata solo in locale e non inclusa nel backup JSON) oppure un'email facoltativa per aumentare il limite giornaliero di MyMemory.",
+    ],
+    targetSection: "translator",
+    targetLabel: "Configura Traduttore",
+  },
+  {
     id: "quick-actions",
     category: "Sistema",
     title: "Azioni Rapide & Connettività",

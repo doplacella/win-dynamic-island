@@ -34,6 +34,8 @@ import type {
   ScreenshotPreferences,
   ScreenshotStatePayload,
   SysMonPreferences,
+  TranslatorConfigStatus,
+  TranslatorPreferences,
   VolumePreferences,
   VolumePayload,
   WeatherPayload,
@@ -212,5 +214,9 @@ export interface SettingsSectionsContext {
   updateBatteryPrefs: (patch: Partial<BatteryPreferences>) => void;
   dashboardPrefs: DashboardPreferences;
   updateDashboardPrefs: (patch: Partial<DashboardPreferences>) => void;
+  translatorPrefs: TranslatorPreferences;
+  updateTranslatorPrefs: (patch: Partial<TranslatorPreferences>) => void;
+  translatorConfig: TranslatorConfigStatus | null;
+  setTranslatorConfig: React.Dispatch<React.SetStateAction<TranslatorConfigStatus | null>>;
   handleSelectSection: (sec: SettingsSection) => void;
 }

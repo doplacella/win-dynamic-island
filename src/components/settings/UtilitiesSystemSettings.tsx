@@ -7,6 +7,7 @@ import { FocusSettingsSection } from "./utilities/FocusSettingsSection";
 import { WeatherSettingsSection } from "./utilities/WeatherSettingsSection";
 import { ContactsSettingsSection } from "./utilities/ContactsSettingsSection";
 import { SpotlightSettingsSection } from "./utilities/SpotlightSettingsSection";
+import { TranslatorSettingsSection } from "./utilities/TranslatorSettingsSection";
 import { QuickActionsSettingsSection } from "./utilities/QuickActionsSettingsSection";
 
 export const UtilitiesSystemSettings: React.FC<{ ctx: SettingsSectionsContext }> = ({
@@ -21,6 +22,7 @@ export const UtilitiesSystemSettings: React.FC<{ ctx: SettingsSectionsContext }>
       <WeatherSettingsSection ctx={ctx} />
       <ContactsSettingsSection ctx={ctx} />
       <SpotlightSettingsSection ctx={ctx} />
+      <TranslatorSettingsSection ctx={ctx} />
       <QuickActionsSettingsSection ctx={ctx} />
     </>
   );

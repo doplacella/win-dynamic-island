@@ -25,6 +25,8 @@ import {
   RecentFilesPreferences,
   ScreenshotPreferences,
   SysMonPreferences,
+  TranslatorConfigStatus,
+  TranslatorPreferences,
   VolumePreferences,
   WeatherPreferences,
   WhatsAppPreferences,
@@ -57,6 +59,7 @@ import {
   DEFAULT_RECENT_FILES_PREFS,
   DEFAULT_SCREENSHOT_PREFS,
   DEFAULT_SYSMON_PREFS,
+  DEFAULT_TRANSLATOR_PREFS,
   DEFAULT_VOLUME_PREFS,
   DEFAULT_WEATHER_PREFS,
   DEFAULT_WHATSAPP_PREFS,
@@ -76,6 +79,7 @@ import {
   savePrefJson,
   SCREENSHOT_PREFS_KEY,
   SYSMON_PREFS_KEY,
+  TRANSLATOR_PREFS_KEY,
   VOLUME_PREFS_KEY,
   WEATHER_PREFS_KEY,
   WHATSAPP_PREFS_KEY,
@@ -226,6 +230,11 @@ export const SettingsWindow: React.FC = () => {
   const [quickActionsPrefs, setQuickActionsPrefs] = useState<QuickActionsPreferences>(() =>
     loadSavedJson(QUICKACTIONS_PREFS_KEY, DEFAULT_QUICKACTIONS_PREFS)
   );
+  const [translatorPrefs, setTranslatorPrefs] = useState<TranslatorPreferences>(() =>
+    loadSavedJson(TRANSLATOR_PREFS_KEY, DEFAULT_TRANSLATOR_PREFS)
+  );
+  const [translatorConfig, setTranslatorConfig] =
+    useState<TranslatorConfigStatus | null>(null);
   const [batteryPrefs, setBatteryPrefs] = useState<BatteryPreferences>(() =>
     loadSavedJson(BATTERY_PREFS_KEY, DEFAULT_BATTERY_PREFS)
   );
@@ -386,9 +395,14 @@ export const SettingsWindow: React.FC = () => {
       setDashboardPrefs(loadSavedJson(DASHBOARD_PREFS_KEY, DEFAULT_DASHBOARD_PREFS));
       setQuickActionsPrefs(loadSavedJson(QUICKACTIONS_PREFS_KEY, DEFAULT_QUICKACTIONS_PREFS));
       setBatteryPrefs(loadSavedJson(BATTERY_PREFS_KEY, DEFAULT_BATTERY_PREFS));
+      setTranslatorPrefs(loadSavedJson(TRANSLATOR_PREFS_KEY, DEFAULT_TRANSLATOR_PREFS));
     }).then((fn) => {
       unlistenPrefs = fn;
     });
+
+    invoke<TranslatorConfigStatus>("get_translator_config_status")
+      .then(setTranslatorConfig)
+      .catch(() => {});
 
     return () => {
       if (unlisten) unlisten();
@@ -409,6 +423,11 @@ export const SettingsWindow: React.FC = () => {
     }
     if (sec === "bar" || sec === "system" || sec === "automation") {
       refreshSettings();
+    }
+    if (sec === "translator") {
+      invoke<TranslatorConfigStatus>("get_translator_config_status")
+        .then(setTranslatorConfig)
+        .catch(() => {});
     }
   };
 
@@ -739,6 +758,7 @@ export const SettingsWindow: React.FC = () => {
       setDashboardPrefs(loadSavedJson(DASHBOARD_PREFS_KEY, DEFAULT_DASHBOARD_PREFS));
       setQuickActionsPrefs(loadSavedJson(QUICKACTIONS_PREFS_KEY, DEFAULT_QUICKACTIONS_PREFS));
       setBatteryPrefs(loadSavedJson(BATTERY_PREFS_KEY, DEFAULT_BATTERY_PREFS));
+      setTranslatorPrefs(loadSavedJson(TRANSLATOR_PREFS_KEY, DEFAULT_TRANSLATOR_PREFS));
 
       if (parsed.system && typeof parsed.system === "object") {
         if (typeof parsed.system.startInUltraCompact === "boolean") {
@@ -854,6 +874,14 @@ export const SettingsWindow: React.FC = () => {
     setQuickActionsPrefs((prev) => {
       const next = { ...prev, ...patch };
       savePrefJson(QUICKACTIONS_PREFS_KEY, next);
+      return next;
+    });
+  };
+
+  const updateTranslatorPrefs = (patch: Partial<TranslatorPreferences>) => {
+    setTranslatorPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePrefJson(TRANSLATOR_PREFS_KEY, next);
       return next;
     });
   };
@@ -1102,6 +1130,10 @@ export const SettingsWindow: React.FC = () => {
     updateBatteryPrefs,
     dashboardPrefs,
     updateDashboardPrefs,
+    translatorPrefs,
+    updateTranslatorPrefs,
+    translatorConfig,
+    setTranslatorConfig,
     handleSelectSection,
   };
 
