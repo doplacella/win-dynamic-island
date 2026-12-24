@@ -66,6 +66,7 @@ git commit -m "chore(ci): commit lockfiles for reproducible builds"
 ### Architettura modulare principale
 - **`src/utils/notchGeometry.ts`:** generatore puro della silhouette **S-Curve continua** condiviso tra barra principale, pillola extra-compatta, anteprima Impostazioni e specchiato in `src-tauri/src/acrylic.rs`.
 - **`src/hooks/useBarDragReorder.ts`:** logica estratta di trascinamento orizzontale e riordino persistente delle icone nella barra principale.
+- **`src/hooks/useSettingsTileReorder.ts`:** logica estratta di riordino tramite Pointer Events delle tile widget nella finestra Impostazioni.
 - **`src/components/island/`:** sotto-componenti estratti da `DynamicIsland.tsx` (`constants.ts`, `NotchBackdropSvg.tsx`, `IslandOverflowDrawer.tsx`, `IslandExpandedPanel.tsx`, `UltraCompactPills.tsx`, `UltraCompactPill.tsx`).
 - **`src-tauri/src/plugins/google/`:** modulo Google Workspace suddiviso per dominio (`mod.rs`, `models.rs`, `auth.rs`, `calendar.rs`, `contacts.rs`, `drive.rs`, `gmail.rs`).
 - **`src-tauri/src/plugins/filetools/`:** modulo *Strumenti File* suddiviso per dominio (`mod.rs`, `models.rs`, `helpers.rs`, `images.rs`, `rename.rs`, `pdf.rs`, `archive.rs`).

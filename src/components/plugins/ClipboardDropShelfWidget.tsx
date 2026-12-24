@@ -30,7 +30,6 @@ interface ClipboardDropShelfExpandedCardProps {
   onRevealShelfItem: (filePath: string) => void;
   onCopyFilesToClipboard: (filePaths: string[] | null) => void;
   onCreateZipArchive: () => void;
-  onSendToFileTools?: (filePaths: string[]) => void;
   lanShareStatus?: LanShareStatusPayload;
   lanShareBusy?: boolean;
   lanShareError?: string | null;

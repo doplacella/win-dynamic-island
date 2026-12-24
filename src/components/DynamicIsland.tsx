@@ -2815,13 +2815,6 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 onRevealShelfItem: revealDropShelfItem,
                 onCopyFilesToClipboard: copyDropShelfToClipboard,
                 onCreateZipArchive: createDropShelfZip,
-                onSendToFileTools: (paths) => {
-                  if (paths.length > 0) {
-                    fileTools.loadFilesFromExternal(paths);
-                    setHoveredPlugin(null);
-                    setPinnedPlugin("filetools");
-                  }
-                },
                 lanShareStatus,
                 lanShareBusy,
                 lanShareError,

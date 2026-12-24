@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
@@ -100,6 +100,7 @@ import { useScreenshots } from "../hooks/useScreenshots";
 import { useClipboard } from "../hooks/useClipboard";
 import { useNetwork } from "../hooks/useNetwork";
 import { useNotes } from "../hooks/useNotes";
+import { useSettingsTileReorder } from "../hooks/useSettingsTileReorder";
 import { AboutSection } from "./AboutSection";
 import { AppBrandIcon } from "./AppBrandIcon";
 import { GuideSection } from "./GuideSection";
@@ -146,17 +147,12 @@ export const SettingsWindow: React.FC = () => {
   const [filesSubmenu, setFilesSubmenu] = useState<"local" | "drive">("local");
   const [previewExpanded, setPreviewExpanded] = useState<boolean>(false);
   const [plugins, setPlugins] = useState<PluginConfig[]>(loadSavedPlugins);
-  const [draggingTileId, setDraggingTileId] = useState<PluginId | null>(null);
-  const tileRefs = useRef<Partial<Record<PluginId, HTMLDivElement | null>>>({});
-  const pluginsRef = useRef<PluginConfig[]>(plugins);
-  pluginsRef.current = plugins;
-  const tileDragSessionRef = useRef<{
-    id: PluginId;
-    startX: number;
-    startY: number;
-    activated: boolean;
-    didReorder: boolean;
-  } | null>(null);
+  const { draggingTileId, tileRefs, tileDragSessionRef } =
+    useSettingsTileReorder({
+      plugins,
+      onSetPlugins: setPlugins,
+      onSavePlugins: savePluginsList,
+    });
 
   const { effectiveTheme, osTheme, appearance, updateAppearance } =
     useWindowsTheme();
@@ -378,7 +374,6 @@ export const SettingsWindow: React.FC = () => {
       unlisten = fn;
     });
 
-
     let unlistenPrefs: (() => void) | undefined;
     listen("settings:prefs-updated", () => {
       if (!tileDragSessionRef.current?.activated) {
@@ -441,83 +436,6 @@ export const SettingsWindow: React.FC = () => {
     setPlugins(next);
     savePluginsList(next);
   };
-
-  // Riordino tramite Pointer Events nella griglia di tile (evita conflitti con il DnD nativo di WebView2)
-  useEffect(() => {
-    const handlePointerMove = (e: PointerEvent) => {
-      const sess = tileDragSessionRef.current;
-      if (!sess) return;
-
-      if (e.buttons === 0) {
-        if (sess.didReorder) {
-          savePluginsList(pluginsRef.current);
-        }
-        tileDragSessionRef.current = null;
-        setDraggingTileId(null);
-        return;
-      }
-
-      if (!sess.activated) {
-        const dx = e.clientX - sess.startX;
-        const dy = e.clientY - sess.startY;
-        if (Math.hypot(dx, dy) < 5) return;
-        sess.activated = true;
-        setDraggingTileId(sess.id);
-      }
-
-      const current = pluginsRef.current;
-      const fromIdx = current.findIndex((p) => p.id === sess.id);
-      if (fromIdx === -1) return;
-
-      let targetIdx = -1;
-      for (let i = 0; i < current.length; i++) {
-        const candidate = current[i];
-        if (candidate.id === sess.id) continue;
-        const el = tileRefs.current[candidate.id];
-        if (!el) continue;
-        const rect = el.getBoundingClientRect();
-        if (
-          e.clientX >= rect.left &&
-          e.clientX <= rect.right &&
-          e.clientY >= rect.top &&
-          e.clientY <= rect.bottom
-        ) {
-          targetIdx = i;
-          break;
-        }
-      }
-
-      if (targetIdx !== -1 && targetIdx !== fromIdx) {
-        const next = [...current];
-        const [moved] = next.splice(fromIdx, 1);
-        next.splice(targetIdx, 0, moved);
-        pluginsRef.current = next;
-        sess.didReorder = true;
-        setPlugins(next);
-      }
-    };
-
-    const handlePointerEnd = () => {
-      const sess = tileDragSessionRef.current;
-      if (!sess) return;
-      if (sess.didReorder) {
-        savePluginsList(pluginsRef.current);
-      }
-      tileDragSessionRef.current = null;
-      setDraggingTileId(null);
-    };
-
-    window.addEventListener("pointermove", handlePointerMove);
-    window.addEventListener("pointerup", handlePointerEnd);
-    window.addEventListener("pointercancel", handlePointerEnd);
-    window.addEventListener("blur", handlePointerEnd);
-    return () => {
-      window.removeEventListener("pointermove", handlePointerMove);
-      window.removeEventListener("pointerup", handlePointerEnd);
-      window.removeEventListener("pointercancel", handlePointerEnd);
-      window.removeEventListener("blur", handlePointerEnd);
-    };
-  }, []);
 
   const enableAllPlugins = () => {
     const next = plugins.map((p) => ({ ...p, enabled: true }));
