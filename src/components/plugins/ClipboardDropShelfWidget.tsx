@@ -63,7 +63,6 @@ export const ClipboardDropShelfExpandedCard: React.FC<
   onRevealShelfItem,
   onCopyFilesToClipboard,
   onCreateZipArchive,
-  onSendToFileTools,
   lanShareStatus,
   lanShareBusy,
   lanShareError,
@@ -103,7 +102,6 @@ export const ClipboardDropShelfExpandedCard: React.FC<
         onRevealItem={onRevealShelfItem}
         onCopyFilesToClipboard={onCopyFilesToClipboard}
         onCreateZipArchive={onCreateZipArchive}
-        onSendToFileTools={onSendToFileTools}
         lanShareStatus={lanShareStatus}
         lanShareBusy={lanShareBusy}
         lanShareError={lanShareError}

@@ -327,7 +327,7 @@ export const DashboardSettingsSection: React.FC<{
               Launcher Rapido · Icone Sovrapposte ({customItems.length}/{MAX_CUSTOM_LAUNCHER_ITEMS})
             </h2>
             <p className="text-[11px] opacity-60">
-              Fino a 8 icone reali Windows su una riga sovrapposta; da 9 a 16 su due righe compatte.
+              Fino a 16 icone reali Windows su una sola riga a ventaglio (oltre 8 scorre come carosello con la rotella del mouse).
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-1.5">

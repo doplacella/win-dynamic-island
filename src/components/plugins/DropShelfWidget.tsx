@@ -80,7 +80,6 @@ interface DropShelfExpandedCardProps {
   onRevealItem: (filePath: string) => void;
   onCopyFilesToClipboard: (filePaths: string[] | null) => void;
   onCreateZipArchive: () => void;
-  onSendToFileTools?: (filePaths: string[]) => void;
   lanShareStatus?: LanShareStatusPayload;
   lanShareBusy?: boolean;
   lanShareError?: string | null;
@@ -102,7 +101,6 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
   onRevealItem,
   onCopyFilesToClipboard,
   onCreateZipArchive,
-  onSendToFileTools,
   lanShareStatus,
   lanShareBusy = false,
   lanShareError = null,
@@ -150,107 +148,21 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
         isDragOverBar ? "rounded-xl wdi-accent-soft wdi-accent-ring-2 p-2" : ""
       }`}
     >
-      {/* Intestazione minimale */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider opacity-55">
-            Mensola
-          </span>
-          {count > 0 && (
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                beginPointerNativeDrag(
-                  e,
-                  shelf.items.map((it) => it.filePath)
-                );
-              }}
-              title="Trascina fuori tutti i file parcheggiati verso Esplora Risorse o il Desktop"
-              className="select-none rounded wdi-accent-chip wdi-accent-chip-hover px-1.5 py-0.5 text-[10px] font-bold tabular-nums cursor-grab active:cursor-grabbing"
-            >
-              ⋮⋮ {count} · {shelf.totalSizeLabel}
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1 shrink-0">
-          {onStartLanShare && (
-            <button
-              type="button"
-              onClick={() => setShowQrView((v) => !v)}
-              aria-pressed={showQrView}
-              title={
-                lanActive
-                  ? "Condivisione Wi-Fi attiva · mostra o nascondi il QR"
-                  : "Condividi o ricevi file dal telefono via Wi-Fi / QR"
-              }
-              className={`relative flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[10px] font-bold transition cursor-pointer ${
-                showQrView
-                  ? "wdi-accent-solid shadow-2xs"
-                  : lanActive
-                  ? "bg-emerald-500/18 text-emerald-700 hover:bg-emerald-500/28 dark:text-emerald-300"
-                  : "bg-black/6 opacity-80 hover:bg-black/12 hover:opacity-100 dark:bg-white/10 dark:hover:bg-white/16"
-              }`}
-            >
-              <svg
-                className="h-3 w-3 shrink-0"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-              >
-                <rect x="3" y="3" width="7" height="7" rx="1" />
-                <rect x="14" y="3" width="7" height="7" rx="1" />
-                <rect x="3" y="14" width="7" height="7" rx="1" />
-                <path strokeLinecap="round" d="M14 14h3v3h-3zM20 14v3M14 20h7" />
-              </svg>
-              <span>{showQrView ? "← File" : "QR"}</span>
-              {lanActive && !showQrView && (
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-              )}
-            </button>
-          )}
-
-          {!showQrView && (
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={onPickFiles}
-              className="rounded-lg wdi-accent-chip wdi-accent-chip-hover px-2 py-0.5 text-[10px] font-bold transition disabled:opacity-40 cursor-pointer"
-            >
-              + Aggiungi
-            </button>
-          )}
-
-          {!showQrView && count > 0 && (
-            <button
-              type="button"
-              onClick={onClearShelf}
-              title="Svuota area di appoggio"
-              className="rounded-lg px-1.5 py-0.5 text-[10px] font-semibold text-rose-600 opacity-80 transition hover:bg-rose-500/15 hover:opacity-100 dark:text-rose-400 cursor-pointer"
-            >
-              Svuota
-            </button>
-          )}
-        </div>
-      </div>
-
       {/* Feedback / Errori */}
       {feedbackMsg && (
-        <div className="mt-1.5 rounded-lg bg-emerald-500/15 px-2 py-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+        <div className="mb-1.5 rounded-lg bg-emerald-500/15 px-2 py-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
           {feedbackMsg}
         </div>
       )}
       {errorMsg && (
-        <div className="mt-1.5 rounded-lg bg-rose-500/15 px-2 py-1 text-[10px] text-rose-600 dark:text-rose-300">
+        <div className="mb-1.5 rounded-lg bg-rose-500/15 px-2 py-1 text-[10px] text-rose-600 dark:text-rose-300">
           {errorMsg}
         </div>
       )}
 
       {/* Vista inline Condivisione Wi-Fi / QR locale */}
       {showQrView && onStartLanShare ? (
-        <div className="my-1.5 flex flex-1 flex-col justify-between gap-2 rounded-xl bg-black/3 p-2.5 dark:bg-white/4">
+        <div className="flex flex-1 flex-col justify-between gap-2 rounded-xl bg-black/3 p-2.5 dark:bg-white/4">
           {lanShareError && (
             <div className="rounded-lg bg-rose-500/15 px-2 py-1 text-[10px] font-medium text-rose-600 dark:text-rose-300">
               {lanShareError}
@@ -370,7 +282,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
       ) : count === 0 ? (
         <div
           onClick={onPickFiles}
-          className={`my-1.5 flex flex-1 flex-col items-center justify-center rounded-xl px-2.5 py-4 text-center transition cursor-pointer ${
+          className={`flex flex-1 flex-col items-center justify-center rounded-xl px-2.5 py-4 text-center transition cursor-pointer ${
             isDragOverBar
               ? "border-2 border-dashed wdi-accent-border-strong wdi-accent-soft"
               : "bg-black/3 hover:bg-black/6 dark:bg-white/4 dark:hover:bg-white/7"
@@ -400,7 +312,7 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
         </div>
       ) : (
         <>
-          <div className="mt-1.5 max-h-36.5 flex-1 space-y-1 overflow-y-auto pr-0.5">
+          <div className="max-h-43 flex-1 space-y-1 overflow-y-auto pr-0.5">
             {shelf.items.map((item) => {
               const badge = shelfBadgeStyle(item);
               const trimmedPath = item.filePath.trim();
@@ -519,15 +431,24 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
             })}
           </div>
 
-          {/* Barra azioni batch stile Dropover */}
-          <div className="mt-2 flex items-center gap-1 border-t wdi-accent-divider pt-2">
+        </>
+      )}
+
+      {/* Barra azioni inferiore: Copia, .zip, trascinatore, QR, +, cestino */}
+      <div
+        className={`mt-2 flex items-center gap-1 border-t wdi-accent-divider pt-2 ${
+          !showQrView && count > 0 ? "justify-between" : "justify-end"
+        }`}
+      >
+        {!showQrView && count > 0 && (
+          <>
             <button
               type="button"
               onClick={() => onCopyFilesToClipboard(null)}
               title="Copia tutti i file negli appunti di Windows per incollarli con Ctrl+V in Gmail, WhatsApp o cartelle"
-              className="wdi-accent-solid flex min-w-0 flex-1 items-center justify-center truncate rounded-xl px-2 py-1.5 text-[10px] font-bold shadow-xs transition cursor-pointer"
+              className="wdi-accent-solid flex h-7 min-w-0 flex-1 items-center justify-center truncate rounded-lg px-2 text-[10px] font-bold shadow-xs transition cursor-pointer"
             >
-              <span>Copia ({count})</span>
+              <span className="truncate">Copia ({count})</span>
             </button>
 
             <button
@@ -535,28 +456,136 @@ export const DropShelfExpandedCard: React.FC<DropShelfExpandedCardProps> = ({
               disabled={isBusy}
               onClick={onCreateZipArchive}
               title="Crea un archivio .zip sul Desktop con tutti i file della mensola"
-              className="wdi-accent-chip wdi-accent-chip-hover shrink-0 rounded-xl px-2 py-1.5 text-[10px] font-bold transition disabled:opacity-40 cursor-pointer"
+              className="wdi-accent-chip wdi-accent-chip-hover flex h-7 shrink-0 items-center justify-center rounded-lg px-2 text-[10px] font-bold transition disabled:opacity-40 cursor-pointer"
             >
               <span>{isBusy ? "ZIP..." : ".zip"}</span>
             </button>
 
-            {onSendToFileTools && (
-              <button
-                type="button"
-                onClick={() =>
-                  onSendToFileTools(
-                    shelf.items.filter((i) => !i.isDir).map((i) => i.filePath)
-                  )
-                }
-                title="Invia i file della mensola al pannello Strumenti File"
-                className="wdi-accent-chip wdi-accent-chip-hover shrink-0 rounded-xl px-2 py-1.5 text-[10px] font-bold transition cursor-pointer"
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                beginPointerNativeDrag(
+                  e,
+                  shelf.items.map((it) => it.filePath)
+                );
+              }}
+              title={`${count} file · ${shelf.totalSizeLabel} — Trascina fuori tutti i file verso Esplora Risorse o il Desktop`}
+              aria-label={`Trascina tutti i ${count} file parcheggiati`}
+              className="wdi-accent-chip wdi-accent-chip-hover flex h-7 max-w-22 shrink-0 select-none items-center justify-center truncate rounded-lg px-1.5 text-[10px] font-bold tabular-nums cursor-grab active:cursor-grabbing"
+            >
+              <span className="truncate">
+                ⋮⋮ {count} · {shelf.totalSizeLabel}
+              </span>
+            </button>
+          </>
+        )}
+
+        {onStartLanShare && (
+          <button
+            type="button"
+            onClick={() => setShowQrView((v) => !v)}
+            aria-pressed={showQrView}
+            aria-label={
+              showQrView
+                ? "Torna alla lista file della mensola"
+                : "Condividi o ricevi file via Wi-Fi QR"
+            }
+            title={
+              showQrView
+                ? "Torna ai file"
+                : lanActive
+                ? "Condivisione Wi-Fi attiva · mostra il QR"
+                : "Condividi o ricevi file dal telefono via Wi-Fi / QR"
+            }
+            className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition cursor-pointer ${
+              showQrView
+                ? "wdi-accent-solid shadow-2xs"
+                : lanActive
+                ? "bg-emerald-500/18 text-emerald-700 hover:bg-emerald-500/28 dark:text-emerald-300"
+                : "bg-black/6 opacity-80 hover:bg-black/12 hover:opacity-100 dark:bg-white/10 dark:hover:bg-white/16"
+            }`}
+          >
+            {showQrView ? (
+              <svg
+                aria-hidden="true"
+                className="h-3.5 w-3.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.1"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                viewBox="0 0 24 24"
               >
-                <span>Strumenti →</span>
-              </button>
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+            ) : (
+              <svg
+                aria-hidden="true"
+                className="h-3.5 w-3.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+              >
+                <rect x="3" y="3" width="7" height="7" rx="1" />
+                <rect x="14" y="3" width="7" height="7" rx="1" />
+                <rect x="3" y="14" width="7" height="7" rx="1" />
+                <path strokeLinecap="round" d="M14 14h3v3h-3zM20 14v3M14 20h7" />
+              </svg>
             )}
-          </div>
-        </>
-      )}
+            {lanActive && !showQrView && (
+              <span className="absolute -right-0.5 -top-0.5 h-2 w-2 animate-pulse rounded-full bg-emerald-500 ring-1 ring-white dark:ring-zinc-900" />
+            )}
+          </button>
+        )}
+
+        {!showQrView && (
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={onPickFiles}
+            title="Aggiungi file alla mensola"
+            aria-label="Aggiungi file alla mensola"
+            className="wdi-accent-chip wdi-accent-chip-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition disabled:opacity-40 cursor-pointer"
+          >
+            <svg
+              aria-hidden="true"
+              className="h-3.5 w-3.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              viewBox="0 0 24 24"
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
+        )}
+
+        {!showQrView && count > 0 && (
+          <button
+            type="button"
+            onClick={onClearShelf}
+            title="Svuota area di appoggio"
+            aria-label="Svuota area di appoggio"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-rose-600 opacity-80 transition hover:bg-rose-500/15 hover:opacity-100 dark:text-rose-400 cursor-pointer"
+          >
+            <svg
+              aria-hidden="true"
+              className="h-3.5 w-3.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              viewBox="0 0 24 24"
+            >
+              <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6" />
+            </svg>
+          </button>
+        )}
+      </div>
     </div>
   );
 };

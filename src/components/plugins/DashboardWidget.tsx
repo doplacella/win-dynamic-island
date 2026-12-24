@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   DashboardPreferences,
   DashboardProfile,
@@ -13,6 +13,8 @@ import type {
   WhatsAppStatePayload,
 } from "../../types/plugins";
 import {
+  LAUNCHER_CAROUSEL_VISIBLE,
+  LAUNCHER_SINGLE_ROW_MAX,
   MAX_CUSTOM_LAUNCHER_ITEMS,
   computeDayProgress,
   computeLauncherFanMetrics,
@@ -22,7 +24,8 @@ import {
   pickDashboardMessages,
   pickDashboardTodos,
   sanitizeCustomLauncherItems,
-  splitLauncherRows,
+  sliceLauncherCarousel,
+  stepLauncherCarouselOffset,
 } from "../../utils/dashboardCore";
 import { useLauncherIcons } from "../../hooks/useLauncherIcons";
 import { WeatherConditionGraphic } from "../WeatherConditionGraphic";
@@ -98,6 +101,11 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
 }) => {
   const [now, setNow] = useState<Date>(() => new Date());
   const [hoveredLauncherId, setHoveredLauncherId] = useState<string | null>(null);
+  const [carouselOffset, setCarouselOffset] = useState<number>(0);
+  const launcherCarouselRef = useRef<HTMLDivElement | null>(null);
+  const carouselWheelAccumRef = useRef<number>(0);
+  const carouselWheelResetTimerRef = useRef<number | null>(null);
+  const carouselWheelCooldownRef = useRef<number>(0);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
@@ -155,11 +163,114 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
     [customLauncherItems]
   );
   const launcherIcons = useLauncherIcons(launcherIconPaths);
-  const launcherRows = useMemo(
-    () => splitLauncherRows(customLauncherItems),
-    [customLauncherItems]
+  const isCarouselMode = customLauncherItems.length > LAUNCHER_SINGLE_ROW_MAX;
+  const safeCarouselOffset = isCarouselMode
+    ? stepLauncherCarouselOffset(carouselOffset, 0, customLauncherItems.length)
+    : 0;
+
+  useEffect(() => {
+    if (!isCarouselMode) {
+      if (carouselOffset !== 0) setCarouselOffset(0);
+    } else if (carouselOffset >= customLauncherItems.length) {
+      setCarouselOffset(0);
+    }
+  }, [isCarouselMode, carouselOffset, customLauncherItems.length]);
+
+  const stepCarousel = useCallback(
+    (delta: number) => {
+      if (customLauncherItems.length <= LAUNCHER_SINGLE_ROW_MAX) return;
+      setHoveredLauncherId(null);
+      setCarouselOffset((prev) =>
+        stepLauncherCarouselOffset(prev, delta, customLauncherItems.length)
+      );
+    },
+    [customLauncherItems.length]
   );
-  const isTwoRowLauncher = launcherRows.length > 1;
+
+  // Listener nativo non-passive per bloccare lo scroll/collapse della barra quando si usa la rotella sul carosello
+  useEffect(() => {
+    const el = launcherCarouselRef.current;
+    if (!el || !isCarouselMode) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      const rawDelta =
+        Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (rawDelta === 0) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      // Normalizza delta in modalità riga (deltaMode === 1) / pagina (2)
+      const scaled =
+        e.deltaMode === 1
+          ? rawDelta * 28
+          : e.deltaMode === 2
+          ? rawDelta * 120
+          : rawDelta;
+
+      if (
+        (carouselWheelAccumRef.current > 0 && scaled < 0) ||
+        (carouselWheelAccumRef.current < 0 && scaled > 0)
+      ) {
+        carouselWheelAccumRef.current = 0;
+      }
+
+      carouselWheelAccumRef.current += scaled;
+      if (carouselWheelResetTimerRef.current !== null) {
+        window.clearTimeout(carouselWheelResetTimerRef.current);
+      }
+      carouselWheelResetTimerRef.current = window.setTimeout(() => {
+        carouselWheelAccumRef.current = 0;
+        carouselWheelResetTimerRef.current = null;
+      }, 180);
+
+      const nowMs = Date.now();
+      if (
+        Math.abs(carouselWheelAccumRef.current) >= 24 &&
+        nowMs >= carouselWheelCooldownRef.current
+      ) {
+        const dir = carouselWheelAccumRef.current > 0 ? 1 : -1;
+        carouselWheelAccumRef.current = 0;
+        carouselWheelCooldownRef.current = nowMs + 85;
+        stepCarousel(dir);
+      }
+    };
+
+    el.addEventListener("wheel", handleWheel, { passive: false });
+    return () => {
+      el.removeEventListener("wheel", handleWheel);
+      if (carouselWheelResetTimerRef.current !== null) {
+        window.clearTimeout(carouselWheelResetTimerRef.current);
+        carouselWheelResetTimerRef.current = null;
+      }
+      carouselWheelAccumRef.current = 0;
+    };
+  }, [isCarouselMode, stepCarousel]);
+
+  const visibleLauncherItems = useMemo(
+    () =>
+      isCarouselMode
+        ? sliceLauncherCarousel(
+            customLauncherItems,
+            safeCarouselOffset,
+            LAUNCHER_CAROUSEL_VISIBLE
+          )
+        : customLauncherItems,
+    [customLauncherItems, isCarouselMode, safeCarouselOffset]
+  );
+  const fanMetrics = useMemo(
+    () =>
+      computeLauncherFanMetrics(
+        visibleLauncherItems.length,
+        false,
+        isCarouselMode ? 268 : 316
+      ),
+    [visibleLauncherItems.length, isCarouselMode]
+  );
+  const hoveredVisibleIdx = visibleLauncherItems.findIndex(
+    (item) => item.id === hoveredLauncherId
+  );
+  const rowHasHover = hoveredVisibleIdx !== -1;
   const hoveredLauncherItem = useMemo(
     () => customLauncherItems.find((i) => i.id === hoveredLauncherId) ?? null,
     [customLauncherItems, hoveredLauncherId]
@@ -517,7 +628,7 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
           )}
         </div>
 
-        {/* RIGA 2, COL 2–3: LAUNCHER A VENTAGLIO (icone sovrapposte) + MINI-COLONNA DESTRA 4 TOGGLE (32 px) */}
+        {/* RIGA 2, COL 2–3: LAUNCHER A VENTAGLIO (riga singola, carosello con rotella) + MINI-COLONNA DESTRA 4 TOGGLE (32 px) */}
         <div className="col-span-2 flex min-w-0 items-stretch gap-2.5 pl-3 pt-2.5">
           {/* Area Launcher principale */}
           <div className="flex min-w-0 flex-1 flex-col justify-between">
@@ -573,104 +684,133 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
             ) : (
               <>
                 <div
+                  ref={launcherCarouselRef}
                   onMouseLeave={() => setHoveredLauncherId(null)}
-                  className={`flex flex-1 flex-col items-center justify-center py-1 ${
-                    isTwoRowLauncher ? "gap-0" : ""
-                  }`}
+                  className="flex flex-1 items-center justify-center gap-1 py-1"
                 >
-                  {launcherRows.map((rowItems, rowIdx) => {
-                    const hoveredRowIdx = rowItems.findIndex(
-                      (item) => item.id === hoveredLauncherId
-                    );
-                    const rowHasHover = hoveredRowIdx !== -1;
-                    const metrics = computeLauncherFanMetrics(
-                      rowItems.length,
-                      isTwoRowLauncher,
-                      316
-                    );
-                    return (
-                      <div
-                        key={rowIdx}
-                        className={`relative flex items-center justify-center ${
-                          rowHasHover ? "z-30" : rowIdx === 0 ? "z-20" : "z-10"
-                        } ${rowIdx > 0 ? "-mt-1" : ""}`}
+                  {isCarouselMode && (
+                    <button
+                      type="button"
+                      onClick={() => stepCarousel(-1)}
+                      title="Scorri indietro (o usa la rotella del mouse)"
+                      aria-label="Elemento precedente nel Launcher"
+                      className="flex h-6 w-5 shrink-0 items-center justify-center rounded-full bg-black/5 opacity-60 transition hover:bg-black/12 hover:opacity-100 dark:bg-white/8 dark:hover:bg-white/15 cursor-pointer"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        className="h-3 w-3"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        viewBox="0 0 24 24"
                       >
-                        {rowItems.map((item, idx) => {
-                          const isHovered = hoveredLauncherId === item.id;
-                          const tx = getLauncherFanTransform(
-                            idx,
-                            rowItems.length,
-                            rowHasHover ? hoveredRowIdx : null
-                          );
-                          const iconUrl = launcherIcons[item.path];
-                          return (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onMouseEnter={() => setHoveredLauncherId(item.id)}
-                              onFocus={() => setHoveredLauncherId(item.id)}
-                              onBlur={() =>
-                                setHoveredLauncherId((cur) =>
-                                  cur === item.id ? null : cur
-                                )
-                              }
-                              onClick={() =>
-                                item.kind === "url"
-                                  ? onOpenUrl(item.path)
-                                  : onLaunchCustomTarget?.(item.path)
-                              }
-                              title={`${item.label} · ${item.path}`}
-                              aria-label={`Apri ${item.label}`}
+                        <path d="m15 18-6-6 6-6" />
+                      </svg>
+                    </button>
+                  )}
+
+                  <div
+                    className={`relative flex items-center justify-center ${
+                      rowHasHover ? "z-30" : "z-20"
+                    }`}
+                  >
+                    {visibleLauncherItems.map((item, idx) => {
+                      const isHovered = hoveredLauncherId === item.id;
+                      const tx = getLauncherFanTransform(
+                        idx,
+                        visibleLauncherItems.length,
+                        rowHasHover ? hoveredVisibleIdx : null
+                      );
+                      const iconUrl = launcherIcons[item.path];
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onMouseEnter={() => setHoveredLauncherId(item.id)}
+                          onFocus={() => setHoveredLauncherId(item.id)}
+                          onBlur={() =>
+                            setHoveredLauncherId((cur) =>
+                              cur === item.id ? null : cur
+                            )
+                          }
+                          onClick={() =>
+                            item.kind === "url"
+                              ? onOpenUrl(item.path)
+                              : onLaunchCustomTarget?.(item.path)
+                          }
+                          title={`${item.label} · ${item.path}`}
+                          aria-label={`Apri ${item.label}`}
+                          style={{
+                            width: `${fanMetrics.tilePx}px`,
+                            height: `${fanMetrics.tilePx}px`,
+                            marginLeft:
+                              idx === 0 ? "0px" : `-${fanMetrics.overlapPx}px`,
+                            zIndex: tx.zIndex,
+                            transform: `translate(${tx.translateX}px, ${tx.translateY}px) rotate(${tx.rotateDeg}deg) scale(${tx.scale})`,
+                          }}
+                          className={`relative flex shrink-0 items-center justify-center rounded-xl border transition-[transform,box-shadow,border-color] duration-150 ease-out cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-current/40 ${
+                            isHovered
+                              ? "border-black/25 bg-white shadow-[0_8px_18px_rgba(0,0,0,0.22)] dark:border-white/30 dark:bg-zinc-800 dark:shadow-[0_10px_22px_rgba(0,0,0,0.65)]"
+                              : "border-black/12 bg-white/95 shadow-[0_4px_12px_rgba(0,0,0,0.14)] dark:border-white/14 dark:bg-zinc-900 dark:shadow-[0_6px_14px_rgba(0,0,0,0.52)]"
+                          }`}
+                        >
+                          {iconUrl ? (
+                            <img
+                              src={iconUrl}
+                              alt=""
+                              draggable={false}
                               style={{
-                                width: `${metrics.tilePx}px`,
-                                height: `${metrics.tilePx}px`,
-                                marginLeft:
-                                  idx === 0 ? "0px" : `-${metrics.overlapPx}px`,
-                                zIndex: tx.zIndex,
-                                transform: `translate(${tx.translateX}px, ${tx.translateY}px) rotate(${tx.rotateDeg}deg) scale(${tx.scale})`,
+                                width: `${fanMetrics.iconPx}px`,
+                                height: `${fanMetrics.iconPx}px`,
                               }}
-                              className={`relative flex shrink-0 items-center justify-center border transition-[transform,box-shadow,border-color] duration-150 ease-out cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-current/40 ${
-                                isTwoRowLauncher ? "rounded-[11px]" : "rounded-xl"
-                              } ${
-                                isHovered
-                                  ? "border-black/25 bg-white shadow-[0_8px_18px_rgba(0,0,0,0.22)] dark:border-white/30 dark:bg-zinc-800 dark:shadow-[0_10px_22px_rgba(0,0,0,0.65)]"
-                                  : "border-black/12 bg-white/95 shadow-[0_4px_12px_rgba(0,0,0,0.14)] dark:border-white/14 dark:bg-zinc-900 dark:shadow-[0_6px_14px_rgba(0,0,0,0.52)]"
+                              className="shrink-0 object-contain"
+                            />
+                          ) : (
+                            <span
+                              style={{
+                                width: `${fanMetrics.iconPx}px`,
+                                height: `${fanMetrics.iconPx}px`,
+                              }}
+                              className={`flex shrink-0 items-center justify-center rounded-lg text-[10px] font-bold uppercase ${
+                                item.kind === "folder"
+                                  ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
+                                  : item.kind === "url"
+                                  ? "wdi-accent-chip"
+                                  : "bg-black/8 text-zinc-700 dark:bg-white/10 dark:text-zinc-200"
                               }`}
                             >
-                              {iconUrl ? (
-                                <img
-                                  src={iconUrl}
-                                  alt=""
-                                  draggable={false}
-                                  style={{
-                                    width: `${metrics.iconPx}px`,
-                                    height: `${metrics.iconPx}px`,
-                                  }}
-                                  className="shrink-0 object-contain"
-                                />
-                              ) : (
-                                <span
-                                  style={{
-                                    width: `${metrics.iconPx}px`,
-                                    height: `${metrics.iconPx}px`,
-                                  }}
-                                  className={`flex shrink-0 items-center justify-center rounded-lg text-[10px] font-bold uppercase ${
-                                    item.kind === "folder"
-                                      ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
-                                      : item.kind === "url"
-                                      ? "wdi-accent-chip"
-                                      : "bg-black/8 text-zinc-700 dark:bg-white/10 dark:text-zinc-200"
-                                  }`}
-                                >
-                                  {item.label.slice(0, 2)}
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    );
-                  })}
+                              {item.label.slice(0, 2)}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {isCarouselMode && (
+                    <button
+                      type="button"
+                      onClick={() => stepCarousel(1)}
+                      title="Scorri avanti (o usa la rotella del mouse)"
+                      aria-label="Elemento successivo nel Launcher"
+                      className="flex h-6 w-5 shrink-0 items-center justify-center rounded-full bg-black/5 opacity-60 transition hover:bg-black/12 hover:opacity-100 dark:bg-white/8 dark:hover:bg-white/15 cursor-pointer"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        className="h-3 w-3"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        viewBox="0 0 24 24"
+                      >
+                        <path d="m9 18 6-6-6-6" />
+                      </svg>
+                    </button>
+                  )}
                 </div>
 
                 {/* Etichetta fissa (nessun salto d'altezza in hover) */}
@@ -687,8 +827,10 @@ export const DashboardExpandedCard: React.FC<DashboardExpandedCardProps> = ({
                         : ""}
                     </span>
                   ) : (
-                    <span className="text-[10px] font-medium leading-none opacity-45">
-                      Passa sopra un'icona per il nome
+                    <span className="text-[10px] font-medium leading-none tabular-nums opacity-45">
+                      {isCarouselMode
+                        ? `Rotella per scorrere · ${safeCarouselOffset + 1}/${customLauncherItems.length}`
+                        : "Passa sopra un'icona per il nome"}
                     </span>
                   )}
                 </div>

@@ -11,6 +11,7 @@ import type {
 
 export const MAX_CUSTOM_LAUNCHER_ITEMS = 16;
 export const LAUNCHER_SINGLE_ROW_MAX = 8;
+export const LAUNCHER_CAROUSEL_VISIBLE = 7;
 
 export interface LauncherFanMetrics {
   tilePx: number;
@@ -370,8 +371,46 @@ export function getLauncherShortcuts(profile: DashboardProfile): LauncherShortcu
 }
 
 /**
+ * Avanza o arretra l'offset del carosello circolare del Launcher gestendo
+ * valori negativi, non finiti e wrapping modulo `total`.
+ */
+export function stepLauncherCarouselOffset(
+  currentOffset: number,
+  delta: number,
+  total: number
+): number {
+  if (!Number.isFinite(total) || total <= 0) return 0;
+  const safeTotal = Math.floor(total);
+  const safeCurrent = Number.isFinite(currentOffset) ? Math.trunc(currentOffset) : 0;
+  const safeDelta = Number.isFinite(delta) ? Math.trunc(delta) : 0;
+  return (((safeCurrent + safeDelta) % safeTotal) + safeTotal) % safeTotal;
+}
+
+/**
+ * Estrae una finestra contigua circolare di massimo `maxVisible` elementi
+ * per mantenere il ventaglio Launcher sempre su una singola riga.
+ */
+export function sliceLauncherCarousel<T>(
+  items: T[],
+  offset: number,
+  maxVisible: number = LAUNCHER_CAROUSEL_VISIBLE
+): T[] {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const cap = Number.isFinite(maxVisible) ? Math.max(1, Math.floor(maxVisible)) : LAUNCHER_CAROUSEL_VISIBLE;
+  if (items.length <= cap) {
+    return items.slice();
+  }
+  const start = stepLauncherCarouselOffset(offset, 0, items.length);
+  const out: T[] = [];
+  for (let i = 0; i < cap; i++) {
+    out.push(items[(start + i) % items.length]);
+  }
+  return out;
+}
+
+/**
  * Distribuisce gli elementi del Launcher su 1 riga sovrapposta (fino a 8)
- * oppure su 2 righe bilanciate (da 9 a 16).
+ * oppure su 2 righe bilanciate (helper legacy mantenuto per compatibilità).
  */
 export function splitLauncherRows<T>(items: T[]): T[][] {
   if (!Array.isArray(items) || items.length === 0) return [];

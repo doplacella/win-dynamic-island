@@ -7,9 +7,12 @@ const {
   computeDayProgress,
   computeLauncherFanMetrics,
   getLauncherFanTransform,
+  LAUNCHER_CAROUSEL_VISIBLE,
   LAUNCHER_SINGLE_ROW_MAX,
   MAX_CUSTOM_LAUNCHER_ITEMS,
+  sliceLauncherCarousel,
   splitLauncherRows,
+  stepLauncherCarouselOffset,
   formatPomodoroClock,
   getLauncherShortcuts,
   inferLauncherLabelFromPath,
@@ -197,4 +200,27 @@ test("getLauncherFanTransform elevates center card when idle and parts neighbors
   assert.ok(hovered[0].translateX < 0);
   assert.ok(hovered[2].translateX > 0);
   assert.equal(getLauncherFanTransform(0, 1, null).rotateDeg, 0);
+});
+
+test("stepLauncherCarouselOffset wraps forward and backward across bounds safely", () => {
+  assert.equal(stepLauncherCarouselOffset(0, 1, 0), 0);
+  assert.equal(stepLauncherCarouselOffset(0, 1, 12), 1);
+  assert.equal(stepLauncherCarouselOffset(11, 1, 12), 0);
+  assert.equal(stepLauncherCarouselOffset(0, -1, 12), 11);
+  assert.equal(stepLauncherCarouselOffset(2, -5, 12), 9);
+  assert.equal(stepLauncherCarouselOffset(Number.NaN, 1, 10), 1);
+  assert.equal(stepLauncherCarouselOffset(3, Number.NaN, 10), 3);
+});
+
+test("sliceLauncherCarousel keeps single row and wraps circularly past end of list", () => {
+  assert.equal(LAUNCHER_CAROUSEL_VISIBLE, 7);
+  assert.deepEqual(sliceLauncherCarousel([], 3), []);
+  assert.deepEqual(sliceLauncherCarousel([1, 2, 3, 4, 5], 3), [1, 2, 3, 4, 5]);
+
+  const twelve = Array.from({ length: 12 }, (_, i) => i);
+  assert.deepEqual(sliceLauncherCarousel(twelve, 0), [0, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(sliceLauncherCarousel(twelve, 9), [9, 10, 11, 0, 1, 2, 3]);
+  assert.deepEqual(sliceLauncherCarousel(twelve, -2), [10, 11, 0, 1, 2, 3, 4]);
+  const carMetrics = computeLauncherFanMetrics(7, false, 268);
+  assert.ok(carMetrics.tilePx + 6 * (carMetrics.tilePx - carMetrics.overlapPx) <= 268);
 });
