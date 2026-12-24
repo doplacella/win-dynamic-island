@@ -14,6 +14,7 @@ export type PluginId =
   | "quickactions"
   | "notes"
   | "translator"
+  | "news"
   | "whatsapp";
 
 export type DashboardProfile = "work" | "personal";
@@ -938,4 +939,57 @@ export interface TranslatorHistoryEntry {
   autoFlipped: boolean;
   engineUsed: TranslatorEngine;
   createdAt: number;
+}
+
+export interface NewsFeedSource {
+  id: string;
+  name: string;
+  url: string;
+  enabled: boolean;
+}
+
+export type NewsAudioSourceKind = "podcast" | "live";
+
+export interface NewsAudioSource {
+  id: string;
+  name: string;
+  shortLabel: string;
+  kind: NewsAudioSourceKind;
+  url: string;
+  accentHex: string;
+  enabled: boolean;
+}
+
+export interface NewsPreferences {
+  feeds: NewsFeedSource[];
+  audioSources: NewsAudioSource[];
+  maxItemsPerFeed: number;
+  showExcerpt: boolean;
+}
+
+export interface NewsArticleItem {
+  id: string;
+  sourceId: string;
+  sourceName: string;
+  title: string;
+  link: string;
+  summary: string;
+  publishedUnix: number;
+}
+
+export interface NewsAudioEpisode {
+  sourceId: string;
+  sourceName: string;
+  title: string;
+  audioUrl: string;
+  durationSecs: number | null;
+  publishedUnix: number;
+  mimeType: string;
+}
+
+export interface NewsBundlePayload {
+  articles: NewsArticleItem[];
+  episodes: Record<string, NewsAudioEpisode>;
+  errors: Record<string, string>;
+  fetchedAtUnix: number;
 }

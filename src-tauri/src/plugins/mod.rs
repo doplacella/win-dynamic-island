@@ -9,6 +9,7 @@ pub mod launcher;
 pub mod lyrics;
 pub mod meetings;
 pub mod network;
+pub mod news;
 pub mod notes;
 pub mod ocr;
 pub mod quickactions;

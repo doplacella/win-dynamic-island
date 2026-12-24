@@ -121,6 +121,8 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
   const [isSearchingCatalog, setIsSearchingCatalog] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [activeStationId, setActiveStationId] = useState<string | null>(null);
+  const [transientStation, setTransientStation] = useState<WebRadioStation | null>(null);
+  const [isFiniteActive, setIsFiniteActive] = useState<boolean>(false);
   const [activeStreamUrl, setActiveStreamUrl] = useState<string>("");
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
@@ -156,6 +158,9 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
   const mseObjectUrlRef = useRef<string | null>(null);
   const mseLastChunkTsRef = useRef<number>(0);
   const isFiniteResponseRef = useRef<boolean>(false);
+  const isFinitePlaybackRef = useRef<boolean>(false);
+  const transientStationRef = useRef<WebRadioStation | null>(null);
+  transientStationRef.current = transientStation;
   const webAudioCtxRef = useRef<AudioContext | null>(null);
   const webAudioNodesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
   const webAudioActiveRef = useRef<boolean>(false);
@@ -200,6 +205,15 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
   const lastIcyRawRef = useRef<string>("");
   const activeStationIdRef = useRef<string | null>(null);
   activeStationIdRef.current = activeStationId;
+  const resolveStationById = useCallback((id: string | null): WebRadioStation | undefined => {
+    if (!id) return undefined;
+    const saved = prefsRef.current.stations.find((s) => s.id === id);
+    if (saved) return saved;
+    if (transientStationRef.current?.id === id) {
+      return transientStationRef.current;
+    }
+    return undefined;
+  }, []);
   const metadataPanelActiveRef = useRef<boolean>(false);
   metadataPanelActiveRef.current = metadataPanelActive;
   const nowPlayingTitleRef = useRef<string | null>(null);
@@ -889,9 +903,18 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       if (audioRef.current !== audio) return;
       if (webAudioActiveRef.current) return;
       if (switchingCandidateRef.current) return;
+      clearWaitingRecovery();
+      if (isFinitePlaybackRef.current) {
+        clearConnectTimer();
+        hasConfirmedPlayingRef.current = false;
+        autoReconnectCountRef.current = 0;
+        setIsPlaying(false);
+        setIsBuffering(false);
+        setErrorMsg(null);
+        return;
+      }
       const failedUrl = currentAttemptUrlRef.current;
       if (!failedUrl) return;
-      clearWaitingRecovery();
       lastFailureDetailRef.current = "flusso interrotto dal server";
       onAttemptFailureRef.current(failedUrl, playbackSeqRef.current);
     };
@@ -998,6 +1021,10 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     autoReconnectCountRef.current = 0;
     pendingUrlsRef.current = [];
     releaseStreamBuffer();
+    isFinitePlaybackRef.current = false;
+    setIsFiniteActive(false);
+    setTransientStation(null);
+    transientStationRef.current = null;
     setActiveStationId(null);
     setActiveStreamUrl("");
     setIsPlaying(false);
@@ -1199,6 +1226,15 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
                 url: rawUrl,
                 finite: isFiniteResponseRef.current,
               });
+              if (isFinitePlaybackRef.current) {
+                clearConnectTimer();
+                clearRecoveryTimers();
+                hasConfirmedPlayingRef.current = false;
+                setIsPlaying(false);
+                setIsBuffering(false);
+                setErrorMsg(null);
+                return true;
+              }
               if (isFiniteResponseRef.current) {
                 hasConfirmedPlayingRef.current = false;
                 lastFailureDetailRef.current = "WebAudio: file audio finito (non live)";
@@ -1515,6 +1551,15 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
                 finite: isFiniteResponseRef.current,
                 elapsedMs: Date.now() - mseStartTs,
               });
+              if (isFinitePlaybackRef.current) {
+                clearConnectTimer();
+                clearRecoveryTimers();
+                hasConfirmedPlayingRef.current = false;
+                setIsPlaying(false);
+                setIsBuffering(false);
+                setErrorMsg(null);
+                return true;
+              }
               if (isFiniteResponseRef.current) {
                 hasConfirmedPlayingRef.current = false;
                 lastFailureDetailRef.current = "MSE: file audio finito (non live)";
@@ -1577,7 +1622,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
         }
       }
     },
-    []
+    [clearConnectTimer, clearRecoveryTimers]
   );
 
   const startCandidateOnAudio = useCallback(
@@ -1588,7 +1633,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       viaProxy = false
     ) => {
       if (token !== attemptTokenRef.current) return;
-      const station = prefsRef.current.stations.find((s) => s.id === stationId);
+      const station = resolveStationById(stationId);
       clearConnectTimer();
       clearRecoveryTimers();
       teardownAudioInstance();
@@ -1739,7 +1784,12 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
         }
 
         const isMp3 = isMp3ContentType(detectedCt);
-        if (isMp3 && probeResp?.body && !triedStreamEnginesForUrlRef.current.has(lowUrl)) {
+        if (
+          isMp3 &&
+          !isFinitePlaybackRef.current &&
+          probeResp?.body &&
+          !triedStreamEnginesForUrlRef.current.has(lowUrl)
+        ) {
           console.info("[WebRadio] Avvio motore MSE", { station: station?.name, url: streamUrl, ct: detectedCt });
           triedStreamEnginesForUrlRef.current.add(lowUrl);
           const mseReader = probeResp.body.getReader();
@@ -1832,6 +1882,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       clearRecoveryTimers,
       ensureAudioElement,
       resetRadioMetadata,
+      resolveStationById,
       runMseMp3Stream,
       runWebAudioMp3Stream,
       startHlsOnUrl,
@@ -2054,7 +2105,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       releaseStreamBuffer();
       setIsPlaying(false);
       setIsBuffering(false);
-      const station = prefsRef.current.stations.find((s) => s.id === activeId);
+      const station = resolveStationById(activeId);
       setErrorMsg(
         station
           ? `${station.name}: ${lastFailureDetailRef.current}.`
@@ -2079,6 +2130,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     // Se lo stream stava già suonando ed è caduto (ended/stalled/drop TCP), riprova in silenzio prima di ruotare
     if (
       failedUrl &&
+      !isFinitePlaybackRef.current &&
       hasConfirmedPlayingRef.current &&
       autoReconnectCountRef.current < MAX_STREAM_AUTO_RECONNECTS
     ) {
@@ -2153,8 +2205,10 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       }
     }
 
-    const station = prefsRef.current.stations.find((s) => s.id === activeId);
+    const station = resolveStationById(activeId);
+    const isTransientNews = transientStationRef.current?.id === activeId;
     if (
+      !isTransientNews &&
       station &&
       bgLookupInFlightRef.current &&
       bgLookupTokenRef.current === token
@@ -2167,7 +2221,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       return;
     }
 
-    if (station && !didAutoLookupRef.current) {
+    if (!isTransientNews && station && !didAutoLookupRef.current) {
       teardownAudioInstance();
       void lookupCandidatesAndPlay(station, token);
       return;
@@ -2202,6 +2256,10 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       lastFailureDetailRef.current = "";
       failureTrailRef.current = [];
 
+      isFinitePlaybackRef.current = false;
+      setIsFiniteActive(false);
+      setTransientStation(null);
+      transientStationRef.current = null;
       if (activeStationIdRef.current !== station.id) {
         resetRadioMetadata();
       }
@@ -2246,17 +2304,107 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     ]
   );
 
+  const playNewsAudio = useCallback(
+    (
+      station: WebRadioStation,
+      opts?: { finite?: boolean; episodeTitle?: string | null }
+    ) => {
+      if (!enableAudio) return;
+      const streamUrl = station.streamUrl.trim();
+      if (!streamUrl) return;
+      const isSameActive =
+        activeStationIdRef.current === station.id &&
+        currentAttemptUrlRef.current === streamUrl &&
+        (isPlaying || isBuffering);
+      if (isSameActive) {
+        pauseRadio();
+        return;
+      }
+
+      const finiteMode = Boolean(opts?.finite);
+      const token = ++attemptTokenRef.current;
+      clearConnectTimer();
+      clearRecoveryTimers();
+      hasConfirmedPlayingRef.current = false;
+      autoReconnectCountRef.current = 0;
+      pendingUrlsRef.current = [];
+      triedUrlsRef.current = new Set();
+      triedProxyForUrlRef.current = new Set();
+      triedDirectForUrlRef.current = new Set();
+      triedStreamEnginesForUrlRef.current = new Set();
+      failureHandledSeqRef.current = 0;
+      didAutoLookupRef.current = true;
+      bgLookupInFlightRef.current = false;
+      waitingForBgLookupRef.current = false;
+      lastMediaErrorCodeRef.current = undefined;
+      lastFailureDetailRef.current = "";
+      failureTrailRef.current = [];
+
+      isFinitePlaybackRef.current = finiteMode;
+      setIsFiniteActive(finiteMode);
+      setTransientStation(station);
+      transientStationRef.current = station;
+      resetRadioMetadata();
+      const epTitle = opts?.episodeTitle?.trim() || null;
+      if (epTitle) {
+        setNowPlaying({
+          stationId: station.id,
+          streamUrl,
+          rawTitle: `${station.name} - ${epTitle}`,
+          title: epTitle,
+          artist: station.name,
+          supportsIcy: false,
+          icyName: station.name,
+        });
+      }
+      setActiveStationId(station.id);
+      setIsBuffering(true);
+      setIsPlaying(false);
+      setErrorMsg(null);
+
+      // Podcast HTTPS diretti consentono seek/durata nativi; HTTP e dirette live passano dal proxy locale
+      const startViaProxy = !finiteMode || isPlainHttpStreamUrl(streamUrl);
+      startCandidateOnAudio(station.id, streamUrl, token, startViaProxy);
+    },
+    [
+      clearConnectTimer,
+      clearRecoveryTimers,
+      enableAudio,
+      isBuffering,
+      isPlaying,
+      pauseRadio,
+      resetRadioMetadata,
+      startCandidateOnAudio,
+    ]
+  );
+
   const togglePlayPauseRadio = useCallback(() => {
     if (!enableAudio || !activeStationId) return;
     if (isPlaying || isBuffering) {
       pauseRadio();
       return;
     }
+    const transient = transientStationRef.current;
+    if (transient && transient.id === activeStationId) {
+      playNewsAudio(transient, {
+        finite: isFinitePlaybackRef.current,
+        episodeTitle: nowPlayingTitleRef.current,
+      });
+      return;
+    }
     const station = prefsRef.current.stations.find((s) => s.id === activeStationId);
     if (station) {
       void selectStation(station);
     }
-  }, [activeStationId, enableAudio, isBuffering, isPlaying, pauseRadio, selectStation]);
+  }, [
+    activeStationId,
+    enableAudio,
+    isBuffering,
+    isPlaying,
+    pauseRadio,
+    playNewsAudio,
+    selectStation,
+  ]);
 
   const skipStation = useCallback(
     (delta: -1 | 1) => {
@@ -2476,8 +2624,12 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
   );
 
   const activeStation = useMemo(
-    () => prefs.stations.find((s) => s.id === activeStationId) ?? null,
-    [prefs.stations, activeStationId]
+    () =>
+      prefs.stations.find((s) => s.id === activeStationId) ??
+      (transientStation && transientStation.id === activeStationId
+        ? transientStation
+        : null),
+    [prefs.stations, activeStationId, transientStation]
   );
 
   const enabledStations = useMemo(
@@ -2597,7 +2749,9 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     isRefreshingStreams,
     syncMessage,
     setMetadataPanelActive,
+    isFiniteActive,
     selectStation,
+    playNewsAudio,
     togglePlayPauseRadio,
     pauseRadio,
     stopRadio,

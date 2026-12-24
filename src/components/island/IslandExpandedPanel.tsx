@@ -18,6 +18,7 @@ import { QuickActionsExpandedCard } from "../plugins/QuickActionsWidget";
 import { SpotlightExpandedCard } from "../plugins/SpotlightWidget";
 import { FocusExpandedCard } from "../plugins/FocusWidget";
 import { TranslatorExpandedCard } from "../plugins/TranslatorWidget";
+import { NewsExpandedCard } from "../plugins/NewsWidget";
 
 export interface IslandExpandedPanelProps {
   activePlugin: PluginId;
@@ -35,6 +36,7 @@ export interface IslandExpandedPanelProps {
   clipboardProps: React.ComponentProps<typeof ClipboardDropShelfExpandedCard>;
   notesProps: React.ComponentProps<typeof FocusExpandedCard>;
   translatorProps: React.ComponentProps<typeof TranslatorExpandedCard>;
+  newsProps: React.ComponentProps<typeof NewsExpandedCard>;
   weatherProps: React.ComponentProps<typeof WeatherExpandedCard>;
   contactsProps: React.ComponentProps<typeof ContactsExpandedCard>;
   quickActionsProps: React.ComponentProps<typeof QuickActionsExpandedCard>;
@@ -57,6 +59,7 @@ export const IslandExpandedPanel: React.FC<IslandExpandedPanelProps> = ({
   clipboardProps,
   notesProps,
   translatorProps,
+  newsProps,
   weatherProps,
   contactsProps,
   quickActionsProps,
@@ -85,6 +88,7 @@ export const IslandExpandedPanel: React.FC<IslandExpandedPanelProps> = ({
       {activePlugin === "clipboard" && <ClipboardDropShelfExpandedCard {...clipboardProps} />}
       {activePlugin === "notes" && <FocusExpandedCard {...notesProps} />}
       {activePlugin === "translator" && <TranslatorExpandedCard {...translatorProps} />}
+      {activePlugin === "news" && <NewsExpandedCard {...newsProps} />}
       {activePlugin === "weather" && <WeatherExpandedCard {...weatherProps} />}
       {activePlugin === "whatsapp" && <ContactsExpandedCard {...contactsProps} />}
       {activePlugin === "quickactions" && <QuickActionsExpandedCard {...quickActionsProps} />}

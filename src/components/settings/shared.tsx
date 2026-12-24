@@ -7,7 +7,7 @@ export type SettingsSection = SystemSectionId | PluginId;
 export const WIDGET_GROUPS: { title: string; ids: PluginId[] }[] = [
   {
     title: "Panoramica",
-    ids: ["dashboard"],
+    ids: ["dashboard", "news"],
   },
   {
     title: "Multimedia & Audio",
@@ -222,6 +222,18 @@ export const SidebarStaticPluginIcon: React.FC<{
           <path d="M4 19.25A2.25 2.25 0 0 0 6.25 21.5H20Q18.4 19.25 20 17" />
           <path d="M8 2.5V17" />
           <path d="M11.1 13.6 14 5.9l2.9 7.7M12 11.4h4" />
+        </svg>
+      );
+    case "news":
+      return (
+        <svg className={cls} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+          <path
+            fill="currentColor"
+            fillOpacity="0.12"
+            d="M4 5.5A1.5 1.5 0 0 1 5.5 4h11A1.5 1.5 0 0 1 18 5.5V19a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 19V5.5Z"
+          />
+          <path d="M18 8h1.5A1.5 1.5 0 0 1 21 9.5v8.5a2.5 2.5 0 0 1-2.5 2.5H16" />
+          <path d="M7.5 8.5h7M7.5 12h7M7.5 15.5h4.5" />
         </svg>
       );
     case "spotlight":

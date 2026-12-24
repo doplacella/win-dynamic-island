@@ -22,6 +22,7 @@ import type {
   MeetingsStatePayload,
   NetworkPayload,
   NetworkPreferences,
+  NewsPreferences,
   NotesPreferences,
   NotesStatePayload,
   PluginConfig,
@@ -218,5 +219,7 @@ export interface SettingsSectionsContext {
   updateTranslatorPrefs: (patch: Partial<TranslatorPreferences>) => void;
   translatorConfig: TranslatorConfigStatus | null;
   setTranslatorConfig: React.Dispatch<React.SetStateAction<TranslatorConfigStatus | null>>;
+  newsPrefs: NewsPreferences;
+  updateNewsPrefs: (patch: Partial<NewsPreferences>) => void;
   handleSelectSection: (sec: SettingsSection) => void;
 }

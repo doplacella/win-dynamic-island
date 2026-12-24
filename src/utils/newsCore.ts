@@ -1,0 +1,292 @@
+import type {
+  NewsArticleItem,
+  NewsAudioEpisode,
+  NewsAudioSource,
+  NewsFeedSource,
+  NewsPreferences,
+  WebRadioStation,
+} from "../types/plugins";
+
+export const DEFAULT_NEWS_FEEDS: NewsFeedSource[] = [
+  {
+    id: "ansa-top",
+    name: "ANSA",
+    url: "https://www.ansa.it/sito/ansait_rss.xml",
+    enabled: true,
+  },
+  {
+    id: "sky-tg24",
+    name: "Sky TG24",
+    url: "https://tg24.sky.it/rss/tg24.xml",
+    enabled: true,
+  },
+  {
+    id: "rai-news",
+    name: "Rai News",
+    url: "https://www.rainews.it/rss/ultimora",
+    enabled: true,
+  },
+  {
+    id: "ansa-cronaca",
+    name: "ANSA Cronaca",
+    url: "https://www.ansa.it/sito/notizie/cronaca/cronaca_rss.xml",
+    enabled: false,
+  },
+  {
+    id: "ansa-tech",
+    name: "ANSA Tech",
+    url: "https://www.ansa.it/canale_tecnologia/notizie/tecnologia_rss.xml",
+    enabled: false,
+  },
+  {
+    id: "rai-tutti",
+    name: "Rai News Tutti",
+    url: "https://www.rainews.it/rss/tutti",
+    enabled: false,
+  },
+];
+
+export const DEFAULT_NEWS_AUDIO_SOURCES: NewsAudioSource[] = [
+  {
+    id: "gr-sky-tg24",
+    name: "Sky TG24",
+    shortLabel: "SKY",
+    kind: "podcast",
+    url: "https://www.spreaker.com/show/4311383/episodes/feed",
+    accentHex: "#0284c7",
+    enabled: true,
+  },
+  {
+    id: "gr-ansa-daily",
+    name: "ANSA Daily",
+    shortLabel: "ANSA",
+    kind: "podcast",
+    url: "https://www.spreaker.com/show/6929533/episodes/feed",
+    accentHex: "#0f766e",
+    enabled: true,
+  },
+  {
+    id: "gr-rai-1",
+    name: "RAI GR1",
+    shortLabel: "GR1",
+    kind: "podcast",
+    url: "https://giuliomagnifico.github.io/raiplaysound-feed/rss/programmi/gr1.xml",
+    accentHex: "#1d4ed8",
+    enabled: true,
+  },
+  {
+    id: "gr-rai-2",
+    name: "RAI GR2",
+    shortLabel: "GR2",
+    kind: "podcast",
+    url: "https://giuliomagnifico.github.io/raiplaysound-feed/rss/programmi/gr2.xml",
+    accentHex: "#2563eb",
+    enabled: true,
+  },
+  {
+    id: "gr-rai-3",
+    name: "RAI GR3",
+    shortLabel: "GR3",
+    kind: "podcast",
+    url: "https://giuliomagnifico.github.io/raiplaysound-feed/rss/programmi/gr3.xml",
+    accentHex: "#4f46e5",
+    enabled: true,
+  },
+  {
+    id: "live-rai-radio1",
+    name: "Rai Radio 1",
+    shortLabel: "R1",
+    kind: "live",
+    url: "http://icestreaming.rai.it/1.mp3",
+    accentHex: "#0369a1",
+    enabled: true,
+  },
+  {
+    id: "live-radio-capital",
+    name: "Radio Capital",
+    shortLabel: "CAP",
+    kind: "live",
+    url: "https://4c4b867c89244861ac216426883d1ad0.msvdn.net/radiocapital/radiocapital/play1.m3u8",
+    accentHex: "#dc2626",
+    enabled: true,
+  },
+  {
+    id: "live-radio-italia",
+    name: "Radio Italia",
+    shortLabel: "RI",
+    kind: "live",
+    url: "https://radioitaliasmi.akamaized.net/hls/live/2093120/RISMI/master.m3u8",
+    accentHex: "#16a34a",
+    enabled: true,
+  },
+];
+
+export const DEFAULT_NEWS_PREFS_VALUE: NewsPreferences = {
+  feeds: DEFAULT_NEWS_FEEDS,
+  audioSources: DEFAULT_NEWS_AUDIO_SOURCES,
+  maxItemsPerFeed: 6,
+  showExcerpt: true,
+};
+
+export function isValidNewsHttpUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || /[\u0000\r\n]/.test(trimmed)) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      Boolean(parsed.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function makeNewsItemId(prefix: string, label: string): string {
+  const slug = label
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 24);
+  return `${prefix}-${slug || "custom"}`;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+export function normalizeNewsPrefs(raw: unknown): NewsPreferences {
+  if (!isPlainRecord(raw)) {
+    return {
+      feeds: DEFAULT_NEWS_FEEDS.map((f) => ({ ...f })),
+      audioSources: DEFAULT_NEWS_AUDIO_SOURCES.map((a) => ({ ...a })),
+      maxItemsPerFeed: DEFAULT_NEWS_PREFS_VALUE.maxItemsPerFeed,
+      showExcerpt: DEFAULT_NEWS_PREFS_VALUE.showExcerpt,
+    };
+  }
+
+  const rawFeeds = Array.isArray(raw.feeds) ? raw.feeds : null;
+  const seenFeeds = new Set<string>();
+  const feeds: NewsFeedSource[] = [];
+  if (rawFeeds) {
+    for (const entry of rawFeeds) {
+      if (!isPlainRecord(entry)) continue;
+      const id = typeof entry.id === "string" ? entry.id.trim() : "";
+      const name = typeof entry.name === "string" ? entry.name.trim().slice(0, 32) : "";
+      const url = typeof entry.url === "string" ? entry.url.trim() : "";
+      const enabled = typeof entry.enabled === "boolean" ? entry.enabled : true;
+      if (!id || !name || !isValidNewsHttpUrl(url) || seenFeeds.has(id)) continue;
+      seenFeeds.add(id);
+      feeds.push({ id, name, url, enabled });
+      if (feeds.length >= 12) break;
+    }
+  }
+
+  const rawAudio = Array.isArray(raw.audioSources) ? raw.audioSources : null;
+  const seenAudio = new Set<string>();
+  const audioSources: NewsAudioSource[] = [];
+  if (rawAudio) {
+    for (const entry of rawAudio) {
+      if (!isPlainRecord(entry)) continue;
+      const id = typeof entry.id === "string" ? entry.id.trim() : "";
+      const name = typeof entry.name === "string" ? entry.name.trim().slice(0, 32) : "";
+      const url = typeof entry.url === "string" ? entry.url.trim() : "";
+      const kind = entry.kind === "live" ? "live" : "podcast";
+      const enabled = typeof entry.enabled === "boolean" ? entry.enabled : true;
+      const shortLabelRaw =
+        typeof entry.shortLabel === "string" ? entry.shortLabel.trim().toUpperCase().slice(0, 4) : "";
+      const shortLabel = shortLabelRaw || name.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3) || "GR";
+      const accentHex =
+        typeof entry.accentHex === "string" && /^#[0-9a-fA-F]{6}$/.test(entry.accentHex.trim())
+          ? entry.accentHex.trim()
+          : "#0284c7";
+      if (!id || !name || !isValidNewsHttpUrl(url) || seenAudio.has(id)) continue;
+      seenAudio.add(id);
+      audioSources.push({ id, name, shortLabel, kind, url, accentHex, enabled });
+      if (audioSources.length >= 12) break;
+    }
+  }
+
+  const rawMax = typeof raw.maxItemsPerFeed === "number" ? Math.round(raw.maxItemsPerFeed) : 6;
+  const maxItemsPerFeed = Number.isFinite(rawMax) ? Math.min(12, Math.max(2, rawMax)) : 6;
+  const showExcerpt = typeof raw.showExcerpt === "boolean" ? raw.showExcerpt : true;
+
+  return {
+    feeds: feeds.length > 0 ? feeds : DEFAULT_NEWS_FEEDS.map((f) => ({ ...f })),
+    audioSources:
+      audioSources.length > 0
+        ? audioSources
+        : DEFAULT_NEWS_AUDIO_SOURCES.map((a) => ({ ...a })),
+    maxItemsPerFeed,
+    showExcerpt,
+  };
+}
+
+export function filterNewsArticles(
+  articles: NewsArticleItem[],
+  sourceFilterId: string,
+  query: string
+): NewsArticleItem[] {
+  const q = query.trim().toLowerCase();
+  return articles.filter((item) => {
+    if (sourceFilterId !== "all" && item.sourceId !== sourceFilterId) {
+      return false;
+    }
+    if (!q) return true;
+    return (
+      item.title.toLowerCase().includes(q) ||
+      item.summary.toLowerCase().includes(q) ||
+      item.sourceName.toLowerCase().includes(q)
+    );
+  });
+}
+
+export function formatNewsRelativeTime(
+  publishedUnix: number,
+  nowUnixSec: number = Math.floor(Date.now() / 1000)
+): string {
+  if (!Number.isFinite(publishedUnix) || publishedUnix <= 0) return "";
+  const diffSec = Math.max(0, Math.floor(nowUnixSec - publishedUnix));
+  if (diffSec < 60) return "ora";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `${diffHours}h`;
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays === 1) return "ieri";
+  return `${diffDays}g`;
+}
+
+export function formatAudioDuration(durationSecs: number | null | undefined): string {
+  if (durationSecs === null || durationSecs === undefined || !Number.isFinite(durationSecs) || durationSecs <= 0) {
+    return "";
+  }
+  const safe = Math.floor(durationSecs);
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
+
+export function buildNewsPlaybackStation(
+  source: NewsAudioSource,
+  episode?: NewsAudioEpisode | null
+): WebRadioStation | null {
+  const resolvedUrl =
+    source.kind === "podcast"
+      ? episode?.audioUrl?.trim() || ""
+      : source.url.trim();
+  if (!isValidNewsHttpUrl(resolvedUrl)) {
+    return null;
+  }
+  return {
+    id: `news:${source.id}`,
+    name: source.name,
+    shortLabel: source.shortLabel,
+    accentHex: source.accentHex,
+    streamUrl: resolvedUrl,
+    iconUrl: null,
+    enabled: true,
+    isCustomStream: true,
+  };
+}

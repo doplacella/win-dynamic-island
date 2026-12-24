@@ -1,3 +1,4 @@
+import { DEFAULT_NEWS_PREFS_VALUE } from "./newsCore";
 import {
   AppearancePreferences,
   BarBehaviorPreferences,
@@ -13,6 +14,7 @@ import {
   LiveActivityPreferences,
   MediaPreferences,
   NetworkPreferences,
+  NewsPreferences,
   NotesPreferences,
   PluginConfig,
   PomodoroPreferences,
@@ -30,6 +32,7 @@ export const DEFAULT_PLUGINS: PluginConfig[] = [
   { id: "dashboard", label: "Dashboard", enabled: true },
   { id: "spotlight", label: "Ricerca Spotlight", enabled: true },
   { id: "translator", label: "Traduttore", enabled: true },
+  { id: "news", label: "News & GR", enabled: true },
   { id: "media", label: "Media Player", enabled: true },
   { id: "volume", label: "Controlli Volume", enabled: true },
   { id: "meetings", label: "Riunioni & Privacy", enabled: true },
@@ -70,6 +73,7 @@ export const CONTACTS_PREFS_KEY = "wdi_contacts_prefs_v1";
 export const DASHBOARD_PREFS_KEY = "wdi_dashboard_prefs";
 export const QUICKACTIONS_PREFS_KEY = "wdi_quickactions_prefs";
 export const TRANSLATOR_PREFS_KEY = "wdi_translator_prefs";
+export const NEWS_PREFS_KEY = "wdi_news_prefs";
 
 export const DEFAULT_DASHBOARD_PREFS: DashboardPreferences = {
   activeProfile: "work",
@@ -274,6 +278,8 @@ export const DEFAULT_TRANSLATOR_PREFS: TranslatorPreferences = {
   autoTranslate: true,
   autoFlip: true,
 };
+
+export const DEFAULT_NEWS_PREFS: NewsPreferences = DEFAULT_NEWS_PREFS_VALUE;
 
 const CLIP_LEGACY_GROUP = ["clipboard", "dropshelf"];
 const FOCUS_LEGACY_GROUP = ["notes", "pomodoro"];

@@ -17,6 +17,7 @@ import {
   LiveActivityPreferences,
   MediaPreferences,
   NetworkPreferences,
+  NewsPreferences,
   NotesPreferences,
   PluginConfig,
   PluginId,
@@ -52,6 +53,7 @@ import {
   DEFAULT_LIVE_ACTIVITY_PREFS,
   DEFAULT_MEDIA_PREFS,
   DEFAULT_NETWORK_PREFS,
+  DEFAULT_NEWS_PREFS,
   DEFAULT_NOTES_PREFS,
   DEFAULT_PLUGINS,
   DEFAULT_POMODORO_PREFS,
@@ -71,6 +73,7 @@ import {
   loadSavedPlugins,
   MEDIA_PREFS_KEY,
   NETWORK_PREFS_KEY,
+  NEWS_PREFS_KEY,
   NOTES_PREFS_KEY,
   POMODORO_PREFS_KEY,
   QUICKACTIONS_PREFS_KEY,
@@ -231,6 +234,9 @@ export const SettingsWindow: React.FC = () => {
   );
   const [translatorConfig, setTranslatorConfig] =
     useState<TranslatorConfigStatus | null>(null);
+  const [newsPrefs, setNewsPrefs] = useState<NewsPreferences>(() =>
+    loadSavedJson(NEWS_PREFS_KEY, DEFAULT_NEWS_PREFS)
+  );
   const [batteryPrefs, setBatteryPrefs] = useState<BatteryPreferences>(() =>
     loadSavedJson(BATTERY_PREFS_KEY, DEFAULT_BATTERY_PREFS)
   );
@@ -391,6 +397,7 @@ export const SettingsWindow: React.FC = () => {
       setQuickActionsPrefs(loadSavedJson(QUICKACTIONS_PREFS_KEY, DEFAULT_QUICKACTIONS_PREFS));
       setBatteryPrefs(loadSavedJson(BATTERY_PREFS_KEY, DEFAULT_BATTERY_PREFS));
       setTranslatorPrefs(loadSavedJson(TRANSLATOR_PREFS_KEY, DEFAULT_TRANSLATOR_PREFS));
+      setNewsPrefs(loadSavedJson(NEWS_PREFS_KEY, DEFAULT_NEWS_PREFS));
       setMediaPrefs(loadSavedJson(MEDIA_PREFS_KEY, DEFAULT_MEDIA_PREFS));
       setDropShelfPrefs(loadSavedJson(DROPSHELF_PREFS_KEY, DEFAULT_DROPSHELF_PREFS));
       setFileToolsPrefs(loadSavedJson(FILETOOLS_PREFS_KEY, DEFAULT_FILETOOLS_PREFS));
@@ -711,6 +718,7 @@ export const SettingsWindow: React.FC = () => {
         )
       );
       setTranslatorPrefs(loadSavedJson(TRANSLATOR_PREFS_KEY, DEFAULT_TRANSLATOR_PREFS));
+      setNewsPrefs(loadSavedJson(NEWS_PREFS_KEY, DEFAULT_NEWS_PREFS));
 
       if (parsed.system && typeof parsed.system === "object") {
         if (typeof parsed.system.startInUltraCompact === "boolean") {
@@ -834,6 +842,14 @@ export const SettingsWindow: React.FC = () => {
     setTranslatorPrefs((prev) => {
       const next = { ...prev, ...patch };
       savePrefJson(TRANSLATOR_PREFS_KEY, next);
+      return next;
+    });
+  };
+
+  const updateNewsPrefs = (patch: Partial<NewsPreferences>) => {
+    setNewsPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePrefJson(NEWS_PREFS_KEY, next);
       return next;
     });
   };
@@ -1086,6 +1102,8 @@ export const SettingsWindow: React.FC = () => {
     updateTranslatorPrefs,
     translatorConfig,
     setTranslatorConfig,
+    newsPrefs,
+    updateNewsPrefs,
     handleSelectSection,
   };
 

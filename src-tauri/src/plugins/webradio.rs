@@ -1494,7 +1494,7 @@ const MAX_UPSTREAM_RECONNECTS: usize = 2;
 // Almeno ~48s a 128 kbps e 30s reali prima di resettare il budget (evita loop su burst/clip da ~10s)
 const RECONNECT_STABLE_BYTES: usize = 768 * 1024;
 const RECONNECT_STABLE_ELAPSED: Duration = Duration::from_secs(30);
-const MAX_FINITE_BODY_BYTES: u64 = 10 * 1024 * 1024;
+const MAX_FINITE_BODY_BYTES: u64 = 40 * 1024 * 1024;
 const MAX_HLS_PLAYLIST_BYTES: usize = 2 * 1024 * 1024;
 const MAX_CURL_HEADER_BYTES: usize = 32 * 1024;
 const CURL_STREAM_CHUNK_BYTES: usize = 16 * 1024;

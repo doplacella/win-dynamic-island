@@ -157,6 +157,20 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     targetLabel: "Configura Traduttore",
   },
   {
+    id: "news-guide",
+    category: "Widget",
+    title: "News & Giornali Radio",
+    summary:
+      "Elenco notizie RSS (ANSA, Sky TG24, Rai News) affiancato alle tile audio per ultimi GR on-demand e dirette radio live.",
+    steps: [
+      "A sinistra trovi le ultime notizie aggregate dai feed RSS attivi con filtro per testata, ricerca rapida e apertura dell'articolo nel browser.",
+      "A destra le tile stile Android Auto avviano i giornali radio on-demand (Sky TG24, ANSA Daily, RAI GR1/GR2/GR3) in modalità finita (stop pulito a fine edizione) oppure le dirette live (Rai Radio 1, Radio Capital, Radio Italia) sul player integrato.",
+      "In Impostazioni → News & GR puoi attivare altri feed (es. ANSA Cronaca, ANSA Tech, Rai News Tutti), modificare l'estratto o aggiungere URL RSS/podcast personalizzati.",
+    ],
+    targetSection: "news",
+    targetLabel: "Configura News & GR",
+  },
+  {
     id: "quick-actions",
     category: "Sistema",
     title: "Azioni Rapide & Connettività",

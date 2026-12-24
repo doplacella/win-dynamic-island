@@ -88,6 +88,7 @@ use plugins::smtc::{
 use plugins::sysmon::{
     get_sysmon_state, init_sysmon, kill_process, set_sysmon_detailed_active,
 };
+use plugins::news::fetch_news_bundle;
 use plugins::translator::{
     copy_translation_to_clipboard, detect_translator_language, get_translator_config_status,
     init_translator, save_translator_deepl_key, save_translator_mymemory_email, translate_text,
@@ -1429,6 +1430,7 @@ pub fn run() {
             translate_text,
             copy_translation_to_clipboard,
             trigger_voice_dictation,
+            fetch_news_bundle,
         ])
         .setup(move |app| {
             let data_dir = app

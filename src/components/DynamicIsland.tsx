@@ -17,6 +17,7 @@ import {
   LiveActivityPreferences,
   MediaPreferences,
   NetworkPreferences,
+  NewsPreferences,
   NotesPreferences,
   PluginConfig,
   PluginId,
@@ -55,6 +56,7 @@ import {
   DEFAULT_LIVE_ACTIVITY_PREFS,
   DEFAULT_MEDIA_PREFS,
   DEFAULT_NETWORK_PREFS,
+  DEFAULT_NEWS_PREFS,
   DEFAULT_NOTES_PREFS,
   DEFAULT_POMODORO_PREFS,
   DEFAULT_QUICKACTIONS_PREFS,
@@ -72,6 +74,7 @@ import {
   loadSavedPlugins,
   MEDIA_PREFS_KEY,
   NETWORK_PREFS_KEY,
+  NEWS_PREFS_KEY,
   NOTES_PREFS_KEY,
   POMODORO_PREFS_KEY,
   QUICKACTIONS_PREFS_KEY,
@@ -135,6 +138,7 @@ import {
 import { useQuickActions } from "../hooks/useQuickActions";
 import { useNotes } from "../hooks/useNotes";
 import { useTranslator } from "../hooks/useTranslator";
+import { useNews } from "../hooks/useNews";
 import { useBarDragReorder } from "../hooks/useBarDragReorder";
 import { SystemSettingsPayload } from "../hooks/useSystemSettings";
 import type { TelemetryTab } from "./plugins/SystemTelemetryWidget";
@@ -327,6 +331,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     useState<TranslatorPreferences>(() =>
       loadSavedJson(TRANSLATOR_PREFS_KEY, DEFAULT_TRANSLATOR_PREFS)
     );
+  const [newsPrefs, setNewsPrefs] = useState<NewsPreferences>(() =>
+    loadSavedJson(NEWS_PREFS_KEY, DEFAULT_NEWS_PREFS)
+  );
 
   const activePlugin: PluginId | null =
     pinnedPlugin ?? hoveredPlugin ?? liveActivityPlugin;
@@ -523,6 +530,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     []
   );
   const translator = useTranslator(translatorPrefs, handleUpdateTranslatorPrefs);
+  const news = useNews(newsPrefs);
 
   const notchRef = useRef<HTMLDivElement>(null);
   const iconsRowRef = useRef<HTMLDivElement>(null);
@@ -931,6 +939,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       setTranslatorPrefs(
         loadSavedJson(TRANSLATOR_PREFS_KEY, DEFAULT_TRANSLATOR_PREFS)
       );
+      setNewsPrefs(loadSavedJson(NEWS_PREFS_KEY, DEFAULT_NEWS_PREFS));
     };
 
     let unlisten: (() => void) | undefined;
@@ -1204,6 +1213,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       case "quickactions":
         refreshQuickActions();
         break;
+      case "news":
+        void news.refresh(true);
+        break;
       default:
         setHoveredPlugin(null);
         setPinnedPlugin((prev) => (prev === pluginId ? null : pluginId));
@@ -1368,6 +1380,13 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
       void refreshTranslatorConfigStatus();
     }
   }, [activePlugin, refreshTranslatorConfigStatus]);
+
+  const { refresh: refreshNews } = news;
+  useEffect(() => {
+    if (activePlugin === "news") {
+      void refreshNews(false);
+    }
+  }, [activePlugin, refreshNews]);
 
 
   const getTabWidth = (pluginId: PluginId): number =>
@@ -2883,6 +2902,21 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                   void translator.copyHistoryItem(entry),
                 onRemoveHistoryItem: translator.removeHistoryItem,
                 onClearHistory: translator.clearHistory,
+              }}
+              newsProps={{
+                prefs: newsPrefs,
+                bundle: news.bundle,
+                isLoading: news.isLoading,
+                errorMsg: news.errorMsg,
+                radioActiveStationId: webRadio.activeStationId,
+                radioIsPlaying: webRadio.isPlaying,
+                radioIsBuffering: webRadio.isBuffering,
+                radioError: webRadio.errorMsg,
+                onRefresh: (force) => void news.refresh(Boolean(force)),
+                onOpenUrl: openUrl,
+                onPlayNewsAudio: webRadio.playNewsAudio,
+                onStopAudio: webRadio.stopRadio,
+                onOpenSettings: () => openSettings("news"),
               }}
               weatherProps={{
                 weather,
