@@ -135,16 +135,18 @@ impl LyricsCoordinator {
                         let _ = app.emit("smtc:lyrics", &loading);
                     }
 
-                    let fetched = fetch_lyrics_for_track(&client, &query).await;
-                    if !cache.contains_key(&query.track_key) {
-                        if cache_order.len() >= MAX_LYRICS_CACHE {
-                            if let Some(oldest) = cache_order.pop_front() {
-                                cache.remove(&oldest);
+                    let (fetched, cacheable) = fetch_lyrics_for_track(&client, &query).await;
+                    if cacheable {
+                        if !cache.contains_key(&query.track_key) {
+                            if cache_order.len() >= MAX_LYRICS_CACHE {
+                                if let Some(oldest) = cache_order.pop_front() {
+                                    cache.remove(&oldest);
+                                }
                             }
+                            cache_order.push_back(query.track_key.clone());
                         }
-                        cache_order.push_back(query.track_key.clone());
+                        cache.insert(query.track_key.clone(), fetched.clone());
                     }
-                    cache.insert(query.track_key.clone(), fetched.clone());
 
                     let mut guard = current.lock().unwrap();
                     if guard.track_key == query.track_key {
@@ -415,7 +417,10 @@ fn score_lrclib_candidate(
     score + direct_score.max(swapped_score)
 }
 
-async fn fetch_lyrics_for_track(client: &reqwest::Client, query: &LyricsQuery) -> LyricsPayload {
+async fn fetch_lyrics_for_track(
+    client: &reqwest::Client,
+    query: &LyricsQuery,
+) -> (LyricsPayload, bool) {
     let (norm_title, norm_artist) = split_combined_title_artist(&query.title, &query.artist);
     let clean_album = clean_metadata_text(&query.album);
 
@@ -450,7 +455,7 @@ async fn fetch_lyrics_for_track(client: &reqwest::Client, query: &LyricsQuery) -
                     if let Some(payload) =
                         record_to_payload(&query.track_key, rec, query.duration_sec)
                     {
-                        return payload;
+                        return (payload, true);
                     }
                 }
             }
@@ -464,14 +469,17 @@ async fn fetch_lyrics_for_track(client: &reqwest::Client, query: &LyricsQuery) -
         format!("{norm_artist} {norm_title}")
     };
 
+    let mut search_definitive = false;
     if let Ok(resp) = client
         .get("https://lrclib.net/api/search")
         .query(&[("q", search_q)])
         .send()
         .await
     {
-        if resp.status().is_success() {
+        let status = resp.status();
+        if status.is_success() {
             if let Ok(mut records) = resp.json::<Vec<LrcLibRecord>>().await {
+                search_definitive = true;
                 records.sort_by_key(|r| {
                     std::cmp::Reverse(score_lrclib_candidate(
                         r,
@@ -484,31 +492,36 @@ async fn fetch_lyrics_for_track(client: &reqwest::Client, query: &LyricsQuery) -
                     if let Some(payload) =
                         record_to_payload(&query.track_key, rec, query.duration_sec)
                     {
-                        return payload;
+                        return (payload, true);
                     }
                 }
             }
+        } else if status == reqwest::StatusCode::NOT_FOUND {
+            search_definitive = true;
         }
     }
 
-    LyricsPayload {
-        track_key: query.track_key.clone(),
-        status: "not_found".to_string(),
-        instrumental: false,
-        source_title: None,
-        source_artist: None,
-        lines: Vec::new(),
-    }
+    (
+        LyricsPayload {
+            track_key: query.track_key.clone(),
+            status: "not_found".to_string(),
+            instrumental: false,
+            source_title: None,
+            source_artist: None,
+            lines: Vec::new(),
+        },
+        search_definitive,
+    )
 }
 
-pub async fn fetch_lyrics_once(
+pub async fn fetch_lyrics_once_checked(
     client: &reqwest::Client,
     track_key: &str,
     title: &str,
     artist: &str,
     album: &str,
     duration_sec: u64,
-) -> LyricsPayload {
+) -> (LyricsPayload, bool) {
     let query = LyricsQuery {
         track_key: track_key.to_string(),
         title: title.to_string(),
@@ -518,6 +531,20 @@ pub async fn fetch_lyrics_once(
         force_refresh: false,
     };
     fetch_lyrics_for_track(client, &query).await
+}
+
+#[allow(dead_code)]
+pub async fn fetch_lyrics_once(
+    client: &reqwest::Client,
+    track_key: &str,
+    title: &str,
+    artist: &str,
+    album: &str,
+    duration_sec: u64,
+) -> LyricsPayload {
+    fetch_lyrics_once_checked(client, track_key, title, artist, album, duration_sec)
+        .await
+        .0
 }
 
 fn finalize_line_end_times(lines: &mut [LyricLine], duration_sec: u64) {

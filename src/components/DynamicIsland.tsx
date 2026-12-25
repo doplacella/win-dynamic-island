@@ -345,6 +345,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
     togglePlayPause,
     nextTrack,
     prevTrack,
+    stopPlayback,
+    toggleShuffle,
+    isShuffleActive,
     seekToMs,
     retryLyrics,
   } = useSmtcMedia({
@@ -2616,6 +2619,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                     showLyrics: !mediaPrefs.showLyrics,
                   });
                 },
+                isShuffleActive,
+                onToggleShuffle: toggleShuffle,
+                onStopMedia: stopPlayback,
                 onTogglePlayPause: togglePlayPause,
                 onNext: nextTrack,
                 onPrev: prevTrack,
@@ -2648,6 +2654,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 },
                 onTogglePlayPauseRadio: webRadio.togglePlayPauseRadio,
                 onSkipRadioStation: webRadio.skipStation,
+                onShuffleRadioStation: webRadio.shuffleStation,
                 onSeekRadioLyricsMs: webRadio.seekRadioLyricsMs,
                 onRetryRadioLyrics: webRadio.retryRadioLyrics,
                 onStopRadio: webRadio.stopRadio,

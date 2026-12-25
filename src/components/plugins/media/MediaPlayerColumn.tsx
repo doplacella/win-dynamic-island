@@ -35,6 +35,11 @@ interface MediaPlayerColumnProps {
   radioPositionMs?: number;
   radioDurationMs?: number;
   radioCanSeek?: boolean;
+  isShuffleActive?: boolean | null;
+  canShuffleRadio?: boolean;
+  onToggleShuffle?: () => void;
+  onShuffleRadio?: () => void;
+  onStop?: () => void;
   onSeekRadioMs?: (positionMs: number) => void;
   onStopRadio?: () => void;
   onToggleLyrics: () => void;
@@ -65,6 +70,11 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
   radioPositionMs = 0,
   radioDurationMs = 0,
   radioCanSeek = false,
+  isShuffleActive = null,
+  canShuffleRadio = false,
+  onToggleShuffle,
+  onShuffleRadio,
+  onStop,
   onSeekRadioMs,
   onStopRadio,
   onToggleLyrics,
@@ -198,7 +208,13 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
   const isPlayingLive = isRadioMode ? radioIsPlaying : Boolean(media?.isPlaying);
   const canControl = isRadioMode ? Boolean(radioStation) : Boolean(media);
   const radioLiveOrWait = radioIsPlaying || radioIsBuffering;
-  const hasRadioTrackTitle = Boolean(radioNowPlaying?.title?.trim());
+  const canShuffleControl = isRadioMode
+    ? !isFiniteBulletin && Boolean(onShuffleRadio) && canShuffleRadio
+    : canControl && Boolean(onToggleShuffle);
+  const canStopControl = isRadioMode
+    ? canControl && Boolean(onStopRadio)
+    : canControl && Boolean(onStop);
+  const isShuffleOn = !isRadioMode && Boolean(isShuffleActive);
 
   return (
     <div
@@ -258,14 +274,12 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
 
       {/* Intestazione sorgente */}
       <div className="relative z-10 mb-1.5 flex min-h-4.5 items-center justify-between gap-1">
-        {isRadioMode && radioStation ? (
+        {isRadioMode && radioStation && (isFiniteBulletin || radioIsBuffering || !radioIsPlaying) ? (
           <div className="flex min-w-0 items-center gap-1.5">
             <span
               className={`flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                radioIsPlaying
-                  ? isFiniteBulletin
-                    ? "wdi-accent-chip"
-                    : "bg-rose-500/18 text-rose-700 dark:text-rose-300"
+                radioIsPlaying && isFiniteBulletin
+                  ? "wdi-accent-chip"
                   : radioIsBuffering
                   ? "bg-amber-500/20 text-amber-800 dark:text-amber-300"
                   : "bg-black/6 opacity-70 dark:bg-white/10"
@@ -273,19 +287,15 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  radioIsPlaying
-                    ? isFiniteBulletin
-                      ? "animate-pulse wdi-accent-bg"
-                      : "animate-pulse bg-rose-500"
+                  radioIsPlaying && isFiniteBulletin
+                    ? "animate-pulse wdi-accent-bg"
                     : radioIsBuffering
                     ? "animate-pulse bg-amber-500"
                     : "bg-zinc-400"
                 }`}
               />
-              {radioIsPlaying
-                ? isFiniteBulletin
-                  ? "Notiziario GR"
-                  : "In diretta"
+              {radioIsPlaying && isFiniteBulletin
+                ? "Notiziario GR"
                 : radioIsBuffering
                 ? "Connessione…"
                 : "In pausa"}
@@ -296,21 +306,12 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
         )}
 
         <div className="flex shrink-0 items-center gap-1">
-          {isRadioMode && radioStation && onStopRadio && (
-            <button
-              type="button"
-              onClick={onStopRadio}
-              title="Ferma e chiudi Web Radio"
-              aria-label="Ferma Web Radio"
-              className="rounded bg-black/6 px-1.5 py-0.5 text-[10px] font-bold opacity-75 transition hover:bg-rose-500/18 hover:text-rose-600 hover:opacity-100 dark:bg-white/10 dark:hover:text-rose-300 cursor-pointer"
-            >
-              Stop
-            </button>
-          )}
           {isRadioMode ? (
-            <span className="max-w-35 truncate rounded bg-black/5 px-1.5 py-0.5 text-[10px] font-semibold opacity-70 dark:bg-white/8">
-              {isFiniteBulletin ? "News & GR" : "Web Radio"}
-            </span>
+            isFiniteBulletin ? (
+              <span className="max-w-35 truncate rounded bg-black/5 px-1.5 py-0.5 text-[10px] font-semibold opacity-70 dark:bg-white/8">
+                News &amp; GR
+              </span>
+            ) : null
           ) : media?.appName ? (
             <span className="max-w-35 truncate rounded bg-black/5 px-1.5 py-0.5 text-[10px] font-semibold opacity-70 dark:bg-white/8">
               {media.appName}
@@ -342,16 +343,10 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
               fit="cover"
               textClass="text-lg"
             />
-            {radioIsPlaying && (
+            {radioIsPlaying && isFiniteBulletin && (
               <span
-                style={
-                  isFiniteBulletin && coverGlowHex
-                    ? { backgroundColor: coverGlowHex }
-                    : undefined
-                }
-                className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-white dark:ring-zinc-950 ${
-                  isFiniteBulletin ? "wdi-accent-bg" : "bg-rose-500"
-                }`}
+                style={coverGlowHex ? { backgroundColor: coverGlowHex } : undefined}
+                className="wdi-accent-bg absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-white dark:ring-zinc-950"
               />
             )}
           </div>
@@ -480,12 +475,12 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
                 }
                 animationsEnabled={animationsEnabled}
               />
-              <div className="mt-0.5 flex items-center justify-between text-[10px] font-medium tabular-nums text-zinc-600 dark:text-zinc-300">
-                <span className={radioIsPlaying ? "font-bold text-rose-600 dark:text-rose-400" : ""}>
-                  {radioIsPlaying ? "LIVE" : radioIsBuffering ? "Buffer…" : "Pausa"}
-                </span>
-                <span className="truncate pl-2 opacity-75">
-                  {hasRadioTrackTitle ? radioStation.name : "Streaming"}
+              <div
+                aria-hidden={!radioIsBuffering && radioIsPlaying}
+                className="mt-0.5 flex h-3.5 items-center justify-between text-[10px] font-medium tabular-nums text-zinc-600 dark:text-zinc-300"
+              >
+                <span>
+                  {radioIsBuffering ? "Buffer…" : radioIsPlaying ? "" : "Pausa"}
                 </span>
               </div>
             </>
@@ -524,11 +519,47 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
         </div>
       )}
 
-      {/* Comandi riproduzione SMTC / Web Radio + toggle Karaoke a destra */}
-      <div className="relative z-10 grid grid-cols-[28px_minmax(0,1fr)_31px] items-center gap-1 pt-0.5">
-        <div aria-hidden="true" />
+      {/* Comandi riproduzione SMTC / Web Radio (Shuffle · Prev · Play/Pause · Next · Stop) + toggle Karaoke */}
+      <div className="relative z-10 grid grid-cols-[minmax(0,1fr)_31px] items-center gap-1 pt-0.5">
+        <div className="flex min-w-0 items-center justify-center gap-1.5">
+          <button
+            type="button"
+            disabled={!canShuffleControl}
+            onClick={isRadioMode ? onShuffleRadio : onToggleShuffle}
+            aria-pressed={isRadioMode ? undefined : isShuffleOn}
+            title={
+              isRadioMode
+                ? isFiniteBulletin
+                  ? "Riproduzione casuale non disponibile per i notiziari"
+                  : "Stazione casuale"
+                : isShuffleOn
+                ? "Disattiva riproduzione casuale"
+                : "Attiva riproduzione casuale"
+            }
+            aria-label={isRadioMode ? "Stazione casuale" : "Shuffle"}
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition hover:scale-105 disabled:opacity-30 disabled:hover:scale-100 cursor-pointer ${
+              isShuffleOn
+                ? "wdi-accent-chip wdi-accent-ring"
+                : "bg-black/5 text-zinc-700 hover:bg-black/12 dark:bg-white/8 dark:text-zinc-200 dark:hover:bg-white/16"
+            }`}
+          >
+            <svg
+              className="h-4 w-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              viewBox="0 0 24 24"
+            >
+              <path d="M16 3h5v5" />
+              <path d="M4 20 21 3" />
+              <path d="M21 16v5h-5" />
+              <path d="m15 15 6 6" />
+              <path d="M4 4l5 5" />
+            </svg>
+          </button>
 
-        <div className="flex min-w-0 items-center justify-center gap-2">
           <button
             type="button"
             disabled={!canControl}
@@ -547,9 +578,9 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
                 ? "Stazione precedente"
                 : "Riavvolgi"
             }
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-black/6 text-zinc-800 transition hover:scale-105 hover:bg-black/12 disabled:opacity-30 dark:bg-white/9 dark:text-zinc-100 dark:hover:bg-white/16 cursor-pointer"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black/6 text-zinc-800 transition hover:scale-105 hover:bg-black/12 disabled:opacity-30 disabled:hover:scale-100 dark:bg-white/9 dark:text-zinc-100 dark:hover:bg-white/16 cursor-pointer"
           >
-            <svg className="h-6 w-6" fill="currentColor" viewBox="0 0 24 24">
+            <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
               <path d="M11 18V6l-8.5 6 8.5 6zm.5-6 8.5 6V6l-8.5 6z" />
             </svg>
           </button>
@@ -576,15 +607,15 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
                 ? "Pausa"
                 : "Riproduci"
             }
-            className="wdi-accent-solid flex h-14 w-14 shrink-0 items-center justify-center rounded-full shadow-md transition hover:scale-105 disabled:opacity-30 cursor-pointer"
+            className="wdi-accent-solid flex h-12 w-12 shrink-0 items-center justify-center rounded-full shadow-md transition hover:scale-105 disabled:opacity-30 disabled:hover:scale-100 cursor-pointer"
           >
             {(isRadioMode ? radioLiveOrWait : media?.isPlaying) ? (
-              <svg className="h-7 w-7" fill="currentColor" viewBox="0 0 24 24">
+              <svg className="h-6 w-6" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
               </svg>
             ) : (
               <svg
-                className="h-7 w-7 translate-x-px"
+                className="h-6 w-6 translate-x-px"
                 fill="currentColor"
                 viewBox="0 0 24 24"
               >
@@ -611,10 +642,29 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
                 ? "Stazione successiva"
                 : "Avanti veloce"
             }
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-black/6 text-zinc-800 transition hover:scale-105 hover:bg-black/12 disabled:opacity-30 dark:bg-white/9 dark:text-zinc-100 dark:hover:bg-white/16 cursor-pointer"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black/6 text-zinc-800 transition hover:scale-105 hover:bg-black/12 disabled:opacity-30 disabled:hover:scale-100 dark:bg-white/9 dark:text-zinc-100 dark:hover:bg-white/16 cursor-pointer"
           >
-            <svg className="h-6 w-6" fill="currentColor" viewBox="0 0 24 24">
+            <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
               <path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            disabled={!canStopControl}
+            onClick={isRadioMode ? onStopRadio : onStop}
+            title={
+              isRadioMode
+                ? isFiniteBulletin
+                  ? "Ferma e chiudi notiziario"
+                  : "Ferma e chiudi Web Radio"
+                : "Ferma riproduzione"
+            }
+            aria-label={isRadioMode ? "Ferma Web Radio" : "Stop"}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-black/5 text-zinc-700 transition hover:scale-105 hover:bg-rose-500/18 hover:text-rose-600 disabled:opacity-30 disabled:hover:scale-100 dark:bg-white/8 dark:text-zinc-200 dark:hover:text-rose-300 cursor-pointer"
+          >
+            <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
+              <rect x="6" y="6" width="12" height="12" rx="2" />
             </svg>
           </button>
         </div>

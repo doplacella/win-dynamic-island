@@ -84,6 +84,9 @@ interface MediaExpandedCardProps {
   dynamicMediaBackground?: boolean;
   animationsEnabled?: boolean;
   onToggleLyrics: () => void;
+  isShuffleActive?: boolean | null;
+  onToggleShuffle?: () => void;
+  onStopMedia?: () => void;
   onTogglePlayPause: () => void;
   onNext: () => void;
   onPrev: () => void;
@@ -106,6 +109,7 @@ interface MediaExpandedCardProps {
   onSelectRadioStation: (station: WebRadioStation) => void;
   onTogglePlayPauseRadio?: () => void;
   onSkipRadioStation?: (delta: -1 | 1) => void;
+  onShuffleRadioStation?: () => void;
   onSeekRadioLyricsMs?: (positionMs: number) => void;
   onRetryRadioLyrics?: (customTitle?: string, customArtist?: string) => void;
   onStopRadio: () => void;
@@ -122,6 +126,9 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
   dynamicMediaBackground = true,
   animationsEnabled = true,
   onToggleLyrics,
+  isShuffleActive = null,
+  onToggleShuffle,
+  onStopMedia,
   onTogglePlayPause,
   onNext,
   onPrev,
@@ -144,6 +151,7 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
   onSelectRadioStation,
   onTogglePlayPauseRadio,
   onSkipRadioStation,
+  onShuffleRadioStation,
   onSeekRadioLyricsMs,
   onRetryRadioLyrics,
   onStopRadio,
@@ -273,7 +281,7 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
       if (radioIsBuffering) return "Connessione allo stream…";
       if (radioNowPlaying?.icyName?.trim()) return radioNowPlaying.icyName.trim();
       if (radioIsFinite) return radioIsPlaying ? "Notiziario on-demand" : "In pausa";
-      return radioIsPlaying ? "In diretta" : "In pausa";
+      return radioIsPlaying ? "" : "In pausa";
     }
     if (!media) {
       return "In attesa di riproduzione";
@@ -337,6 +345,11 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
             radioDurationMs={radioDurationMs}
             radioCanSeek={showRadioInPlayer && radioCanSeek}
             onSeekRadioMs={onSeekRadioMs}
+            isShuffleActive={isShuffleActive}
+            canShuffleRadio={radioStations.length >= 2}
+            onToggleShuffle={onToggleShuffle}
+            onShuffleRadio={onShuffleRadioStation}
+            onStop={onStopMedia}
             onStopRadio={onStopRadio}
             onToggleLyrics={onToggleLyrics}
             onTogglePlayPause={

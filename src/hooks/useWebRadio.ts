@@ -56,6 +56,11 @@ interface HlsRedirectInfo {
   hlsProxyUrl: string;
 }
 
+interface RadioNowPlayingExtended extends RadioNowPlayingPayload {
+  album?: string | null;
+  durationSec?: number | null;
+}
+
 interface RadioStreamProbeResult {
   ok: boolean;
   status: number | null;
@@ -137,7 +142,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
 
   // Metadati brano corrente (ICY live dal proxy locale o polling di fallback) + testi Karaoke
   const [metadataPanelActive, setMetadataPanelActiveState] = useState(false);
-  const [nowPlaying, setNowPlaying] = useState<RadioNowPlayingPayload | null>(null);
+  const [nowPlaying, setNowPlaying] = useState<RadioNowPlayingExtended | null>(null);
   const [radioLyrics, setRadioLyrics] = useState<LyricsPayload>(EMPTY_RADIO_LYRICS);
   const [radioLivePositionMs, setRadioLivePositionMs] = useState<number>(0);
 
@@ -295,7 +300,9 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       stationId: string,
       title: string,
       artist: string,
-      forceRefresh: boolean
+      forceRefresh: boolean,
+      album?: string | null,
+      durationSec?: number | null
     ) => {
       const cleanTitle = title.trim();
       const cleanArtist = artist.trim();
@@ -334,6 +341,11 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
           title: cleanTitle,
           artist: cleanArtist,
           forceRefresh,
+          album: album?.trim() || null,
+          durationSec:
+            typeof durationSec === "number" && Number.isFinite(durationSec) && durationSec > 0
+              ? Math.round(durationSec)
+              : null,
         });
         if (lyricsReqIdRef.current === reqId) {
           setRadioLyrics(fetched);
@@ -488,14 +500,16 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     let unlistenMeta: (() => void) | undefined;
     let unlistenHls: (() => void) | undefined;
 
-    listen<RadioNowPlayingPayload>("webradio:now-playing", (event) => {
+    listen<RadioNowPlayingExtended>("webradio:now-playing", (event) => {
       const res = event.payload;
       if (!res) return;
       const curSid = activeStationIdRef.current;
       if (!curSid) return;
       if (res.stationId && res.stationId !== curSid) return;
 
-      lastProxyEventTsRef.current = Date.now();
+      if (res.rawTitle || lastProxyEventTsRef.current === 0) {
+        lastProxyEventTsRef.current = Date.now();
+      }
       const rawChanged =
         Boolean(res.rawTitle) && res.rawTitle !== lastIcyRawRef.current;
       if (res.rawTitle) {
@@ -512,9 +526,19 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       setNowPlaying(res);
       if (res.title) {
         if (metadataPanelActiveRef.current) {
-          void triggerLyricsLookup(curSid, res.title, res.artist ?? "", false);
+          void triggerLyricsLookup(
+            curSid,
+            res.title,
+            res.artist ?? "",
+            false,
+            res.album ?? null,
+            res.durationSec ?? null
+          );
+        } else if (rawChanged) {
+          lastTrackKeyRef.current = "";
+          setRadioLyrics(EMPTY_RADIO_LYRICS);
         }
-      } else if (!res.supportsIcy && !manualOverrideRef.current) {
+      } else if ((!res.supportsIcy || Boolean(res.rawTitle)) && !manualOverrideRef.current) {
         lastTrackKeyRef.current = "";
         setRadioLyrics(EMPTY_RADIO_LYRICS);
       }
@@ -552,12 +576,18 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
   // Se il pannello Media si apre quando il proxy ha già rilevato il brano corrente, carica subito il testo Karaoke
   useEffect(() => {
     if (!enableAudio || !metadataPanelActive || !activeStationId) return;
-    if (nowPlaying?.title && radioLyrics.status === "idle") {
+    const title = nowPlaying?.title?.trim() ?? "";
+    if (!title) return;
+    const artist = nowPlaying?.artist?.trim() ?? "";
+    const expectedKey = `radio::${activeStationId}::${title.toLowerCase()}::${artist.toLowerCase()}`;
+    if (radioLyrics.status === "idle" || lastTrackKeyRef.current !== expectedKey) {
       void triggerLyricsLookup(
         activeStationId,
-        nowPlaying.title,
-        nowPlaying.artist ?? "",
-        false
+        title,
+        artist,
+        false,
+        nowPlaying?.album ?? null,
+        nowPlaying?.durationSec ?? null
       );
     }
   }, [
@@ -566,6 +596,8 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     activeStationId,
     nowPlaying?.title,
     nowPlaying?.artist,
+    nowPlaying?.album,
+    nowPlaying?.durationSec,
     radioLyrics.status,
     triggerLyricsLookup,
   ]);
@@ -610,9 +642,14 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     let cancelled = false;
 
     const pollMetadata = async () => {
-      if (isBuffering || usingProxyRef.current) return;
+      if (isBuffering || isFinitePlaybackRef.current) return;
+      if (usingProxyRef.current && lastProxyEventTsRef.current > 0) {
+        const proxyQuietMs = Date.now() - lastProxyEventTsRef.current;
+        if (nowPlayingTitleRef.current && proxyQuietMs < 45_000) return;
+        if (proxyQuietMs < 12_000) return;
+      }
       try {
-        const res = await invoke<RadioNowPlayingPayload>(
+        const res = await invoke<RadioNowPlayingExtended>(
           "fetch_radio_now_playing",
           {
             streamUrl: activeStreamUrl,
@@ -638,7 +675,14 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
           res.rawTitle || !prev?.rawTitle ? { ...res, stationId: station.id } : prev
         );
         if (res.title) {
-          void triggerLyricsLookup(station.id, res.title, res.artist ?? "", false);
+          void triggerLyricsLookup(
+            station.id,
+            res.title,
+            res.artist ?? "",
+            false,
+            res.album ?? null,
+            res.durationSec ?? null
+          );
         } else if (!manualOverrideRef.current && !nowPlayingTitleRef.current) {
           lastTrackKeyRef.current = "";
           setRadioLyrics(EMPTY_RADIO_LYRICS);
@@ -2605,6 +2649,22 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     [activeStationId, enableAudio, selectStation]
   );
 
+  const shuffleStation = useCallback(() => {
+    if (!enableAudio) return;
+    const list = prefsRef.current.stations.filter((s) => s.enabled);
+    if (list.length === 0) return;
+    if (list.length === 1) {
+      void selectStation(list[0]);
+      return;
+    }
+    const candidates = activeStationId
+      ? list.filter((s) => s.id !== activeStationId)
+      : list;
+    const pool = candidates.length > 0 ? candidates : list;
+    const nextIdx = Math.floor(Math.random() * pool.length);
+    void selectStation(pool[nextIdx]);
+  }, [activeStationId, enableAudio, selectStation]);
+
   const seekRadioLyricsMs = useCallback(
     (positionMs: number) => {
       const clamped = Math.max(0, Math.round(positionMs));
@@ -2637,7 +2697,14 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
         supportsIcy: nowPlaying?.supportsIcy ?? true,
         icyName: nowPlaying?.icyName ?? null,
       });
-      void triggerLyricsLookup(stId, t, a, true);
+      void triggerLyricsLookup(
+        stId,
+        t,
+        a,
+        true,
+        customTitle ? null : (nowPlaying?.album ?? null),
+        customTitle ? null : (nowPlaying?.durationSec ?? null)
+      );
     },
     [activeStreamUrl, nowPlaying, triggerLyricsLookup]
   );
@@ -2942,6 +3009,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     pauseRadio,
     stopRadio,
     skipStation,
+    shuffleStation,
     seekRadioLyricsMs,
     retryRadioLyrics,
     setVolumePercent,

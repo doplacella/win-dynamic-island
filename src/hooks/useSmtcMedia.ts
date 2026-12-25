@@ -159,6 +159,18 @@ export function useSmtcMedia(options?: {
     invoke("media_prev_track").catch(console.error);
   }, []);
 
+  const stopPlayback = useCallback(() => {
+    invoke("media_stop").catch(console.error);
+  }, []);
+
+  const toggleShuffle = useCallback(() => {
+    invoke("media_toggle_shuffle").catch(console.error);
+  }, []);
+
+  const isShuffleActive =
+    (media as (MediaPayload & { isShuffle?: boolean | null }) | null)
+      ?.isShuffle ?? null;
+
   const seekToMs = useCallback((positionMs: number) => {
     const clamped = Math.max(0, Math.round(positionMs));
     anchorRef.current.baseMs = clamped;
@@ -187,6 +199,9 @@ export function useSmtcMedia(options?: {
     togglePlayPause,
     nextTrack,
     prevTrack,
+    stopPlayback,
+    toggleShuffle,
+    isShuffleActive,
     seekToMs,
     retryLyrics,
   };

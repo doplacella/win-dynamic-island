@@ -43,6 +43,7 @@ fn should_emit_media_update(
                 || a.album != b.album
                 || a.duration_ms != b.duration_ms
                 || a.is_playing != b.is_playing
+                || a.is_shuffle != b.is_shuffle
                 || a.thumbnail != b.thumbnail
             {
                 return true;
@@ -88,12 +89,16 @@ pub struct MediaPayload {
     pub position_ms: u64,
     pub duration_ms: u64,
     pub thumbnail: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_shuffle: Option<bool>,
 }
 
 pub enum MediaCommand {
     TogglePlayPause,
     Next,
     Previous,
+    Stop,
+    ToggleShuffle,
     SeekMs(u64),
     RescanApps,
 }
@@ -648,6 +653,7 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
         let mut tick_counter: u32 = 0;
         let mut last_emit = Instant::now() - Duration::from_secs(30);
         let mut force_emit = false;
+        let mut shuffle_fallback_by_app: HashMap<String, bool> = HashMap::new();
 
         loop {
             let paused = crate::is_widgets_paused();
@@ -685,7 +691,7 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
                     }
                     other => {
                         let allowed_snapshot = allowed_clone.lock().unwrap().clone();
-                        if let Some((session, _, _, _)) =
+                        if let Some((session, sess_app_id, _, _)) =
                             pick_allowed_session(&manager, &allowed_snapshot)
                         {
                             match other {
@@ -698,6 +704,35 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
                                 }
                                 MediaCommand::Previous => {
                                     let _ = session.TrySkipPreviousAsync().and_then(|op| op.get());
+                                }
+                                MediaCommand::Stop => {
+                                    let _ = session.TryStopAsync().and_then(|op| op.get());
+                                }
+                                MediaCommand::ToggleShuffle => {
+                                    let current_shuffle = session
+                                        .GetPlaybackInfo()
+                                        .ok()
+                                        .and_then(|info| info.IsShuffleActive().ok())
+                                        .and_then(|r| r.Value().ok());
+                                    let target_shuffle = match current_shuffle {
+                                        Some(cur) => !cur,
+                                        None => {
+                                            let prev = shuffle_fallback_by_app
+                                                .get(&sess_app_id)
+                                                .copied()
+                                                .unwrap_or(false);
+                                            !prev
+                                        }
+                                    };
+                                    if matches!(
+                                        session
+                                            .TryChangeShuffleActiveAsync(target_shuffle)
+                                            .and_then(|op| op.get()),
+                                        Ok(true)
+                                    ) {
+                                        shuffle_fallback_by_app
+                                            .insert(sess_app_id, target_shuffle);
+                                    }
                                 }
                                 MediaCommand::SeekMs(pos_ms) => {
                                     let ticks = (pos_ms as i64).saturating_mul(10_000);
@@ -787,6 +822,10 @@ fn read_filtered_session(
     let playback_info = session.GetPlaybackInfo().ok()?;
     let status = playback_info.PlaybackStatus().ok()?;
     let is_playing = status == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
+    let is_shuffle = playback_info
+        .IsShuffleActive()
+        .ok()
+        .and_then(|r| r.Value().ok());
 
     let props = match preloaded_props {
         Some(p) => p,
@@ -844,6 +883,7 @@ fn read_filtered_session(
         position_ms,
         duration_ms,
         thumbnail: cached_thumbnail.clone(),
+        is_shuffle,
     })
 }
 
@@ -1018,6 +1058,16 @@ pub fn media_prev_track(state: State<'_, SmtcState>) {
 }
 
 #[tauri::command]
+pub fn media_stop(state: State<'_, SmtcState>) {
+    let _ = state.cmd_tx.send(MediaCommand::Stop);
+}
+
+#[tauri::command]
+pub fn media_toggle_shuffle(state: State<'_, SmtcState>) {
+    let _ = state.cmd_tx.send(MediaCommand::ToggleShuffle);
+}
+
+#[tauri::command]
 pub fn media_seek_ms(position_ms: u64, state: State<'_, SmtcState>) {
     let _ = state.cmd_tx.send(MediaCommand::SeekMs(position_ms));
 }
@@ -1039,6 +1089,7 @@ mod tests {
             position_ms,
             duration_ms: 180_000,
             thumbnail: None,
+            is_shuffle: None,
         }
     }
 

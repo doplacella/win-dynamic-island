@@ -1,4 +1,4 @@
-use super::lyrics::{fetch_lyrics_once, LyricsPayload};
+use super::lyrics::{fetch_lyrics_once_checked, LyricsPayload};
 use chrono::Utc;
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
@@ -1031,6 +1031,10 @@ pub struct RadioNowPlayingPayload {
     pub raw_title: Option<String>,
     pub title: Option<String>,
     pub artist: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub album: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_sec: Option<u64>,
     pub supports_icy: bool,
     pub icy_name: Option<String>,
 }
@@ -1165,6 +1169,9 @@ fn is_non_song_slogan(raw: &str, station_name: &str) -> bool {
         "radio proud",
         "musica senza interruzioni",
         "ascoltaci in diretta",
+        "fm_vrg",
+        "fm_105",
+        "radiomediaset",
     ];
     slogan_markers.iter().any(|m| low.contains(m))
 }
@@ -1246,8 +1253,91 @@ fn strip_now_playing_prefix(input: &str) -> &str {
     input
 }
 
-fn parse_radio_artist_and_title(raw: &str, station_name: &str) -> Option<(String, String)> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ParsedRadioMeta {
+    artist: String,
+    title: String,
+    album: Option<String>,
+    duration_sec: Option<u64>,
+}
+
+fn looks_like_iso_timestamp(raw: &str) -> bool {
+    raw.len() >= 16 && raw.contains('T') && raw.contains('-') && raw.contains(':')
+}
+
+fn parse_tilde_radio_metadata(stripped: &str, station_name: &str) -> Option<ParsedRadioMeta> {
+    if !stripped.contains('~') {
+        return None;
+    }
+    let parts: Vec<&str> = stripped.split('~').map(str::trim).collect();
+    if parts.len() < 3 {
+        return None;
+    }
+
+    let st_norm = normalize_match_token(station_name);
+    let mut artist = parts[0].trim_matches('-').trim().to_string();
+    let title = parts[1].trim_matches('-').trim().to_string();
+
+    if !st_norm.is_empty() && normalize_match_token(&artist) == st_norm {
+        artist.clear();
+    }
+    if title.is_empty() || is_non_song_slogan(&title, station_name) {
+        return None;
+    }
+    let combined = if artist.is_empty() {
+        title.clone()
+    } else {
+        format!("{artist} {title}")
+    };
+    if is_non_song_slogan(&combined, station_name) {
+        return None;
+    }
+
+    // Formato UnitedRadio/Mediaset:
+    // ARTIST~TITLE~ALBUM~YEAR~~DURATION_SEC~START_ISO~AIR_ISO~STATION
+    let album = parts
+        .get(2)
+        .copied()
+        .map(|s| s.trim_matches('-').trim())
+        .filter(|s| {
+            !s.is_empty()
+                && !looks_like_iso_timestamp(s)
+                && !s.chars().all(|c| c.is_ascii_digit())
+                && (st_norm.is_empty() || normalize_match_token(s) != st_norm)
+        })
+        .map(maybe_soft_title_case);
+
+    let parse_dur = |s: &str| -> Option<u64> {
+        if s.is_empty() || !s.chars().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        let secs = s.parse::<u64>().ok()?;
+        (20..=1800).contains(&secs).then_some(secs)
+    };
+    let duration_sec = parts
+        .get(5)
+        .copied()
+        .and_then(parse_dur)
+        .or_else(|| parts.iter().skip(2).copied().find_map(parse_dur));
+
+    Some(ParsedRadioMeta {
+        artist: if artist.is_empty() {
+            String::new()
+        } else {
+            maybe_soft_title_case(&artist)
+        },
+        title: maybe_soft_title_case(&title),
+        album,
+        duration_sec,
+    })
+}
+
+fn parse_radio_metadata(raw: &str, station_name: &str) -> Option<ParsedRadioMeta> {
     let stripped = strip_now_playing_prefix(raw.trim());
+    if stripped.contains('~') && stripped.split('~').count() >= 3 {
+        return parse_tilde_radio_metadata(stripped, station_name);
+    }
+
     let normalized = stripped
         .replace(" – ", " - ")
         .replace(" — ", " - ")
@@ -1294,17 +1384,30 @@ fn parse_radio_artist_and_title(raw: &str, station_name: &str) -> Option<(String
         if is_non_song_slogan(&format!("{a} {t}"), station_name) {
             return None;
         }
-        let nice_t = maybe_soft_title_case(&t);
-        let nice_a = maybe_soft_title_case(&a);
-        return Some((nice_a, nice_t));
+        return Some(ParsedRadioMeta {
+            artist: maybe_soft_title_case(&a),
+            title: maybe_soft_title_case(&t),
+            album: None,
+            duration_sec: None,
+        });
     }
 
     // Nessun separatore: se è solo una frase generica troppo lunga/corta evita falsi positivi
     if trimmed.len() >= 3 {
-        Some((String::new(), maybe_soft_title_case(trimmed)))
+        Some(ParsedRadioMeta {
+            artist: String::new(),
+            title: maybe_soft_title_case(trimmed),
+            album: None,
+            duration_sec: None,
+        })
     } else {
         None
     }
+}
+
+#[cfg(test)]
+fn parse_radio_artist_and_title(raw: &str, station_name: &str) -> Option<(String, String)> {
+    parse_radio_metadata(raw, station_name).map(|m| (m.artist, m.title))
 }
 
 #[tauri::command]
@@ -1353,6 +1456,8 @@ pub async fn fetch_radio_now_playing(
             raw_title: None,
             title: None,
             artist: None,
+            album: None,
+            duration_sec: None,
             supports_icy: false,
             icy_name,
         });
@@ -1424,12 +1529,21 @@ pub async fn fetch_radio_now_playing(
     let _ = tokio::time::timeout(Duration::from_secs(4), read_future).await;
     drop(resp);
 
-    let (artist, title) = match found_raw.as_deref() {
-        Some(raw) => match parse_radio_artist_and_title(raw, &station_name) {
-            Some((a, t)) => (if a.is_empty() { None } else { Some(a) }, Some(t)),
-            None => (None, None),
+    let (artist, title, album, duration_sec) = match found_raw.as_deref() {
+        Some(raw) => match parse_radio_metadata(raw, &station_name) {
+            Some(m) => (
+                if m.artist.is_empty() {
+                    None
+                } else {
+                    Some(m.artist)
+                },
+                Some(m.title),
+                m.album,
+                m.duration_sec,
+            ),
+            None => (None, None, None, None),
         },
-        None => (None, None),
+        None => (None, None, None, None),
     };
 
     Ok(RadioNowPlayingPayload {
@@ -1438,6 +1552,8 @@ pub async fn fetch_radio_now_playing(
         raw_title: found_raw,
         title,
         artist,
+        album,
+        duration_sec,
         supports_icy: true,
         icy_name,
     })
@@ -1449,10 +1565,14 @@ pub async fn fetch_radio_lyrics(
     title: String,
     artist: String,
     force_refresh: bool,
+    album: Option<String>,
+    duration_sec: Option<u64>,
 ) -> LyricsPayload {
     const MAX_RADIO_LYRICS_CACHE: usize = 30;
     let clean_title = title.trim().to_string();
     let clean_artist = artist.trim().to_string();
+    let clean_album = album.as_deref().unwrap_or("").trim().to_string();
+    let safe_dur = duration_sec.filter(|&d| d > 0 && d <= 3600).unwrap_or(0);
 
     if clean_title.is_empty() && clean_artist.is_empty() {
         return LyricsPayload::default();
@@ -1470,9 +1590,17 @@ pub async fn fetch_radio_lyrics(
     }
 
     let client = build_http_client(9);
-    let fetched = fetch_lyrics_once(&client, &track_key, &clean_title, &clean_artist, "", 0).await;
+    let (fetched, cacheable) = fetch_lyrics_once_checked(
+        &client,
+        &track_key,
+        &clean_title,
+        &clean_artist,
+        &clean_album,
+        safe_dur,
+    )
+    .await;
 
-    {
+    if cacheable {
         let mut guard = radio_lyrics_cache().lock().unwrap();
         if !guard.map.contains_key(&track_key) {
             if guard.order.len() >= MAX_RADIO_LYRICS_CACHE {
@@ -1961,6 +2089,7 @@ fn read_bounded_stderr(pipe: Option<&mut std::process::ChildStderr>) -> String {
 
 async fn open_curl_stream(
     target_url: &str,
+    send_icy: bool,
 ) -> Result<
     (
         CurlStreamHeaders,
@@ -1992,11 +2121,11 @@ async fn open_curl_stream(
         "15",
         "-H",
         "Accept: */*",
-        "-A",
-        STREAM_USER_AGENT,
-        "--",
-        target_url,
-    ])
+    ]);
+    if send_icy {
+        cmd.args(["-H", "Icy-MetaData: 1"]);
+    }
+    cmd.args(["-A", STREAM_USER_AGENT, "--", target_url])
     .stdin(Stdio::null())
     .stdout(Stdio::piped())
     .stderr(Stdio::piped());
@@ -2197,7 +2326,11 @@ async fn open_upstream_for_reconnect(
         }
     }
 
-    if let Ok((headers, initial_body, rx, guard)) = open_curl_stream(target_url).await {
+    let curl_res = match open_curl_stream(target_url, true).await {
+        Ok(ok) => Ok(ok),
+        Err(_) => open_curl_stream(target_url, false).await,
+    };
+    if let Ok((headers, initial_body, rx, guard)) = curl_res {
         if !is_html_content_type(&headers.content_type)
             && !is_hls_content_type_or_url(&headers.content_type, &headers.final_url)
         {
@@ -2242,6 +2375,8 @@ async fn relay_audio_stream(
             raw_title: None,
             title: None,
             artist: None,
+            album: None,
+            duration_sec: None,
             supports_icy: active_metaint.is_some(),
             icy_name: active_icy_name.clone(),
         },
@@ -2333,15 +2468,20 @@ async fn relay_audio_stream(
                         if let Some(st_title) = extract_icy_stream_title(&meta_str) {
                             if last_emitted_raw.as_deref() != Some(st_title.as_str()) {
                                 last_emitted_raw = Some(st_title.clone());
-                                let (artist, title) = match parse_radio_artist_and_title(
-                                    &st_title,
-                                    &meta.station_name,
-                                ) {
-                                    Some((a, t)) => {
-                                        (if a.is_empty() { None } else { Some(a) }, Some(t))
-                                    }
-                                    None => (None, None),
-                                };
+                                let (artist, title, album, duration_sec) =
+                                    match parse_radio_metadata(&st_title, &meta.station_name) {
+                                        Some(m) => (
+                                            if m.artist.is_empty() {
+                                                None
+                                            } else {
+                                                Some(m.artist)
+                                            },
+                                            Some(m.title),
+                                            m.album,
+                                            m.duration_sec,
+                                        ),
+                                        None => (None, None, None, None),
+                                    };
                                 emit_now_playing(
                                     app_opt.as_ref(),
                                     &RadioNowPlayingPayload {
@@ -2350,6 +2490,8 @@ async fn relay_audio_stream(
                                         raw_title: Some(st_title),
                                         title,
                                         artist,
+                                        album,
+                                        duration_sec,
                                         supports_icy: true,
                                         icy_name: active_icy_name.clone(),
                                     },
@@ -2722,9 +2864,13 @@ async fn handle_proxy_stream(
         }
     }
 
-    // Fallback automatico tramite curl.exe nativo (Schannel TLS + --http0.9 per ICY 200 OK + zero Referer/Icy-MetaData)
+    // Fallback automatico tramite curl.exe nativo (Schannel TLS + --http0.9 per ICY 200 OK; prova prima con ICY metadata)
     if prepared.is_none() && !matches!(reqwest_err.as_deref(), Some("HTTP 404" | "HTTP 410")) {
-        match open_curl_stream(&target_url).await {
+        let curl_attempt = match open_curl_stream(&target_url, true).await {
+            Ok(ok) => Ok(ok),
+            Err(_) => open_curl_stream(&target_url, false).await,
+        };
+        match curl_attempt {
             Ok((headers, initial_body, rx, guard)) => {
                 if is_html_content_type(&headers.content_type) {
                     write_simple_http_response(
@@ -3291,7 +3437,8 @@ pub async fn probe_radio_stream(stream_url: String) -> RadioStreamProbeResult {
         }
         Err(err) => {
             if !matches!(err.as_str(), "HTTP 404" | "HTTP 410") {
-                if let Ok((headers, initial_body, _rx, _guard)) = open_curl_stream(clean_url).await
+                if let Ok((headers, initial_body, _rx, _guard)) =
+                    open_curl_stream(clean_url, false).await
                 {
                     let is_html = is_html_content_type(&headers.content_type);
                     let is_hls =
@@ -3419,6 +3566,27 @@ mod tests {
         );
         assert_eq!(
             parse_radio_artist_and_title("In diretta", "RAI Radio 1"),
+            None
+        );
+    }
+
+    #[test]
+    fn parses_unitedradio_tilde_icy_metadata_with_album_and_duration() {
+        let raw = "FALL OUT BOY~ACES~ACES - SINGLE~2026~~209~2026-12-25T20:33:36~2026-12-25T20:33:36~Virgin Radio";
+        let meta = parse_radio_metadata(raw, "Virgin Radio").expect("expected parsed metadata");
+        assert_eq!(meta.artist, "Fall Out Boy");
+        assert_eq!(meta.title, "ACES");
+        assert_eq!(meta.album.as_deref(), Some("Aces - Single"));
+        assert_eq!(meta.duration_sec, Some(209));
+
+        let station_pref = "Virgin Radio~Song Title~~2026~~180~2026-12-25T10:00:00~2026-12-25T10:00:00~Virgin Radio";
+        let meta2 = parse_radio_metadata(station_pref, "Virgin Radio").expect("expected title");
+        assert_eq!(meta2.artist, "");
+        assert_eq!(meta2.title, "Song Title");
+        assert_eq!(meta2.duration_sec, Some(180));
+
+        assert_eq!(
+            parse_radio_metadata("Virgin Radio~SPOT~2026~~30", "Virgin Radio"),
             None
         );
     }
