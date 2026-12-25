@@ -346,28 +346,16 @@ export const NewsExpandedCard: React.FC<NewsExpandedCardProps> = ({
 
       {/* COLONNA DESTRA: Tile Giornali Radio & Dirette Live (stile Android Auto) */}
       <div className="flex min-w-0 flex-col justify-between gap-2 pl-3">
-        <div className="flex items-center justify-between gap-1.5">
-          <span className="text-[10px] font-bold uppercase tracking-wider opacity-60">
-            Giornali Radio
-          </span>
-          {activeNewsAudio && (
-            <button
-              type="button"
-              onClick={onStopAudio}
-              title="Ferma ascolto notiziario"
-              className="rounded-md bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-600 transition hover:bg-rose-500/25 dark:text-rose-300 cursor-pointer"
-            >
-              Stop
-            </button>
-          )}
-        </div>
-
         {enabledAudio.length === 0 ? (
           <div className="flex flex-1 items-center justify-center rounded-xl bg-black/3 px-3 py-4 text-center text-[10px] opacity-65 dark:bg-white/4">
             Attiva le sorgenti audio in Impostazioni → News &amp; GR.
           </div>
         ) : (
-          <div className="grid max-h-48 flex-1 grid-cols-2 gap-1.5 overflow-y-auto pr-0.5">
+          <div
+            className={`grid flex-1 grid-cols-2 gap-1.5 overflow-y-auto pr-0.5 ${
+              showFiniteSeekBar || activeNewsAudio ? "max-h-48" : "max-h-60"
+            }`}
+          >
             {enabledAudio.map((src) => {
               const ep = src.kind === "podcast" ? bundle.episodes[src.id] ?? null : null;
               const isSelected = radioActiveStationId === `news:${src.id}`;
@@ -543,7 +531,43 @@ export const NewsExpandedCard: React.FC<NewsExpandedCardProps> = ({
                   </div>
                 </div>
               </div>
+
+              <button
+                type="button"
+                onClick={onStopAudio}
+                title="Ferma ascolto notiziario"
+                aria-label="Ferma ascolto notiziario"
+                className="shrink-0 rounded-md bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-600 transition hover:bg-rose-500/25 dark:text-rose-300 cursor-pointer"
+              >
+                Stop
+              </button>
             </div>
+          </div>
+        )}
+
+        {activeNewsAudio && !showFiniteSeekBar && (
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-black/8 bg-black/4 px-2 py-1.5 dark:border-white/10 dark:bg-white/5">
+            <div className="flex min-w-0 items-center gap-1.5 text-[10px]">
+              <span
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                  radioIsPlaying
+                    ? "animate-pulse bg-rose-500"
+                    : radioIsBuffering
+                    ? "animate-pulse bg-amber-500"
+                    : "bg-zinc-400"
+                }`}
+              />
+              <span className="truncate font-semibold">{activeNewsAudio.name}</span>
+            </div>
+            <button
+              type="button"
+              onClick={onStopAudio}
+              title="Ferma ascolto diretta"
+              aria-label="Ferma ascolto diretta"
+              className="shrink-0 rounded-md bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-600 transition hover:bg-rose-500/25 dark:text-rose-300 cursor-pointer"
+            >
+              Stop
+            </button>
           </div>
         )}
 
