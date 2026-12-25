@@ -297,30 +297,35 @@ export const WeatherSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> 
                       condition="clear"
                       isDay
                       style={opt.id}
+                      animated={false}
                       className="h-5 w-5"
                     />
                     <WeatherConditionGraphic
                       condition="partly-cloudy"
                       isDay
                       style={opt.id}
+                      animated={false}
                       className="h-5 w-5"
                     />
                     <WeatherConditionGraphic
                       condition="rain"
                       isDay
                       style={opt.id}
+                      animated={false}
                       className="h-5 w-5"
                     />
                     <WeatherConditionGraphic
                       condition="storm"
                       isDay
                       style={opt.id}
+                      animated={false}
                       className="h-5 w-5"
                     />
                     <WeatherConditionGraphic
                       condition="clear"
                       isDay={false}
                       style={opt.id}
+                      animated={false}
                       className="h-5 w-5"
                     />
                   </div>

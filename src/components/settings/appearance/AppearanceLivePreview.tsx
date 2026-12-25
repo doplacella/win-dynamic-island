@@ -271,6 +271,7 @@ export const AppearanceLivePreview: React.FC<AppearanceLivePreviewProps> = ({
                 condition="partly-cloudy"
                 isDay
                 style={appearance.weatherIconStyle ?? "classic"}
+                animated={false}
                 className={`h-4 w-4 shrink-0 ${
                   appearance.weatherIconStyle &&
                   appearance.weatherIconStyle !== "classic"
