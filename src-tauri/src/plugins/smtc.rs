@@ -1077,7 +1077,9 @@ mod tests {
     fn identifies_self_aumid_and_self_media_props_accurately() {
         assert!(is_self_aumid("com.architect.dynamicisland"));
         assert!(is_self_aumid("Microsoft.Edge.WebView2"));
-        assert!(!is_self_aumid("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"));
+        assert!(!is_self_aumid(
+            "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"
+        ));
 
         assert!(!is_self_media_props(
             "spotify",
@@ -1085,7 +1087,12 @@ mod tests {
             "Win Dynamic Island",
             "Win Dynamic Island"
         ));
-        assert!(is_self_media_props("chrome", "Dynamic Island", "Web Radio", ""));
+        assert!(is_self_media_props(
+            "chrome",
+            "Dynamic Island",
+            "Web Radio",
+            ""
+        ));
         assert!(is_self_media_props(
             "msedge",
             "Traccia",
@@ -1098,7 +1105,12 @@ mod tests {
             "",
             ""
         ));
-        assert!(!is_self_media_props("chrome", "Tutorial Rust", "Canale", "Corso"));
+        assert!(!is_self_media_props(
+            "chrome",
+            "Tutorial Rust",
+            "Canale",
+            "Corso"
+        ));
     }
 
     #[test]

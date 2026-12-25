@@ -476,8 +476,7 @@ mod tests {
             (0.0, 0)
         );
         // 750 idle su 1000 totali -> 25.0% CPU
-        let (pct, total) =
-            compute_cpu_usage_delta(Some((100, 200, 300)), Some((850, 800, 700)));
+        let (pct, total) = compute_cpu_usage_delta(Some((100, 200, 300)), Some((850, 800, 700)));
         assert_eq!(total, 1000);
         assert!((pct - 25.0).abs() < 1e-6);
         // Contatori azzerati o decrescenti -> clamp a 0 senza panic

@@ -35,7 +35,6 @@ pub struct LanShareStatusPayload {
     pub last_event: Option<String>,
 }
 
-
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct LanShareReceivedEvent {
@@ -204,19 +203,12 @@ fn truncate_utf8_chars(s: &str, max_chars: usize) -> String {
 }
 
 fn sanitize_upload_filename(raw: &str) -> String {
-    let last_segment = raw
-        .trim()
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or("")
-        .trim();
+    let last_segment = raw.trim().rsplit(['/', '\\']).next().unwrap_or("").trim();
 
     let replaced: String = last_segment
         .chars()
         .map(|c| {
-            if c.is_control()
-                || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
-            {
+            if c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
                 '_'
             } else {
                 c
@@ -224,7 +216,10 @@ fn sanitize_upload_filename(raw: &str) -> String {
         })
         .collect();
 
-    let trimmed = replaced.trim().trim_end_matches([' ', '.']).trim_start_matches('.');
+    let trimmed = replaced
+        .trim()
+        .trim_end_matches([' ', '.'])
+        .trim_start_matches('.');
     let base = if trimmed.is_empty() || trimmed == ".." {
         "file_ricevuto".to_string()
     } else {
@@ -286,7 +281,9 @@ fn make_unique_dest_path(dir: &Path, filename: &str) -> PathBuf {
 
 fn resolve_receive_dir(app: &AppHandle) -> PathBuf {
     if let Ok(profile) = std::env::var("USERPROFILE") {
-        let dl = PathBuf::from(profile).join("Downloads").join("DynamicIsland");
+        let dl = PathBuf::from(profile)
+            .join("Downloads")
+            .join("DynamicIsland");
         if fs::create_dir_all(&dl).is_ok() {
             return dl;
         }
@@ -689,12 +686,26 @@ async fn handle_download(
         .find(|it| it.id == item_id);
 
     let Some(item) = target else {
-        write_response(socket, "404 Not Found", "text/plain; charset=utf-8", b"File non trovato", "").await;
+        write_response(
+            socket,
+            "404 Not Found",
+            "text/plain; charset=utf-8",
+            b"File non trovato",
+            "",
+        )
+        .await;
         return;
     };
 
     let Ok(mut file) = File::open(&item.file_path) else {
-        write_response(socket, "404 Not Found", "text/plain; charset=utf-8", b"File non leggibile", "").await;
+        write_response(
+            socket,
+            "404 Not Found",
+            "text/plain; charset=utf-8",
+            b"File non leggibile",
+            "",
+        )
+        .await;
         return;
     };
 
@@ -773,7 +784,8 @@ async fn handle_upload(
         return;
     }
 
-    let raw_name = extract_query_param(query, "name").unwrap_or_else(|| "file_ricevuto".to_string());
+    let raw_name =
+        extract_query_param(query, "name").unwrap_or_else(|| "file_ricevuto".to_string());
     let safe_name = sanitize_upload_filename(&raw_name);
     let dest_dir = resolve_receive_dir(app);
     let dest_path = make_unique_dest_path(&dest_dir, &safe_name);
@@ -782,7 +794,14 @@ async fn handle_upload(
         Ok(f) => f,
         Err(e) => {
             let msg = format!("Impossibile creare il file: {e}");
-            write_response(socket, "500 Internal Server Error", "text/plain; charset=utf-8", msg.as_bytes(), "").await;
+            write_response(
+                socket,
+                "500 Internal Server Error",
+                "text/plain; charset=utf-8",
+                msg.as_bytes(),
+                "",
+            )
+            .await;
             return;
         }
     };
@@ -793,7 +812,14 @@ async fn handle_upload(
         if out_file.write_all(&req_head.body_prefix[..take]).is_err() {
             drop(out_file);
             let _ = fs::remove_file(&dest_path);
-            write_response(socket, "500 Internal Server Error", "text/plain; charset=utf-8", b"Errore scrittura file", "").await;
+            write_response(
+                socket,
+                "500 Internal Server Error",
+                "text/plain; charset=utf-8",
+                b"Errore scrittura file",
+                "",
+            )
+            .await;
             return;
         }
         remaining -= take as u64;
@@ -802,20 +828,35 @@ async fn handle_upload(
     let mut buf = vec![0u8; STREAM_CHUNK_BYTES];
     while remaining > 0 {
         let want = (buf.len() as u64).min(remaining) as usize;
-        let read_res = tokio::time::timeout(Duration::from_secs(60), socket.read(&mut buf[..want])).await;
+        let read_res =
+            tokio::time::timeout(Duration::from_secs(60), socket.read(&mut buf[..want])).await;
         let n = match read_res {
             Ok(Ok(n)) if n > 0 => n,
             _ => {
                 drop(out_file);
                 let _ = fs::remove_file(&dest_path);
-                write_response(socket, "400 Bad Request", "text/plain; charset=utf-8", b"Trasferimento interrotto", "").await;
+                write_response(
+                    socket,
+                    "400 Bad Request",
+                    "text/plain; charset=utf-8",
+                    b"Trasferimento interrotto",
+                    "",
+                )
+                .await;
                 return;
             }
         };
         if out_file.write_all(&buf[..n]).is_err() {
             drop(out_file);
             let _ = fs::remove_file(&dest_path);
-            write_response(socket, "500 Internal Server Error", "text/plain; charset=utf-8", b"Errore salvataggio disco", "").await;
+            write_response(
+                socket,
+                "500 Internal Server Error",
+                "text/plain; charset=utf-8",
+                b"Errore salvataggio disco",
+                "",
+            )
+            .await;
             return;
         }
         remaining -= n as u64;
@@ -824,7 +865,14 @@ async fn handle_upload(
     if out_file.flush().is_err() {
         drop(out_file);
         let _ = fs::remove_file(&dest_path);
-        write_response(socket, "500 Internal Server Error", "text/plain; charset=utf-8", b"Errore finalizzazione file", "").await;
+        write_response(
+            socket,
+            "500 Internal Server Error",
+            "text/plain; charset=utf-8",
+            b"Errore finalizzazione file",
+            "",
+        )
+        .await;
         return;
     }
     drop(out_file);
@@ -854,7 +902,14 @@ async fn handle_upload(
     );
 
     let ok_json = serde_json::json!({ "ok": true, "fileName": final_name }).to_string();
-    write_response(socket, "200 OK", "application/json; charset=utf-8", ok_json.as_bytes(), "").await;
+    write_response(
+        socket,
+        "200 OK",
+        "application/json; charset=utf-8",
+        ok_json.as_bytes(),
+        "",
+    )
+    .await;
 }
 
 async fn handle_client(
@@ -877,19 +932,40 @@ async fn handle_client(
     };
 
     let Some((provided_tok, route)) = parse_lan_route(path) else {
-        write_response(&mut socket, "404 Not Found", "text/plain; charset=utf-8", b"Percorso non trovato", "").await;
+        write_response(
+            &mut socket,
+            "404 Not Found",
+            "text/plain; charset=utf-8",
+            b"Percorso non trovato",
+            "",
+        )
+        .await;
         return;
     };
 
     if !tokens_equal(&expected_token, provided_tok) {
-        write_response(&mut socket, "403 Forbidden", "text/plain; charset=utf-8", b"Token non valido", "").await;
+        write_response(
+            &mut socket,
+            "403 Forbidden",
+            "text/plain; charset=utf-8",
+            b"Token non valido",
+            "",
+        )
+        .await;
         return;
     }
 
     match (req_head.method.as_str(), route) {
         ("GET", LanRoute::Index) => {
             let html = build_mobile_page_html(&expected_token);
-            write_response(&mut socket, "200 OK", "text/html; charset=utf-8", html.as_bytes(), "").await;
+            write_response(
+                &mut socket,
+                "200 OK",
+                "text/html; charset=utf-8",
+                html.as_bytes(),
+                "",
+            )
+            .await;
         }
         ("HEAD", LanRoute::Index) => {
             write_response(&mut socket, "200 OK", "text/html; charset=utf-8", b"", "").await;
@@ -906,7 +982,14 @@ async fn handle_client(
                 })
                 .collect();
             let body = serde_json::to_vec(&entries).unwrap_or_else(|_| b"[]".to_vec());
-            write_response(&mut socket, "200 OK", "application/json; charset=utf-8", &body, "").await;
+            write_response(
+                &mut socket,
+                "200 OK",
+                "application/json; charset=utf-8",
+                &body,
+                "",
+            )
+            .await;
         }
         ("GET", LanRoute::Download(id)) | ("HEAD", LanRoute::Download(id)) => {
             let id_owned = id.to_string();
@@ -917,7 +1000,14 @@ async fn handle_client(
             handle_upload(&mut socket, &query_owned, req_head, &app, &session_arc).await;
         }
         _ => {
-            write_response(&mut socket, "405 Method Not Allowed", "text/plain; charset=utf-8", b"Metodo non consentito", "").await;
+            write_response(
+                &mut socket,
+                "405 Method Not Allowed",
+                "text/plain; charset=utf-8",
+                b"Metodo non consentito",
+                "",
+            )
+            .await;
         }
     }
 }
@@ -939,7 +1029,10 @@ pub fn shutdown_lan_share_on_exit(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub fn get_lan_share_status(app: AppHandle, state: State<'_, LanShareState>) -> LanShareStatusPayload {
+pub fn get_lan_share_status(
+    app: AppHandle,
+    state: State<'_, LanShareState>,
+) -> LanShareStatusPayload {
     let shared_count = collect_shared_files(&app).len();
     let guard = state.session.lock().unwrap_or_else(|e| e.into_inner());
     build_status_snapshot(guard.as_ref(), shared_count)
@@ -951,9 +1044,11 @@ pub async fn start_lan_share_session(
     app: AppHandle,
     state: State<'_, LanShareState>,
 ) -> Result<LanShareStatusPayload, String> {
-    let mins = duration_minutes.unwrap_or(DEFAULT_SESSION_MINUTES).clamp(1, 60);
-    let lan_ip = detect_lan_ipv4()
-        .ok_or_else(|| "Nessuna rete Wi-Fi/LAN attiva rilevata.".to_string())?;
+    let mins = duration_minutes
+        .unwrap_or(DEFAULT_SESSION_MINUTES)
+        .clamp(1, 60);
+    let lan_ip =
+        detect_lan_ipv4().ok_or_else(|| "Nessuna rete Wi-Fi/LAN attiva rilevata.".to_string())?;
 
     // Chiude un'eventuale sessione precedente prima di aprirne una nuova
     stop_active_session(&state.session);
@@ -1043,7 +1138,10 @@ pub async fn start_lan_share_session(
 }
 
 #[tauri::command]
-pub fn stop_lan_share_session(app: AppHandle, state: State<'_, LanShareState>) -> LanShareStatusPayload {
+pub fn stop_lan_share_session(
+    app: AppHandle,
+    state: State<'_, LanShareState>,
+) -> LanShareStatusPayload {
     stop_active_session(&state.session);
     let shared_count = collect_shared_files(&app).len();
     let payload = build_status_snapshot(None, shared_count);
@@ -1076,18 +1174,36 @@ mod tests {
     #[test]
     fn sanitizes_upload_filenames_against_traversal_and_reserved_names() {
         assert_eq!(sanitize_upload_filename("../../evil.exe"), "evil.exe");
-        assert_eq!(sanitize_upload_filename(r"C:\tmp\foto:1?.jpg "), "foto_1_.jpg");
+        assert_eq!(
+            sanitize_upload_filename(r"C:\tmp\foto:1?.jpg "),
+            "foto_1_.jpg"
+        );
         assert_eq!(sanitize_upload_filename("CON.txt"), "_CON.txt");
         assert_eq!(sanitize_upload_filename("   ...  "), "file_ricevuto");
-        assert_eq!(sanitize_upload_filename("cafè_estate.png"), "cafè_estate.png");
+        assert_eq!(
+            sanitize_upload_filename("cafè_estate.png"),
+            "cafè_estate.png"
+        );
     }
 
     #[test]
     fn parses_lan_routes_strictly() {
-        assert_eq!(parse_lan_route("/s/abc123"), Some(("abc123", LanRoute::Index)));
-        assert_eq!(parse_lan_route("/s/abc123/"), Some(("abc123", LanRoute::Index)));
-        assert_eq!(parse_lan_route("/s/abc123/files"), Some(("abc123", LanRoute::Files)));
-        assert_eq!(parse_lan_route("/s/abc123/upload"), Some(("abc123", LanRoute::Upload)));
+        assert_eq!(
+            parse_lan_route("/s/abc123"),
+            Some(("abc123", LanRoute::Index))
+        );
+        assert_eq!(
+            parse_lan_route("/s/abc123/"),
+            Some(("abc123", LanRoute::Index))
+        );
+        assert_eq!(
+            parse_lan_route("/s/abc123/files"),
+            Some(("abc123", LanRoute::Files))
+        );
+        assert_eq!(
+            parse_lan_route("/s/abc123/upload"),
+            Some(("abc123", LanRoute::Upload))
+        );
         assert_eq!(
             parse_lan_route("/s/abc123/dl/item99"),
             Some(("abc123", LanRoute::Download("item99")))

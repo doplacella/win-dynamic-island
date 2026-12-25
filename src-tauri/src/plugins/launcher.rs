@@ -75,13 +75,14 @@ fn encode_photo_thumbnail_data_url(dyn_img: DynamicImage) -> Option<String> {
     }
 
     let rgb_img = if dyn_img.color().has_alpha() {
-        let resized = dyn_img.resize(
-            MAX_ICON_OUTPUT_PX,
-            MAX_ICON_OUTPUT_PX,
-            FilterType::Lanczos3,
-        );
+        let resized = dyn_img.resize(MAX_ICON_OUTPUT_PX, MAX_ICON_OUTPUT_PX, FilterType::Lanczos3);
         let rgba = resized.to_rgba8();
-        let has_transparency = rgba.as_raw().as_chunks::<4>().0.iter().any(|px| px[3] < 250);
+        let has_transparency = rgba
+            .as_raw()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|px| px[3] < 250);
         if has_transparency {
             let mut png_cursor = Cursor::new(Vec::with_capacity(2048));
             DynamicImage::ImageRgba8(rgba)
@@ -95,11 +96,7 @@ fn encode_photo_thumbnail_data_url(dyn_img: DynamicImage) -> Option<String> {
         DynamicImage::ImageRgba8(rgba).to_rgb8()
     } else {
         dyn_img
-            .resize_to_fill(
-                MAX_ICON_OUTPUT_PX,
-                MAX_ICON_OUTPUT_PX,
-                FilterType::Lanczos3,
-            )
+            .resize_to_fill(MAX_ICON_OUTPUT_PX, MAX_ICON_OUTPUT_PX, FilterType::Lanczos3)
             .to_rgb8()
     };
 
@@ -215,7 +212,11 @@ fn expand_windows_env_vars(raw: &str) -> String {
         if chars[i] == '%' {
             if let Some(end_rel) = chars[i + 1..].iter().position(|&c| c == '%') {
                 let name: String = chars[i + 1..i + 1 + end_rel].iter().collect();
-                if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '(' | ')' | ' ')) {
+                if !name.is_empty()
+                    && name
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '(' | ')' | ' '))
+                {
                     if let Ok(val) = std::env::var(&name) {
                         out.push_str(&val);
                         i = i + 1 + end_rel + 1;
@@ -275,7 +276,11 @@ fn match_start_menu_shortcut(stem: &str) -> Option<(&'static str, &'static str)>
     if lower.contains("uninstall") || lower.contains("disinstalla") || lower.contains("wordpad") {
         return None;
     }
-    if lower == "outlook (new)" || lower == "new outlook" || lower == "outlook" || lower.starts_with("microsoft outlook") {
+    if lower == "outlook (new)"
+        || lower == "new outlook"
+        || lower == "outlook"
+        || lower.starts_with("microsoft outlook")
+    {
         return Some(("Outlook", "Office"));
     }
     if lower == "word" || lower.starts_with("microsoft word") {
@@ -566,10 +571,7 @@ mod win_shell {
                 None,
                 Some(&mut size),
             );
-            if probe.is_err()
-                || size == 0
-                || (reg_type != REG_SZ && reg_type != REG_EXPAND_SZ)
-            {
+            if probe.is_err() || size == 0 || (reg_type != REG_SZ && reg_type != REG_EXPAND_SZ) {
                 let _ = RegCloseKey(hkey);
                 return None;
             }
@@ -1048,8 +1050,7 @@ mod win_shell {
             } else {
                 (0, 0)
             };
-            let cache_key =
-                build_icon_cache_key(trimmed, is_thumb_candidate, file_len, mtime_secs);
+            let cache_key = build_icon_cache_key(trimmed, is_thumb_candidate, file_len, mtime_secs);
             if let Ok(guard) = icon_cache().lock() {
                 if let Some(hit) = guard.get(&cache_key) {
                     result.insert(raw, hit.clone());
@@ -1215,8 +1216,14 @@ mod tests {
 
     #[test]
     fn infers_friendly_launcher_labels_from_paths_and_urls() {
-        assert_eq!(infer_label_from_path("https://www.github.com/user"), "github.com");
-        assert_eq!(infer_label_from_path(r"C:\Tools\Notepad++.exe"), "Notepad++");
+        assert_eq!(
+            infer_label_from_path("https://www.github.com/user"),
+            "github.com"
+        );
+        assert_eq!(
+            infer_label_from_path(r"C:\Tools\Notepad++.exe"),
+            "Notepad++"
+        );
         assert_eq!(infer_label_from_path(r"C:\Users\me\Documents"), "Documents");
         assert_eq!(infer_label_from_path(""), "Scorciatoia");
     }
@@ -1327,7 +1334,10 @@ mod tests {
             assert!(is_thumbnail_image_path(Path::new(name)), "expected {name}");
         }
         for name in ["anim.gif", "logo.svg", "app.ico", "doc.pdf", "noext"] {
-            assert!(!is_thumbnail_image_path(Path::new(name)), "unexpected {name}");
+            assert!(
+                !is_thumbnail_image_path(Path::new(name)),
+                "unexpected {name}"
+            );
         }
     }
 

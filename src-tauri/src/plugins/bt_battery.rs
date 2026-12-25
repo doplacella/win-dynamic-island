@@ -73,9 +73,15 @@ fn classify_bt_device_kind(name: &str) -> &'static str {
     .any(|k| low.contains(k))
     {
         "headphones"
-    } else if ["mouse", "mx master", "mx anywhere", "trackpad", "magic mouse"]
-        .iter()
-        .any(|k| low.contains(k))
+    } else if [
+        "mouse",
+        "mx master",
+        "mx anywhere",
+        "trackpad",
+        "magic mouse",
+    ]
+    .iter()
+    .any(|k| low.contains(k))
     {
         "mouse"
     } else if ["keyboard", "tastiera", "keychron", "mx keys", "k380"]
@@ -146,7 +152,12 @@ fn parse_bt_battery_json(raw: &str) -> Vec<BluetoothBatteryDevice> {
 
 fn query_bluetooth_batteries_sync() -> Result<Vec<BluetoothBatteryDevice>, String> {
     let mut cmd = Command::new("powershell");
-    cmd.args(["-NoProfile", "-NonInteractive", "-Command", BT_BATTERY_SCRIPT]);
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        BT_BATTERY_SCRIPT,
+    ]);
     #[cfg(windows)]
     {
         cmd.creation_flags(CREATE_NO_WINDOW);
@@ -180,7 +191,10 @@ mod tests {
         assert_eq!(classify_bt_device_kind("WH-1000XM5"), "headphones");
         assert_eq!(classify_bt_device_kind("Logitech MX Master 3S"), "mouse");
         assert_eq!(classify_bt_device_kind("Keychron K2 Keyboard"), "keyboard");
-        assert_eq!(classify_bt_device_kind("Xbox Wireless Controller"), "controller");
+        assert_eq!(
+            classify_bt_device_kind("Xbox Wireless Controller"),
+            "controller"
+        );
         assert_eq!(classify_bt_device_kind("Sensore Generico"), "other");
     }
 

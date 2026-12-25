@@ -428,19 +428,13 @@ mod win {
     };
     use windows::Graphics::{IGeometrySource2D, IGeometrySource2D_Impl};
     use windows::System::DispatcherQueueController;
-    use windows::UI::Composition::Desktop::DesktopWindowTarget;
-    use windows::UI::Composition::{
-        CompositionBackdropBrush, CompositionBrush, CompositionClip, CompositionEffectBrush,
-        CompositionEffectSourceParameter, CompositionGeometricClip, CompositionGeometry,
-        CompositionPath, CompositionPathGeometry, Compositor, ContainerVisual, SpriteVisual,
-    };
     use windows::Win32::Foundation::{E_INVALIDARG, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::Graphics::Direct2D::Common::{
         D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_END_CLOSED, D2D_POINT_2F,
     };
     use windows::Win32::Graphics::Direct2D::{
-        CLSID_D2D1GaussianBlur, D2D1CreateFactory, ID2D1Factory, ID2D1Geometry,
-        ID2D1GeometrySink, ID2D1PathGeometry, D2D1_FACTORY_TYPE_MULTI_THREADED,
+        CLSID_D2D1GaussianBlur, D2D1CreateFactory, ID2D1Factory, ID2D1Geometry, ID2D1GeometrySink,
+        ID2D1PathGeometry, D2D1_FACTORY_TYPE_MULTI_THREADED,
     };
     use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
     use windows::Win32::System::WinRT::Graphics::Direct2D::{
@@ -458,6 +452,12 @@ mod win {
         SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE, WM_APP, WNDCLASSW,
         WS_DISABLED, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW,
         WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    };
+    use windows::UI::Composition::Desktop::DesktopWindowTarget;
+    use windows::UI::Composition::{
+        CompositionBackdropBrush, CompositionBrush, CompositionClip, CompositionEffectBrush,
+        CompositionEffectSourceParameter, CompositionGeometricClip, CompositionGeometry,
+        CompositionPath, CompositionPathGeometry, Compositor, ContainerVisual, SpriteVisual,
     };
 
     const WM_ERASEBKGND_MSG: u32 = 0x0014;
@@ -796,8 +796,8 @@ mod win {
         let dq_controller = CreateDispatcherQueueController(dq_opts)
             .map_err(|e| format!("DispatcherQueue non disponibile: {e}"))?;
 
-        let compositor =
-            Compositor::new().map_err(|e| format!("Windows.UI.Composition non disponibile: {e}"))?;
+        let compositor = Compositor::new()
+            .map_err(|e| format!("Windows.UI.Composition non disponibile: {e}"))?;
 
         let desktop_interop: ICompositorDesktopInterop = compositor
             .cast()
@@ -806,9 +806,8 @@ mod win {
             .CreateDesktopWindowTarget(hwnd, false)
             .map_err(|e| format!("CreateDesktopWindowTarget fallito: {e}"))?;
 
-        let d2d_factory: ID2D1Factory =
-            D2D1CreateFactory(D2D1_FACTORY_TYPE_MULTI_THREADED, None)
-                .map_err(|e| format!("D2D1CreateFactory fallito: {e}"))?;
+        let d2d_factory: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_MULTI_THREADED, None)
+            .map_err(|e| format!("D2D1CreateFactory fallito: {e}"))?;
 
         let backdrop_brush = compositor
             .CreateHostBackdropBrush()
@@ -909,11 +908,7 @@ mod win {
         })
     }
 
-    fn refresh_blur_brush(
-        pipe: &mut CompositionPipeline,
-        scale_factor: f64,
-        opacity: Option<f64>,
-    ) {
+    fn refresh_blur_brush(pipe: &mut CompositionPipeline, scale_factor: f64, opacity: Option<f64>) {
         let next_sigma = compute_effective_blur_sigma_px(scale_factor, opacity);
         if pipe.blur_active && (pipe.blur_sigma_px - next_sigma).abs() < 0.35 {
             return;
@@ -1478,7 +1473,8 @@ mod win {
                                 }
                             }
                             BackdropMsg::IdleShrink(shrink_gen) => {
-                                if sync_st.shrink_scheduled && shrink_gen == sync_st.idle_shrink_gen {
+                                if sync_st.shrink_scheduled && shrink_gen == sync_st.idle_shrink_gen
+                                {
                                     sync_st.shrink_scheduled = false;
                                     sync_st.idle_shrink_ready = true;
                                     dirty = true;
@@ -1769,16 +1765,31 @@ mod tests {
         let ultra_pts = build_notch_polygon_local_fpoints(280, 26, 20.0, 0.0, 1.0).unwrap();
         assert!(ultra_pts.len() >= 20);
         let ultra_min_y = ultra_pts.iter().map(|p| p.y).fold(f32::INFINITY, f32::min);
-        let ultra_max_y = ultra_pts.iter().map(|p| p.y).fold(f32::NEG_INFINITY, f32::max);
+        let ultra_max_y = ultra_pts
+            .iter()
+            .map(|p| p.y)
+            .fold(f32::NEG_INFINITY, f32::max);
         assert_eq!(ultra_min_y, 0.0);
         assert!((25.0..=26.0).contains(&ultra_max_y));
 
         let collapsed_pts = build_notch_polygon_local_fpoints(600, 54, 26.0, 28.0, 1.5).unwrap();
         assert!(collapsed_pts.len() >= 20);
-        let c_min_x = collapsed_pts.iter().map(|p| p.x).fold(f32::INFINITY, f32::min);
-        let c_max_x = collapsed_pts.iter().map(|p| p.x).fold(f32::NEG_INFINITY, f32::max);
-        let c_min_y = collapsed_pts.iter().map(|p| p.y).fold(f32::INFINITY, f32::min);
-        let c_max_y = collapsed_pts.iter().map(|p| p.y).fold(f32::NEG_INFINITY, f32::max);
+        let c_min_x = collapsed_pts
+            .iter()
+            .map(|p| p.x)
+            .fold(f32::INFINITY, f32::min);
+        let c_max_x = collapsed_pts
+            .iter()
+            .map(|p| p.x)
+            .fold(f32::NEG_INFINITY, f32::max);
+        let c_min_y = collapsed_pts
+            .iter()
+            .map(|p| p.y)
+            .fold(f32::INFINITY, f32::min);
+        let c_max_y = collapsed_pts
+            .iter()
+            .map(|p| p.y)
+            .fold(f32::NEG_INFINITY, f32::max);
         assert_eq!(c_min_y, 0.0);
         assert!(c_min_x >= 0.25);
         assert!(c_max_x <= 599.75);
@@ -1787,8 +1798,14 @@ mod tests {
         // Pannello espanso (136px logici a 1.0x)
         let expanded_pts = build_notch_polygon_local_fpoints(512, 136, 26.0, 28.0, 1.0).unwrap();
         assert!(expanded_pts.len() >= 40);
-        let e_min_y = expanded_pts.iter().map(|p| p.y).fold(f32::INFINITY, f32::min);
-        let e_max_y = expanded_pts.iter().map(|p| p.y).fold(f32::NEG_INFINITY, f32::max);
+        let e_min_y = expanded_pts
+            .iter()
+            .map(|p| p.y)
+            .fold(f32::INFINITY, f32::min);
+        let e_max_y = expanded_pts
+            .iter()
+            .map(|p| p.y)
+            .fold(f32::NEG_INFINITY, f32::max);
         assert_eq!(e_min_y, 0.0);
         assert!((135.0..=136.0).contains(&e_max_y));
     }

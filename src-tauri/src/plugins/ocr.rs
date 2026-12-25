@@ -91,10 +91,12 @@ fn validate_ocr_image_path(raw: &str) -> Result<PathBuf, String> {
         return Err("File immagine non trovato.".to_string());
     }
     if !is_supported_ocr_image(&path) {
-        return Err("Formato immagine non supportato per OCR (usa PNG, JPG, BMP o WebP).".to_string());
+        return Err(
+            "Formato immagine non supportato per OCR (usa PNG, JPG, BMP o WebP).".to_string(),
+        );
     }
-    let meta = fs::metadata(&path)
-        .map_err(|e| format!("Impossibile leggere il file immagine: {e}"))?;
+    let meta =
+        fs::metadata(&path).map_err(|e| format!("Impossibile leggere il file immagine: {e}"))?;
     if meta.len() == 0 {
         return Err("File immagine vuoto.".to_string());
     }
@@ -106,8 +108,13 @@ fn validate_ocr_image_path(raw: &str) -> Result<PathBuf, String> {
 
 fn run_windows_ocr(path: &Path) -> Result<String, String> {
     let mut cmd = Command::new("powershell");
-    cmd.args(["-NoProfile", "-NonInteractive", "-Command", OCR_POWERSHELL_SCRIPT])
-        .env("WDI_OCR_PATH", path);
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        OCR_POWERSHELL_SCRIPT,
+    ])
+    .env("WDI_OCR_PATH", path);
     #[cfg(windows)]
     {
         cmd.creation_flags(CREATE_NO_WINDOW);
@@ -148,11 +155,9 @@ async fn execute_ocr_on_path(
     let mut copied = false;
     if copy_to_clipboard && !text.is_empty() {
         let to_copy = text.clone();
-        tokio::task::spawn_blocking(move || {
-            super::clipboard::copy_text_to_clipboard(&to_copy)
-        })
-        .await
-        .map_err(|e| format!("Errore copia appunti OCR: {e}"))??;
+        tokio::task::spawn_blocking(move || super::clipboard::copy_text_to_clipboard(&to_copy))
+            .await
+            .map_err(|e| format!("Errore copia appunti OCR: {e}"))??;
         copied = true;
     }
 
@@ -190,7 +195,8 @@ pub async fn ocr_from_picked_image(
         return Ok(None);
     };
 
-    let result = execute_ocr_on_path(first.to_string_lossy().to_string(), copy_to_clipboard).await?;
+    let result =
+        execute_ocr_on_path(first.to_string_lossy().to_string(), copy_to_clipboard).await?;
     Ok(Some(result))
 }
 
@@ -206,7 +212,10 @@ mod tests {
         assert!(!is_supported_ocr_image(Path::new("doc.pdf")));
         assert!(!is_supported_ocr_image(Path::new("no_ext")));
 
-        assert_eq!(count_non_empty_lines("  Riga 1 \n\nRiga 2\r\n   \nRiga 3"), 3);
+        assert_eq!(
+            count_non_empty_lines("  Riga 1 \n\nRiga 2\r\n   \nRiga 3"),
+            3
+        );
         assert_eq!(count_non_empty_lines("   \n\t  "), 0);
     }
 

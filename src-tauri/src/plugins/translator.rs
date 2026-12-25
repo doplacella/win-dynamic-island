@@ -129,7 +129,12 @@ fn detect_system_locale_tag() -> String {
         }
     }
     if let Ok(lang) = std::env::var("LANG") {
-        let cleaned = lang.split('.').next().unwrap_or("").trim().replace('_', "-");
+        let cleaned = lang
+            .split('.')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .replace('_', "-");
         if !cleaned.is_empty() {
             return cleaned;
         }
@@ -320,8 +325,28 @@ fn detect_language_offline(text: &str) -> (Option<String>, f32) {
         (
             "pl",
             &[
-                "i", "w", "na", "nie", "do", "się", "jest", "to", "że", "z", "jak", "ale", "czy",
-                "dla", "po", "od", "oraz", "cześć", "dziękuję", "proszę", "możesz", "bardzo",
+                "i",
+                "w",
+                "na",
+                "nie",
+                "do",
+                "się",
+                "jest",
+                "to",
+                "że",
+                "z",
+                "jak",
+                "ale",
+                "czy",
+                "dla",
+                "po",
+                "od",
+                "oraz",
+                "cześć",
+                "dziękuję",
+                "proszę",
+                "możesz",
+                "bardzo",
             ],
             &['ą', 'ć', 'ę', 'ł', 'ń', 'ó', 'ś', 'ź', 'ż'],
         ),
@@ -336,16 +361,50 @@ fn detect_language_offline(text: &str) -> (Option<String>, f32) {
         (
             "ro",
             &[
-                "și", "în", "de", "la", "cu", "pe", "din", "care", "nu", "este", "sunt", "pentru",
-                "dar", "mai", "sau", "salut", "mulțumesc", "foarte", "tot",
+                "și",
+                "în",
+                "de",
+                "la",
+                "cu",
+                "pe",
+                "din",
+                "care",
+                "nu",
+                "este",
+                "sunt",
+                "pentru",
+                "dar",
+                "mai",
+                "sau",
+                "salut",
+                "mulțumesc",
+                "foarte",
+                "tot",
             ],
             &['ă', 'â', 'î', 'ș', 'ț'],
         ),
         (
             "tr",
             &[
-                "ve", "bir", "bu", "için", "ile", "de", "da", "ne", "çok", "var", "yok", "gibi",
-                "ama", "merhaba", "teşekkürler", "lütfen", "ben", "sen", "biz",
+                "ve",
+                "bir",
+                "bu",
+                "için",
+                "ile",
+                "de",
+                "da",
+                "ne",
+                "çok",
+                "var",
+                "yok",
+                "gibi",
+                "ama",
+                "merhaba",
+                "teşekkürler",
+                "lütfen",
+                "ben",
+                "sen",
+                "biz",
             ],
             &['ğ', 'ı', 'İ', 'ş', 'ç', 'ö', 'ü'],
         ),
@@ -392,7 +451,22 @@ fn detect_language_offline(text: &str) -> (Option<String>, f32) {
         }
         for ch in lower.chars() {
             if diacritics.contains(&ch) {
-                sc += if matches!(ch, 'ß' | 'ñ' | 'ç' | 'ł' | 'ą' | 'ę' | 'ğ' | 'ş' | 'å' | 'ă' | 'ț' | 'ș' | 'ã' | 'õ') {
+                sc += if matches!(
+                    ch,
+                    'ß' | 'ñ'
+                        | 'ç'
+                        | 'ł'
+                        | 'ą'
+                        | 'ę'
+                        | 'ğ'
+                        | 'ş'
+                        | 'å'
+                        | 'ă'
+                        | 'ț'
+                        | 'ș'
+                        | 'ã'
+                        | 'õ'
+                ) {
                     2.6
                 } else {
                     0.9
@@ -716,7 +790,9 @@ async fn translate_via_deepl(
         return Err("Quota mensile caratteri DeepL esaurita (HTTP 456).".to_string());
     }
     if status.as_u16() == 429 {
-        return Err("Troppe richieste verso DeepL: attendi qualche secondo (HTTP 429).".to_string());
+        return Err(
+            "Troppe richieste verso DeepL: attendi qualche secondo (HTTP 429).".to_string(),
+        );
     }
 
     let body_text = resp
@@ -850,9 +926,8 @@ pub async fn translate_text(
         norm_source.clone()
     };
     let engine_id = if use_deepl { "deepl" } else { "mymemory" };
-    let cache_key = format!(
-        "{engine_id}|{effective_source_for_cache}|{effective_target}|{trimmed}"
-    );
+    let cache_key =
+        format!("{engine_id}|{effective_source_for_cache}|{effective_target}|{trimmed}");
     if let Ok(cache) = state.cache.lock() {
         if let Some(hit) = cache.get(&cache_key) {
             let mut res = hit.clone();
@@ -867,13 +942,15 @@ pub async fn translate_text(
         } else {
             &norm_source
         };
-        let (translated_text, deepl_det) =
-            translate_via_deepl(trimmed, src_for_deepl, &effective_target, &cfg.deepl_api_key)
-                .await?;
+        let (translated_text, deepl_det) = translate_via_deepl(
+            trimmed,
+            src_for_deepl,
+            &effective_target,
+            &cfg.deepl_api_key,
+        )
+        .await?;
         let final_det = deepl_det.or_else(|| offline_det.clone());
-        let final_src = final_det
-            .clone()
-            .unwrap_or_else(|| norm_source.clone());
+        let final_src = final_det.clone().unwrap_or_else(|| norm_source.clone());
         TranslateResult {
             translated_text,
             detected_source_lang: final_det,
@@ -902,17 +979,11 @@ pub async fn translate_text(
                 warning: None,
             }
         } else {
-            let (translated_text, warning) = translate_via_mymemory(
-                trimmed,
-                src_for_mm,
-                &effective_target,
-                &cfg.mymemory_email,
-            )
-            .await?;
+            let (translated_text, warning) =
+                translate_via_mymemory(trimmed, src_for_mm, &effective_target, &cfg.mymemory_email)
+                    .await?;
             let final_src = if src_for_mm == "auto" {
-                offline_det
-                    .clone()
-                    .unwrap_or_else(|| "auto".to_string())
+                offline_det.clone().unwrap_or_else(|| "auto".to_string())
             } else {
                 src_for_mm.to_string()
             };
@@ -1005,30 +1076,58 @@ mod tests {
 
     #[test]
     fn detects_scripts_and_common_latin_languages_offline() {
-        assert_eq!(detect_language_offline("こんにちは世界").0.as_deref(), Some("ja"));
-        assert_eq!(detect_language_offline("안녕하세요 반갑습니다").0.as_deref(), Some("ko"));
-        assert_eq!(detect_language_offline("你好世界").0.as_deref(), Some("zh"));
-        assert_eq!(detect_language_offline("Привет, как дела сегодня").0.as_deref(), Some("ru"));
-        assert_eq!(detect_language_offline("Привіт, як справи").0.as_deref(), Some("uk"));
-        assert_eq!(detect_language_offline("Καλημέρα φίλε").0.as_deref(), Some("el"));
-        assert_eq!(detect_language_offline("مرحبا بالعالم").0.as_deref(), Some("ar"));
-
         assert_eq!(
-            detect_language_offline("Let's move the product review to Thursday morning so the whole team can join.")
+            detect_language_offline("こんにちは世界").0.as_deref(),
+            Some("ja")
+        );
+        assert_eq!(
+            detect_language_offline("안녕하세요 반갑습니다")
                 .0
                 .as_deref(),
+            Some("ko")
+        );
+        assert_eq!(detect_language_offline("你好世界").0.as_deref(), Some("zh"));
+        assert_eq!(
+            detect_language_offline("Привет, как дела сегодня")
+                .0
+                .as_deref(),
+            Some("ru")
+        );
+        assert_eq!(
+            detect_language_offline("Привіт, як справи").0.as_deref(),
+            Some("uk")
+        );
+        assert_eq!(
+            detect_language_offline("Καλημέρα φίλε").0.as_deref(),
+            Some("el")
+        );
+        assert_eq!(
+            detect_language_offline("مرحبا بالعالم").0.as_deref(),
+            Some("ar")
+        );
+
+        assert_eq!(
+            detect_language_offline(
+                "Let's move the product review to Thursday morning so the whole team can join."
+            )
+            .0
+            .as_deref(),
             Some("en")
         );
         assert_eq!(
-            detect_language_offline("Ciao, vorrei sapere come posso aggiornare questo progetto domani.")
-                .0
-                .as_deref(),
+            detect_language_offline(
+                "Ciao, vorrei sapere come posso aggiornare questo progetto domani."
+            )
+            .0
+            .as_deref(),
             Some("it")
         );
         assert_eq!(
-            detect_language_offline("Lassen Sie uns die Produktbewertung auf Donnerstagmorgen verschieben.")
-                .0
-                .as_deref(),
+            detect_language_offline(
+                "Lassen Sie uns die Produktbewertung auf Donnerstagmorgen verschieben."
+            )
+            .0
+            .as_deref(),
             Some("de")
         );
         assert_eq!(

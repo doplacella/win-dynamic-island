@@ -102,7 +102,10 @@ fn is_blocked_news_url(raw_url: &str) -> bool {
     if host_low == "localhost" || host_low.ends_with(".localhost") || host_low == "0.0.0.0" {
         return true;
     }
-    if let Ok(ip) = host.trim_matches(|c| c == '[' || c == ']').parse::<IpAddr>() {
+    if let Ok(ip) = host
+        .trim_matches(|c| c == '[' || c == ']')
+        .parse::<IpAddr>()
+    {
         return match ip {
             IpAddr::V4(v4) => {
                 v4.is_loopback() || v4.is_private() || v4.is_link_local() || v4.is_unspecified()
@@ -501,8 +504,8 @@ fn parse_latest_podcast_episode(
         if is_blocked_news_url(&audio_url) {
             continue;
         }
-        let mime_type = extract_attr_value(&enclosure_hdr, "type")
-            .unwrap_or_else(|| "audio/mpeg".to_string());
+        let mime_type =
+            extract_attr_value(&enclosure_hdr, "type").unwrap_or_else(|| "audio/mpeg".to_string());
         let mime_low = mime_type.to_ascii_lowercase();
         if !mime_low.starts_with("audio/") && !audio_url.to_ascii_lowercase().contains(".mp3") {
             continue;
@@ -612,11 +615,7 @@ pub async fn fetch_news_bundle(
         .collect();
     let active_podcasts: Vec<NewsAudioSourceInput> = audio_sources
         .into_iter()
-        .filter(|a| {
-            a.enabled
-                && a.kind.eq_ignore_ascii_case("podcast")
-                && !a.url.trim().is_empty()
-        })
+        .filter(|a| a.enabled && a.kind.eq_ignore_ascii_case("podcast") && !a.url.trim().is_empty())
         .take(MAX_AUDIO_SOURCES_PER_REQUEST)
         .collect();
 
@@ -716,13 +715,16 @@ mod tests {
         assert!(is_blocked_news_url("http://127.0.0.1:8080/rss.xml"));
         assert!(is_blocked_news_url("http://localhost/feed"));
         assert!(is_blocked_news_url("http://192.168.1.10/feed.xml"));
-        assert!(!is_blocked_news_url("https://www.ansa.it/sito/ansait_rss.xml"));
+        assert!(!is_blocked_news_url(
+            "https://www.ansa.it/sito/ansait_rss.xml"
+        ));
         assert!(!is_blocked_news_url("http://icestreaming.rai.it/1.mp3"));
     }
 
     #[test]
     fn decodes_xml_entities_cdata_and_strips_html_tags() {
-        let raw = "<![CDATA[<p>Novit&agrave; &amp; <b>aggiornamenti</b> &#8212; &quot;OK&quot;</p>]]>";
+        let raw =
+            "<![CDATA[<p>Novit&agrave; &amp; <b>aggiornamenti</b> &#8212; &quot;OK&quot;</p>]]>";
         assert_eq!(clean_feed_text(raw, 100), "Novità & aggiornamenti — \"OK\"");
         let truncated = clean_feed_text("Uno due tre quattro cinque sei", 12);
         assert!(truncated.ends_with('…'));

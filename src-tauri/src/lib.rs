@@ -8,6 +8,10 @@ mod plugins;
 mod tray;
 mod vibrancy;
 
+use acrylic::{
+    get_notch_acrylic_status, shutdown_notch_backdrop, sync_backdrop_window_transform,
+    update_notch_backdrop_geometry,
+};
 use autostart::{is_autostart_enabled, set_autostart_enabled};
 use drag_out::start_native_file_drag;
 use hit_test::{
@@ -39,6 +43,13 @@ use plugins::filetools::{
     extract_pdf_pages, images_to_pdf, inspect_pdf_info, merge_pdf_files, open_folder_path,
     pick_files_for_tool, resize_compress_images,
 };
+use plugins::google::{
+    create_google_calendar_event, delete_google_calendar_event, get_google_contacts_state,
+    get_google_state, google_logout, init_google, open_browser_url, refresh_google,
+    refresh_google_contacts, reset_google_local_credentials, save_google_credentials,
+    set_google_calendar_filter, set_google_live_in_ultra, set_google_shared_drive_filter,
+    start_google_oauth, update_google_calendar_event,
+};
 use plugins::lan_share::{
     get_lan_share_status, init_lan_share, shutdown_lan_share_on_exit, start_lan_share_session,
     stop_lan_share_session,
@@ -51,17 +62,11 @@ use plugins::meetings::{
     set_meetings_detailed_active, set_meetings_live_in_ultra, set_microphone_volume,
     toggle_microphone_mute,
 };
-use plugins::google::{
-    create_google_calendar_event, delete_google_calendar_event, get_google_contacts_state,
-    get_google_state, google_logout, init_google, open_browser_url, refresh_google,
-    refresh_google_contacts, reset_google_local_credentials, save_google_credentials,
-    set_google_calendar_filter, set_google_live_in_ultra, set_google_shared_drive_filter,
-    start_google_oauth, update_google_calendar_event,
-};
 use plugins::network::{
     get_network_state, init_network, reset_network_session, set_network_detailed_active,
     set_network_ping_target,
 };
+use plugins::news::fetch_news_bundle;
 use plugins::notes::{
     add_note_item, clear_completed_notes, delete_note_item, get_notes_state, init_notes,
     set_note_tag, toggle_note_done, toggle_note_pin,
@@ -82,13 +87,10 @@ use plugins::screenshot::{
 };
 use plugins::smtc::{
     get_detected_media_apps, get_media_lyrics, get_media_state, init_smtc, media_next_track,
-    media_prev_track, media_seek_ms, media_toggle_play_pause, retry_media_lyrics,
-    scan_media_apps, set_media_app_enabled, set_smtc_live_in_ultra,
+    media_prev_track, media_seek_ms, media_toggle_play_pause, retry_media_lyrics, scan_media_apps,
+    set_media_app_enabled, set_smtc_live_in_ultra,
 };
-use plugins::sysmon::{
-    get_sysmon_state, init_sysmon, kill_process, set_sysmon_detailed_active,
-};
-use plugins::news::fetch_news_bundle;
+use plugins::sysmon::{get_sysmon_state, init_sysmon, kill_process, set_sysmon_detailed_active};
 use plugins::translator::{
     copy_translation_to_clipboard, detect_translator_language, get_translator_config_status,
     init_translator, save_translator_deepl_key, save_translator_mymemory_email, translate_text,
@@ -122,8 +124,9 @@ use tauri::{
     State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 use tray::setup_system_tray;
-use acrylic::{get_notch_acrylic_status, shutdown_notch_backdrop, sync_backdrop_window_transform, update_notch_backdrop_geometry};
-use vibrancy::{apply_settings_vibrancy_on_window, is_system_dark_mode, set_settings_window_vibrancy};
+use vibrancy::{
+    apply_settings_vibrancy_on_window, is_system_dark_mode, set_settings_window_vibrancy,
+};
 use windows::core::w;
 use windows::Win32::Foundation::{
     CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE, HWND, LPARAM, LRESULT, WPARAM,
@@ -131,11 +134,10 @@ use windows::Win32::Foundation::{
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CallWindowProcW, DefWindowProcW, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos,
-    GWLP_WNDPROC, GWL_EXSTYLE, GWL_STYLE, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOCOPYBITS, SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS, WM_NCCALCSIZE, WM_WINDOWPOSCHANGING,
-    WNDPROC,
-    WS_BORDER, WS_CAPTION, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_DLGFRAME, WS_MAXIMIZEBOX,
-    WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME, WS_VISIBLE,
+    GWLP_WNDPROC, GWL_EXSTYLE, GWL_STYLE, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+    SWP_NOCOPYBITS, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS, WM_NCCALCSIZE,
+    WM_WINDOWPOSCHANGING, WNDPROC, WS_BORDER, WS_CAPTION, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
+    WS_DLGFRAME, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME, WS_VISIBLE,
 };
 
 const CANVAS_WIDTH_LOGICAL: f64 = 960.0;
@@ -386,11 +388,7 @@ unsafe fn clear_main_redirection_bitmap(hwnd: HWND, min_w: i32, min_h: i32) {
     let had_clip_children = (orig_style & WS_CLIPCHILDREN.0) != 0;
     if had_clip_children {
         ALLOW_UNCLIP_CLEAR.store(true, Ordering::SeqCst);
-        let _ = SetWindowLongPtrW(
-            hwnd,
-            GWL_STYLE,
-            (orig_style & !WS_CLIPCHILDREN.0) as isize,
-        );
+        let _ = SetWindowLongPtrW(hwnd, GWL_STYLE, (orig_style & !WS_CLIPCHILDREN.0) as isize);
     }
 
     let win_dc = GetDCEx(
@@ -671,7 +669,8 @@ fn install_top_dock_hook(hwnd_raw: isize) {
         }
 
         if PREV_WNDPROC.load(Ordering::SeqCst) == 0 {
-            let prev = SetWindowLongPtrW(hwnd, GWLP_WNDPROC, top_dock_wndproc as *const () as isize);
+            let prev =
+                SetWindowLongPtrW(hwnd, GWLP_WNDPROC, top_dock_wndproc as *const () as isize);
             PREV_WNDPROC.store(prev, Ordering::SeqCst);
             frame_dirty = true;
         }
@@ -815,7 +814,12 @@ fn build_system_payload(
             MonitorItem {
                 id: id.clone(),
                 label: if *is_prim {
-                    format!("Schermo {} ({}×{}) · Principale", idx + 1, sz.width, sz.height)
+                    format!(
+                        "Schermo {} ({}×{}) · Principale",
+                        idx + 1,
+                        sz.width,
+                        sz.height
+                    )
                 } else {
                     format!("Schermo {} ({}×{})", idx + 1, sz.width, sz.height)
                 },
@@ -996,11 +1000,7 @@ fn get_system_settings(
         })
         .unwrap_or_default();
 
-    Ok(build_system_payload(
-        &monitors_list,
-        active_id,
-        &persisted,
-    ))
+    Ok(build_system_payload(&monitors_list, active_id, &persisted))
 }
 
 #[tauri::command]
@@ -1169,7 +1169,8 @@ pub fn show_settings_window(section: Option<String>, app: &AppHandle) -> Result<
         return Ok(());
     }
 
-    let url = WebviewUrl::App(format!("index.html?window=settings&section={target_section}").into());
+    let url =
+        WebviewUrl::App(format!("index.html?window=settings&section={target_section}").into());
     let win = WebviewWindowBuilder::new(app, "settings", url)
         .title("Impostazioni · Dynamic Island")
         .inner_size(790.0, 570.0)
@@ -1647,8 +1648,14 @@ mod tests {
         assert_eq!(compute_auto_bar_zoom(1920, 1080, f64::NAN), 1.0);
 
         // Risoluzione effettiva in modalità manuale vs auto
-        assert_eq!(resolve_effective_bar_zoom(1.25, false, 1920, 1080, 1.25), 1.25);
-        assert_eq!(resolve_effective_bar_zoom(1.25, true, 1920, 1080, 1.25), 0.9);
+        assert_eq!(
+            resolve_effective_bar_zoom(1.25, false, 1920, 1080, 1.25),
+            1.25
+        );
+        assert_eq!(
+            resolve_effective_bar_zoom(1.25, true, 1920, 1080, 1.25),
+            0.9
+        );
     }
 
     #[test]
@@ -1660,7 +1667,10 @@ mod tests {
         assert!(!is_dwm_immediate_msg(0x031A));
 
         for msg in [0x0015, 0x001A, 0x007E, 0x02E0, 0x031A, 0x0320] {
-            assert!(is_theme_or_frame_refresh_msg(msg), "expected refresh msg 0x{msg:X}");
+            assert!(
+                is_theme_or_frame_refresh_msg(msg),
+                "expected refresh msg 0x{msg:X}"
+            );
         }
         assert!(!is_theme_or_frame_refresh_msg(0x000F));
         assert!(!is_theme_or_frame_refresh_msg(0x0084));
