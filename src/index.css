@@ -227,8 +227,25 @@ html.no-animations .wdi-eq-active,
 html.no-animations .wdi-mc-spin,
 html.no-animations .wdi-mc-float,
 html.no-animations .wdi-mc-drop,
-html.no-animations .wdi-mc-pulse {
+html.no-animations .wdi-mc-pulse,
+html.no-animations .animate-pulse,
+html.no-animations .animate-spin,
+html.no-animations .animate-bounce {
   animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wdi-eq-active,
+  .wdi-mc-spin,
+  .wdi-mc-float,
+  .wdi-mc-drop,
+  .wdi-mc-pulse,
+  .wdi-cover-breathe,
+  .wdi-liquid-caustic,
+  .animate-pulse,
+  .animate-bounce {
+    animation: none !important;
+  }
 }
 
 html.window-main,

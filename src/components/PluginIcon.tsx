@@ -547,6 +547,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
             condition={cond}
             isDay={isDay}
             style={weatherIconStyle}
+            animated={false}
             className="wdi-no-stroke-scale h-5 w-5"
           />
         );
@@ -562,6 +563,7 @@ export const PluginIcon: React.FC<PluginIconProps> = ({
           isDay={isDay}
           style={weatherIconStyle === "minimal" ? "minimal" : "classic"}
           monoInherit
+          animated={false}
           className={`${
             weatherIconStyle === "minimal" ? "wdi-no-stroke-scale " : ""
           }h-5 w-5 transition-colors duration-200 ${classicColorClass}`}
