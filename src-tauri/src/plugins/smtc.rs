@@ -730,8 +730,7 @@ pub fn init_smtc(app: &AppHandle) -> SmtcState {
                                             .and_then(|op| op.get()),
                                         Ok(true)
                                     ) {
-                                        shuffle_fallback_by_app
-                                            .insert(sess_app_id, target_shuffle);
+                                        shuffle_fallback_by_app.insert(sess_app_id, target_shuffle);
                                     }
                                 }
                                 MediaCommand::SeekMs(pos_ms) => {

@@ -2126,9 +2126,9 @@ async fn open_curl_stream(
         cmd.args(["-H", "Icy-MetaData: 1"]);
     }
     cmd.args(["-A", STREAM_USER_AGENT, "--", target_url])
-    .stdin(Stdio::null())
-    .stdout(Stdio::piped())
-    .stderr(Stdio::piped());
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
 
     #[cfg(windows)]
     {
