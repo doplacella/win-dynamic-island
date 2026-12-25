@@ -282,11 +282,12 @@ export function buildNewsPlaybackStation(
   return {
     id: `news:${source.id}`,
     name: source.name,
-    shortLabel: source.shortLabel,
+    shortCode: source.shortLabel,
     accentHex: source.accentHex,
     streamUrl: resolvedUrl,
     iconUrl: null,
     enabled: true,
+    aliases: [],
     isCustomStream: true,
   };
 }
