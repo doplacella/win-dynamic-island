@@ -2919,16 +2919,9 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 radioError: webRadio.errorMsg,
                 tvItaliaIcons: webRadio.iconsCache?.icons ?? [],
                 radioStations: webRadio.prefs.stations,
-                radioIsFinite: webRadio.isFiniteActive,
-                radioPositionMs: webRadio.finitePositionMs,
-                radioDurationMs: webRadio.finiteDurationMs,
-                radioCanSeek: webRadio.finiteCanSeek,
-                onSeekRadioMs: webRadio.seekFiniteMs,
-                onTogglePlayPauseAudio: webRadio.togglePlayPauseRadio,
                 onRefresh: (force) => void news.refresh(Boolean(force)),
                 onOpenUrl: openUrl,
                 onPlayNewsAudio: webRadio.playNewsAudio,
-                onStopAudio: webRadio.stopRadio,
                 onOpenSettings: () => openSettings("news"),
               }}
               weatherProps={{

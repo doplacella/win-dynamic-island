@@ -20,16 +20,16 @@ const {
   resolveNewsSourceLogoUrl,
 } = require("../.tmp-tests/src/utils/newsCore.js");
 
-test("default news feeds and audio sources cover Sky TG24, ANSA, RAI, Capital, and Radio Italia", () => {
+test("default news feeds and audio sources include only GR on-demand feeds", () => {
   assert.ok(DEFAULT_NEWS_FEEDS.some((f) => f.url.includes("ansa.it") && f.enabled));
   assert.ok(DEFAULT_NEWS_FEEDS.some((f) => f.url.includes("tg24.sky.it") && f.enabled));
   assert.ok(DEFAULT_NEWS_FEEDS.some((f) => f.url.includes("rainews.it") && f.enabled));
+  assert.equal(DEFAULT_NEWS_AUDIO_SOURCES.length, 5);
+  assert.ok(DEFAULT_NEWS_AUDIO_SOURCES.every((a) => a.kind === "podcast"));
   // Lowercase gr3.xml verified 200 OK (Gr3.xml returned 404)
   assert.ok(DEFAULT_NEWS_AUDIO_SOURCES.some((a) => a.url.endsWith("/gr3.xml")));
   assert.ok(!DEFAULT_NEWS_AUDIO_SOURCES.some((a) => a.url.endsWith("/Gr3.xml")));
-  assert.ok(DEFAULT_NEWS_AUDIO_SOURCES.some((a) => a.id === "live-radio-capital" && a.kind === "live"));
-  assert.ok(DEFAULT_NEWS_AUDIO_SOURCES.some((a) => a.id === "live-radio-italia" && a.kind === "live"));
-  assert.ok(DEFAULT_NEWS_AUDIO_SOURCES.some((a) => a.id === "live-rai-radio1" && a.kind === "live"));
+  assert.ok(!DEFAULT_NEWS_AUDIO_SOURCES.some((a) => a.id.startsWith("live-")));
 });
 
 test("isValidNewsHttpUrl allows only valid http/https URLs", () => {
@@ -53,17 +53,27 @@ test("normalizeNewsPrefs filters invalid entries, deduplicates IDs, and clamps m
       { id: "bad", name: "Bad", url: "javascript:void(0)", enabled: true },
     ],
     audioSources: [
-      { id: "a1", name: "Mio GR", url: "https://example.org/pod.xml", kind: "podcast", enabled: true },
-      { id: "a2", name: "Live Test", url: "https://example.org/live.m3u8", kind: "live", accentHex: "invalid", enabled: false },
+      { id: "a1", name: "Mio GR", url: "https://example.org/pod.xml", kind: "podcast", accentHex: "invalid", enabled: true },
+      { id: "a2", name: "Live Legacy", url: "https://example.org/live.m3u8", kind: "live", enabled: true },
     ],
     maxItemsPerFeed: 99,
     showExcerpt: false,
   });
   assert.equal(custom.feeds.length, 1);
-  assert.equal(custom.audioSources.length, 2);
-  assert.equal(custom.audioSources[1].accentHex, "#0284c7");
+  assert.equal(custom.audioSources.length, 1);
+  assert.equal(custom.audioSources[0].id, "a1");
+  assert.equal(custom.audioSources[0].kind, "podcast");
+  assert.equal(custom.audioSources[0].accentHex, "#0284c7");
   assert.equal(custom.maxItemsPerFeed, 12);
   assert.equal(custom.showExcerpt, false);
+
+  const onlyLiveLegacy = normalizeNewsPrefs({
+    audioSources: [
+      { id: "live-radio-capital", name: "Radio Capital", url: "https://example.org/cap.m3u8", kind: "live", enabled: true },
+    ],
+  });
+  assert.equal(onlyLiveLegacy.audioSources.length, DEFAULT_NEWS_AUDIO_SOURCES.length);
+  assert.ok(onlyLiveLegacy.audioSources.every((a) => a.kind === "podcast"));
 });
 
 test("filterNewsArticles applies source filter and case-insensitive search", () => {
@@ -91,7 +101,7 @@ test("formatNewsRelativeTime and formatAudioDuration format compact labels", () 
   assert.equal(formatAudioDuration(3605), "60:05");
 });
 
-test("buildNewsPlaybackStation resolves podcast enclosure and live URLs safely", () => {
+test("buildNewsPlaybackStation resolves GR podcast enclosures safely", () => {
   const pod = DEFAULT_NEWS_AUDIO_SOURCES.find((a) => a.id === "gr-sky-tg24");
   assert.equal(buildNewsPlaybackStation(pod, null), null);
 
@@ -106,12 +116,20 @@ test("buildNewsPlaybackStation resolves podcast enclosure and live URLs safely",
   });
   assert.ok(builtPod !== null);
   assert.equal(builtPod.id, "news:gr-sky-tg24");
+  assert.equal(builtPod.shortCode, "SKY");
+  assert.deepEqual(builtPod.aliases, []);
   assert.equal(builtPod.isCustomStream, true);
 
-  const live = DEFAULT_NEWS_AUDIO_SOURCES.find((a) => a.id === "live-radio-capital");
-  const builtLive = buildNewsPlaybackStation(live, null);
-  assert.ok(builtLive !== null);
-  assert.equal(builtLive.streamUrl, live.url);
+  const gr1 = DEFAULT_NEWS_AUDIO_SOURCES.find((a) => a.id === "gr-rai-1");
+  assert.equal(buildNewsPlaybackStation(gr1, {
+    sourceId: gr1.id,
+    sourceName: gr1.name,
+    title: "GR1",
+    audioUrl: "javascript:alert(1)",
+    durationSecs: 60,
+    publishedUnix: 100,
+    mimeType: "audio/mpeg",
+  }), null);
 });
 
 test("makeNewsItemId normalizes accented labels into safe slugs", () => {
@@ -193,32 +211,30 @@ test("resolveNewsSourceLogoCandidates prioritizes podcast covers, radio stations
     ]
   );
 
-  // Radio Italia must pick RDL/italia.jpg first and never TVL/italia1.png
-  const ri = DEFAULT_NEWS_AUDIO_SOURCES.find((a) => a.id === "live-radio-italia");
-  const riList = resolveNewsSourceLogoCandidates(ri, null, tvItalia, []);
-  assert.equal(riList[0], "https://raw.githubusercontent.com/maginetweb-arch/TVITALIA/main/RDL/italia.jpg");
-  assert.ok(!riList.some((u) => u.includes("italia1.png")));
-
-  // Already-synced Web Radio station icon takes precedence for live sources
-  const cap = DEFAULT_NEWS_AUDIO_SOURCES.find((a) => a.id === "live-radio-capital");
+  // RAI GR1 falls back to TVL/rai1.png when episode cover is absent
+  const gr1 = DEFAULT_NEWS_AUDIO_SOURCES.find((a) => a.id === "gr-rai-1");
   assert.equal(
-    resolveNewsSourceLogoUrl(cap, null, tvItalia, [
-      { id: "radio-capital", name: "Radio Capital", shortCode: "CP", accentHex: "#dc2626", streamUrl: "", iconUrl: "https://custom.example.org/cap.png", enabled: true, aliases: [] },
-    ]),
-    "https://custom.example.org/cap.png"
-  );
-
-  // Rai Radio 1 falls back to TVL/rai1.png when radio stations have no icon
-  const r1 = DEFAULT_NEWS_AUDIO_SOURCES.find((a) => a.id === "live-rai-radio1");
-  assert.equal(
-    resolveNewsSourceLogoUrl(r1, null, tvItalia, []),
+    resolveNewsSourceLogoUrl(gr1, null, tvItalia, []),
     "https://raw.githubusercontent.com/maginetweb-arch/TVITALIA/main/TVL/rai1.png"
   );
 
-  // Custom source matches exact stem preferring RDL/
+  // Custom GR source reuses matching Web Radio station icon by normalized name
   assert.equal(
     resolveNewsSourceLogoUrl(
-      { id: "live-r24", name: "Radio 24", shortLabel: "24", kind: "live", url: "https://example.org/24.mp3", accentHex: "#059669", enabled: true },
+      { id: "gr-r24", name: "Radio 24", shortLabel: "24", kind: "podcast", url: "https://example.org/24.xml", accentHex: "#059669", enabled: true },
+      null,
+      tvItalia,
+      [
+        { id: "radio-24", name: "Radio 24", shortCode: "24", accentHex: "#059669", streamUrl: "", iconUrl: "https://custom.example.org/r24.png", enabled: true, aliases: [] },
+      ]
+    ),
+    "https://custom.example.org/r24.png"
+  );
+
+  // Custom GR source matches exact TVITALIA stem preferring RDL/
+  assert.equal(
+    resolveNewsSourceLogoUrl(
+      { id: "gr-r24", name: "Radio 24", shortLabel: "24", kind: "podcast", url: "https://example.org/24.xml", accentHex: "#059669", enabled: true },
       null,
       tvItalia,
       []
@@ -233,10 +249,19 @@ test("isSquarePhotoLogoUrl and buildNewsPlaybackStation handle logo formats and 
   assert.equal(isSquarePhotoLogoUrl("https://cdn.example.org/logo.png"), false);
   assert.equal(isSquarePhotoLogoUrl("https://cdn.example.org/logo.svg"), false);
 
-  const live = DEFAULT_NEWS_AUDIO_SOURCES.find((a) => a.id === "live-radio-capital");
+  const pod = DEFAULT_NEWS_AUDIO_SOURCES.find((a) => a.id === "gr-sky-tg24");
+  const ep = {
+    sourceId: pod.id,
+    sourceName: pod.name,
+    title: "Edizione mattina",
+    audioUrl: "https://dts.podtrac.com/redirect.mp3/api.spreaker.com/download/episode/2/tg24.mp3",
+    durationSecs: 120,
+    publishedUnix: 100,
+    mimeType: "audio/mpeg",
+  };
   assert.equal(
-    buildNewsPlaybackStation(live, null, "https://cdn.example.org/cap.jpg").iconUrl,
-    "https://cdn.example.org/cap.jpg"
+    buildNewsPlaybackStation(pod, ep, "https://cdn.example.org/sky.jpg").iconUrl,
+    "https://cdn.example.org/sky.jpg"
   );
-  assert.equal(buildNewsPlaybackStation(live, null, "javascript:alert(1)").iconUrl, null);
+  assert.equal(buildNewsPlaybackStation(pod, ep, "javascript:alert(1)").iconUrl, null);
 });

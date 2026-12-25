@@ -1,5 +1,4 @@
 import React, { useState } from "react";
-import type { NewsAudioSourceKind } from "../../../types/plugins";
 import {
   DEFAULT_NEWS_AUDIO_SOURCES,
   DEFAULT_NEWS_FEEDS,
@@ -20,7 +19,6 @@ export const NewsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = (
 
   const [audioName, setAudioName] = useState("");
   const [audioUrl, setAudioUrl] = useState("");
-  const [audioKind, setAudioKind] = useState<NewsAudioSourceKind>("podcast");
   const [audioErr, setAudioErr] = useState<string | null>(null);
 
   if (activeSection !== "news") return null;
@@ -87,14 +85,14 @@ export const NewsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = (
     const cleanName = audioName.trim();
     const cleanUrl = audioUrl.trim();
     if (!cleanName || !isValidNewsHttpUrl(cleanUrl)) {
-      setAudioErr("Inserisci un nome e un URL RSS podcast o stream valido.");
+      setAudioErr("Inserisci un nome e un URL RSS podcast valido.");
       return;
     }
     if (safePrefs.audioSources.length >= 12) {
-      setAudioErr("Massimo 12 sorgenti audio configurabili.");
+      setAudioErr("Massimo 12 giornali radio configurabili.");
       return;
     }
-    const baseId = makeNewsItemId(audioKind === "live" ? "live" : "gr", cleanName);
+    const baseId = makeNewsItemId("gr", cleanName);
     const id = safePrefs.audioSources.some((a) => a.id === baseId)
       ? `${baseId}-${Date.now().toString(36).slice(-4)}`
       : baseId;
@@ -110,9 +108,9 @@ export const NewsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = (
           id,
           name: cleanName.slice(0, 32),
           shortLabel,
-          kind: audioKind,
+          kind: "podcast",
           url: cleanUrl,
-          accentHex: audioKind === "live" ? "#dc2626" : "#0284c7",
+          accentHex: "#0284c7",
           enabled: true,
         },
       ],
@@ -128,7 +126,7 @@ export const NewsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = (
         <div>
           <h1 className="text-lg font-bold tracking-tight">News &amp; Giornali Radio</h1>
           <p className="text-xs opacity-65">
-            Feed RSS testuali (ANSA, Sky TG24, Rai News) e tile audio on-demand o live inviate al player integrato.
+            Feed RSS testuali (ANSA, Sky TG24, Rai News) e giornali radio GR on-demand inviati al player integrato. Le radio in diretta restano in Web Radio.
           </p>
         </div>
       </div>
@@ -263,7 +261,7 @@ export const NewsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = (
         <div className="flex items-center justify-between gap-2">
           <div>
             <div className="text-xs font-bold">
-              Giornali Radio &amp; Dirette ({safePrefs.audioSources.length}/12)
+              Giornali Radio GR ({safePrefs.audioSources.length}/12)
             </div>
             <div className="text-[10px] opacity-55">
               I feed GR1/GR2/GR3 provengono dal mirror community raiplaysound-feed.
@@ -298,7 +296,7 @@ export const NewsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = (
                 <div className="flex items-center gap-1.5">
                   <span className="truncate text-xs font-semibold">{src.name}</span>
                   <span className="rounded bg-zinc-200 px-1.5 py-0.5 text-[10px] font-bold uppercase leading-none dark:bg-zinc-800">
-                    {src.kind === "live" ? "LIVE" : "GR"}
+                    GR
                   </span>
                 </div>
                 <div className="truncate font-mono text-[10px] opacity-55">
@@ -334,20 +332,11 @@ export const NewsSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> = (
             placeholder="Nome emittente"
             className="w-36 rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs outline-none wdi-accent-border-focus dark:border-zinc-800 dark:bg-zinc-950"
           />
-          <select
-            value={audioKind}
-            onChange={(e) => setAudioKind(e.target.value as NewsAudioSourceKind)}
-            aria-label="Tipo sorgente audio"
-            className="rounded-xl border border-zinc-200 bg-zinc-50 px-2 py-1.5 text-xs outline-none wdi-accent-border-focus dark:border-zinc-800 dark:bg-zinc-950"
-          >
-            <option value="podcast">Podcast GR</option>
-            <option value="live">Diretta live</option>
-          </select>
           <input
             type="url"
             value={audioUrl}
             onChange={(e) => setAudioUrl(e.target.value)}
-            placeholder="https://.../feed.xml o stream .m3u8/.mp3"
+            placeholder="https://.../feed.xml (RSS podcast)"
             className="min-w-0 flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs outline-none wdi-accent-border-focus dark:border-zinc-800 dark:bg-zinc-950"
           />
           <button

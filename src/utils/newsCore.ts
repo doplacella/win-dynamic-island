@@ -93,33 +93,6 @@ export const DEFAULT_NEWS_AUDIO_SOURCES: NewsAudioSource[] = [
     accentHex: "#4f46e5",
     enabled: true,
   },
-  {
-    id: "live-rai-radio1",
-    name: "Rai Radio 1",
-    shortLabel: "R1",
-    kind: "live",
-    url: "http://icestreaming.rai.it/1.mp3",
-    accentHex: "#0369a1",
-    enabled: true,
-  },
-  {
-    id: "live-radio-capital",
-    name: "Radio Capital",
-    shortLabel: "CAP",
-    kind: "live",
-    url: "https://4c4b867c89244861ac216426883d1ad0.msvdn.net/radiocapital/radiocapital/play1.m3u8",
-    accentHex: "#dc2626",
-    enabled: true,
-  },
-  {
-    id: "live-radio-italia",
-    name: "Radio Italia",
-    shortLabel: "RI",
-    kind: "live",
-    url: "https://radioitaliasmi.akamaized.net/hls/live/2093120/RISMI/master.m3u8",
-    accentHex: "#16a34a",
-    enabled: true,
-  },
 ];
 
 export const DEFAULT_NEWS_PREFS_VALUE: NewsPreferences = {
@@ -193,7 +166,8 @@ export function normalizeNewsPrefs(raw: unknown): NewsPreferences {
       const id = typeof entry.id === "string" ? entry.id.trim() : "";
       const name = typeof entry.name === "string" ? entry.name.trim().slice(0, 32) : "";
       const url = typeof entry.url === "string" ? entry.url.trim() : "";
-      const kind = entry.kind === "live" ? "live" : "podcast";
+      if (entry.kind === "live") continue;
+      const kind = "podcast" as const;
       const enabled = typeof entry.enabled === "boolean" ? entry.enabled : true;
       const shortLabelRaw =
         typeof entry.shortLabel === "string" ? entry.shortLabel.trim().toUpperCase().slice(0, 4) : "";
@@ -274,15 +248,6 @@ const NEWS_TVITALIA_PATH_HINTS: Record<string, string[]> = {
   "gr-rai-1": ["rdl/rairadio1", "rdl/gr1", "tvl/rai1"],
   "gr-rai-2": ["rdl/rairadio2", "rdl/gr2", "tvl/rairadio2visual", "tvl/rai2"],
   "gr-rai-3": ["rdl/rairadio3", "rdl/gr3", "tvl/rai3"],
-  "live-rai-radio1": ["rdl/rairadio1", "rdl/radio1", "tvl/rai1"],
-  "live-radio-capital": ["rdl/capital", "rdl/radiocapital", "tvl/radiocapitaltv"],
-  "live-radio-italia": ["rdl/italia", "rdl/radioitalia", "tvl/radioitaliatv"],
-};
-
-const NEWS_TO_WEBRADIO_ID: Record<string, string> = {
-  "live-rai-radio1": "rai-radio-1",
-  "live-radio-capital": "radio-capital",
-  "live-radio-italia": "radio-italia",
 };
 
 function normalizeLogoToken(raw: string): string {
@@ -324,13 +289,11 @@ export function resolveNewsSourceLogoCandidates(
     pushUniqueValidUrl(candidates, episode?.imageUrl);
   }
 
-  const mappedRadioId = NEWS_TO_WEBRADIO_ID[source.id];
   const srcNameTok = normalizeLogoToken(source.name);
-  if (radioStations.length > 0) {
+  if (radioStations.length > 0 && srcNameTok.length >= 3) {
     const matchedRadio = radioStations.find((st) => {
       if (st.id.startsWith("news:")) return false;
-      if (mappedRadioId && st.id === mappedRadioId) return true;
-      return source.kind === "live" && srcNameTok.length >= 3 && normalizeLogoToken(st.name) === srcNameTok;
+      return normalizeLogoToken(st.name) === srcNameTok;
     });
     if (matchedRadio) {
       pushUniqueValidUrl(candidates, matchedRadio.iconUrl);

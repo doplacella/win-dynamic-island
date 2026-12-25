@@ -9,13 +9,11 @@ import type {
 } from "../../types/plugins";
 import {
   buildNewsPlaybackStation,
-  computeFiniteAudioProgress,
   filterNewsArticles,
   formatAudioDuration,
   formatNewsRelativeTime,
   isSquarePhotoLogoUrl,
   normalizeNewsPrefs,
-  resolveFiniteSeekTargetSec,
   resolveNewsSourceLogoCandidates,
 } from "../../utils/newsCore";
 
@@ -30,12 +28,6 @@ interface NewsExpandedCardProps {
   radioError: string | null;
   tvItaliaIcons?: TvItaliaIconEntry[];
   radioStations?: WebRadioStation[];
-  radioIsFinite?: boolean;
-  radioPositionMs?: number;
-  radioDurationMs?: number;
-  radioCanSeek?: boolean;
-  onSeekRadioMs?: (positionMs: number) => void;
-  onTogglePlayPauseAudio?: () => void;
   onRefresh: (forceRefresh?: boolean) => void;
   onOpenUrl: (url: string | null) => void;
   onPlayNewsAudio: (
@@ -46,7 +38,6 @@ interface NewsExpandedCardProps {
       durationSecs?: number | null;
     }
   ) => void;
-  onStopAudio: () => void;
   onOpenSettings: () => void;
 }
 
@@ -61,16 +52,9 @@ export const NewsExpandedCard: React.FC<NewsExpandedCardProps> = ({
   radioError,
   tvItaliaIcons = [],
   radioStations = [],
-  radioIsFinite = false,
-  radioPositionMs = 0,
-  radioDurationMs = 0,
-  radioCanSeek = false,
-  onSeekRadioMs,
-  onTogglePlayPauseAudio,
   onRefresh,
   onOpenUrl,
   onPlayNewsAudio,
-  onStopAudio,
   onOpenSettings,
 }) => {
   const safePrefs = useMemo(() => normalizeNewsPrefs(prefs), [prefs]);
@@ -83,7 +67,7 @@ export const NewsExpandedCard: React.FC<NewsExpandedCardProps> = ({
     [safePrefs.feeds]
   );
   const enabledAudio = useMemo(
-    () => safePrefs.audioSources.filter((a) => a.enabled),
+    () => safePrefs.audioSources.filter((a) => a.enabled && a.kind === "podcast"),
     [safePrefs.audioSources]
   );
 
@@ -114,56 +98,13 @@ export const NewsExpandedCard: React.FC<NewsExpandedCardProps> = ({
       return;
     }
     onPlayNewsAudio(station, {
-      finite: source.kind === "podcast",
-      episodeTitle: source.kind === "podcast" ? episode?.title ?? null : null,
-      durationSecs: source.kind === "podcast" ? episode?.durationSecs ?? null : null,
+      finite: true,
+      episodeTitle: episode?.title ?? null,
+      durationSecs: episode?.durationSecs ?? null,
     });
   };
 
   const partialErrorCount = Object.keys(bundle.errors).length;
-  const activeEpisode =
-    activeNewsAudio && activeNewsAudio.kind === "podcast"
-      ? bundle.episodes[activeNewsAudio.id] ?? null
-      : null;
-  const showFiniteSeekBar = Boolean(
-    activeNewsAudio &&
-      activeNewsAudio.kind === "podcast" &&
-      radioIsFinite &&
-      !radioError
-  );
-  const finiteProgress = computeFiniteAudioProgress(
-    radioPositionMs,
-    radioDurationMs
-  );
-  const canSeekBulletin = Boolean(
-    showFiniteSeekBar && radioCanSeek && onSeekRadioMs && radioDurationMs > 0
-  );
-
-  const handleBulletinSeekClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!canSeekBulletin || !onSeekRadioMs || radioDurationMs <= 0) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const ratio = (e.clientX - rect.left) / rect.width;
-    const targetSec = resolveFiniteSeekTargetSec(ratio, radioDurationMs / 1000);
-    if (targetSec !== null) {
-      onSeekRadioMs(targetSec * 1000);
-    }
-  };
-
-  const handleBulletinSeekKeyDown = (
-    e: React.KeyboardEvent<HTMLDivElement>
-  ) => {
-    if (!canSeekBulletin || !onSeekRadioMs || radioDurationMs <= 0) return;
-    if (e.key === "ArrowLeft") {
-      e.preventDefault();
-      onSeekRadioMs(Math.max(0, finiteProgress.clampedPosMs - 10_000));
-    } else if (e.key === "ArrowRight") {
-      e.preventDefault();
-      onSeekRadioMs(
-        Math.min(radioDurationMs, finiteProgress.clampedPosMs + 10_000)
-      );
-    }
-  };
 
   return (
     <div
@@ -353,20 +294,16 @@ export const NewsExpandedCard: React.FC<NewsExpandedCardProps> = ({
         )}
       </div>
 
-      {/* COLONNA DESTRA: Tile Giornali Radio & Dirette Live (stile Android Auto) */}
+      {/* COLONNA DESTRA: Tile Giornali Radio GR on-demand (stile Android Auto) */}
       <div className="flex min-w-0 flex-col justify-between gap-2 pl-3">
         {enabledAudio.length === 0 ? (
           <div className="flex flex-1 items-center justify-center rounded-xl bg-black/3 px-3 py-4 text-center text-[10px] opacity-65 dark:bg-white/4">
-            Attiva le sorgenti audio in Impostazioni → News &amp; GR.
+            Attiva i giornali radio in Impostazioni → News &amp; GR.
           </div>
         ) : (
-          <div
-            className={`grid flex-1 grid-cols-2 gap-1.5 overflow-y-auto pr-0.5 ${
-              showFiniteSeekBar || activeNewsAudio ? "max-h-48" : "max-h-60"
-            }`}
-          >
+          <div className="grid max-h-64 flex-1 grid-cols-2 content-start gap-1.5 overflow-y-auto pr-0.5">
             {enabledAudio.map((src) => {
-              const ep = src.kind === "podcast" ? bundle.episodes[src.id] ?? null : null;
+              const ep = bundle.episodes[src.id] ?? null;
               const logoCandidates = resolveNewsSourceLogoCandidates(
                 src,
                 ep,
@@ -380,18 +317,13 @@ export const NewsExpandedCard: React.FC<NewsExpandedCardProps> = ({
               const isLiveNow = isSelected && radioIsPlaying;
               const isWaiting = isSelected && radioIsBuffering;
               const durLabel = formatAudioDuration(ep?.durationSecs);
-              const subText =
-                src.kind === "live"
-                  ? isLiveNow
-                    ? "In onda"
-                    : "Diretta audio"
-                  : ep
-                  ? durLabel
-                    ? `Ultimo · ${durLabel}`
-                    : "Ultima edizione"
-                  : isLoading
-                  ? "Ricerca..."
-                  : "Premi per caricare";
+              const subText = ep
+                ? durLabel
+                  ? `Ultimo · ${durLabel}`
+                  : "Ultima edizione"
+                : isLoading
+                ? "Ricerca..."
+                : "Premi per caricare";
 
               return (
                 <button
@@ -401,7 +333,7 @@ export const NewsExpandedCard: React.FC<NewsExpandedCardProps> = ({
                   title={
                     ep
                       ? `${src.name} — ${ep.title}`
-                      : `${src.name} (${src.kind === "live" ? "Diretta live" : "Ultimo GR"})`
+                      : `${src.name} (Ultimo GR)`
                   }
                   className={`group flex min-w-0 flex-col justify-between gap-1.5 rounded-xl border p-2 text-left transition cursor-pointer ${
                     isSelected
@@ -438,11 +370,7 @@ export const NewsExpandedCard: React.FC<NewsExpandedCardProps> = ({
                     )}
                     <span
                       className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold leading-none ${
-                        src.kind === "live"
-                          ? isLiveNow
-                            ? "bg-rose-500 text-white"
-                            : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
-                          : isLiveNow
+                        isLiveNow
                           ? "wdi-accent-solid"
                           : "bg-black/8 opacity-75 dark:bg-white/12"
                       }`}
@@ -450,7 +378,7 @@ export const NewsExpandedCard: React.FC<NewsExpandedCardProps> = ({
                       {(isLiveNow || isWaiting) && (
                         <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
                       )}
-                      {src.kind === "live" ? "LIVE" : "GR"}
+                      GR
                     </span>
                   </div>
 
@@ -465,147 +393,6 @@ export const NewsExpandedCard: React.FC<NewsExpandedCardProps> = ({
                 </button>
               );
             })}
-          </div>
-        )}
-
-        {showFiniteSeekBar && activeNewsAudio && (
-          <div className="rounded-xl border border-black/8 bg-black/4 px-2 py-1.5 dark:border-white/10 dark:bg-white/5">
-            <div className="flex items-center gap-1.5">
-              {onTogglePlayPauseAudio && (
-                <button
-                  type="button"
-                  onClick={onTogglePlayPauseAudio}
-                  title={
-                    radioIsPlaying || radioIsBuffering
-                      ? "Metti in pausa notiziario"
-                      : "Riprendi notiziario"
-                  }
-                  aria-label={
-                    radioIsPlaying || radioIsBuffering
-                      ? "Pausa notiziario"
-                      : "Riprendi notiziario"
-                  }
-                  className="wdi-accent-solid flex h-6 w-6 shrink-0 items-center justify-center rounded-full shadow-2xs transition hover:opacity-90 cursor-pointer"
-                >
-                  {radioIsPlaying || radioIsBuffering ? (
-                    <svg
-                      aria-hidden="true"
-                      className="h-3 w-3"
-                      fill="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
-                    </svg>
-                  ) : (
-                    <svg
-                      aria-hidden="true"
-                      className="h-3 w-3 translate-x-px"
-                      fill="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path d="M8 5v14l11-7z" />
-                    </svg>
-                  )}
-                </button>
-              )}
-
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2 text-[10px]">
-                  <span className="truncate font-semibold">
-                    {activeEpisode?.title ?? activeNewsAudio.name}
-                  </span>
-                  <span className="shrink-0 font-medium tabular-nums opacity-65">
-                    {formatAudioDuration(finiteProgress.elapsedSec) || "0:00"}
-                    {radioDurationMs > 0
-                      ? ` / ${formatAudioDuration(Math.round(radioDurationMs / 1000))}`
-                      : ""}
-                  </span>
-                </div>
-
-                <div
-                  onClick={handleBulletinSeekClick}
-                  onKeyDown={handleBulletinSeekKeyDown}
-                  role={canSeekBulletin ? "slider" : undefined}
-                  tabIndex={canSeekBulletin ? 0 : undefined}
-                  aria-label={
-                    canSeekBulletin ? "Avanzamento notiziario GR" : undefined
-                  }
-                  aria-valuemin={canSeekBulletin ? 0 : undefined}
-                  aria-valuemax={
-                    canSeekBulletin ? Math.round(radioDurationMs / 1000) : undefined
-                  }
-                  aria-valuenow={
-                    canSeekBulletin ? finiteProgress.elapsedSec : undefined
-                  }
-                  title={
-                    canSeekBulletin
-                      ? "Clicca o usa ←/→ (±10s) per spostarti nel notiziario"
-                      : undefined
-                  }
-                  className={`group flex h-3 w-full items-center outline-none ${
-                    canSeekBulletin ? "cursor-pointer" : ""
-                  }`}
-                >
-                  <div className="relative h-[3px] w-full rounded-full bg-black/12 transition-[height] duration-150 group-hover:h-1 dark:bg-white/15">
-                    <div
-                      className={`h-full rounded-full transition-[width] duration-200 ${
-                        radioIsBuffering && radioDurationMs <= 0
-                          ? "animate-pulse bg-amber-400"
-                          : ""
-                      }`}
-                      style={{
-                        width:
-                          radioDurationMs > 0
-                            ? `${finiteProgress.progressPct}%`
-                            : radioIsPlaying || radioIsBuffering
-                            ? "100%"
-                            : "0%",
-                        backgroundColor:
-                          radioIsBuffering && radioDurationMs <= 0
-                            ? undefined
-                            : activeNewsAudio.accentHex || "var(--wdi-accent)",
-                      }}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={onStopAudio}
-                title="Ferma ascolto notiziario"
-                aria-label="Ferma ascolto notiziario"
-                className="shrink-0 rounded-md bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-600 transition hover:bg-rose-500/25 dark:text-rose-300 cursor-pointer"
-              >
-                Stop
-              </button>
-            </div>
-          </div>
-        )}
-
-        {activeNewsAudio && !showFiniteSeekBar && (
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-black/8 bg-black/4 px-2 py-1.5 dark:border-white/10 dark:bg-white/5">
-            <div className="flex min-w-0 items-center gap-1.5 text-[10px]">
-              <span
-                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                  radioIsPlaying
-                    ? "animate-pulse bg-rose-500"
-                    : radioIsBuffering
-                    ? "animate-pulse bg-amber-500"
-                    : "bg-zinc-400"
-                }`}
-              />
-              <span className="truncate font-semibold">{activeNewsAudio.name}</span>
-            </div>
-            <button
-              type="button"
-              onClick={onStopAudio}
-              title="Ferma ascolto diretta"
-              aria-label="Ferma ascolto diretta"
-              className="shrink-0 rounded-md bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-600 transition hover:bg-rose-500/25 dark:text-rose-300 cursor-pointer"
-            >
-              Stop
-            </button>
           </div>
         )}
 
