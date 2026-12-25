@@ -4,6 +4,7 @@ import type {
   NewsAudioSource,
   NewsBundlePayload,
   NewsPreferences,
+  TvItaliaIconEntry,
   WebRadioStation,
 } from "../../types/plugins";
 import {
@@ -12,8 +13,10 @@ import {
   filterNewsArticles,
   formatAudioDuration,
   formatNewsRelativeTime,
+  isSquarePhotoLogoUrl,
   normalizeNewsPrefs,
   resolveFiniteSeekTargetSec,
+  resolveNewsSourceLogoCandidates,
 } from "../../utils/newsCore";
 
 interface NewsExpandedCardProps {
@@ -25,6 +28,8 @@ interface NewsExpandedCardProps {
   radioIsPlaying: boolean;
   radioIsBuffering: boolean;
   radioError: string | null;
+  tvItaliaIcons?: TvItaliaIconEntry[];
+  radioStations?: WebRadioStation[];
   radioIsFinite?: boolean;
   radioPositionMs?: number;
   radioDurationMs?: number;
@@ -54,6 +59,8 @@ export const NewsExpandedCard: React.FC<NewsExpandedCardProps> = ({
   radioIsPlaying,
   radioIsBuffering,
   radioError,
+  tvItaliaIcons = [],
+  radioStations = [],
   radioIsFinite = false,
   radioPositionMs = 0,
   radioDurationMs = 0,
@@ -69,6 +76,7 @@ export const NewsExpandedCard: React.FC<NewsExpandedCardProps> = ({
   const safePrefs = useMemo(() => normalizeNewsPrefs(prefs), [prefs]);
   const [sourceFilterId, setSourceFilterId] = useState<string>("all");
   const [query, setQuery] = useState<string>("");
+  const [failedLogoUrls, setFailedLogoUrls] = useState<Record<string, true>>({});
 
   const enabledFeeds = useMemo(
     () => safePrefs.feeds.filter((f) => f.enabled),
@@ -97,9 +105,10 @@ export const NewsExpandedCard: React.FC<NewsExpandedCardProps> = ({
 
   const handleTileClick = (
     source: NewsAudioSource,
-    episode: NewsAudioEpisode | null
+    episode: NewsAudioEpisode | null,
+    logoUrl: string | null
   ) => {
-    const station = buildNewsPlaybackStation(source, episode);
+    const station = buildNewsPlaybackStation(source, episode, logoUrl);
     if (!station) {
       onRefresh(true);
       return;
@@ -358,6 +367,15 @@ export const NewsExpandedCard: React.FC<NewsExpandedCardProps> = ({
           >
             {enabledAudio.map((src) => {
               const ep = src.kind === "podcast" ? bundle.episodes[src.id] ?? null : null;
+              const logoCandidates = resolveNewsSourceLogoCandidates(
+                src,
+                ep,
+                tvItaliaIcons,
+                radioStations
+              );
+              const logoUrl =
+                logoCandidates.find((u) => !failedLogoUrls[u]) ?? null;
+              const isSquarePhoto = logoUrl ? isSquarePhotoLogoUrl(logoUrl) : false;
               const isSelected = radioActiveStationId === `news:${src.id}`;
               const isLiveNow = isSelected && radioIsPlaying;
               const isWaiting = isSelected && radioIsBuffering;
@@ -379,7 +397,7 @@ export const NewsExpandedCard: React.FC<NewsExpandedCardProps> = ({
                 <button
                   key={src.id}
                   type="button"
-                  onClick={() => handleTileClick(src, ep)}
+                  onClick={() => handleTileClick(src, ep, logoUrl)}
                   title={
                     ep
                       ? `${src.name} — ${ep.title}`
@@ -392,12 +410,32 @@ export const NewsExpandedCard: React.FC<NewsExpandedCardProps> = ({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
-                    <span
-                      style={{ backgroundColor: src.accentHex }}
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[10px] font-extrabold text-white shadow-2xs"
-                    >
-                      {src.shortLabel.slice(0, 4)}
-                    </span>
+                    {logoUrl ? (
+                      <img
+                        src={logoUrl}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        decoding="async"
+                        draggable={false}
+                        onError={() =>
+                          setFailedLogoUrls((prev) =>
+                            prev[logoUrl] ? prev : { ...prev, [logoUrl]: true }
+                          )
+                        }
+                        className={
+                          isSquarePhoto
+                            ? "h-7 w-7 shrink-0 rounded-lg object-cover ring-1 ring-black/10 dark:ring-white/15"
+                            : "h-7 w-7 shrink-0 rounded-lg bg-white/90 p-0.5 object-contain ring-1 ring-black/10 dark:bg-white/12 dark:ring-white/15"
+                        }
+                      />
+                    ) : (
+                      <span
+                        style={{ backgroundColor: src.accentHex }}
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[10px] font-extrabold text-white shadow-2xs"
+                      >
+                        {src.shortLabel.slice(0, 4)}
+                      </span>
+                    )}
                     <span
                       className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold leading-none ${
                         src.kind === "live"

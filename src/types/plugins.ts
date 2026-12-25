@@ -985,6 +985,7 @@ export interface NewsAudioEpisode {
   durationSecs: number | null;
   publishedUnix: number;
   mimeType: string;
+  imageUrl?: string | null;
 }
 
 export interface NewsBundlePayload {

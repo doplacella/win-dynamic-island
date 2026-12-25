@@ -4,6 +4,7 @@ import type {
   NewsAudioSource,
   NewsFeedSource,
   NewsPreferences,
+  TvItaliaIconEntry,
   WebRadioStation,
 } from "../types/plugins";
 
@@ -268,9 +269,123 @@ export function formatAudioDuration(durationSecs: number | null | undefined): st
   return `${mins}:${String(secs).padStart(2, "0")}`;
 }
 
+const NEWS_TVITALIA_PATH_HINTS: Record<string, string[]> = {
+  "gr-sky-tg24": ["tvl/skytg24", "rdl/skytg24"],
+  "gr-rai-1": ["rdl/rairadio1", "rdl/gr1", "tvl/rai1"],
+  "gr-rai-2": ["rdl/rairadio2", "rdl/gr2", "tvl/rairadio2visual", "tvl/rai2"],
+  "gr-rai-3": ["rdl/rairadio3", "rdl/gr3", "tvl/rai3"],
+  "live-rai-radio1": ["rdl/rairadio1", "rdl/radio1", "tvl/rai1"],
+  "live-radio-capital": ["rdl/capital", "rdl/radiocapital", "tvl/radiocapitaltv"],
+  "live-radio-italia": ["rdl/italia", "rdl/radioitalia", "tvl/radioitaliatv"],
+};
+
+const NEWS_TO_WEBRADIO_ID: Record<string, string> = {
+  "live-rai-radio1": "rai-radio-1",
+  "live-radio-capital": "radio-capital",
+  "live-radio-italia": "radio-italia",
+};
+
+function normalizeLogoToken(raw: string): string {
+  return raw.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function stripIconPathExtension(rawPath: string): string {
+  return rawPath.trim().replace(/\\/g, "/").toLowerCase().replace(/\.[a-z0-9]+$/, "");
+}
+
+function pushUniqueValidUrl(target: string[], rawUrl: string | null | undefined): void {
+  const trimmed = typeof rawUrl === "string" ? rawUrl.trim() : "";
+  if (!trimmed || !isValidNewsHttpUrl(trimmed) || target.includes(trimmed)) {
+    return;
+  }
+  target.push(trimmed);
+}
+
+export function isSquarePhotoLogoUrl(rawUrl: string): boolean {
+  return /\.(?:jpe?g)(?:$|[?#])/i.test(rawUrl.trim());
+}
+
+/**
+ * Risolve in ordine di priorità i loghi/copertine reali per una tile News & GR:
+ * 1. Copertina ufficiale `<itunes:image>` / `<image>` del feed podcast (GR/Sky/ANSA);
+ * 2. `iconUrl` già associato alla stessa stazione in Web Radio;
+ * 3. Cache locale `TVITALIA` tramite percorsi espliciti (priorità `RDL/` su `TVL/`)
+ *    oppure corrispondenza esatta sul nome file per sorgenti personalizzate.
+ */
+export function resolveNewsSourceLogoCandidates(
+  source: NewsAudioSource,
+  episode?: NewsAudioEpisode | null,
+  tvItaliaIcons: TvItaliaIconEntry[] = [],
+  radioStations: WebRadioStation[] = []
+): string[] {
+  const candidates: string[] = [];
+
+  if (source.kind === "podcast") {
+    pushUniqueValidUrl(candidates, episode?.imageUrl);
+  }
+
+  const mappedRadioId = NEWS_TO_WEBRADIO_ID[source.id];
+  const srcNameTok = normalizeLogoToken(source.name);
+  if (radioStations.length > 0) {
+    const matchedRadio = radioStations.find((st) => {
+      if (st.id.startsWith("news:")) return false;
+      if (mappedRadioId && st.id === mappedRadioId) return true;
+      return source.kind === "live" && srcNameTok.length >= 3 && normalizeLogoToken(st.name) === srcNameTok;
+    });
+    if (matchedRadio) {
+      pushUniqueValidUrl(candidates, matchedRadio.iconUrl);
+    }
+  }
+
+  if (tvItaliaIcons.length > 0) {
+    const hints = NEWS_TVITALIA_PATH_HINTS[source.id] ?? [];
+    if (hints.length > 0) {
+      for (const hint of hints) {
+        const hit = tvItaliaIcons.find(
+          (entry) => stripIconPathExtension(entry.path) === hint
+        );
+        if (hit) {
+          pushUniqueValidUrl(candidates, hit.url);
+        }
+      }
+    } else if (srcNameTok.length >= 3) {
+      const strippedTokens = [srcNameTok, srcNameTok.replace(/^radio/, "")].filter(
+        (t) => t.length >= 3
+      );
+      const sortedIcons = [...tvItaliaIcons].sort((a, b) => {
+        const aIsRdl = a.path.toLowerCase().startsWith("rdl/") ? 0 : 1;
+        const bIsRdl = b.path.toLowerCase().startsWith("rdl/") ? 0 : 1;
+        return aIsRdl - bIsRdl;
+      });
+      for (const entry of sortedIcons) {
+        const base = entry.name.replace(/\.[a-z0-9]+$/i, "");
+        const stemTok = normalizeLogoToken(base);
+        if (stemTok.length >= 3 && strippedTokens.includes(stemTok)) {
+          pushUniqueValidUrl(candidates, entry.url);
+        }
+      }
+    }
+  }
+
+  return candidates;
+}
+
+export function resolveNewsSourceLogoUrl(
+  source: NewsAudioSource,
+  episode?: NewsAudioEpisode | null,
+  tvItaliaIcons: TvItaliaIconEntry[] = [],
+  radioStations: WebRadioStation[] = []
+): string | null {
+  return (
+    resolveNewsSourceLogoCandidates(source, episode, tvItaliaIcons, radioStations)[0] ??
+    null
+  );
+}
+
 export function buildNewsPlaybackStation(
   source: NewsAudioSource,
-  episode?: NewsAudioEpisode | null
+  episode?: NewsAudioEpisode | null,
+  iconUrl?: string | null
 ): WebRadioStation | null {
   const resolvedUrl =
     source.kind === "podcast"
@@ -279,13 +394,17 @@ export function buildNewsPlaybackStation(
   if (!isValidNewsHttpUrl(resolvedUrl)) {
     return null;
   }
+  const safeIcon =
+    typeof iconUrl === "string" && isValidNewsHttpUrl(iconUrl)
+      ? iconUrl.trim()
+      : null;
   return {
     id: `news:${source.id}`,
     name: source.name,
     shortCode: source.shortLabel,
     accentHex: source.accentHex,
     streamUrl: resolvedUrl,
-    iconUrl: null,
+    iconUrl: safeIcon,
     enabled: true,
     aliases: [],
     isCustomStream: true,

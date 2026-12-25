@@ -11,10 +11,13 @@ const {
   filterNewsArticles,
   formatAudioDuration,
   formatNewsRelativeTime,
+  isSquarePhotoLogoUrl,
   isValidNewsHttpUrl,
   makeNewsItemId,
   normalizeNewsPrefs,
   resolveFiniteSeekTargetSec,
+  resolveNewsSourceLogoCandidates,
+  resolveNewsSourceLogoUrl,
 } = require("../.tmp-tests/src/utils/newsCore.js");
 
 test("default news feeds and audio sources cover Sky TG24, ANSA, RAI, Capital, and Radio Italia", () => {
@@ -157,4 +160,83 @@ test("resolveFiniteSeekTargetSec clamps ratio and respects seekableEndSec", () =
   assert.equal(resolveFiniteSeekTargetSec(1.4, 120), 120);
   assert.equal(resolveFiniteSeekTargetSec(0.9, 120, 80), 80);
   assert.equal(resolveFiniteSeekTargetSec(0.5, 120, 80), 60);
+});
+
+test("resolveNewsSourceLogoCandidates prioritizes podcast covers, radio stations, and curated TVITALIA hints", () => {
+  const tvItalia = [
+    { name: "italia1.png", path: "TVL/italia1.png", url: "https://raw.githubusercontent.com/maginetweb-arch/TVITALIA/main/TVL/italia1.png" },
+    { name: "radioitaliatv.png", path: "TVL/radioitaliatv.png", url: "https://raw.githubusercontent.com/maginetweb-arch/TVITALIA/main/TVL/radioitaliatv.png" },
+    { name: "italia.jpg", path: "RDL/italia.jpg", url: "https://raw.githubusercontent.com/maginetweb-arch/TVITALIA/main/RDL/italia.jpg" },
+    { name: "radiocapitaltv.png", path: "TVL/radiocapitaltv.png", url: "https://raw.githubusercontent.com/maginetweb-arch/TVITALIA/main/TVL/radiocapitaltv.png" },
+    { name: "capital.jpg", path: "RDL/capital.jpg", url: "https://raw.githubusercontent.com/maginetweb-arch/TVITALIA/main/RDL/capital.jpg" },
+    { name: "skytg24.png", path: "TVL/skytg24.png", url: "https://raw.githubusercontent.com/maginetweb-arch/TVITALIA/main/TVL/skytg24.png" },
+    { name: "rai1.png", path: "TVL/rai1.png", url: "https://raw.githubusercontent.com/maginetweb-arch/TVITALIA/main/TVL/rai1.png" },
+    { name: "radio24.png", path: "RDL/radio24.png", url: "https://raw.githubusercontent.com/maginetweb-arch/TVITALIA/main/RDL/radio24.png" },
+  ];
+
+  const skyPod = DEFAULT_NEWS_AUDIO_SOURCES.find((a) => a.id === "gr-sky-tg24");
+  const skyEp = {
+    sourceId: skyPod.id,
+    sourceName: skyPod.name,
+    title: "Sky TG24",
+    audioUrl: "https://example.org/sky.mp3",
+    durationSecs: 120,
+    publishedUnix: 100,
+    mimeType: "audio/mpeg",
+    imageUrl: "https://d3wo5wojvuv7l.cloudfront.net/sky-cover.jpg",
+  };
+  assert.deepEqual(
+    resolveNewsSourceLogoCandidates(skyPod, skyEp, tvItalia, []),
+    [
+      "https://d3wo5wojvuv7l.cloudfront.net/sky-cover.jpg",
+      "https://raw.githubusercontent.com/maginetweb-arch/TVITALIA/main/TVL/skytg24.png",
+    ]
+  );
+
+  // Radio Italia must pick RDL/italia.jpg first and never TVL/italia1.png
+  const ri = DEFAULT_NEWS_AUDIO_SOURCES.find((a) => a.id === "live-radio-italia");
+  const riList = resolveNewsSourceLogoCandidates(ri, null, tvItalia, []);
+  assert.equal(riList[0], "https://raw.githubusercontent.com/maginetweb-arch/TVITALIA/main/RDL/italia.jpg");
+  assert.ok(!riList.some((u) => u.includes("italia1.png")));
+
+  // Already-synced Web Radio station icon takes precedence for live sources
+  const cap = DEFAULT_NEWS_AUDIO_SOURCES.find((a) => a.id === "live-radio-capital");
+  assert.equal(
+    resolveNewsSourceLogoUrl(cap, null, tvItalia, [
+      { id: "radio-capital", name: "Radio Capital", shortCode: "CP", accentHex: "#dc2626", streamUrl: "", iconUrl: "https://custom.example.org/cap.png", enabled: true, aliases: [] },
+    ]),
+    "https://custom.example.org/cap.png"
+  );
+
+  // Rai Radio 1 falls back to TVL/rai1.png when radio stations have no icon
+  const r1 = DEFAULT_NEWS_AUDIO_SOURCES.find((a) => a.id === "live-rai-radio1");
+  assert.equal(
+    resolveNewsSourceLogoUrl(r1, null, tvItalia, []),
+    "https://raw.githubusercontent.com/maginetweb-arch/TVITALIA/main/TVL/rai1.png"
+  );
+
+  // Custom source matches exact stem preferring RDL/
+  assert.equal(
+    resolveNewsSourceLogoUrl(
+      { id: "live-r24", name: "Radio 24", shortLabel: "24", kind: "live", url: "https://example.org/24.mp3", accentHex: "#059669", enabled: true },
+      null,
+      tvItalia,
+      []
+    ),
+    "https://raw.githubusercontent.com/maginetweb-arch/TVITALIA/main/RDL/radio24.png"
+  );
+});
+
+test("isSquarePhotoLogoUrl and buildNewsPlaybackStation handle logo formats and invalid icon URLs", () => {
+  assert.equal(isSquarePhotoLogoUrl("https://cdn.example.org/cover.jpg"), true);
+  assert.equal(isSquarePhotoLogoUrl("https://cdn.example.org/cover.JPEG?w=200"), true);
+  assert.equal(isSquarePhotoLogoUrl("https://cdn.example.org/logo.png"), false);
+  assert.equal(isSquarePhotoLogoUrl("https://cdn.example.org/logo.svg"), false);
+
+  const live = DEFAULT_NEWS_AUDIO_SOURCES.find((a) => a.id === "live-radio-capital");
+  assert.equal(
+    buildNewsPlaybackStation(live, null, "https://cdn.example.org/cap.jpg").iconUrl,
+    "https://cdn.example.org/cap.jpg"
+  );
+  assert.equal(buildNewsPlaybackStation(live, null, "javascript:alert(1)").iconUrl, null);
 });

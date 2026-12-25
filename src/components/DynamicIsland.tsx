@@ -2917,6 +2917,8 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 radioIsPlaying: webRadio.isPlaying,
                 radioIsBuffering: webRadio.isBuffering,
                 radioError: webRadio.errorMsg,
+                tvItaliaIcons: webRadio.iconsCache?.icons ?? [],
+                radioStations: webRadio.prefs.stations,
                 radioIsFinite: webRadio.isFiniteActive,
                 radioPositionMs: webRadio.finitePositionMs,
                 radioDurationMs: webRadio.finiteDurationMs,

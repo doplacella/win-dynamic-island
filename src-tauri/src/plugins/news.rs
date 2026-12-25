@@ -60,6 +60,7 @@ pub struct NewsAudioEpisode {
     pub duration_secs: Option<u32>,
     pub published_unix: i64,
     pub mime_type: String,
+    pub image_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Default)]
@@ -453,11 +454,42 @@ fn parse_rss_articles(
     items
 }
 
+fn channel_header_before_items(xml: &str) -> &str {
+    let low = xml.to_ascii_lowercase();
+    let bytes = low.as_bytes();
+    let mut offset = 0usize;
+    while let Some(rel) = low[offset..].find("<item") {
+        let idx = offset + rel;
+        let after = idx + "<item".len();
+        let next_byte = bytes.get(after).copied().unwrap_or(0);
+        if matches!(next_byte, b'>' | b' ' | b'\t' | b'\r' | b'\n' | b'/') {
+            return &xml[..idx];
+        }
+        offset = after;
+    }
+    xml
+}
+
+fn extract_channel_image_url(xml: &str) -> Option<String> {
+    let header = channel_header_before_items(xml);
+    let itunes_url = extract_tag_header(header, "itunes:image")
+        .and_then(|hdr| extract_attr_value(&hdr, "href"))
+        .filter(|u| !u.is_empty() && !is_blocked_news_url(u));
+    if itunes_url.is_some() {
+        return itunes_url;
+    }
+    extract_first_tag_inner(header, "image")
+        .and_then(|img_block| extract_first_tag_inner(&img_block, "url"))
+        .map(|raw| decode_xml_entities(&unwrap_cdata(&raw)).trim().to_string())
+        .filter(|u| !u.is_empty() && !is_blocked_news_url(u))
+}
+
 fn parse_latest_podcast_episode(
     xml: &str,
     source_id: &str,
     source_name: &str,
 ) -> Option<NewsAudioEpisode> {
+    let channel_image_url = extract_channel_image_url(xml);
     let items = extract_blocks(xml, "item", 6);
     for block in items {
         let Some(enclosure_hdr) = extract_tag_header(&block, "enclosure") else {
@@ -499,6 +531,7 @@ fn parse_latest_podcast_episode(
             duration_secs,
             published_unix,
             mime_type,
+            image_url: channel_image_url,
         });
     }
     None
@@ -768,5 +801,48 @@ mod tests {
         assert_eq!(ep.duration_secs, Some(128));
         assert_eq!(ep.mime_type, "audio/mpeg");
         assert!(ep.published_unix > 0);
+        assert!(ep.image_url.is_none());
+    }
+
+    #[test]
+    fn extracts_channel_podcast_cover_from_itunes_and_rss_image_ignoring_item_art() {
+        let itunes_xml = r#"<rss><channel>
+          <title>ANSA Daily</title>
+          <itunes:image href="https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/cover.jpg" />
+          <item>
+            <title>Puntata</title>
+            <itunes:image href="https://example.org/episode-only.jpg" />
+          </item>
+        </channel></rss>"#;
+        assert_eq!(
+            extract_channel_image_url(itunes_xml).as_deref(),
+            Some("https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/cover.jpg")
+        );
+
+        let rss_img_xml = r#"<rss><channel>
+          <title>GR Test</title>
+          <image><url>https://www.raiplaysound.it/dl/img/gr1.jpg</url></image>
+          <item><title>Ep</title></item>
+        </channel></rss>"#;
+        assert_eq!(
+            extract_channel_image_url(rss_img_xml).as_deref(),
+            Some("https://www.raiplaysound.it/dl/img/gr1.jpg")
+        );
+
+        let unsafe_xml = r#"<rss><channel>
+          <itunes:image href="http://127.0.0.1/local.jpg" />
+          <item><itunes:image href="https://example.org/item-after-open.jpg" /></item>
+        </channel></rss>"#;
+        assert!(extract_channel_image_url(unsafe_xml).is_none());
+
+        let itemtype_xml = r#"<rss><channel>
+          <itemprop>ignored</itemprop>
+          <itunes:image href='https://example.org/ok.png' />
+          <item><title>Ep</title></item>
+        </channel></rss>"#;
+        assert_eq!(
+            extract_channel_image_url(itemtype_xml).as_deref(),
+            Some("https://example.org/ok.png")
+        );
     }
 }
