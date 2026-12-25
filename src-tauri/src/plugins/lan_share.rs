@@ -462,7 +462,7 @@ fn build_mobile_page_html(token: &str) -> String {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-<title>Dynamic Island · Wi-Fi Share</title>
+<title>Lembo · Wi-Fi Share</title>
 <style>
   :root {{
     color-scheme: light dark;
@@ -543,7 +543,7 @@ fn build_mobile_page_html(token: &str) -> String {
 <body>
 <div class="wrap">
   <header>
-    <h1>Dynamic Island</h1>
+    <h1>Lembo</h1>
     <span class="badge">Wi-Fi locale</span>
   </header>
 

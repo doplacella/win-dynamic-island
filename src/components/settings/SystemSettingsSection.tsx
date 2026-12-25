@@ -37,7 +37,7 @@ export const SystemSettingsSection: React.FC<{ ctx: SettingsSectionsContext }> =
                     Avvio automatico con Windows
                   </div>
                   <div className="text-[11px] opacity-60">
-                    Avvia automaticamente Dynamic Island all'accesso utente.
+                    Avvia automaticamente Lembo all'accesso utente.
                   </div>
                 </div>
                 <button

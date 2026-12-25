@@ -840,7 +840,7 @@ pub(super) async fn handle_oauth_callback(
     }
 
     let html_body = if auth_error.is_none() && code.is_some() {
-        "<html><body style='font-family:system-ui;background:#09090b;color:#fafafa;display:flex;align-items:center;justify-content:center;height:100vh;margin:0'><div style='text-align:center'><h2>Account Google collegato</h2><p style='opacity:.7'>Puoi chiudere questa scheda e tornare alla Dynamic Island.</p></div></body></html>"
+        "<html><body style='font-family:system-ui;background:#09090b;color:#fafafa;display:flex;align-items:center;justify-content:center;height:100vh;margin:0'><div style='text-align:center'><h2>Account Google collegato</h2><p style='opacity:.7'>Puoi chiudere questa scheda e tornare a Lembo.</p></div></body></html>"
     } else {
         "<html><body style='font-family:system-ui;background:#09090b;color:#fca5a5;display:flex;align-items:center;justify-content:center;height:100vh;margin:0'><div style='text-align:center'><h2>Autenticazione non riuscita</h2><p style='opacity:.7'>Torna all'app e riprova.</p></div></body></html>"
     };

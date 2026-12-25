@@ -376,7 +376,7 @@ export const SpotlightExpandedCard: React.FC<SpotlightExpandedCardProps> = ({
         {
           id: "sys-settings",
           keywords: "impostazioni configurazione opzioni settings",
-          title: "Apri Impostazioni Dynamic Island",
+          title: "Apri Impostazioni Lembo",
           subtitle: "Configura barra, widget e scorciatoie",
           exec: () => onOpenSettings("bar"),
         },

@@ -17,7 +17,7 @@ const GUIDE_CHAPTERS: GuideChapter[] = [
     category: "Basi",
     title: "Interazione con la barra superiore",
     summary:
-      "Come aprire, bloccare e riordinare i widget direttamente dalla Dynamic Island.",
+      "Come aprire, bloccare e riordinare i widget direttamente da Lembo.",
     steps: [
       "La barra si adatta dinamicamente al solo ingombro delle icone da chiusa; passa il cursore su un'icona per espandere il pannello (o apri ⋯ se attivi il limite icone).",
       "Fai clic sinistro su un'icona per bloccare aperta la scheda; fai di nuovo clic (oppure clicca fuori dalla barra) per chiuderla.",

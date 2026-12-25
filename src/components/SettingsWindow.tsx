@@ -597,7 +597,7 @@ export const SettingsWindow: React.FC = () => {
         }
       }
       const payload = {
-        app: "WinDynamicIsland",
+        app: "Lembo",
         version: appVersion,
         exportedAt: new Date().toISOString(),
         localStorage: localDump,
@@ -615,7 +615,7 @@ export const SettingsWindow: React.FC = () => {
       const a = document.createElement("a");
       const dateTag = new Date().toISOString().slice(0, 10);
       a.href = url;
-      a.download = `win-dynamic-island-backup-${dateTag}.json`;
+      a.download = `lembo-backup-${dateTag}.json`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -635,7 +635,7 @@ export const SettingsWindow: React.FC = () => {
       const parsed = JSON.parse(text);
       if (
         !parsed ||
-        parsed.app !== "WinDynamicIsland" ||
+        (parsed.app !== "Lembo" && parsed.app !== "WinDynamicIsland") ||
         !parsed.localStorage ||
         typeof parsed.localStorage !== "object" ||
         Array.isArray(parsed.localStorage)
@@ -1116,7 +1116,7 @@ export const SettingsWindow: React.FC = () => {
           <div className="mb-2.5 flex items-center gap-2.5 px-2 pt-1">
             <AppBrandIcon className="h-8 w-8 shrink-0" />
             <div>
-              <div className="text-xs font-bold leading-tight">Dynamic Island</div>
+              <div className="text-xs font-bold leading-tight">Lembo</div>
               <div className="text-[11px] opacity-60">Impostazioni</div>
             </div>
           </div>
@@ -1426,7 +1426,7 @@ export const SettingsWindow: React.FC = () => {
             onClick={() => invoke("quit_app")}
             className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-500/20 dark:text-rose-400 cursor-pointer"
           >
-            <span>Chiudi Dynamic Island</span>
+            <span>Chiudi Lembo</span>
           </button>
         </div>
       </aside>

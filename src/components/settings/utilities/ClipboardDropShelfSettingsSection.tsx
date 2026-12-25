@@ -190,7 +190,7 @@ export const ClipboardDropShelfSettingsSection: React.FC<{ ctx: SettingsSections
               Svuota mensola alla chiusura dell'app
             </div>
             <div className="text-[11px] opacity-60">
-              Rimuove automaticamente l'elenco dei file parcheggiati quando chiudi Dynamic Island.
+              Rimuove automaticamente l'elenco dei file parcheggiati quando chiudi Lembo.
             </div>
           </div>
           <button

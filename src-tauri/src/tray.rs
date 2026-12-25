@@ -22,7 +22,7 @@ pub fn setup_system_tray(app: &AppHandle) -> tauri::Result<()> {
     let open_settings = MenuItem::with_id(
         app,
         "tray_settings",
-        "Impostazioni Dynamic Island...",
+        "Impostazioni Lembo...",
         true,
         None::<&str>,
     )?;
@@ -37,7 +37,7 @@ pub fn setup_system_tray(app: &AppHandle) -> tauri::Result<()> {
     let quit_item = MenuItem::with_id(
         app,
         "tray_quit",
-        "Chiudi Dynamic Island",
+        "Chiudi Lembo",
         true,
         None::<&str>,
     )?;
@@ -56,7 +56,7 @@ pub fn setup_system_tray(app: &AppHandle) -> tauri::Result<()> {
 
     let mut builder = TrayIconBuilder::with_id("wdi-tray")
         .menu(&menu)
-        .tooltip("Dynamic Island")
+        .tooltip("Lembo")
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "tray_spotlight" => {
