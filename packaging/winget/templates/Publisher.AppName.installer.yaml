@@ -1,0 +1,13 @@
+# Template — sostituisci <...> con tag e SHA-256 reali da SHA256SUMS.txt
+PackageIdentifier: <PUBLISHER>.<APP_ID>
+PackageVersion: <VERSION>
+InstallerLocale: en-US
+InstallerType: nullsoft
+Scope: user
+UpgradeBehavior: install
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/doplacella/win-dynamic-island/releases/download/v<VERSION>/<INSTALLER_FILENAME>
+    InstallerSha256: <INSTALLER_SHA256_UPPERCASE>
+ManifestType: installer
+ManifestVersion: 1.6.0

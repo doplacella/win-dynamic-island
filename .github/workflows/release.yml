@@ -1,0 +1,205 @@
+name: Release Windows Installer
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Tag release esistente o nuovo (es. v0.77.2)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6.1.0
+
+      - name: Locate Tauri project root
+        id: locate
+        shell: pwsh
+        run: |
+          $conf = Get-ChildItem -Recurse -Filter "tauri.conf.json" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $conf) {
+            Write-Host "::error::File tauri.conf.json non trovato nel repository!"
+            exit 1
+          }
+          $projectDir = $conf.Directory.Parent.FullName
+          "dir=$projectDir" >> $env:GITHUB_OUTPUT
+
+      - name: Resolve release tag & verify updater signing key
+        id: meta
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          $tag = if ("$env:INPUT_TAG".Trim()) { "$env:INPUT_TAG".Trim() } else { "$env:GITHUB_REF_NAME".Trim() }
+          if (-not $tag) {
+            Write-Host "::error::Tag release mancante."
+            exit 1
+          }
+          $version = $tag.TrimStart("v")
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
+            Write-Host "::error::Secret TAURI_SIGNING_PRIVATE_KEY non configurato nei Repository secrets!"
+            exit 1
+          }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Check lockfiles
+        id: lockfiles
+        working-directory: ${{ steps.locate.outputs.dir }}
+        shell: pwsh
+        run: |
+          $hasNpm = Test-Path "package-lock.json"
+          $hasCargo = Test-Path "src-tauri/Cargo.lock"
+          "has_npm_lock=$($hasNpm.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          "has_cargo_lock=$($hasCargo.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6.5.0
+        with:
+          node-version: 22
+
+      - name: Install frontend dependencies
+        working-directory: ${{ steps.locate.outputs.dir }}
+        shell: pwsh
+        run: |
+          if ("${{ steps.lockfiles.outputs.has_npm_lock }}" -eq "true") {
+            npm ci
+          } else {
+            npm install
+          }
+
+      - name: TypeScript typecheck & frontend tests
+        working-directory: ${{ steps.locate.outputs.dir }}
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: src-tauri
+
+      - name: Verify Rust lockfile, tests & Clippy
+        working-directory: ${{ steps.locate.outputs.dir }}
+        shell: pwsh
+        run: |
+          if ("${{ steps.lockfiles.outputs.has_cargo_lock }}" -eq "true") {
+            cargo fetch --manifest-path src-tauri/Cargo.toml --locked
+            cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
+            cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
+          } else {
+            cargo test --manifest-path src-tauri/Cargo.toml --lib
+            cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+          }
+
+      - name: Build signed Tauri release artifacts
+        working-directory: ${{ steps.locate.outputs.dir }}
+        shell: pwsh
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          $confPath = Join-Path $PWD "src-tauri/tauri.conf.json"
+          $conf = Get-Content $confPath -Raw | ConvertFrom-Json
+          $expectedVer = "${{ steps.meta.outputs.version }}"
+          if ($conf.version -ne $expectedVer) {
+            Write-Host "::warning::Versione tauri.conf.json ($($conf.version)) diversa dal tag ($expectedVer)."
+          }
+          $overridePath = Join-Path $env:RUNNER_TEMP "tauri-updater-override.json"
+          '{"bundle":{"createUpdaterArtifacts":true}}' | Set-Content -Path $overridePath -Encoding UTF8
+          npm run tauri build -- --config $overridePath
+
+      - name: Generate latest.json & stage release assets
+        id: assets
+        working-directory: ${{ steps.locate.outputs.dir }}
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $version = "${{ steps.meta.outputs.version }}"
+          $repo = "${{ github.repository }}"
+          $stage = Join-Path $env:RUNNER_TEMP "wdi-release-assets"
+          if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+
+          $nsisDir = "src-tauri/target/release/bundle/nsis"
+          $msiDir = "src-tauri/target/release/bundle/msi"
+          $allArtifacts = @(
+            Get-ChildItem -Path $nsisDir -Include "*.exe","*.exe.sig" -Recurse -ErrorAction SilentlyContinue
+            Get-ChildItem -Path $msiDir -Include "*.msi","*.msi.sig" -Recurse -ErrorAction SilentlyContinue
+          )
+          if ($allArtifacts.Count -eq 0) {
+            Write-Host "::error::Nessun installer trovato dopo la build."
+            exit 1
+          }
+          foreach ($item in $allArtifacts) {
+            Copy-Item $item.FullName (Join-Path $stage $item.Name) -Force
+          }
+
+          $updaterSig = Get-ChildItem -Path $nsisDir -Filter "*-setup.exe.sig" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $updaterSig) {
+            $updaterSig = Get-ChildItem -Path $msiDir -Filter "*.msi.sig" -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
+          if (-not $updaterSig) {
+            Write-Host "::error::File di firma .sig mancante: verifica createUpdaterArtifacts e pubkey/private key."
+            exit 1
+          }
+
+          $installerName = $updaterSig.Name.Substring(0, $updaterSig.Name.Length - 4)
+          $signature = (Get-Content $updaterSig.FullName -Raw).Trim()
+          $downloadUrl = "https://github.com/$repo/releases/download/$tag/$installerName"
+          $pubDate = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+
+          $latest = [ordered]@{
+            version   = $version
+            notes     = "Release $tag"
+            pub_date  = $pubDate
+            platforms = [ordered]@{
+              "windows-x86_64" = [ordered]@{
+                signature = $signature
+                url       = $downloadUrl
+              }
+            }
+          }
+          $latestPath = Join-Path $stage "latest.json"
+          $latest | ConvertTo-Json -Depth 5 | Set-Content -Path $latestPath -Encoding UTF8
+
+          $hashes = Get-ChildItem -Path $stage -Include "*.exe","*.msi" -Recurse | ForEach-Object {
+            $h = Get-FileHash -Path $_.FullName -Algorithm SHA256
+            "- $($_.Name): ``$($h.Hash)``"
+          }
+          $hashes | Set-Content -Path (Join-Path $stage "SHA256SUMS.txt") -Encoding UTF8
+
+          "stage=$stage" >> $env:GITHUB_OUTPUT
+
+      - name: Create or update GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $stage = "${{ steps.assets.outputs.stage }}"
+          $files = @(Get-ChildItem -Path $stage -File | Select-Object -ExpandProperty FullName)
+          $exists = gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0 -and $exists) {
+            gh release upload $tag $files --clobber
+          } else {
+            gh release create $tag $files --title "Release $tag" --generate-notes
+          }

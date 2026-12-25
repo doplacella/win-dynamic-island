@@ -1,0 +1,6 @@
+# Template — sostituisci <PUBLISHER>, <APP_ID> e <VERSION> con i valori reali
+PackageIdentifier: <PUBLISHER>.<APP_ID>
+PackageVersion: <VERSION>
+DefaultLocale: en-US
+ManifestType: version
+ManifestVersion: 1.6.0

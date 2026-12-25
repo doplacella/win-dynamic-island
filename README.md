@@ -52,7 +52,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
 ```
 
-Il workflow `.github/workflows/build-windows.yml` esegue `typecheck`, test unitari frontend (`tests/`, 123 test) e Rust (`#[cfg(test)]`, 137 test), controllo di formattazione `cargo fmt --check` (advisory), analisi `clippy --all-targets -- -D warnings` (bloccante) e build release Windows su push e pull request verso `main`.
+Il workflow `.github/workflows/build-windows.yml` esegue `typecheck`, test unitari frontend (`tests/`, 123 test) e Rust (`#[cfg(test)]`, 140 test), controllo di formattazione `cargo fmt --check` (advisory), analisi `clippy --all-targets -- -D warnings` (bloccante) e build release Windows su push e pull request verso `main`.
 
 ### Lockfile e build riproducibili (`npm ci` + `cargo --locked`)
 Quando `package-lock.json` e `src-tauri/Cargo.lock` sono committati nel repository, il workflow abilita automaticamente `npm ci`, `cargo fetch --locked`, `cargo test --locked` e `cargo clippy --locked`. Se mancano, emette un avviso, esegue il fallback e carica l'artifact **`win-dynamic-island-lockfiles`** con i file generati su `windows-latest`.
@@ -88,6 +88,12 @@ git commit -m "chore(ci): commit lockfiles for reproducible builds"
 - **`src/utils/preferencesCore.ts` + `src/utils/preferences.ts`:** costanti predefinite, chiavi di storage, migrazione ID legacy e merge sicuro JSON separati da `localStorage` ed eventi Tauri.
 - **`src/utils/mp3FrameCore.ts`:** parser puro dei frame MPEG/ID3v2, buffering allineato e classificazione errori audio estratti da `useWebRadio.ts` (`tests/mp3FrameCore.test.mjs`).
 - **`src/utils/webRadioCore.ts` + `src/utils/webRadio.ts`:** logica pura Web Radio (preset, merge preferenze, normalizzazione e matching icone TVITALIA) separata da `localStorage` ed emissione eventi Tauri.
+
+### Distribuzione, installer multilingua e aggiornamenti automatici
+- **Installer Windows multilingua:** WiX genera i pacchetti `.msi` `it-IT` ed `en-US`; NSIS include il selettore lingua interattivo (`Italian` / `English`).
+- **Auto-updater (`tauri-plugin-updater` + `src-tauri/src/updater.rs`):** integrato con controllo manuale in **Impostazioni → About** (`get_updater_status`, `check_for_updates`, `install_available_update`). Per attivarlo: genera la coppia di chiavi (`npx tauri signer generate -w .tauri-updater.key`), copia la chiave pubblica in `plugins.updater.pubkey` dentro `src-tauri/tauri.conf.json` e salva chiave privata/password nei *Repository secrets* GitHub (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`).
+- **GitHub Releases & `winget`:** il workflow `.github/workflows/release.yml` firma gli artefatti sui tag `v*`, genera `latest.json` + `SHA256SUMS.txt` e pubblica la release. I template manifest per `winget` si trovano in `packaging/winget/`.
+- **Licenza:** rilasciato sotto licenza **MIT** (`LICENSE`).
 
 ## Autore & Repository
 

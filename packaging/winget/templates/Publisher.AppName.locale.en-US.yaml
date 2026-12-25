@@ -1,0 +1,22 @@
+# Template — sostituisci i segnaposto <...> con i valori finali approvati
+PackageIdentifier: <PUBLISHER>.<APP_ID>
+PackageVersion: <VERSION>
+PackageLocale: en-US
+Publisher: Domenico Placella
+PublisherUrl: https://github.com/doplacella
+PublisherSupportUrl: https://github.com/doplacella/win-dynamic-island/issues
+PackageName: <PRODUCT_NAME>
+PackageUrl: https://github.com/doplacella/win-dynamic-island
+License: MIT
+LicenseUrl: https://github.com/doplacella/win-dynamic-island/blob/main/LICENSE
+ShortDescription: Floating productivity bar for Windows 10/11 with 17 integrated modules and native hardware controls.
+Moniker: <SHORT_MONIKER>
+Tags:
+  - productivity
+  - desktop
+  - toolbar
+  - windows
+  - media
+  - weather
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

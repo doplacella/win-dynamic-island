@@ -6,6 +6,7 @@ mod hotkeys;
 mod http_client;
 mod plugins;
 mod tray;
+mod updater;
 mod vibrancy;
 
 use acrylic::{
@@ -124,6 +125,7 @@ use tauri::{
     State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 use tray::setup_system_tray;
+use updater::{check_for_updates, get_updater_status, install_available_update};
 use vibrancy::{
     apply_settings_vibrancy_on_window, is_system_dark_mode, set_settings_window_vibrancy,
 };
@@ -1434,8 +1436,14 @@ pub fn run() {
             copy_translation_to_clipboard,
             trigger_voice_dictation,
             fetch_news_bundle,
+            get_updater_status,
+            check_for_updates,
+            install_available_update,
         ])
         .setup(move |app| {
+            #[cfg(desktop)]
+            app.handle()
+                .plugin(tauri_plugin_updater::Builder::new().build())?;
             let data_dir = app
                 .path()
                 .app_data_dir()

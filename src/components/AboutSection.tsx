@@ -1,6 +1,29 @@
 import React, { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { AppBrandIcon } from "./AppBrandIcon";
+
+interface UpdaterStatus {
+  configured: boolean;
+  currentVersion: string;
+  endpoint: string | null;
+  reason: string | null;
+}
+
+interface UpdateCheckResult {
+  available: boolean;
+  currentVersion: string;
+  version: string | null;
+  date: string | null;
+  body: string | null;
+}
+
+interface UpdateProgressEvent {
+  phase: "downloading" | "installing";
+  downloaded: number;
+  total: number | null;
+}
 
 const AUTHOR_STORAGE_KEY = "wdi_about_author_meta_v1";
 
@@ -30,6 +53,12 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
   onOpenExternalUrl,
 }) => {
   const [appVersion, setAppVersion] = useState<string>("0.77.2");
+  const [updaterStatus, setUpdaterStatus] = useState<UpdaterStatus | null>(null);
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState<boolean>(false);
+  const [isInstallingUpdate, setIsInstallingUpdate] = useState<boolean>(false);
+  const [updateCheck, setUpdateCheck] = useState<UpdateCheckResult | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgressEvent | null>(null);
 
   const [authorInfo, setAuthorInfo] = useState<AuthorInfo>(() => {
     try {
@@ -51,7 +80,58 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
         if (v && v.trim()) setAppVersion(v.trim());
       })
       .catch(() => {});
+
+    invoke<UpdaterStatus>("get_updater_status")
+      .then(setUpdaterStatus)
+      .catch(() => {});
+
+    let unlisten: (() => void) | undefined;
+    listen<UpdateProgressEvent>("updater:progress", (event) => {
+      setUpdateProgress(event.payload);
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+
+    return () => {
+      if (unlisten) unlisten();
+    };
   }, []);
+
+  const handleCheckUpdates = async () => {
+    setUpdateError(null);
+    setUpdateProgress(null);
+    setIsCheckingUpdate(true);
+    try {
+      const res = await invoke<UpdateCheckResult>("check_for_updates");
+      setUpdateCheck(res);
+    } catch (err) {
+      setUpdateError(String(err));
+    } finally {
+      setIsCheckingUpdate(false);
+    }
+  };
+
+  const handleInstallUpdate = async () => {
+    setUpdateError(null);
+    setIsInstallingUpdate(true);
+    setUpdateProgress({ phase: "downloading", downloaded: 0, total: null });
+    try {
+      await invoke("install_available_update");
+    } catch (err) {
+      setUpdateError(String(err));
+      setUpdateProgress(null);
+      setIsInstallingUpdate(false);
+    }
+  };
+
+  const downloadPct =
+    updateProgress?.phase === "downloading" &&
+    updateProgress.total &&
+    updateProgress.total > 0
+      ? Math.min(100, Math.round((updateProgress.downloaded / updateProgress.total) * 100))
+      : null;
 
   const handleSaveAuthor = (e: React.FormEvent) => {
     e.preventDefault();
@@ -252,6 +332,108 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
             </div>
           )}
         </div>
+      </section>
+
+      {/* Card Aggiornamenti Automatici */}
+      <section className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-xs font-bold uppercase tracking-wider opacity-75">
+                Aggiornamenti
+              </h2>
+              {updaterStatus && !updaterStatus.configured && (
+                <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                  Da configurare
+                </span>
+              )}
+              {updateCheck && !updateCheck.available && !updateError && (
+                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                  Aggiornata
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-[11px] opacity-65">
+              {updaterStatus && !updaterStatus.configured
+                ? updaterStatus.reason ?? "Inserisci la chiave pubblica di firma in tauri.conf.json per abilitare gli aggiornamenti automatici."
+                : "Verifica se è disponibile una nuova release firmata su GitHub Releases."}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            disabled={!updaterStatus?.configured || isCheckingUpdate || isInstallingUpdate}
+            onClick={handleCheckUpdates}
+            className="wdi-accent-chip wdi-accent-chip-hover shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold transition disabled:opacity-45 cursor-pointer"
+          >
+            {isCheckingUpdate ? "Verifica…" : "Controlla aggiornamenti"}
+          </button>
+        </div>
+
+        {updateCheck?.available && updateCheck.version && (
+          <div className="space-y-2.5 rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-zinc-800 dark:bg-zinc-950/60">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold">
+                Nuova versione disponibile: v{updateCheck.version}
+              </div>
+              {updateCheck.date && (
+                <span className="text-[10.5px] opacity-60 tabular-nums">
+                  {updateCheck.date.slice(0, 10)}
+                </span>
+              )}
+            </div>
+
+            {updateCheck.body && (
+              <p className="line-clamp-4 whitespace-pre-line text-[11px] leading-snug opacity-75">
+                {updateCheck.body}
+              </p>
+            )}
+
+            {updateProgress && (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[10.5px] font-semibold opacity-75 tabular-nums">
+                  <span>
+                    {updateProgress.phase === "installing"
+                      ? "Avvio installer…"
+                      : "Download aggiornamento…"}
+                  </span>
+                  {downloadPct !== null && <span>{downloadPct}%</span>}
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
+                  <div
+                    style={{
+                      width: `${updateProgress.phase === "installing" ? 100 : downloadPct ?? 25}%`,
+                      backgroundColor: "var(--wdi-accent)",
+                    }}
+                    className={`h-full rounded-full transition-all duration-200 ${
+                      downloadPct === null && updateProgress.phase === "downloading"
+                        ? "animate-pulse"
+                        : ""
+                    }`}
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={isInstallingUpdate}
+                onClick={handleInstallUpdate}
+                style={{ backgroundColor: "var(--wdi-accent)" }}
+                className="rounded-lg px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              >
+                {isInstallingUpdate ? "Installazione…" : "Installa e riavvia"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {updateError && (
+          <div className="rounded-xl bg-rose-500/12 px-3 py-2 text-[11px] font-medium text-rose-700 dark:text-rose-300">
+            {updateError}
+          </div>
+        )}
       </section>
 
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">

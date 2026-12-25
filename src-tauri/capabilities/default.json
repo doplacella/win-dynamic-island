@@ -13,6 +13,7 @@
     "core:window:allow-center",
     "core:window:allow-theme",
     "core:window:allow-set-theme",
-    "core:event:default"
+    "core:event:default",
+    "updater:default"
   ]
 }
