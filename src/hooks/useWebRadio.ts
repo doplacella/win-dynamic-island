@@ -3,6 +3,7 @@ import Hls from "hls.js";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { isHlsStreamUrl } from "../components/plugins/media/mediaUtils";
+import { resolveFiniteSeekTargetSec } from "../utils/newsCore";
 import {
   LyricsPayload,
   RadioBrowserCatalogCacheInfo,
@@ -123,6 +124,9 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
   const [activeStationId, setActiveStationId] = useState<string | null>(null);
   const [transientStation, setTransientStation] = useState<WebRadioStation | null>(null);
   const [isFiniteActive, setIsFiniteActive] = useState<boolean>(false);
+  const [finitePositionMs, setFinitePositionMs] = useState<number>(0);
+  const [finiteDurationMs, setFiniteDurationMs] = useState<number>(0);
+  const [finiteCanSeek, setFiniteCanSeek] = useState<boolean>(false);
   const [activeStreamUrl, setActiveStreamUrl] = useState<string>("");
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
@@ -159,6 +163,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
   const mseLastChunkTsRef = useRef<number>(0);
   const isFiniteResponseRef = useRef<boolean>(false);
   const isFinitePlaybackRef = useRef<boolean>(false);
+  const finiteDurationHintMsRef = useRef<number>(0);
   const transientStationRef = useRef<WebRadioStation | null>(null);
   transientStationRef.current = transientStation;
   const webAudioCtxRef = useRef<AudioContext | null>(null);
@@ -239,6 +244,13 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     saveWebRadioPrefs(next);
   }, []);
   commitPrefsRef.current = commitPrefs;
+
+  const resetFiniteProgressState = useCallback(() => {
+    finiteDurationHintMsRef.current = 0;
+    setFinitePositionMs(0);
+    setFiniteDurationMs(0);
+    setFiniteCanSeek(false);
+  }, []);
 
   const clearConnectTimer = useCallback(() => {
     if (connectTimerRef.current !== null) {
@@ -794,10 +806,41 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       }
     };
 
+    const syncFiniteProgress = () => {
+      if (audioRef.current !== audio || !isFinitePlaybackRef.current) return;
+      const curSec =
+        Number.isFinite(audio.currentTime) && audio.currentTime >= 0
+          ? audio.currentTime
+          : 0;
+      const durSec =
+        Number.isFinite(audio.duration) && audio.duration > 0
+          ? audio.duration
+          : 0;
+      let seekableEnd = 0;
+      try {
+        if (audio.seekable.length > 0) {
+          const end = audio.seekable.end(audio.seekable.length - 1);
+          if (Number.isFinite(end) && end > 0) {
+            seekableEnd = end;
+          }
+        }
+      } catch {
+        seekableEnd = 0;
+      }
+      setFinitePositionMs(Math.round(curSec * 1000));
+      if (durSec > 0) {
+        setFiniteDurationMs(Math.round(durSec * 1000));
+      } else if (finiteDurationHintMsRef.current > 0) {
+        setFiniteDurationMs(finiteDurationHintMsRef.current);
+      }
+      setFiniteCanSeek(!usingProxyRef.current && durSec > 0 && seekableEnd > 0);
+    };
+
     const handlePlaying = () => {
       if (audioRef.current !== audio) return;
       if (!currentAttemptUrlRef.current) return;
       clearConnectTimer();
+      syncFiniteProgress();
       clearWaitingRecovery();
       if (stablePlaybackTimerRef.current !== null) {
         window.clearTimeout(stablePlaybackTimerRef.current);
@@ -872,6 +915,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       if (waitingRecoveryTimerRef.current !== null) {
         clearWaitingRecovery();
       }
+      syncFiniteProgress();
     };
 
     const handleWaiting = () => {
@@ -908,6 +952,18 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
         clearConnectTimer();
         hasConfirmedPlayingRef.current = false;
         autoReconnectCountRef.current = 0;
+        const endDurSec =
+          Number.isFinite(audio.duration) && audio.duration > 0
+            ? audio.duration
+            : 0;
+        const endMs =
+          endDurSec > 0
+            ? Math.round(endDurSec * 1000)
+            : finiteDurationHintMsRef.current;
+        if (endMs > 0) {
+          setFiniteDurationMs(endMs);
+          setFinitePositionMs(endMs);
+        }
         setIsPlaying(false);
         setIsBuffering(false);
         setErrorMsg(null);
@@ -954,6 +1010,10 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     audio.addEventListener("playing", handlePlaying);
     audio.addEventListener("loadeddata", handleStreamDataReady);
     audio.addEventListener("canplay", handleStreamDataReady);
+    audio.addEventListener("loadedmetadata", syncFiniteProgress);
+    audio.addEventListener("durationchange", syncFiniteProgress);
+    audio.addEventListener("progress", syncFiniteProgress);
+    audio.addEventListener("seeked", syncFiniteProgress);
     audio.addEventListener("timeupdate", handleTimeUpdate);
     audio.addEventListener("waiting", handleWaiting);
     audio.addEventListener("stalled", handleStalled);
@@ -965,6 +1025,10 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       audio.removeEventListener("playing", handlePlaying);
       audio.removeEventListener("loadeddata", handleStreamDataReady);
       audio.removeEventListener("canplay", handleStreamDataReady);
+      audio.removeEventListener("loadedmetadata", syncFiniteProgress);
+      audio.removeEventListener("durationchange", syncFiniteProgress);
+      audio.removeEventListener("progress", syncFiniteProgress);
+      audio.removeEventListener("seeked", syncFiniteProgress);
       audio.removeEventListener("timeupdate", handleTimeUpdate);
       audio.removeEventListener("waiting", handleWaiting);
       audio.removeEventListener("stalled", handleStalled);
@@ -1008,11 +1072,29 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     waitingForBgLookupRef.current = false;
     autoReconnectCountRef.current = 0;
     pendingUrlsRef.current = [];
-    releaseStreamBuffer();
+    clearConnectTimer();
+    clearRecoveryTimers();
+    const canPauseInPlace =
+      isFinitePlaybackRef.current &&
+      Boolean(audioRef.current) &&
+      !hlsRef.current &&
+      !mseActiveRef.current &&
+      !webAudioActiveRef.current &&
+      Boolean(activePlaybackUrlRef.current) &&
+      !usingProxyRef.current;
+    if (canPauseInPlace && audioRef.current) {
+      try {
+        audioRef.current.pause();
+      } catch {
+        // Ignora errore pausa elemento audio
+      }
+    } else {
+      releaseStreamBuffer();
+    }
     setIsPlaying(false);
     setIsBuffering(false);
     setErrorMsg(null);
-  }, [releaseStreamBuffer]);
+  }, [clearConnectTimer, clearRecoveryTimers, releaseStreamBuffer]);
 
   const stopRadio = useCallback(() => {
     attemptTokenRef.current += 1;
@@ -1023,6 +1105,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     releaseStreamBuffer();
     isFinitePlaybackRef.current = false;
     setIsFiniteActive(false);
+    resetFiniteProgressState();
     setTransientStation(null);
     transientStationRef.current = null;
     setActiveStationId(null);
@@ -1031,7 +1114,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     setIsBuffering(false);
     setErrorMsg(null);
     resetRadioMetadata();
-  }, [releaseStreamBuffer, resetRadioMetadata]);
+  }, [releaseStreamBuffer, resetFiniteProgressState, resetRadioMetadata]);
 
   const startHlsOnUrl = useCallback(
     (
@@ -1709,6 +1792,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       triedProxyForUrlRef.current.add(lowUrl);
       const seq = ++playbackSeqRef.current;
       usingProxyRef.current = true;
+      setFiniteCanSeek(false);
       activePlaybackUrlRef.current = "";
 
       void (async () => {
@@ -2258,6 +2342,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
 
       isFinitePlaybackRef.current = false;
       setIsFiniteActive(false);
+      resetFiniteProgressState();
       setTransientStation(null);
       transientStationRef.current = null;
       if (activeStationIdRef.current !== station.id) {
@@ -2299,29 +2384,103 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       isBuffering,
       isPlaying,
       lookupCandidatesAndPlay,
+      resetFiniteProgressState,
       resetRadioMetadata,
       startCandidateOnAudio,
     ]
   );
 
+  const resumeFiniteElement = useCallback((): boolean => {
+    const audio = audioRef.current;
+    if (
+      !audio ||
+      !isFinitePlaybackRef.current ||
+      !activePlaybackUrlRef.current ||
+      usingProxyRef.current
+    ) {
+      return false;
+    }
+    const durSec =
+      Number.isFinite(audio.duration) && audio.duration > 0
+        ? audio.duration
+        : 0;
+    if (audio.ended || (durSec > 0 && audio.currentTime >= durSec - 0.2)) {
+      try {
+        audio.currentTime = 0;
+      } catch {
+        // Ignora reset non supportato
+      }
+      setFinitePositionMs(0);
+    }
+    setErrorMsg(null);
+    setIsBuffering(audio.readyState < 3);
+    const seq = playbackSeqRef.current;
+    audio.play().catch((err: unknown) => {
+      if (audioRef.current !== audio || seq !== playbackSeqRef.current) return;
+      if (isAbortError(err)) return;
+      lastFailureDetailRef.current = describePlayError(err);
+      setIsBuffering(false);
+      setIsPlaying(false);
+    });
+    return true;
+  }, []);
+
+  const seekFiniteMs = useCallback((positionMs: number) => {
+    const audio = audioRef.current;
+    if (!audio || !isFinitePlaybackRef.current || usingProxyRef.current) {
+      return;
+    }
+    const durSec =
+      Number.isFinite(audio.duration) && audio.duration > 0
+        ? audio.duration
+        : 0;
+    if (durSec <= 0) return;
+    let seekableEnd: number | null = null;
+    try {
+      if (audio.seekable.length > 0) {
+        const end = audio.seekable.end(audio.seekable.length - 1);
+        if (Number.isFinite(end) && end > 0) {
+          seekableEnd = end;
+        }
+      }
+    } catch {
+      seekableEnd = null;
+    }
+    const ratio = positionMs / (durSec * 1000);
+    const targetSec = resolveFiniteSeekTargetSec(ratio, durSec, seekableEnd);
+    if (targetSec === null) return;
+    try {
+      audio.currentTime = targetSec;
+      setFinitePositionMs(Math.round(targetSec * 1000));
+    } catch {
+      // Ignora seek rifiutato
+    }
+  }, []);
+
   const playNewsAudio = useCallback(
     (
       station: WebRadioStation,
-      opts?: { finite?: boolean; episodeTitle?: string | null }
+      opts?: {
+        finite?: boolean;
+        episodeTitle?: string | null;
+        durationSecs?: number | null;
+      }
     ) => {
       if (!enableAudio) return;
       const streamUrl = station.streamUrl.trim();
       if (!streamUrl) return;
-      const isSameActive =
+      const finiteMode = Boolean(opts?.finite);
+      const isSameStationUrl =
         activeStationIdRef.current === station.id &&
-        currentAttemptUrlRef.current === streamUrl &&
-        (isPlaying || isBuffering);
-      if (isSameActive) {
+        currentAttemptUrlRef.current === streamUrl;
+      if (isSameStationUrl && (isPlaying || isBuffering)) {
         pauseRadio();
         return;
       }
+      if (isSameStationUrl && finiteMode && !errorMsg && resumeFiniteElement()) {
+        return;
+      }
 
-      const finiteMode = Boolean(opts?.finite);
       const token = ++attemptTokenRef.current;
       clearConnectTimer();
       clearRecoveryTimers();
@@ -2339,6 +2498,18 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       lastMediaErrorCodeRef.current = undefined;
       lastFailureDetailRef.current = "";
       failureTrailRef.current = [];
+
+      const hintMs =
+        finiteMode &&
+        typeof opts?.durationSecs === "number" &&
+        Number.isFinite(opts.durationSecs) &&
+        opts.durationSecs > 0
+          ? Math.round(opts.durationSecs * 1000)
+          : 0;
+      finiteDurationHintMsRef.current = hintMs;
+      setFinitePositionMs(0);
+      setFiniteDurationMs(hintMs);
+      setFiniteCanSeek(false);
 
       isFinitePlaybackRef.current = finiteMode;
       setIsFiniteActive(finiteMode);
@@ -2370,10 +2541,12 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       clearConnectTimer,
       clearRecoveryTimers,
       enableAudio,
+      errorMsg,
       isBuffering,
       isPlaying,
       pauseRadio,
       resetRadioMetadata,
+      resumeFiniteElement,
       startCandidateOnAudio,
     ]
   );
@@ -2386,9 +2559,16 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     }
     const transient = transientStationRef.current;
     if (transient && transient.id === activeStationId) {
+      if (isFinitePlaybackRef.current && !errorMsg && resumeFiniteElement()) {
+        return;
+      }
       playNewsAudio(transient, {
         finite: isFinitePlaybackRef.current,
         episodeTitle: nowPlayingTitleRef.current,
+        durationSecs:
+          finiteDurationHintMsRef.current > 0
+            ? finiteDurationHintMsRef.current / 1000
+            : null,
       });
       return;
     }
@@ -2399,10 +2579,12 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
   }, [
     activeStationId,
     enableAudio,
+    errorMsg,
     isBuffering,
     isPlaying,
     pauseRadio,
     playNewsAudio,
+    resumeFiniteElement,
     selectStation,
   ]);
 
@@ -2750,6 +2932,10 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
     syncMessage,
     setMetadataPanelActive,
     isFiniteActive,
+    finitePositionMs,
+    finiteDurationMs,
+    finiteCanSeek,
+    seekFiniteMs,
     selectStation,
     playNewsAudio,
     togglePlayPauseRadio,

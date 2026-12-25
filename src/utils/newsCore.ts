@@ -291,3 +291,47 @@ export function buildNewsPlaybackStation(
     isCustomStream: true,
   };
 }
+
+export interface FiniteAudioProgress {
+  clampedPosMs: number;
+  elapsedSec: number;
+  remainingSec: number;
+  progressPct: number;
+}
+
+export function computeFiniteAudioProgress(
+  positionMs: number,
+  durationMs: number
+): FiniteAudioProgress {
+  const safeDurMs =
+    Number.isFinite(durationMs) && durationMs > 0 ? durationMs : 0;
+  const safePosMs =
+    Number.isFinite(positionMs) && positionMs > 0 ? positionMs : 0;
+  const clampedPosMs =
+    safeDurMs > 0 ? Math.min(safeDurMs, safePosMs) : safePosMs;
+  const elapsedSec = Math.floor(clampedPosMs / 1000);
+  const remainingSec =
+    safeDurMs > 0 ? Math.max(0, Math.ceil((safeDurMs - clampedPosMs) / 1000)) : 0;
+  const progressPct =
+    safeDurMs > 0 ? Math.min(100, (clampedPosMs / safeDurMs) * 100) : 0;
+  return { clampedPosMs, elapsedSec, remainingSec, progressPct };
+}
+
+export function resolveFiniteSeekTargetSec(
+  ratio: number,
+  durationSec: number,
+  seekableEndSec?: number | null
+): number | null {
+  if (!Number.isFinite(ratio) || !Number.isFinite(durationSec) || durationSec <= 0) {
+    return null;
+  }
+  const clampedRatio = Math.min(1, Math.max(0, ratio));
+  const rawTarget = clampedRatio * durationSec;
+  const maxSec =
+    typeof seekableEndSec === "number" &&
+    Number.isFinite(seekableEndSec) &&
+    seekableEndSec > 0
+      ? Math.min(durationSec, seekableEndSec)
+      : durationSec;
+  return Math.min(maxSec, Math.max(0, rawTarget));
+}

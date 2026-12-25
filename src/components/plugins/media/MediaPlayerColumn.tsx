@@ -7,6 +7,10 @@ import {
 import { StationIcon } from "../../StationIcon";
 import { useCoverAccent, useIsDarkSurface } from "../../../hooks/useCoverAccent";
 import { hexToAccentGlow } from "../../../utils/mediaAccentCore";
+import {
+  computeFiniteAudioProgress,
+  resolveFiniteSeekTargetSec,
+} from "../../../utils/newsCore";
 import { formatTime } from "./mediaUtils";
 
 interface MediaPlayerColumnProps {
@@ -26,6 +30,11 @@ interface MediaPlayerColumnProps {
   radioIsBuffering?: boolean;
   radioNowPlaying?: RadioNowPlayingPayload | null;
   radioError?: string | null;
+  radioIsFinite?: boolean;
+  radioPositionMs?: number;
+  radioDurationMs?: number;
+  radioCanSeek?: boolean;
+  onSeekRadioMs?: (positionMs: number) => void;
   onStopRadio?: () => void;
   onToggleLyrics: () => void;
   onTogglePlayPause: () => void;
@@ -51,6 +60,11 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
   radioIsBuffering = false,
   radioNowPlaying = null,
   radioError = null,
+  radioIsFinite = false,
+  radioPositionMs = 0,
+  radioDurationMs = 0,
+  radioCanSeek = false,
+  onSeekRadioMs,
   onStopRadio,
   onToggleLyrics,
   onTogglePlayPause,
@@ -58,12 +72,47 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
   onPrev,
   onSeekMs,
 }) => {
+  const isFiniteBulletin = Boolean(isRadioMode && radioStation && radioIsFinite);
+  const finiteProgress = computeFiniteAudioProgress(
+    radioPositionMs,
+    radioDurationMs
+  );
+  const canSeekFinite = Boolean(
+    isFiniteBulletin && radioCanSeek && onSeekRadioMs && radioDurationMs > 0
+  );
+
   const handleTimelineClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (isRadioMode || !media || durationMs <= 0) return;
     const rect = e.currentTarget.getBoundingClientRect();
     if (rect.width <= 0) return;
     const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
     onSeekMs(ratio * durationMs);
+  };
+
+  const handleFiniteTimelineClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!canSeekFinite || !onSeekRadioMs || radioDurationMs <= 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = (e.clientX - rect.left) / rect.width;
+    const targetSec = resolveFiniteSeekTargetSec(ratio, radioDurationMs / 1000);
+    if (targetSec !== null) {
+      onSeekRadioMs(targetSec * 1000);
+    }
+  };
+
+  const handleFiniteTimelineKeyDown = (
+    e: React.KeyboardEvent<HTMLDivElement>
+  ) => {
+    if (!canSeekFinite || !onSeekRadioMs || radioDurationMs <= 0) return;
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      onSeekRadioMs(Math.max(0, finiteProgress.clampedPosMs - 10_000));
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      onSeekRadioMs(
+        Math.min(radioDurationMs, finiteProgress.clampedPosMs + 10_000)
+      );
+    }
   };
 
   const activeArtSrc = isRadioMode
@@ -168,7 +217,9 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
             <span
               className={`flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                 radioIsPlaying
-                  ? "bg-rose-500/18 text-rose-700 dark:text-rose-300"
+                  ? isFiniteBulletin
+                    ? "wdi-accent-chip"
+                    : "bg-rose-500/18 text-rose-700 dark:text-rose-300"
                   : radioIsBuffering
                   ? "bg-amber-500/20 text-amber-800 dark:text-amber-300"
                   : "bg-black/6 opacity-70 dark:bg-white/10"
@@ -177,13 +228,21 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
                   radioIsPlaying
-                    ? "animate-pulse bg-rose-500"
+                    ? isFiniteBulletin
+                      ? "animate-pulse wdi-accent-bg"
+                      : "animate-pulse bg-rose-500"
                     : radioIsBuffering
                     ? "animate-pulse bg-amber-500"
                     : "bg-zinc-400"
                 }`}
               />
-              {radioIsPlaying ? "In diretta" : radioIsBuffering ? "Connessione…" : "In pausa"}
+              {radioIsPlaying
+                ? isFiniteBulletin
+                  ? "Notiziario GR"
+                  : "In diretta"
+                : radioIsBuffering
+                ? "Connessione…"
+                : "In pausa"}
             </span>
           </div>
         ) : (
@@ -204,7 +263,7 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
           )}
           {isRadioMode ? (
             <span className="max-w-35 truncate rounded bg-black/5 px-1.5 py-0.5 text-[10px] font-semibold opacity-70 dark:bg-white/8">
-              Web Radio
+              {isFiniteBulletin ? "News & GR" : "Web Radio"}
             </span>
           ) : media?.appName ? (
             <span className="max-w-35 truncate rounded bg-black/5 px-1.5 py-0.5 text-[10px] font-semibold opacity-70 dark:bg-white/8">
@@ -238,7 +297,16 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
               textClass="text-lg"
             />
             {radioIsPlaying && (
-              <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-zinc-950" />
+              <span
+                style={
+                  isFiniteBulletin && coverGlowHex
+                    ? { backgroundColor: coverGlowHex }
+                    : undefined
+                }
+                className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-white dark:ring-zinc-950 ${
+                  isFiniteBulletin ? "wdi-accent-bg" : "bg-rose-500"
+                }`}
+              />
             )}
           </div>
         ) : media?.thumbnail ? (
@@ -303,6 +371,74 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
             >
               {radioError}
             </div>
+          ) : isFiniteBulletin ? (
+            <>
+              <div
+                onClick={handleFiniteTimelineClick}
+                onKeyDown={handleFiniteTimelineKeyDown}
+                role={canSeekFinite ? "slider" : undefined}
+                tabIndex={canSeekFinite ? 0 : undefined}
+                aria-label={canSeekFinite ? "Avanzamento notiziario" : undefined}
+                aria-valuemin={canSeekFinite ? 0 : undefined}
+                aria-valuemax={
+                  canSeekFinite ? Math.round(radioDurationMs / 1000) : undefined
+                }
+                aria-valuenow={
+                  canSeekFinite ? finiteProgress.elapsedSec : undefined
+                }
+                title={
+                  canSeekFinite
+                    ? "Clicca o usa le frecce ←/→ (±10s) per spostarti nel notiziario"
+                    : undefined
+                }
+                className={`group relative flex h-4 w-full items-center outline-none ${
+                  canSeekFinite ? "cursor-pointer" : ""
+                }`}
+              >
+                <div className="relative h-[3px] w-full rounded-full bg-black/12 transition-[height] duration-150 group-hover:h-1.5 dark:bg-white/15">
+                  <div
+                    className={`h-full rounded-full transition-[width,background-color] duration-200 ${
+                      radioIsBuffering && radioDurationMs <= 0
+                        ? "animate-pulse bg-amber-400"
+                        : ""
+                    }`}
+                    style={{
+                      width:
+                        radioDurationMs > 0
+                          ? `${finiteProgress.progressPct}%`
+                          : radioIsPlaying || radioIsBuffering
+                          ? "100%"
+                          : "0%",
+                      backgroundColor:
+                        radioIsBuffering && radioDurationMs <= 0
+                          ? undefined
+                          : coverGlowHex ?? "var(--wdi-accent)",
+                    }}
+                  />
+                  {canSeekFinite && (
+                    <span
+                      style={{
+                        left: `${finiteProgress.progressPct}%`,
+                        backgroundColor: coverGlowHex ?? "var(--wdi-accent)",
+                      }}
+                      className="pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full opacity-0 shadow-sm ring-2 ring-white transition-all duration-150 group-hover:scale-100 group-hover:opacity-100 dark:ring-zinc-950"
+                    />
+                  )}
+                </div>
+              </div>
+              <div className="mt-0.5 flex items-center justify-between text-[10px] font-medium tabular-nums text-zinc-600 dark:text-zinc-300">
+                <span>{formatTime(finiteProgress.elapsedSec)}</span>
+                <span className="truncate pl-2 opacity-75">
+                  {radioDurationMs > 0
+                    ? `-${formatTime(finiteProgress.remainingSec)}`
+                    : radioIsBuffering
+                    ? "Buffer…"
+                    : radioIsPlaying
+                    ? "GR"
+                    : "Pausa"}
+                </span>
+              </div>
+            </>
           ) : (
             <>
               <div className="flex h-4 w-full items-center">
@@ -376,8 +512,20 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
             type="button"
             disabled={!canControl}
             onClick={onPrev}
-            title={isRadioMode ? "Stazione precedente" : "Riavvolgi / Precedente"}
-            aria-label={isRadioMode ? "Stazione precedente" : "Riavvolgi"}
+            title={
+              canSeekFinite
+                ? "Indietro 10 secondi"
+                : isRadioMode
+                ? "Stazione precedente"
+                : "Riavvolgi / Precedente"
+            }
+            aria-label={
+              canSeekFinite
+                ? "Indietro 10 secondi"
+                : isRadioMode
+                ? "Stazione precedente"
+                : "Riavvolgi"
+            }
             className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-black/6 text-zinc-800 transition hover:scale-105 hover:bg-black/12 disabled:opacity-30 dark:bg-white/9 dark:text-zinc-100 dark:hover:bg-white/16 cursor-pointer"
           >
             <svg className="h-6 w-6" fill="currentColor" viewBox="0 0 24 24">
@@ -428,8 +576,20 @@ export const MediaPlayerColumn: React.FC<MediaPlayerColumnProps> = ({
             type="button"
             disabled={!canControl}
             onClick={onNext}
-            title={isRadioMode ? "Stazione successiva" : "Avanti veloce / Successivo"}
-            aria-label={isRadioMode ? "Stazione successiva" : "Avanti veloce"}
+            title={
+              canSeekFinite
+                ? "Avanti 10 secondi"
+                : isRadioMode
+                ? "Stazione successiva"
+                : "Avanti veloce / Successivo"
+            }
+            aria-label={
+              canSeekFinite
+                ? "Avanti 10 secondi"
+                : isRadioMode
+                ? "Stazione successiva"
+                : "Avanti veloce"
+            }
             className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-black/6 text-zinc-800 transition hover:scale-105 hover:bg-black/12 disabled:opacity-30 dark:bg-white/9 dark:text-zinc-100 dark:hover:bg-white/16 cursor-pointer"
           >
             <svg className="h-6 w-6" fill="currentColor" viewBox="0 0 24 24">

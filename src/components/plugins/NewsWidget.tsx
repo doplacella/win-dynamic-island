@@ -8,10 +8,12 @@ import type {
 } from "../../types/plugins";
 import {
   buildNewsPlaybackStation,
+  computeFiniteAudioProgress,
   filterNewsArticles,
   formatAudioDuration,
   formatNewsRelativeTime,
   normalizeNewsPrefs,
+  resolveFiniteSeekTargetSec,
 } from "../../utils/newsCore";
 
 interface NewsExpandedCardProps {
@@ -23,11 +25,21 @@ interface NewsExpandedCardProps {
   radioIsPlaying: boolean;
   radioIsBuffering: boolean;
   radioError: string | null;
+  radioIsFinite?: boolean;
+  radioPositionMs?: number;
+  radioDurationMs?: number;
+  radioCanSeek?: boolean;
+  onSeekRadioMs?: (positionMs: number) => void;
+  onTogglePlayPauseAudio?: () => void;
   onRefresh: (forceRefresh?: boolean) => void;
   onOpenUrl: (url: string | null) => void;
   onPlayNewsAudio: (
     station: WebRadioStation,
-    opts?: { finite?: boolean; episodeTitle?: string | null }
+    opts?: {
+      finite?: boolean;
+      episodeTitle?: string | null;
+      durationSecs?: number | null;
+    }
   ) => void;
   onStopAudio: () => void;
   onOpenSettings: () => void;
@@ -42,6 +54,12 @@ export const NewsExpandedCard: React.FC<NewsExpandedCardProps> = ({
   radioIsPlaying,
   radioIsBuffering,
   radioError,
+  radioIsFinite = false,
+  radioPositionMs = 0,
+  radioDurationMs = 0,
+  radioCanSeek = false,
+  onSeekRadioMs,
+  onTogglePlayPauseAudio,
   onRefresh,
   onOpenUrl,
   onPlayNewsAudio,
@@ -89,10 +107,54 @@ export const NewsExpandedCard: React.FC<NewsExpandedCardProps> = ({
     onPlayNewsAudio(station, {
       finite: source.kind === "podcast",
       episodeTitle: source.kind === "podcast" ? episode?.title ?? null : null,
+      durationSecs: source.kind === "podcast" ? episode?.durationSecs ?? null : null,
     });
   };
 
   const partialErrorCount = Object.keys(bundle.errors).length;
+  const activeEpisode =
+    activeNewsAudio && activeNewsAudio.kind === "podcast"
+      ? bundle.episodes[activeNewsAudio.id] ?? null
+      : null;
+  const showFiniteSeekBar = Boolean(
+    activeNewsAudio &&
+      activeNewsAudio.kind === "podcast" &&
+      radioIsFinite &&
+      !radioError
+  );
+  const finiteProgress = computeFiniteAudioProgress(
+    radioPositionMs,
+    radioDurationMs
+  );
+  const canSeekBulletin = Boolean(
+    showFiniteSeekBar && radioCanSeek && onSeekRadioMs && radioDurationMs > 0
+  );
+
+  const handleBulletinSeekClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!canSeekBulletin || !onSeekRadioMs || radioDurationMs <= 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = (e.clientX - rect.left) / rect.width;
+    const targetSec = resolveFiniteSeekTargetSec(ratio, radioDurationMs / 1000);
+    if (targetSec !== null) {
+      onSeekRadioMs(targetSec * 1000);
+    }
+  };
+
+  const handleBulletinSeekKeyDown = (
+    e: React.KeyboardEvent<HTMLDivElement>
+  ) => {
+    if (!canSeekBulletin || !onSeekRadioMs || radioDurationMs <= 0) return;
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      onSeekRadioMs(Math.max(0, finiteProgress.clampedPosMs - 10_000));
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      onSeekRadioMs(
+        Math.min(radioDurationMs, finiteProgress.clampedPosMs + 10_000)
+      );
+    }
+  };
 
   return (
     <div
@@ -377,6 +439,111 @@ export const NewsExpandedCard: React.FC<NewsExpandedCardProps> = ({
                 </button>
               );
             })}
+          </div>
+        )}
+
+        {showFiniteSeekBar && activeNewsAudio && (
+          <div className="rounded-xl border border-black/8 bg-black/4 px-2 py-1.5 dark:border-white/10 dark:bg-white/5">
+            <div className="flex items-center gap-1.5">
+              {onTogglePlayPauseAudio && (
+                <button
+                  type="button"
+                  onClick={onTogglePlayPauseAudio}
+                  title={
+                    radioIsPlaying || radioIsBuffering
+                      ? "Metti in pausa notiziario"
+                      : "Riprendi notiziario"
+                  }
+                  aria-label={
+                    radioIsPlaying || radioIsBuffering
+                      ? "Pausa notiziario"
+                      : "Riprendi notiziario"
+                  }
+                  className="wdi-accent-solid flex h-6 w-6 shrink-0 items-center justify-center rounded-full shadow-2xs transition hover:opacity-90 cursor-pointer"
+                >
+                  {radioIsPlaying || radioIsBuffering ? (
+                    <svg
+                      aria-hidden="true"
+                      className="h-3 w-3"
+                      fill="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+                    </svg>
+                  ) : (
+                    <svg
+                      aria-hidden="true"
+                      className="h-3 w-3 translate-x-px"
+                      fill="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path d="M8 5v14l11-7z" />
+                    </svg>
+                  )}
+                </button>
+              )}
+
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2 text-[10px]">
+                  <span className="truncate font-semibold">
+                    {activeEpisode?.title ?? activeNewsAudio.name}
+                  </span>
+                  <span className="shrink-0 font-medium tabular-nums opacity-65">
+                    {formatAudioDuration(finiteProgress.elapsedSec) || "0:00"}
+                    {radioDurationMs > 0
+                      ? ` / ${formatAudioDuration(Math.round(radioDurationMs / 1000))}`
+                      : ""}
+                  </span>
+                </div>
+
+                <div
+                  onClick={handleBulletinSeekClick}
+                  onKeyDown={handleBulletinSeekKeyDown}
+                  role={canSeekBulletin ? "slider" : undefined}
+                  tabIndex={canSeekBulletin ? 0 : undefined}
+                  aria-label={
+                    canSeekBulletin ? "Avanzamento notiziario GR" : undefined
+                  }
+                  aria-valuemin={canSeekBulletin ? 0 : undefined}
+                  aria-valuemax={
+                    canSeekBulletin ? Math.round(radioDurationMs / 1000) : undefined
+                  }
+                  aria-valuenow={
+                    canSeekBulletin ? finiteProgress.elapsedSec : undefined
+                  }
+                  title={
+                    canSeekBulletin
+                      ? "Clicca o usa ←/→ (±10s) per spostarti nel notiziario"
+                      : undefined
+                  }
+                  className={`group flex h-3 w-full items-center outline-none ${
+                    canSeekBulletin ? "cursor-pointer" : ""
+                  }`}
+                >
+                  <div className="relative h-[3px] w-full rounded-full bg-black/12 transition-[height] duration-150 group-hover:h-1 dark:bg-white/15">
+                    <div
+                      className={`h-full rounded-full transition-[width] duration-200 ${
+                        radioIsBuffering && radioDurationMs <= 0
+                          ? "animate-pulse bg-amber-400"
+                          : ""
+                      }`}
+                      style={{
+                        width:
+                          radioDurationMs > 0
+                            ? `${finiteProgress.progressPct}%`
+                            : radioIsPlaying || radioIsBuffering
+                            ? "100%"
+                            : "0%",
+                        backgroundColor:
+                          radioIsBuffering && radioDurationMs <= 0
+                            ? undefined
+                            : activeNewsAudio.accentHex || "var(--wdi-accent)",
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         )}
 

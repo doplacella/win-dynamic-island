@@ -7,12 +7,14 @@ const {
   DEFAULT_NEWS_AUDIO_SOURCES,
   DEFAULT_NEWS_FEEDS,
   buildNewsPlaybackStation,
+  computeFiniteAudioProgress,
   filterNewsArticles,
   formatAudioDuration,
   formatNewsRelativeTime,
   isValidNewsHttpUrl,
   makeNewsItemId,
   normalizeNewsPrefs,
+  resolveFiniteSeekTargetSec,
 } = require("../.tmp-tests/src/utils/newsCore.js");
 
 test("default news feeds and audio sources cover Sky TG24, ANSA, RAI, Capital, and Radio Italia", () => {
@@ -112,4 +114,47 @@ test("buildNewsPlaybackStation resolves podcast enclosure and live URLs safely",
 test("makeNewsItemId normalizes accented labels into safe slugs", () => {
   assert.equal(makeNewsItemId("feed", "ANSA Cronaca & Sport!"), "feed-ansa-cronaca-sport");
   assert.equal(makeNewsItemId("gr", "   "), "gr-custom");
+});
+
+test("computeFiniteAudioProgress clamps ranges and handles unknown or invalid durations", () => {
+  assert.deepEqual(computeFiniteAudioProgress(-500, 120_000), {
+    clampedPosMs: 0,
+    elapsedSec: 0,
+    remainingSec: 120,
+    progressPct: 0,
+  });
+  assert.deepEqual(computeFiniteAudioProgress(30_000, 120_000), {
+    clampedPosMs: 30_000,
+    elapsedSec: 30,
+    remainingSec: 90,
+    progressPct: 25,
+  });
+  assert.deepEqual(computeFiniteAudioProgress(150_000, 120_000), {
+    clampedPosMs: 120_000,
+    elapsedSec: 120,
+    remainingSec: 0,
+    progressPct: 100,
+  });
+  assert.deepEqual(computeFiniteAudioProgress(15_400, 0), {
+    clampedPosMs: 15_400,
+    elapsedSec: 15,
+    remainingSec: 0,
+    progressPct: 0,
+  });
+  assert.deepEqual(computeFiniteAudioProgress(Number.NaN, Number.NaN), {
+    clampedPosMs: 0,
+    elapsedSec: 0,
+    remainingSec: 0,
+    progressPct: 0,
+  });
+});
+
+test("resolveFiniteSeekTargetSec clamps ratio and respects seekableEndSec", () => {
+  assert.equal(resolveFiniteSeekTargetSec(0.5, 0), null);
+  assert.equal(resolveFiniteSeekTargetSec(Number.NaN, 120), null);
+  assert.equal(resolveFiniteSeekTargetSec(-0.2, 120), 0);
+  assert.equal(resolveFiniteSeekTargetSec(0.5, 120), 60);
+  assert.equal(resolveFiniteSeekTargetSec(1.4, 120), 120);
+  assert.equal(resolveFiniteSeekTargetSec(0.9, 120, 80), 80);
+  assert.equal(resolveFiniteSeekTargetSec(0.5, 120, 80), 60);
 });

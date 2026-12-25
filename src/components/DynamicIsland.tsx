@@ -2635,6 +2635,11 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 radioNowPlaying: webRadio.nowPlaying,
                 radioLyrics: webRadio.radioLyrics,
                 radioLivePositionMs: webRadio.radioLivePositionMs,
+                radioIsFinite: webRadio.isFiniteActive,
+                radioPositionMs: webRadio.finitePositionMs,
+                radioDurationMs: webRadio.finiteDurationMs,
+                radioCanSeek: webRadio.finiteCanSeek,
+                onSeekRadioMs: webRadio.seekFiniteMs,
                 onSelectRadioStation: (station) => {
                   if (media?.isPlaying) {
                     togglePlayPause();
@@ -2912,6 +2917,12 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
                 radioIsPlaying: webRadio.isPlaying,
                 radioIsBuffering: webRadio.isBuffering,
                 radioError: webRadio.errorMsg,
+                radioIsFinite: webRadio.isFiniteActive,
+                radioPositionMs: webRadio.finitePositionMs,
+                radioDurationMs: webRadio.finiteDurationMs,
+                radioCanSeek: webRadio.finiteCanSeek,
+                onSeekRadioMs: webRadio.seekFiniteMs,
+                onTogglePlayPauseAudio: webRadio.togglePlayPauseRadio,
                 onRefresh: (force) => void news.refresh(Boolean(force)),
                 onOpenUrl: openUrl,
                 onPlayNewsAudio: webRadio.playNewsAudio,

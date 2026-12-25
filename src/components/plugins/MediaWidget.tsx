@@ -98,6 +98,11 @@ interface MediaExpandedCardProps {
   radioNowPlaying?: RadioNowPlayingPayload | null;
   radioLyrics?: LyricsPayload | null;
   radioLivePositionMs?: number;
+  radioIsFinite?: boolean;
+  radioPositionMs?: number;
+  radioDurationMs?: number;
+  radioCanSeek?: boolean;
+  onSeekRadioMs?: (positionMs: number) => void;
   onSelectRadioStation: (station: WebRadioStation) => void;
   onTogglePlayPauseRadio?: () => void;
   onSkipRadioStation?: (delta: -1 | 1) => void;
@@ -131,6 +136,11 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
   radioNowPlaying = null,
   radioLyrics = null,
   radioLivePositionMs = 0,
+  radioIsFinite = false,
+  radioPositionMs = 0,
+  radioDurationMs = 0,
+  radioCanSeek = false,
+  onSeekRadioMs,
   onSelectRadioStation,
   onTogglePlayPauseRadio,
   onSkipRadioStation,
@@ -262,6 +272,7 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
       }
       if (radioIsBuffering) return "Connessione allo stream…";
       if (radioNowPlaying?.icyName?.trim()) return radioNowPlaying.icyName.trim();
+      if (radioIsFinite) return radioIsPlaying ? "Notiziario on-demand" : "In pausa";
       return radioIsPlaying ? "In diretta" : "In pausa";
     }
     if (!media) {
@@ -276,6 +287,7 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
     radioActiveStation,
     radioNowPlaying,
     radioIsBuffering,
+    radioIsFinite,
     radioIsPlaying,
     media,
   ]);
@@ -320,6 +332,11 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
             radioIsBuffering={radioIsBuffering}
             radioNowPlaying={radioNowPlaying}
             radioError={radioError}
+            radioIsFinite={showRadioInPlayer && radioIsFinite}
+            radioPositionMs={radioPositionMs}
+            radioDurationMs={radioDurationMs}
+            radioCanSeek={showRadioInPlayer && radioCanSeek}
+            onSeekRadioMs={onSeekRadioMs}
             onStopRadio={onStopRadio}
             onToggleLyrics={onToggleLyrics}
             onTogglePlayPause={
@@ -328,12 +345,21 @@ export const MediaExpandedCard: React.FC<MediaExpandedCardProps> = ({
                 : onTogglePlayPause
             }
             onNext={
-              showRadioInPlayer && onSkipRadioStation
+              showRadioInPlayer && radioIsFinite && radioCanSeek && onSeekRadioMs
+                ? () =>
+                    onSeekRadioMs(
+                      radioDurationMs > 0
+                        ? Math.min(radioDurationMs, radioPositionMs + 10_000)
+                        : radioPositionMs + 10_000
+                    )
+                : showRadioInPlayer && onSkipRadioStation
                 ? () => onSkipRadioStation(1)
                 : onNext
             }
             onPrev={
-              showRadioInPlayer && onSkipRadioStation
+              showRadioInPlayer && radioIsFinite && radioCanSeek && onSeekRadioMs
+                ? () => onSeekRadioMs(Math.max(0, radioPositionMs - 10_000))
+                : showRadioInPlayer && onSkipRadioStation
                 ? () => onSkipRadioStation(-1)
                 : onPrev
             }
