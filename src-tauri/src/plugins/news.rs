@@ -651,7 +651,7 @@ pub async fn fetch_news_bundle(
         }
     }
 
-    articles.sort_by(|a, b| b.published_unix.cmp(&a.published_unix));
+    articles.sort_by_key(|a| std::cmp::Reverse(a.published_unix));
     articles.truncate(MAX_TOTAL_ARTICLES);
 
     let payload = NewsBundlePayload {
