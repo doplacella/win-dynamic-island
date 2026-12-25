@@ -1,16 +1,16 @@
-# Template — sostituisci i segnaposto <...> con i valori finali approvati
-PackageIdentifier: <PUBLISHER>.<APP_ID>
+# Template — sostituisci <PUBLISHER> e <VERSION> con i valori reali (es. DomenicoPlacella.Lembo)
+PackageIdentifier: <PUBLISHER>.Lembo
 PackageVersion: <VERSION>
 PackageLocale: en-US
 Publisher: Domenico Placella
 PublisherUrl: https://github.com/doplacella
 PublisherSupportUrl: https://github.com/doplacella/win-dynamic-island/issues
-PackageName: <PRODUCT_NAME>
+PackageName: Lembo
 PackageUrl: https://github.com/doplacella/win-dynamic-island
 License: MIT
 LicenseUrl: https://github.com/doplacella/win-dynamic-island/blob/main/LICENSE
 ShortDescription: Floating productivity bar for Windows 10/11 with 17 integrated modules and native hardware controls.
-Moniker: <SHORT_MONIKER>
+Moniker: lembo
 Tags:
   - productivity
   - desktop

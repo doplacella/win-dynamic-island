@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "DynamicIsland",
+  "productName": "Lembo",
   "version": "0.77.2",
   "identifier": "com.architect.dynamicisland",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Dynamic Island",
+        "title": "Lembo",
         "url": "index.html?window=main",
         "width": 960,
         "height": 560,

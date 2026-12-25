@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permessi per Dynamic Island e finestra Impostazioni",
+  "description": "Permessi per Lembo e finestra Impostazioni",
   "windows": ["main", "settings"],
   "permissions": [
     "core:default",

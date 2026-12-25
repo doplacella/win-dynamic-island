@@ -2929,7 +2929,7 @@ export function useWebRadio(options?: { enableAudio?: boolean }) {
       ms.metadata = new MediaMetadata({
         title,
         artist,
-        album: "Win Dynamic Island",
+        album: "Lembo",
         artwork,
       });
       ms.playbackState = isPlaying || isBuffering ? "playing" : "paused";

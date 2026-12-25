@@ -1174,7 +1174,7 @@ pub fn show_settings_window(section: Option<String>, app: &AppHandle) -> Result<
     let url =
         WebviewUrl::App(format!("index.html?window=settings&section={target_section}").into());
     let win = WebviewWindowBuilder::new(app, "settings", url)
-        .title("Impostazioni · Dynamic Island")
+        .title("Impostazioni · Lembo")
         .inner_size(790.0, 570.0)
         .min_inner_size(660.0, 460.0)
         .resizable(true)
@@ -1252,7 +1252,7 @@ fn acquire_single_instance_guard() -> Option<SingleInstanceGuard> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let Some(_single_instance_guard) = acquire_single_instance_guard() else {
-        eprintln!("[WDI] Un'altra istanza di Win Dynamic Island è già in esecuzione.");
+        eprintln!("[Lembo] Un'altra istanza di Lembo è già in esecuzione.");
         return;
     };
     let initial_hit_box: SharedHitBox = Arc::new(Mutex::new(LogicalRect {

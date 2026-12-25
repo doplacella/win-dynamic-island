@@ -37,7 +37,7 @@ interface AuthorInfo {
 
 const DEFAULT_AUTHOR_INFO: AuthorInfo = {
   name: "Domenico Placella",
-  role: "Autore & Sviluppatore · Win Dynamic Island",
+  role: "Autore & Sviluppatore · Lembo",
   contact: "github.com/doplacella",
   repository: "https://github.com/doplacella/win-dynamic-island",
   license: "MIT / Uso personale e produttività",
@@ -181,7 +181,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-sm font-extrabold tracking-tight">
-                  Win Dynamic Island
+                  Lembo
                 </h2>
                 <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
                   Release {appVersion}

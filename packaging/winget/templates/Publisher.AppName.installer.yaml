@@ -1,5 +1,5 @@
-# Template — sostituisci <...> con tag e SHA-256 reali da SHA256SUMS.txt
-PackageIdentifier: <PUBLISHER>.<APP_ID>
+# Template — sostituisci <PUBLISHER>, <VERSION>, <INSTALLER_FILENAME> e SHA-256 reali da SHA256SUMS.txt
+PackageIdentifier: <PUBLISHER>.Lembo
 PackageVersion: <VERSION>
 InstallerLocale: en-US
 InstallerType: nullsoft

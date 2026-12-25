@@ -2180,7 +2180,7 @@ const DynamicIslandActiveWorkspace: React.FC<ActiveWorkspaceProps> = ({
           >
           {primaryBarPlugins.length === 0 ? (
             <span className="wdi-icon-glyph px-1.5 text-[11px] font-semibold opacity-80">
-              Dynamic Island
+              Lembo
             </span>
           ) : (
             primaryBarPlugins.map((plugin) => {

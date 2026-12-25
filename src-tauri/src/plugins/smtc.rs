@@ -207,7 +207,8 @@ fn current_exe_stem() -> &'static str {
 /// Esclude la sessione SMTC generata da WebView2 della nostra stessa app (es. Web Radio)
 fn is_self_aumid(raw_aumid: &str) -> bool {
     let lower = raw_aumid.trim().to_lowercase();
-    if lower.contains("dynamicisland")
+    if lower.contains("lembo")
+        || lower.contains("dynamicisland")
         || lower.contains("win-dynamic-island")
         || lower.contains("win_dynamic_island")
         || lower.contains("com.architect.dynamicisland")
@@ -243,19 +244,21 @@ fn is_self_media_props(app_id: &str, title: &str, artist: &str, album: &str) -> 
     let a = artist.trim();
     let alb = album.trim();
 
-    if alb.eq_ignore_ascii_case("Win Dynamic Island") {
+    if alb.eq_ignore_ascii_case("Lembo") || alb.eq_ignore_ascii_case("Win Dynamic Island") {
         return true;
     }
 
-    if t.eq_ignore_ascii_case("Dynamic Island")
+    if (t.eq_ignore_ascii_case("Lembo") || t.eq_ignore_ascii_case("Dynamic Island"))
         && (a.is_empty()
+            || a.eq_ignore_ascii_case("Lembo")
             || a.to_lowercase().contains("win dynamic island")
             || a.eq_ignore_ascii_case("Web Radio"))
     {
         return true;
     }
 
-    t.eq_ignore_ascii_case("Impostazioni · Dynamic Island")
+    t.eq_ignore_ascii_case("Impostazioni · Lembo")
+        || t.eq_ignore_ascii_case("Impostazioni · Dynamic Island")
 }
 
 fn detect_installed_players() -> Vec<(String, String, String)> {
@@ -1126,6 +1129,7 @@ mod tests {
     #[test]
     fn identifies_self_aumid_and_self_media_props_accurately() {
         assert!(is_self_aumid("com.architect.dynamicisland"));
+        assert!(is_self_aumid("Lembo.exe"));
         assert!(is_self_aumid("Microsoft.Edge.WebView2"));
         assert!(!is_self_aumid(
             "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"
@@ -1148,6 +1152,14 @@ mod tests {
             "Traccia",
             "Artista",
             "Win Dynamic Island"
+        ));
+        assert!(is_self_media_props("chrome", "Traccia", "Artista", "Lembo"));
+        assert!(is_self_media_props("chrome", "Lembo", "Web Radio", ""));
+        assert!(is_self_media_props(
+            "chrome",
+            "Impostazioni · Lembo",
+            "",
+            ""
         ));
         assert!(is_self_media_props(
             "chrome",

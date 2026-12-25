@@ -1,5 +1,5 @@
-# Template — sostituisci <PUBLISHER>, <APP_ID> e <VERSION> con i valori reali
-PackageIdentifier: <PUBLISHER>.<APP_ID>
+# Template — sostituisci <PUBLISHER> e <VERSION> con i valori reali (es. DomenicoPlacella.Lembo)
+PackageIdentifier: <PUBLISHER>.Lembo
 PackageVersion: <VERSION>
 DefaultLocale: en-US
 ManifestType: version

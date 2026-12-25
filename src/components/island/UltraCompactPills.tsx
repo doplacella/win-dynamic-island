@@ -137,10 +137,13 @@ export const UltraMediaPill: React.FC<{
   }
 
   if (!media || !media.isPlaying) return null;
+  const normMediaTitle = media.title.trim().toLowerCase();
+  const normMediaArtist = media.artist.trim().toLowerCase();
   if (
-    media.title.trim().toLowerCase() === "dynamic island" &&
-    (!media.artist.trim() ||
-      media.artist.toLowerCase().includes("win dynamic island"))
+    (normMediaTitle === "lembo" || normMediaTitle === "dynamic island") &&
+    (!normMediaArtist ||
+      normMediaArtist === "lembo" ||
+      normMediaArtist.includes("win dynamic island"))
   ) {
     return null;
   }
