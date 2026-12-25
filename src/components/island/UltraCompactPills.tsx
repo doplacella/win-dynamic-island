@@ -279,6 +279,7 @@ export const UltraWeatherPill: React.FC<{
         condition={weather.condition}
         isDay={weather.isDay}
         style={weatherIconStyle}
+        animated={false}
         className="h-3 w-3 shrink-0"
       />
       <span className="leading-none">{tempVal}°</span>
