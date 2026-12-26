@@ -10,13 +10,32 @@ on:
         description: "Tag release esistente o nuovo (es. v0.77.3)"
         required: true
         type: string
+      signing_mode:
+        description: "Modalita firma Windows Authenticode"
+        required: false
+        type: choice
+        default: "signpath"
+        options:
+          - signpath
+          - unsigned
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
-  release-windows:
+  # ---------------------------------------------------------------------------
+  # JOB 1: Build unsigned (nessun secret di firma né permessi di scrittura)
+  # ---------------------------------------------------------------------------
+  build:
     runs-on: windows-latest
+    permissions:
+      contents: read
+    outputs:
+      rel_dir: ${{ steps.locate.outputs.rel_dir }}
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      signing_mode: ${{ steps.meta.outputs.signing_mode }}
+      has_npm_lock: ${{ steps.lockfiles.outputs.has_npm_lock }}
+      unsigned_artifact_id: ${{ steps.upload_unsigned.outputs.artifact-id }}
 
     steps:
       - name: Checkout repository
@@ -32,14 +51,26 @@ jobs:
             exit 1
           }
           $projectDir = $conf.Directory.Parent.FullName
+          $ws = (Resolve-Path -LiteralPath "${{ github.workspace }}").Path.TrimEnd('\', '/')
+          if ($projectDir.TrimEnd('\', '/') -eq $ws) {
+            $relDir = "."
+          } else {
+            $relDir = $projectDir.Substring($ws.Length).TrimStart('\', '/').Replace('\', '/')
+          }
           "dir=$projectDir" >> $env:GITHUB_OUTPUT
+          "rel_dir=$relDir" >> $env:GITHUB_OUTPUT
 
-      - name: Resolve release tag & verify updater signing key
+      - name: Resolve release tag, signing mode & verify required config
         id: meta
         shell: pwsh
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           INPUT_TAG: ${{ inputs.release_tag }}
+          INPUT_SIGNING_MODE: ${{ inputs.signing_mode }}
+          HAS_TAURI_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          HAS_SIGNPATH_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+          SIGNPATH_ORG_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_PROJECT: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          SIGNPATH_POLICY: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
         run: |
           $tag = if ("$env:INPUT_TAG".Trim()) { "$env:INPUT_TAG".Trim() } else { "$env:GITHUB_REF_NAME".Trim() }
           if (-not $tag) {
@@ -47,12 +78,30 @@ jobs:
             exit 1
           }
           $version = $tag.TrimStart("v")
-          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
+          $signingMode = if ("$env:INPUT_SIGNING_MODE".Trim()) { "$env:INPUT_SIGNING_MODE".Trim().ToLower() } else { "signpath" }
+
+          if ($env:HAS_TAURI_KEY -ne "true") {
             Write-Host "::error::Secret TAURI_SIGNING_PRIVATE_KEY non configurato nei Repository secrets!"
             exit 1
           }
+
+          if ($signingMode -eq "signpath") {
+            $missing = @()
+            if ($env:HAS_SIGNPATH_TOKEN -ne "true") { $missing += "secret SIGNPATH_API_TOKEN" }
+            if (-not "$env:SIGNPATH_ORG_ID".Trim()) { $missing += "variable SIGNPATH_ORGANIZATION_ID" }
+            if (-not "$env:SIGNPATH_PROJECT".Trim()) { $missing += "variable SIGNPATH_PROJECT_SLUG" }
+            if (-not "$env:SIGNPATH_POLICY".Trim()) { $missing += "variable SIGNPATH_SIGNING_POLICY_SLUG" }
+            if ($missing.Count -gt 0) {
+              Write-Host "::error::Configurazione SignPath incompleta ($($missing -join ', ')). Imposta i valori in Settings -> Secrets and variables -> Actions oppure avvia workflow_dispatch con signing_mode=unsigned."
+              exit 1
+            }
+          } else {
+            Write-Host "::warning::Esecuzione manuale con signing_mode=unsigned: gli installer NON avranno firma Authenticode (non idonei a Microsoft Partner Center)."
+          }
+
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
+          "signing_mode=$signingMode" >> $env:GITHUB_OUTPUT
 
       - name: Check lockfiles
         id: lockfiles
@@ -108,54 +157,12 @@ jobs:
             cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
           }
 
-      - name: Prepare optional Authenticode certificate (PFX)
-        id: authenticode
-        working-directory: ${{ steps.locate.outputs.dir }}
-        shell: pwsh
-        env:
-          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
-          WINDOWS_CERT_THUMBPRINT: ${{ secrets.WINDOWS_CERT_THUMBPRINT }}
-        run: |
-          $scriptPath = Join-Path $PWD "scripts\sign-windows.ps1"
-          $enabled = $false
-          $pfxPath = ""
-
-          if ($env:WINDOWS_CERT_PFX_BASE64 -and $env:WINDOWS_CERT_PFX_BASE64.Trim()) {
-            if (-not (Test-Path -LiteralPath $scriptPath)) {
-              Write-Host "::error::scripts/sign-windows.ps1 mancante."
-              exit 1
-            }
-            $pfxPath = Join-Path $env:RUNNER_TEMP "lembo-codesign.pfx"
-            $bytes = [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64.Trim())
-            [System.IO.File]::WriteAllBytes($pfxPath, $bytes)
-            $enabled = $true
-            Write-Host ">> Firma Authenticode attiva via PFX temporaneo."
-          } elseif ($env:WINDOWS_CERT_THUMBPRINT -and $env:WINDOWS_CERT_THUMBPRINT.Trim()) {
-            if (-not (Test-Path -LiteralPath $scriptPath)) {
-              Write-Host "::error::scripts/sign-windows.ps1 mancante."
-              exit 1
-            }
-            $enabled = $true
-            Write-Host ">> Firma Authenticode attiva via Thumbprint dello store certificati."
-          } else {
-            Write-Host "::warning::Nessun certificato Authenticode configurato (WINDOWS_CERT_PFX_BASE64 o WINDOWS_CERT_THUMBPRINT). I pacchetti verranno firmati solo per l'auto-updater Tauri."
-          }
-
-          "enabled=$($enabled.ToString().ToLower())" >> $env:GITHUB_OUTPUT
-          "pfx_path=$pfxPath" >> $env:GITHUB_OUTPUT
-
-      - name: Build signed Tauri release artifacts
+      - name: Build unsigned Tauri release installers
         working-directory: ${{ steps.locate.outputs.dir }}
         shell: pwsh
         env:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          WINDOWS_CERT_PFX_PATH: ${{ steps.authenticode.outputs.pfx_path }}
-          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
-          WINDOWS_CERT_THUMBPRINT: ${{ secrets.WINDOWS_CERT_THUMBPRINT }}
-          AUTH_ENABLED: ${{ steps.authenticode.outputs.enabled }}
         run: |
           $confPath = Join-Path $PWD "src-tauri/tauri.conf.json"
           $conf = Get-Content $confPath -Raw | ConvertFrom-Json
@@ -164,100 +171,273 @@ jobs:
             Write-Host "::warning::Versione tauri.conf.json ($($conf.version)) diversa dal tag ($expectedVer)."
           }
 
-          $overrideObj = @{
-            bundle = @{
-              createUpdaterArtifacts = $true
-            }
-          }
-          if ($env:AUTH_ENABLED -eq "true") {
-            $scriptPath = (Join-Path $PWD "scripts\sign-windows.ps1")
-            $overrideObj.bundle.windows = @{
-              signCommand = @{
-                cmd  = "pwsh"
-                args = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $scriptPath, "%1")
-              }
-            }
-          }
-
-          $overridePath = Join-Path $env:RUNNER_TEMP "tauri-updater-override.json"
-          $overrideJson = $overrideObj | ConvertTo-Json -Depth 6
+          # createUpdaterArtifacts resta false qui: le firme minisign (.sig) e latest.json
+          # vanno generati SOLO DOPO la firma Authenticode di SignPath, altrimenti i byte cambiano.
+          $overridePath = Join-Path $env:RUNNER_TEMP "tauri-unsigned-override.json"
+          $overrideJson = '{"bundle":{"createUpdaterArtifacts":false}}'
           [System.IO.File]::WriteAllText($overridePath, $overrideJson, [System.Text.UTF8Encoding]::new($false))
           npm run tauri build -- --config $overridePath
 
-      - name: Cleanup temporary PFX certificate
-        if: always()
-        shell: pwsh
-        env:
-          PFX_PATH: ${{ steps.authenticode.outputs.pfx_path }}
-        run: |
-          if ($env:PFX_PATH -and (Test-Path -LiteralPath $env:PFX_PATH)) {
-            Remove-Item -LiteralPath $env:PFX_PATH -Force
-          }
-
-      - name: Verify Authenticode signatures on installers (when enabled)
-        if: ${{ steps.authenticode.outputs.enabled == 'true' }}
+      - name: Stage unsigned installers (flat zip root for SignPath)
         working-directory: ${{ steps.locate.outputs.dir }}
         shell: pwsh
         run: |
-          $installers = @(
-            Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*.exe" -ErrorAction SilentlyContinue
-            Get-ChildItem -Path "src-tauri/target/release/bundle/msi" -Filter "*.msi" -ErrorAction SilentlyContinue
-          )
-          if ($installers.Count -eq 0) {
-            Write-Host "::error::Nessun installer trovato per la verifica firma."
-            exit 1
-          }
-          foreach ($inst in $installers) {
-            $sig = Get-AuthenticodeSignature -FilePath $inst.FullName
-            Write-Host "$($inst.Name): Status=$($sig.Status) | Hash=$($sig.SignerCertificate.SignatureAlgorithm.FriendlyName)"
-            if ($sig.Status -ne "Valid") {
-              Write-Host "::error::Firma Authenticode non valida su $($inst.Name): $($sig.StatusMessage)"
-              exit 1
-            }
-            $alg = [string]$sig.SignerCertificate.SignatureAlgorithm.FriendlyName
-            if ($alg -match "sha1|md5") {
-              Write-Host "::error::Algoritmo firma non conforme ($alg) su $($inst.Name): serve SHA-256 o superiore."
-              exit 1
-            }
-          }
-
-      - name: Generate latest.json & stage release assets
-        id: assets
-        working-directory: ${{ steps.locate.outputs.dir }}
-        shell: pwsh
-        run: |
-          $tag = "${{ steps.meta.outputs.tag }}"
-          $version = "${{ steps.meta.outputs.version }}"
-          $repo = "${{ github.repository }}"
-          $stage = Join-Path $env:RUNNER_TEMP "wdi-release-assets"
-          if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+          $stage = Join-Path $env:RUNNER_TEMP "lembo-unsigned"
+          if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
           New-Item -ItemType Directory -Path $stage -Force | Out-Null
 
           $nsisDir = "src-tauri/target/release/bundle/nsis"
           $msiDir = "src-tauri/target/release/bundle/msi"
-          $allArtifacts = @(
-            Get-ChildItem -Path $nsisDir -Include "*.exe","*.exe.sig" -Recurse -ErrorAction SilentlyContinue
-            Get-ChildItem -Path $msiDir -Include "*.msi","*.msi.sig" -Recurse -ErrorAction SilentlyContinue
+          $installers = @(
+            Get-ChildItem -Path $nsisDir -Filter "*.exe" -Recurse -ErrorAction SilentlyContinue
+            Get-ChildItem -Path $msiDir -Filter "*.msi" -Recurse -ErrorAction SilentlyContinue
           )
-          if ($allArtifacts.Count -eq 0) {
-            Write-Host "::error::Nessun installer trovato dopo la build."
-            exit 1
-          }
-          foreach ($item in $allArtifacts) {
-            Copy-Item $item.FullName (Join-Path $stage $item.Name) -Force
-          }
-
-          $updaterSig = Get-ChildItem -Path $nsisDir -Filter "*-setup.exe.sig" -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $updaterSig) {
-            $updaterSig = Get-ChildItem -Path $msiDir -Filter "*.msi.sig" -ErrorAction SilentlyContinue | Select-Object -First 1
-          }
-          if (-not $updaterSig) {
-            Write-Host "::error::File di firma .sig mancante: verifica createUpdaterArtifacts e pubkey/private key."
+          if ($installers.Count -eq 0) {
+            Write-Host "::error::Nessun installer (.exe/.msi) trovato dopo la build."
             exit 1
           }
 
-          $installerName = $updaterSig.Name.Substring(0, $updaterSig.Name.Length - 4)
-          $signature = (Get-Content $updaterSig.FullName -Raw).Trim()
+          $seen = @{}
+          foreach ($item in $installers) {
+            if ($seen.ContainsKey($item.Name)) {
+              Write-Host "::error::Nome installer duplicato nello staging: $($item.Name)"
+              exit 1
+            }
+            $seen[$item.Name] = $true
+            Copy-Item -LiteralPath $item.FullName -Destination (Join-Path $stage $item.Name) -Force
+            Write-Host "Staged unsigned: $($item.Name) ($($item.Length) B)"
+          }
+
+      - name: Upload unsigned installers artifact
+        id: upload_unsigned
+        uses: actions/upload-artifact@v6.0.0
+        with:
+          name: lembo-unsigned-windows-x64
+          path: ${{ runner.temp }}/lembo-unsigned
+          if-no-files-found: error
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------
+  # JOB 2: Firma Authenticode via SignPath Foundation (isolato da npm/cargo)
+  # ---------------------------------------------------------------------------
+  sign:
+    needs: build
+    if: needs.build.outputs.signing_mode == 'signpath'
+    runs-on: windows-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Submit signing request to SignPath Foundation
+        # Verifica e fissa il tag o commit SHA corrente dal repo ufficiale:
+        # https://github.com/SignPath/github-action-submit-signing-request
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ needs.build.outputs.unsigned_artifact_id }}
+          wait-for-completion: true
+          output-artifact-directory: ${{ runner.temp }}/signpath-signed
+
+      - name: Stage & verify Authenticode SHA-256+ signatures
+        shell: pwsh
+        run: |
+          $rawDir = Join-Path $env:RUNNER_TEMP "signpath-signed"
+          $stage = Join-Path $env:RUNNER_TEMP "lembo-signed"
+          if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+
+          $installers = @(
+            Get-ChildItem -LiteralPath $rawDir -Recurse -File -ErrorAction SilentlyContinue |
+              Where-Object { $_.Extension -in ".exe", ".msi" }
+          )
+          if ($installers.Count -eq 0) {
+            $zips = @(Get-ChildItem -LiteralPath $rawDir -Recurse -Filter "*.zip" -ErrorAction SilentlyContinue)
+            if ($zips.Count -gt 0) {
+              Write-Host "::error::SignPath ha restituito un archivio zip non estratto ($($zips[0].Name)). Controlla l'output-artifact-directory o aggiungi Expand-Archive."
+            } else {
+              Write-Host "::error::Nessun installer (.exe/.msi) trovato in $rawDir dopo la firma SignPath."
+            }
+            exit 1
+          }
+
+          $seen = @{}
+          foreach ($inst in $installers) {
+            $sig = Get-AuthenticodeSignature -FilePath $inst.FullName
+            $alg = [string]$sig.SignerCertificate.SignatureAlgorithm.FriendlyName
+            Write-Host "$($inst.Name): Status=$($sig.Status) | CertAlg=$alg | Subject=$($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne "Valid") {
+              Write-Host "::error::Firma Authenticode non valida su $($inst.Name): $($sig.StatusMessage)"
+              exit 1
+            }
+            if ($alg -match "sha1|md5") {
+              Write-Host "::error::Algoritmo firma non conforme ($alg) su $($inst.Name): serve SHA-256 o superiore."
+              exit 1
+            }
+            if ($null -eq $sig.TimeStamperCertificate) {
+              Write-Host "::warning::Timestamp RFC 3161 mancante su $($inst.Name)."
+            }
+            if ($seen.ContainsKey($inst.Name)) {
+              Write-Host "::error::Nome installer duplicato dopo la firma: $($inst.Name)"
+              exit 1
+            }
+            $seen[$inst.Name] = $true
+            Copy-Item -LiteralPath $inst.FullName -Destination (Join-Path $stage $inst.Name) -Force
+          }
+
+      - name: Upload Authenticode-signed installers artifact
+        uses: actions/upload-artifact@v6.0.0
+        with:
+          name: lembo-signed-windows-x64
+          path: ${{ runner.temp }}/lembo-signed
+          if-no-files-found: error
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------
+  # JOB 3: Firma Tauri minisign (.sig), latest.json, SHA256SUMS.txt & Release
+  # ---------------------------------------------------------------------------
+  publish:
+    needs: [build, sign]
+    if: always() && needs.build.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped')
+    runs-on: windows-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository (for pinned @tauri-apps/cli)
+        uses: actions/checkout@v6.1.0
+
+      - name: Download final installers
+        # Verifica/allinea il tag alla versione approvata in actions.lock se necessario
+        uses: actions/download-artifact@v6
+        with:
+          name: ${{ needs.build.outputs.signing_mode == 'signpath' && 'lembo-signed-windows-x64' || 'lembo-unsigned-windows-x64' }}
+          path: ${{ runner.temp }}/release-stage
+
+      - name: Verify final installers before Tauri updater signing
+        shell: pwsh
+        env:
+          SIGNING_MODE: ${{ needs.build.outputs.signing_mode }}
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP "release-stage"
+          # Rimuove eventuali .sig obsoleti prima di rigenerarli sui file definitivi
+          Get-ChildItem -LiteralPath $stage -File -Filter "*.sig" -ErrorAction SilentlyContinue |
+            Remove-Item -Force
+
+          $installers = @(
+            Get-ChildItem -LiteralPath $stage -File |
+              Where-Object { $_.Extension -in ".exe", ".msi" } |
+              Sort-Object Name
+          )
+          if ($installers.Count -eq 0) {
+            Write-Host "::error::Nessun installer trovato in $stage."
+            exit 1
+          }
+
+          if ($env:SIGNING_MODE -eq "signpath") {
+            foreach ($inst in $installers) {
+              $sig = Get-AuthenticodeSignature -FilePath $inst.FullName
+              $alg = [string]$sig.SignerCertificate.SignatureAlgorithm.FriendlyName
+              if ($sig.Status -ne "Valid" -or ($alg -match "sha1|md5")) {
+                Write-Host "::error::Verifica finale Authenticode fallita su $($inst.Name): Status=$($sig.Status), Alg=$alg"
+                exit 1
+              }
+            }
+          }
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6.5.0
+        with:
+          node-version: 22
+
+      - name: Install pinned @tauri-apps/cli (without lifecycle scripts)
+        working-directory: ${{ needs.build.outputs.rel_dir }}
+        shell: pwsh
+        env:
+          HAS_NPM_LOCK: ${{ needs.build.outputs.has_npm_lock }}
+        run: |
+          if ($env:HAS_NPM_LOCK -eq "true") {
+            npm ci --ignore-scripts
+          } else {
+            npm install --ignore-scripts --no-save
+          }
+
+      - name: Sign final installers (Tauri minisign) & generate latest.json + SHA256SUMS.txt
+        id: metadata
+        working-directory: ${{ needs.build.outputs.rel_dir }}
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
+          SIGNING_MODE: ${{ needs.build.outputs.signing_mode }}
+          REPO_NAME: ${{ github.repository }}
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP "release-stage"
+          if (-not "$env:TAURI_SIGNING_PRIVATE_KEY".Trim()) {
+            Write-Host "::error::Secret TAURI_SIGNING_PRIVATE_KEY mancante."
+            exit 1
+          }
+          if (-not "$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD") {
+            Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD -ErrorAction SilentlyContinue
+          }
+
+          $installers = @(
+            Get-ChildItem -LiteralPath $stage -File |
+              Where-Object { $_.Extension -in ".exe", ".msi" } |
+              Sort-Object Name
+          )
+
+          foreach ($inst in $installers) {
+            Write-Host ">> Generazione firma Tauri updater (.sig) post-Authenticode: $($inst.Name)"
+            $global:LASTEXITCODE = 0
+            & npx --no-install tauri signer sign $inst.FullName
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "::error::tauri signer sign fallito su $($inst.Name)."
+              exit 1
+            }
+
+            $sigPath = "$($inst.FullName).sig"
+            if (-not (Test-Path -LiteralPath $sigPath -PathType Leaf)) {
+              Write-Host "::error::File di firma atteso non trovato: $sigPath"
+              exit 1
+            }
+
+            $sigB64 = (Get-Content -LiteralPath $sigPath -Raw).Trim()
+            try {
+              $sigText = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($sigB64))
+            } catch {
+              Write-Host "::error::Contenuto .sig non e' base64 valido su $($inst.Name)."
+              exit 1
+            }
+            if (-not $sigText.StartsWith("untrusted comment:")) {
+              Write-Host "::error::Firma minisign inattesa su $($inst.Name)."
+              exit 1
+            }
+          }
+
+          $updaterSig = $installers |
+            Where-Object { $_.Name -like "*-setup.exe" } |
+            Select-Object -First 1
+          if (-not $updaterSig) {
+            $updaterSig = $installers |
+              Where-Object { $_.Extension -eq ".msi" } |
+              Select-Object -First 1
+          }
+          if (-not $updaterSig) {
+            Write-Host "::error::Nessun installer adatto per latest.json."
+            exit 1
+          }
+
+          $installerName = $updaterSig.Name
+          $sigValue = (Get-Content -LiteralPath "$($updaterSig.FullName).sig" -Raw).Trim()
+          $tag = $env:RELEASE_TAG
+          $version = $env:RELEASE_VERSION
+          $repo = $env:REPO_NAME
           $downloadUrl = "https://github.com/$repo/releases/download/$tag/$installerName"
           $pubDate = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
 
@@ -267,7 +447,7 @@ jobs:
             pub_date  = $pubDate
             platforms = [ordered]@{
               "windows-x86_64" = [ordered]@{
-                signature = $signature
+                signature = $sigValue
                 url       = $downloadUrl
               }
             }
@@ -276,22 +456,46 @@ jobs:
           $latestJson = $latest | ConvertTo-Json -Depth 5
           [System.IO.File]::WriteAllText($latestPath, $latestJson, [System.Text.UTF8Encoding]::new($false))
 
-          $hashes = Get-ChildItem -Path $stage -Include "*.exe","*.msi" -Recurse | ForEach-Object {
-            $h = Get-FileHash -Path $_.FullName -Algorithm SHA256
+          $hashes = @($installers | ForEach-Object {
+            $h = Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256
             "- $($_.Name): ``$($h.Hash)``"
-          }
-          [System.IO.File]::WriteAllLines((Join-Path $stage "SHA256SUMS.txt"), [string[]]@($hashes), [System.Text.UTF8Encoding]::new($false))
+          })
+          $sumsPath = Join-Path $stage "SHA256SUMS.txt"
+          [System.IO.File]::WriteAllLines($sumsPath, [string[]]$hashes, [System.Text.UTF8Encoding]::new($false))
 
-          "stage=$stage" >> $env:GITHUB_OUTPUT
+          $summaryLines = @(
+            "## Release $tag ($($env:SIGNING_MODE))",
+            "",
+            "- **Installer updater (``windows-x86_64``):** ``$installerName``",
+            "- **Endpoint ``latest.json``:** ``$downloadUrl``",
+            "",
+            "### SHA-256 (post-firma)",
+            ""
+          ) + $hashes + @(
+            "",
+            "### Prossimi passi manuali (Store & winget)",
+            "1. Copia ``$installerName`` in ``releases/$version/`` su GitHub Pages e verifica risposta HTTP ``200`` senza redirect (``curl.exe -sS -I``).",
+            "2. Aggiorna i 3 manifest ``doplacella.Lembo`` con versione ``$version`` e gli hash qui sopra prima della PR su ``microsoft/winget-pkgs``."
+          )
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value ($summaryLines -join "`n")
+
+      - name: Upload final release assets artifact
+        uses: actions/upload-artifact@v6.0.0
+        with:
+          name: lembo-release-windows-x64
+          path: ${{ runner.temp }}/release-stage
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Create or update GitHub Release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
         run: |
-          $tag = "${{ steps.meta.outputs.tag }}"
-          $stage = "${{ steps.assets.outputs.stage }}"
-          $files = @(Get-ChildItem -Path $stage -File | Select-Object -ExpandProperty FullName)
+          $tag = $env:RELEASE_TAG
+          $stage = Join-Path $env:RUNNER_TEMP "release-stage"
+          $files = @(Get-ChildItem -LiteralPath $stage -File | Select-Object -ExpandProperty FullName)
           $exists = gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0 -and $exists) {
             gh release upload $tag $files --clobber

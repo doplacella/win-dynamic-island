@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+  Template di riferimento per la Artifact Configuration di SignPath Foundation.
+  Verifica/valida sempre la sintassi esatta nell'editor ufficiale del portale SignPath
+  prima di associarla al progetto `lembo`.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="*.exe">
+      <authenticode-sign/>
+    </pe-file>
+    <msi-file path="*.msi">
+      <authenticode-sign/>
+    </msi-file>
+  </zip-file>
+</artifact-configuration>
