@@ -52,7 +52,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
 ```
 
-Il workflow `.github/workflows/build-windows.yml` esegue `typecheck`, test unitari frontend (`tests/`, 123 test) e Rust (`#[cfg(test)]`, 140 test), controllo di formattazione `cargo fmt --check` (advisory), analisi `clippy --all-targets -- -D warnings` (bloccante) e build release Windows su push e pull request verso `main`.
+Il workflow `.github/workflows/build-windows.yml` esegue `typecheck`, test unitari frontend (`tests/`, 123 test) e Rust (`#[cfg(test)]`, 142 test), controllo di formattazione `cargo fmt --check` (advisory), analisi `clippy --all-targets -- -D warnings` (bloccante) e build release Windows su push e pull request verso `main`.
 
 ### Lockfile e build riproducibili (`npm ci` + `cargo --locked`)
 Quando `package-lock.json` e `src-tauri/Cargo.lock` sono committati nel repository, il workflow abilita automaticamente `npm ci`, `cargo fetch --locked`, `cargo test --locked` e `cargo clippy --locked`. Se mancano, emette un avviso, esegue il fallback e carica l'artifact **`win-dynamic-island-lockfiles`** con i file generati su `windows-latest`.
@@ -92,10 +92,11 @@ git commit -m "chore(ci): commit lockfiles for reproducible builds"
 ### Distribuzione, installer multilingua e aggiornamenti automatici
 - **Installer Windows multilingua:** WiX genera i pacchetti `.msi` `it-IT` ed `en-US`; NSIS include il selettore lingua interattivo (`Italian` / `English`).
 - **Auto-updater (`tauri-plugin-updater` + `src-tauri/src/updater.rs`):** integrato con controllo manuale in **Impostazioni → About** (`get_updater_status`, `check_for_updates`, `install_available_update`). Per attivarlo: genera la coppia di chiavi (`npx tauri signer generate -w .tauri-updater.key`), copia la chiave pubblica in `plugins.updater.pubkey` dentro `src-tauri/tauri.conf.json` e salva chiave privata/password nei *Repository secrets* GitHub (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`).
-- **GitHub Releases & `winget`:** il workflow `.github/workflows/release.yml` firma gli artefatti sui tag `v*`, genera `latest.json` + `SHA256SUMS.txt` e pubblica la release. I template manifest per `winget` si trovano in `packaging/winget/`.
-- **Licenza:** rilasciato sotto licenza **MIT** (`LICENSE`).
+- **Sicurezza credenziali (`src-tauri/src/secure_store.rs`):** token Google OAuth (`google_oauth.json`), credenziali client opzionali (`google_client_config.json`) e configurazione Traduttore/DeepL (`translator_config.json`) sono cifrati a riposo con **Windows DPAPI** (`CryptProtectData` / `CryptUnprotectData`), con migrazione automatica dai vecchi file JSON in chiaro.
+- **GitHub Releases & `winget`:** il workflow `.github/workflows/release.yml` firma gli artefatti sui tag `v*`, genera `latest.json` + `SHA256SUMS.txt` e pubblica la release. I template manifest `doplacella.Lembo` per `winget` si trovano in `packaging/winget/templates/`.
+- **Licenza & Privacy:** rilasciato sotto licenza **MIT** (`LICENSE`); informativa privacy in `PRIVACY.md`.
 
 ## Autore & Repository
 
 - **Autore:** Domenico Placella
-- **Repository GitHub:** [https://github.com/doplacella/win-dynamic-island](https://github.com/doplacella/win-dynamic-island)
+- **Repository GitHub:** [https://github.com/doplacella/lembo](https://github.com/doplacella/lembo)

@@ -9,7 +9,7 @@ pub fn shared_http_client() -> &'static reqwest::Client {
             .timeout(Duration::from_secs(12))
             .pool_idle_timeout(Duration::from_secs(90))
             .user_agent(
-                "Lembo/0.77.2 (https://github.com/doplacella/win-dynamic-island)",
+                "Lembo/0.77.2 (https://github.com/doplacella/lembo)",
             )
             .build()
             .unwrap_or_else(|_| reqwest::Client::new())

@@ -1,9 +1,11 @@
-# Template manifest `winget`
+# Manifest `winget` — `doplacella.Lembo`
 
-Questi 3 file sono **template da completare** dopo aver:
-1. Confermato il `Publisher` ID (nome prodotto già impostato a **`Lembo`**, moniker **`lembo`**; rinomina i 3 file in `<Publisher>.Lembo*.yaml`).
-2. Pubblicato una GitHub Release pubblica su tag `vX.Y.Z` tramite `.github/workflows/release.yml`.
-3. Calcolato lo SHA-256 reale dell'installer (`.exe` NSIS multilingua o `.msi` WiX `it-IT`/`en-US`, già salvato in `SHA256SUMS.txt` nella Release).
+I 3 file in `templates/` sono già rinominati con l'identificativo **`doplacella.Lembo`** (moniker `lembo`).
+
+Per completare la pubblicazione dopo la prima GitHub Release pubblica su tag `vX.Y.Z` (`.github/workflows/release.yml`):
+1. Sostituisci `<VERSION>`, `<INSTALLER_FILENAME>` (es. `Lembo_0.77.2_x64-setup.exe`) e `<INSTALLER_SHA256_UPPERCASE>` usando i valori reali in `SHA256SUMS.txt` della Release.
+2. Verifica online la URL live di `PRIVACY.md` (es. `https://doplacella.github.io/lembo/PRIVACY`) e, se attiva, decommenta `PrivacyUrl` in `doplacella.Lembo.locale.en-US.yaml`.
+3. Rimuovi gli eventuali vecchi template `Publisher.AppName*.yaml` rimasti da patch precedenti (`git rm packaging/winget/templates/Publisher.AppName*.yaml`).
 
 ## Verifica locale prima della PR su `microsoft/winget-pkgs`
 
@@ -11,4 +13,4 @@ Questi 3 file sono **template da completare** dopo aver:
 winget validate --manifest .\packaging\winget\templates
 ```
 
-*(Copia i 3 file nella struttura richiesta da `winget-pkgs`: `manifests/<iniziale>/<Publisher>/<AppName>/<Version>/`.)*
+*(Struttura richiesta in `microsoft/winget-pkgs`: `manifests/d/doplacella/Lembo/<Version>/`.)*

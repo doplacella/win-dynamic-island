@@ -39,7 +39,7 @@ const DEFAULT_AUTHOR_INFO: AuthorInfo = {
   name: "Domenico Placella",
   role: "Autore & Sviluppatore · Lembo",
   contact: "github.com/doplacella",
-  repository: "https://github.com/doplacella/win-dynamic-island",
+  repository: "https://github.com/doplacella/lembo",
   license: "MIT / Uso personale e produttività",
 };
 

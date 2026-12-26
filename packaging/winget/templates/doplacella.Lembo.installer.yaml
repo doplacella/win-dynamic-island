@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+PackageIdentifier: doplacella.Lembo
+PackageVersion: <VERSION>
+InstallerLocale: en-US
+InstallerType: nullsoft
+Scope: user
+UpgradeBehavior: install
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/doplacella/lembo/releases/download/v<VERSION>/<INSTALLER_FILENAME>
+    InstallerSha256: <INSTALLER_SHA256_UPPERCASE>
+ManifestType: installer
+ManifestVersion: 1.6.0

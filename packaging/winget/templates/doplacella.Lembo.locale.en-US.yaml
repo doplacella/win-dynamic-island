@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: doplacella.Lembo
+PackageVersion: <VERSION>
+PackageLocale: en-US
+Publisher: Domenico Placella
+PublisherUrl: https://github.com/doplacella
+PublisherSupportUrl: https://github.com/doplacella/lembo/issues
+PackageName: Lembo
+PackageUrl: https://github.com/doplacella/lembo
+License: MIT
+LicenseUrl: https://github.com/doplacella/lembo/blob/main/LICENSE
+# PrivacyUrl: https://doplacella.github.io/lembo/PRIVACY
+ShortDescription: Floating productivity bar for Windows 10/11 with 17 integrated modules and native hardware controls.
+Moniker: lembo
+Tags:
+  - productivity
+  - desktop
+  - toolbar
+  - windows
+  - media
+  - weather
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0
