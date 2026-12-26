@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Tag release esistente o nuovo (es. v0.77.2)"
+        description: "Tag release esistente o nuovo (es. v0.77.3)"
         required: true
         type: string
 
@@ -108,6 +108,42 @@ jobs:
             cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
           }
 
+      - name: Prepare optional Authenticode certificate (PFX)
+        id: authenticode
+        working-directory: ${{ steps.locate.outputs.dir }}
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_THUMBPRINT: ${{ secrets.WINDOWS_CERT_THUMBPRINT }}
+        run: |
+          $scriptPath = Join-Path $PWD "scripts\sign-windows.ps1"
+          $enabled = $false
+          $pfxPath = ""
+
+          if ($env:WINDOWS_CERT_PFX_BASE64 -and $env:WINDOWS_CERT_PFX_BASE64.Trim()) {
+            if (-not (Test-Path -LiteralPath $scriptPath)) {
+              Write-Host "::error::scripts/sign-windows.ps1 mancante."
+              exit 1
+            }
+            $pfxPath = Join-Path $env:RUNNER_TEMP "lembo-codesign.pfx"
+            $bytes = [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64.Trim())
+            [System.IO.File]::WriteAllBytes($pfxPath, $bytes)
+            $enabled = $true
+            Write-Host ">> Firma Authenticode attiva via PFX temporaneo."
+          } elseif ($env:WINDOWS_CERT_THUMBPRINT -and $env:WINDOWS_CERT_THUMBPRINT.Trim()) {
+            if (-not (Test-Path -LiteralPath $scriptPath)) {
+              Write-Host "::error::scripts/sign-windows.ps1 mancante."
+              exit 1
+            }
+            $enabled = $true
+            Write-Host ">> Firma Authenticode attiva via Thumbprint dello store certificati."
+          } else {
+            Write-Host "::warning::Nessun certificato Authenticode configurato (WINDOWS_CERT_PFX_BASE64 o WINDOWS_CERT_THUMBPRINT). I pacchetti verranno firmati solo per l'auto-updater Tauri."
+          }
+
+          "enabled=$($enabled.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          "pfx_path=$pfxPath" >> $env:GITHUB_OUTPUT
+
       - name: Build signed Tauri release artifacts
         working-directory: ${{ steps.locate.outputs.dir }}
         shell: pwsh
@@ -116,6 +152,10 @@ jobs:
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          WINDOWS_CERT_PFX_PATH: ${{ steps.authenticode.outputs.pfx_path }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+          WINDOWS_CERT_THUMBPRINT: ${{ secrets.WINDOWS_CERT_THUMBPRINT }}
+          AUTH_ENABLED: ${{ steps.authenticode.outputs.enabled }}
         run: |
           $confPath = Join-Path $PWD "src-tauri/tauri.conf.json"
           $conf = Get-Content $confPath -Raw | ConvertFrom-Json
@@ -123,9 +163,63 @@ jobs:
           if ($conf.version -ne $expectedVer) {
             Write-Host "::warning::Versione tauri.conf.json ($($conf.version)) diversa dal tag ($expectedVer)."
           }
+
+          $overrideObj = @{
+            bundle = @{
+              createUpdaterArtifacts = $true
+            }
+          }
+          if ($env:AUTH_ENABLED -eq "true") {
+            $scriptPath = (Join-Path $PWD "scripts\sign-windows.ps1")
+            $overrideObj.bundle.windows = @{
+              signCommand = @{
+                cmd  = "pwsh"
+                args = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $scriptPath, "%1")
+              }
+            }
+          }
+
           $overridePath = Join-Path $env:RUNNER_TEMP "tauri-updater-override.json"
-          '{"bundle":{"createUpdaterArtifacts":true}}' | Set-Content -Path $overridePath -Encoding UTF8
+          $overrideJson = $overrideObj | ConvertTo-Json -Depth 6
+          [System.IO.File]::WriteAllText($overridePath, $overrideJson, [System.Text.UTF8Encoding]::new($false))
           npm run tauri build -- --config $overridePath
+
+      - name: Cleanup temporary PFX certificate
+        if: always()
+        shell: pwsh
+        env:
+          PFX_PATH: ${{ steps.authenticode.outputs.pfx_path }}
+        run: |
+          if ($env:PFX_PATH -and (Test-Path -LiteralPath $env:PFX_PATH)) {
+            Remove-Item -LiteralPath $env:PFX_PATH -Force
+          }
+
+      - name: Verify Authenticode signatures on installers (when enabled)
+        if: ${{ steps.authenticode.outputs.enabled == 'true' }}
+        working-directory: ${{ steps.locate.outputs.dir }}
+        shell: pwsh
+        run: |
+          $installers = @(
+            Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*.exe" -ErrorAction SilentlyContinue
+            Get-ChildItem -Path "src-tauri/target/release/bundle/msi" -Filter "*.msi" -ErrorAction SilentlyContinue
+          )
+          if ($installers.Count -eq 0) {
+            Write-Host "::error::Nessun installer trovato per la verifica firma."
+            exit 1
+          }
+          foreach ($inst in $installers) {
+            $sig = Get-AuthenticodeSignature -FilePath $inst.FullName
+            Write-Host "$($inst.Name): Status=$($sig.Status) | Hash=$($sig.SignerCertificate.SignatureAlgorithm.FriendlyName)"
+            if ($sig.Status -ne "Valid") {
+              Write-Host "::error::Firma Authenticode non valida su $($inst.Name): $($sig.StatusMessage)"
+              exit 1
+            }
+            $alg = [string]$sig.SignerCertificate.SignatureAlgorithm.FriendlyName
+            if ($alg -match "sha1|md5") {
+              Write-Host "::error::Algoritmo firma non conforme ($alg) su $($inst.Name): serve SHA-256 o superiore."
+              exit 1
+            }
+          }
 
       - name: Generate latest.json & stage release assets
         id: assets
@@ -179,13 +273,14 @@ jobs:
             }
           }
           $latestPath = Join-Path $stage "latest.json"
-          $latest | ConvertTo-Json -Depth 5 | Set-Content -Path $latestPath -Encoding UTF8
+          $latestJson = $latest | ConvertTo-Json -Depth 5
+          [System.IO.File]::WriteAllText($latestPath, $latestJson, [System.Text.UTF8Encoding]::new($false))
 
           $hashes = Get-ChildItem -Path $stage -Include "*.exe","*.msi" -Recurse | ForEach-Object {
             $h = Get-FileHash -Path $_.FullName -Algorithm SHA256
             "- $($_.Name): ``$($h.Hash)``"
           }
-          $hashes | Set-Content -Path (Join-Path $stage "SHA256SUMS.txt") -Encoding UTF8
+          [System.IO.File]::WriteAllLines((Join-Path $stage "SHA256SUMS.txt"), [string[]]@($hashes), [System.Text.UTF8Encoding]::new($false))
 
           "stage=$stage" >> $env:GITHUB_OUTPUT
 
